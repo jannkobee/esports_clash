@@ -5,7 +5,7 @@ import { segmentHitsWall } from './fpsSpatialWorld.ts';
 import type { LivePlayer, LiveSnapshot } from './fpsLiveSimulation.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 
-export type LiveCameraMode = 'director' | 'first' | 'third' | 'cinematic' | 'tactical' | 'free';
+export type LiveCameraMode = 'director' | 'first' | 'third' | 'cinematic' | 'free';
 
 export interface CameraPose {
   position: { x: number; y: number; z: number };
@@ -51,47 +51,24 @@ export interface DirectorState {
   bombPlantSettlePlanterName?: string;
   bombPlantSettleTeam?: FpsTeamId;
   lastBombStatus?: LiveSnapshot['bomb']['status'];
-  wideUntil?:number;
-  widePoints?:{x:number;z:number}[];
-  wideCooldownUntil?:number;
-  wideEpisodeActive?:boolean;
-  wideQuietSince?:number;
   lastFollowedAtById: Record<string, number>;
   lastFollowedTeam?: FpsTeamId;
   lastPhase?: LiveSnapshot['phase'];
+  /** AUTO's current player view, whose it is, when it began, and when that player last had something to fight or throw. */
+  view?: 'first' | 'third';
+  viewOf?: string;
+  viewAt?: number;
+  actionAt?: number;
+  /** Whether the chase camera has room behind that player, when that was last checked, and since when it has had none. */
+  room?: boolean;
+  roomAt?: number;
+  crampedAt?: number;
 }
 
 export interface DirectorDecision {
   followedId: string;
   effectiveMode: Exclude<LiveCameraMode, 'director'>;
   pip: BombPlantPipState;
-  engagements?:{x:number;z:number}[];
-}
-
-/** Spectator-only grouping: connected exchanges form one fight, not one fight per pair. */
-function simultaneousFights(snapshot:LiveSnapshot,preview?:LiveSnapshot,map:LiveMapRuntime=getLiveMapRuntime(snapshot.mapId??'fontessa')):{x:number;z:number;points:{x:number;z:number}[]}[] {
-  const alive=snapshot.players.filter(p=>p.hp>0);
-  const groups:{ids:Set<string>;x:number;z:number;weight:number}[]=[];
-  for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
-    const a=alive[i],b=alive[j],range=distance(a,b);
-    if(a.team===b.team||range>32)continue;
-    const imminent=preview?.events.some(e=>e.kind==='kill'&&e.time>snapshot.time&&e.time<snapshot.time+.9
-      &&((e.actorId===a.id&&e.targetId===b.id)||(e.actorId===b.id&&e.targetId===a.id)));
-    const shooting=snapshot.time-a.lastShot<.65||snapshot.time-b.lastShot<.65;
-    if(!(imminent||shooting)||!map.sightline(a,b,(a.crouch?1.08:1.6)+(a.jumpY??0),(b.crouch?1.08:1.6)+(b.jumpY??0)))continue;
-    const x=(a.x+b.x)/2,z=(a.z+b.z)/2,weight=imminent?3:1;
-    const touching=groups.filter(g=>g.ids.has(a.id)||g.ids.has(b.id)||distance(g,{x,z})<10);
-    if(!touching.length){groups.push({ids:new Set([a.id,b.id]),x,z,weight});continue;}
-    const group=touching[0];group.ids.add(a.id);group.ids.add(b.id);
-    group.x=(group.x*group.weight+x*weight)/(group.weight+weight);group.z=(group.z*group.weight+z*weight)/(group.weight+weight);group.weight+=weight;
-    for(const other of touching.slice(1)){
-      for(const id of other.ids)group.ids.add(id);
-      group.x=(group.x*group.weight+other.x*other.weight)/(group.weight+other.weight);
-      group.z=(group.z*group.weight+other.z*other.weight)/(group.weight+other.weight);group.weight+=other.weight;
-      groups.splice(groups.indexOf(other),1);
-    }
-  }
-  return groups.sort((a,b)=>b.weight-a.weight).slice(0,2).map(g=>({x:g.x,z:g.z,points:alive.filter(p=>g.ids.has(p.id)).map(p=>({x:p.x,z:p.z}))}));
 }
 
 export const PLANT_CHANNEL_DURATION = 3.2;
@@ -102,9 +79,6 @@ export const DIRECTOR_MIN_SHOT_LENGTH = 2.2;
 export const DIRECTOR_POST_KILL_BEAT = 1.4;
 export const DIRECTOR_PREDICTIVE_CUT_INTERVAL = 0.28;
 export const DIRECTOR_FIGHT_LOCK_DURATION = 2.2;
-export const DIRECTOR_WIDE_DURATION = 1.25;
-export const DIRECTOR_WIDE_COOLDOWN = 12;
-export const DIRECTOR_WIDE_RESET_DELAY = 2;
 export const THIRD_PERSON_BACK_OFFSET = 2.15;
 export const THIRD_PERSON_RIGHT_OFFSET = 0.52;
 export const THIRD_PERSON_MIN_BACK = 0.22;
@@ -159,7 +133,6 @@ function resetForNewMatch(state: DirectorState, snapshot: LiveSnapshot): void {
   state.bombPlantSettlePlanterName = undefined;
   state.bombPlantSettleTeam = undefined;
   state.lastBombStatus = snapshot.bomb.status;
-  state.wideUntil=0;state.widePoints=undefined;state.wideCooldownUntil=0;state.wideEpisodeActive=false;state.wideQuietSince=undefined;
   state.lastFollowedAtById = {};
   state.lastFollowedTeam = undefined;
   state.lastPhase = snapshot.phase;
@@ -194,7 +167,7 @@ function syncDirectorKillEvents(snapshot: LiveSnapshot, state: DirectorState): v
  * In-broadcast Picture-in-Picture strictly mirrors active bomb plants (and a brief confirmation
  * beat right when the C4 locks in) and nothing else — never defuses, combat, or idle holds.
  */
-export function selectBombPlantPip(snapshot: LiveSnapshot, state: DirectorState): BombPlantPipState {
+export function selectBombPlantPip(snapshot: LiveSnapshot, state: DirectorState, map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa')): BombPlantPipState {
   if (snapshot.phase !== 'live') {
     state.bombPlantSettledUntil = -100;
     state.lastBombStatus = snapshot.bomb.status;
@@ -210,7 +183,6 @@ export function selectBombPlantPip(snapshot: LiveSnapshot, state: DirectorState)
     snapshot.bomb.status === 'planted' &&
     ((state.lastBombStatus !== undefined && state.lastBombStatus !== 'planted') || Boolean(plantEvent));
 
-  const map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa');
   if (justPlanted) {
     const site = snapshot.bomb.site ?? resolveBombSite(snapshot.bomb, map);
     state.bombPlantSettledUntil = snapshot.time + PLANT_SETTLE_WINDOW;
@@ -273,10 +245,10 @@ export function scoreDirectorKillPriority(
   snapshot: LiveSnapshot,
   state: DirectorState,
   existingId: string,
+  map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa'),
 ): number {
   if (player.hp <= 0) return -999;
 
-  const map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa');
   const playerEyeY = (player.crouch ? 1.08 : 1.6) + (player.jumpY ?? map.terrain.groundHeight(player));
   const enemies = snapshot.players.filter((e) => e.hp > 0 && e.team !== player.team);
   const lookX = Math.sin(player.yaw);
@@ -409,13 +381,12 @@ export function directorViewClearance(player: Pick<LivePlayer, 'x' | 'z' | 'yaw'
  * The bomb's last seconds with no defuse that can finish: the shot is the detonation. Returns the
  * player closest to the device who can see it (the explosion plays out in front of them).
  */
-export function directorBombFinaleSubject(snapshot: LiveSnapshot): LivePlayer | undefined {
+export function directorBombFinaleSubject(snapshot: LiveSnapshot, map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa')): LivePlayer | undefined {
   if (snapshot.phase !== 'live' || snapshot.bomb.status !== 'planted') return undefined;
   const left = snapshot.bomb.remaining ?? snapshot.remaining;
   if (left > 3.4) return undefined;
   const defuseFinishes = snapshot.players.some((p) => p.hp > 0 && !p.attacking && p.channel > 0 && (p.kit ? 5 : 10) - p.channel <= left);
   if (defuseFinishes) return undefined;
-  const map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa');
   const bomb = snapshot.bomb, bombY = map.terrain.groundHeight(bomb) + .3;
   return snapshot.players.filter((p) => p.hp > 0)
     .map((p) => ({p, d: distance(p, bomb), sees: map.sightline(p, bomb, (p.jumpY ?? 0) + 1.6, bombY)}))
@@ -423,9 +394,8 @@ export function directorBombFinaleSubject(snapshot: LiveSnapshot): LivePlayer | 
     .sort((a, b) => Number(b.sees) - Number(a.sees) || a.d - b.d)[0]?.p;
 }
 
-function predictsDirectorFight(player: LivePlayer, snapshot: LiveSnapshot): boolean {
+function predictsDirectorFight(player: LivePlayer, snapshot: LiveSnapshot, map: LiveMapRuntime): boolean {
   if (player.hp <= 0) return false;
-  const map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa');
   const playerEyeY = (player.crouch ? 1.08 : 1.6) + (player.jumpY ?? map.terrain.groundHeight(player));
   const lookX = Math.sin(player.yaw), lookZ = Math.cos(player.yaw);
   return snapshot.players.some((enemy) => {
@@ -495,7 +465,7 @@ function pickFreezeDirectorPlayer(snapshot: LiveSnapshot, state: DirectorState):
   return next;
 }
 
-function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState,preview?:LiveSnapshot): LivePlayer {
+function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState, map: LiveMapRuntime, preview?: LiveSnapshot): LivePlayer {
   if (snapshot.phase === 'freeze') {
     return pickFreezeDirectorPlayer(snapshot, state);
   }
@@ -515,7 +485,7 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
   const ranked = [...pool]
     .map((p) => ({
       player: p,
-      score: scoreDirectorKillPriority(p, snapshot, state, state.followedId),
+      score: scoreDirectorKillPriority(p, snapshot, state, state.followedId, map),
     }))
     .sort((a, b) => b.score - a.score || Number(tiePivot ? a.player.attacking : !a.player.attacking) - Number(tiePivot ? b.player.attacking : !b.player.attacking));
 
@@ -533,7 +503,7 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
   }
 
   // The detonation is the round's last beat: frame it from the nearest player who can see the device.
-  const finale = directorBombFinaleSubject(snapshot);
+  const finale = directorBombFinaleSubject(snapshot, map);
   if (finale) {
     if (finale.id !== existing.id && snapshot.time - state.cutAt >= .5) {state.followedId = finale.id;state.cutAt = snapshot.time;}
     return players.find((p) => p.id === state.followedId && p.hp > 0) ?? finale;
@@ -563,7 +533,7 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
   state.fightLockId = undefined;
 
   const existingEntry = ranked.find((entry) => entry.player.id === existing.id);
-  const existingScore = existingEntry?.score ?? scoreDirectorKillPriority(existing, snapshot, state, state.followedId);
+  const existingScore = existingEntry?.score ?? scoreDirectorKillPriority(existing, snapshot, state, state.followedId, map);
   const sinceCut = snapshot.time - state.cutAt;
 
   // Pre-cut to upcoming shot/utility/objective action in look-ahead buffer when currently watching quiet play.
@@ -587,8 +557,8 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
     existingScore < 7.0 &&
     sinceCut >= 0.4;
 
-  const bestPredictsFight = predictsDirectorFight(best.player, snapshot);
-  const predictiveCut = best.player.id !== existing.id && bestPredictsFight && !predictsDirectorFight(existing, snapshot)
+  const bestPredictsFight = predictsDirectorFight(best.player, snapshot, map);
+  const predictiveCut = best.player.id !== existing.id && bestPredictsFight && !predictsDirectorFight(existing, snapshot, map)
     // A quiet subject can be left at once for a fight; a subject already in one keeps the shot a little longer.
     && sinceCut >= (existingScore < 3 ? DIRECTOR_PREDICTIVE_CUT_INTERVAL : 1);
   const staleRotate = sinceCut > 3.6 && existingScore < 3.6 && (best.score > existingScore + 0.18 || (sinceCut > 4.2 && best.score > existingScore - 0.12));
@@ -608,7 +578,7 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
   }
 
   const activeExchange = snapshot.time - existing.lastShot < 0.85 || existing.action === 'Engaging' || existing.action === 'Trading';
-  if (activeExchange && predictsDirectorFight(existing, snapshot)) {
+  if (activeExchange && predictsDirectorFight(existing, snapshot, map)) {
     state.fightLockId = existing.id;
     state.fightLockUntil = snapshot.time + DIRECTOR_FIGHT_LOCK_DURATION;
   }
@@ -621,6 +591,7 @@ export function chooseDirectorCameraMode(
   snapshot: LiveSnapshot,
   state: DirectorState,
   preview?:LiveSnapshot,
+  map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa'),
 ): Exclude<LiveCameraMode, 'director'> {
   if (snapshot.phase === 'freeze') {
     return 'third';
@@ -634,61 +605,71 @@ export function chooseDirectorCameraMode(
     return withinKillBeat || postFight ? 'first' : 'cinematic';
   }
   // The last seconds of a bomb nobody can defuse: a third-person frame shows the blast and the runners.
-  if (directorBombFinaleSubject(snapshot)?.id === followed.id) return 'third';
+  if (directorBombFinaleSubject(snapshot, map)?.id === followed.id) return 'third';
 
-  const fights=simultaneousFights(snapshot,preview);
-  const multiple=fights.length>=2&&distance(fights[0],fights[1])>10&&distance(fights[0],fights[1])<58;
-  const newEpisode=multiple&&!state.wideEpisodeActive;
-  if(multiple){state.wideEpisodeActive=true;state.wideQuietSince=undefined;}
-  else{
-    state.wideQuietSince??=snapshot.time;
-    if(snapshot.time-state.wideQuietSince>=DIRECTOR_WIDE_RESET_DELAY)state.wideEpisodeActive=false;
-  }
-  const alive=snapshot.players.filter(p=>p.hp>0);
-  const clutch=(['blue','red'] as const).some(team=>alive.filter(p=>p.team===team).length<=1);
-  const imminentKill=preview?.events.some(event=>event.kind==='kill'&&event.time>snapshot.time&&event.time<=snapshot.time+1.05);
-  const killBeat=snapshot.time>=state.lastKillCutAt&&snapshot.time-state.lastKillCutAt<=DIRECTOR_POST_KILL_BEAT;
-  const closeCoverage=clutch||imminentKill||killBeat||followed.channel>0||followed.action==='Defusing';
-  if(multiple&&!closeCoverage&&state.widePoints&&snapshot.time<(state.wideUntil??0)){
-    state.widePoints=fights.flatMap(fight=>fight.points);
-    return 'tactical';
-  }
-  // The deadline belongs to the cut, never to the latest frame of combat.
-  // A continuing fight cannot restart the overview after its deadline/cooldown.
-  state.wideUntil=0;state.widePoints=undefined;
-  if(newEpisode&&!closeCoverage&&snapshot.time>=(state.wideCooldownUntil??0)){
-    state.wideUntil=snapshot.time+DIRECTOR_WIDE_DURATION;
-    state.wideCooldownUntil=state.wideUntil+DIRECTOR_WIDE_COOLDOWN;
-    state.widePoints=fights.flatMap(fight=>fight.points);
-    return 'tactical';
-  }
   if(preview?.events.some(event=>event.kind==='kill'&&event.actorId===followed.id&&event.time>snapshot.time&&event.time<=snapshot.time+1.05))return 'first';
-  const recentShot = snapshot.time - followed.lastShot < 2.2;
-  const activeCombatAction =
-    followed.action === 'Engaging' ||
-    followed.action === 'Peeking' ||
-    followed.action === 'Clearing' ||
-    followed.action === 'Trading' ||
-    followed.action === 'Flanking' ||
-    followed.action === 'Retaking' ||
-    followed.action === 'Defusing' ||
-    followed.action === 'Holding' ||
-    followed.action === 'Holding post-plant';
+  return chooseDirectorPlayerView(followed, snapshot, state, map, preview);
+}
 
-  const map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa');
-  const followedEyeY = (followed.crouch ? 1.08 : 1.6) + (followed.jumpY ?? map.terrain.groundHeight(followed));
-  const enemies = snapshot.players.filter((e) => e.hp > 0 && e.team !== followed.team);
-  const hasSightline = enemies.some((e) => distance(followed, e) < 38 && map.sightline(followed, e, followedEyeY, (e.crouch ? 1.08 : 1.6) + (e.jumpY ?? map.terrain.groundHeight(e))));
-  const previewDuel = preview?.events.some((event) => event.kind === 'kill' && (event.actorId === followed.id || event.targetId === followed.id) && event.time > snapshot.time && event.time <= snapshot.time + 1.4)
-    || preview?.shots?.some((shot) => shot.actorId === followed.id && shot.time > snapshot.time && shot.time <= snapshot.time + 0.9);
-  const imminentContact = Boolean(previewDuel) || enemies.some((e) => distance(followed, e) < 12.5);
-  const recentThrow = followed.throwAt !== undefined && snapshot.time - followed.throwAt < 1.1;
-  const scopedOrUtility = followed.scopeState === 'scoped' || Boolean(followed.utilityPrep) || recentThrow;
+/** A cut back to third person waits for this much quiet, and neither view is left sooner than its shortest shot. */
+const DIRECTOR_QUIET_BEFORE_THIRD = 1.3;
+const DIRECTOR_SHORTEST_FIRST = 1.8;
+const DIRECTOR_SHORTEST_THIRD = 1.4;
+/** A chase camera nearer than this shows the back of a head, and one facing a wall nearer than this shows a wall. */
+const DIRECTOR_CHASE_ROOM = 0.95;
+const DIRECTOR_CHASE_VIEW = 2.6;
 
-  if (preview || recentShot || hasSightline || activeCombatAction || imminentContact || scopedOrUtility) {
-    return 'first';
-  }
-  return 'third';
+/** Whether the chase camera has room behind this player and something to look at ahead. */
+function chaseHasRoom(player: LivePlayer, map: LiveMapRuntime): boolean {
+  const pose = computeThirdPersonCameraPose(player, map);
+  if (Math.hypot(pose.position.x - player.x, pose.position.z - player.z) < DIRECTOR_CHASE_ROOM) return false;
+  const eye = (player.crouch ? 1.08 : 1.6) + (player.jumpY ?? map.terrain.groundHeight(player));
+  const ahead = { x: player.x + Math.sin(player.yaw) * DIRECTOR_CHASE_VIEW, z: player.z + Math.cos(player.yaw) * DIRECTOR_CHASE_VIEW, level: player.level };
+  return map.sightline(player, ahead, eye, eye);
+}
+
+/**
+ * First person for a fight and the moments that lead into it; third person for moving, holding and waiting. The look-ahead
+ * says when a fight is coming, so the cut to first person lands before the first shot. It must never stand in for a reason
+ * by existing: the broadcast always passes one, and `if (preview) return 'first'` hid third person from AUTO entirely.
+ */
+function chooseDirectorPlayerView(followed: LivePlayer, snapshot: LiveSnapshot, state: DirectorState, map: LiveMapRuntime, preview?: LiveSnapshot): 'first' | 'third' {
+  const now = snapshot.time, soon = (time: number, within: number) => time > now && time <= now + within;
+  const shootsSoon = preview?.shots?.some((shot) => shot.actorId === followed.id && soon(shot.time, 0.9)) ?? false;
+  const duelSoon = preview?.events.some((event) => event.kind === 'kill' && (event.actorId === followed.id || event.targetId === followed.id) && soon(event.time, 1.4)) ?? false;
+  const throwsSoon = preview?.events.some((event) => event.kind === 'utility' && event.actorId === followed.id && soon(event.time, 0.9)) ?? false;
+  const fighting = now - followed.lastShot < 1.6 || followed.action === 'Engaging' || followed.action === 'Peeking' || followed.action === 'Trading' || followed.action === 'Defusing';
+  // Going looking for a fight reads better through the player's eyes than from behind.
+  const hunting = /^(clear|retak|flank|respond|crouch-swing|ferrari|jiggle|shoulder|walking quietly|settling to)/i.test(followed.action);
+  const holding = /^holding(?! outside)/i.test(followed.action);
+  const recentThrow = followed.throwAt !== undefined && now - followed.throwAt < 1.1;
+  const handsBusy = followed.scopeState === 'scoped' || followed.scopeState === 'raising' || Boolean(followed.utilityPrep) || recentThrow || followed.blinded > 0.15;
+  const eye = (p: LivePlayer) => (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? map.terrain.groundHeight(p));
+  const enemyInView = snapshot.players.some((e) => {
+    if (e.hp <= 0 || e.team === followed.team) return false;
+    const range = distance(followed, e);
+    if (range < 22 || (holding && range < 38)) return true;
+    if (range > 38) return false;
+    const toward = (e.x - followed.x) * Math.sin(followed.yaw) + (e.z - followed.z) * Math.cos(followed.yaw);
+    return toward > range * 0.26 && map.sightline(followed, e, eye(followed), eye(e));
+  });
+  const action = shootsSoon || duelSoon || throwsSoon || fighting || hunting || handsBusy || enemyInView;
+  if (action) state.actionAt = now;
+  const newSubject = state.viewOf !== followed.id || state.view === undefined;
+  if (newSubject || now - (state.roomAt ?? -100) >= 0.2 || now < (state.roomAt ?? 0)) { state.room = chaseHasRoom(followed, map); state.roomAt = now; }
+  // Cramped for half a second, a chase shot is over; a passing corner is not a reason to cut.
+  if (state.room) state.crampedAt = undefined; else state.crampedAt ??= now;
+  const cramped = !state.room && now - state.crampedAt! >= 0.4;
+  let view: 'first' | 'third' = state.view ?? 'third';
+  if (newSubject) { view = action || !state.room ? 'first' : 'third'; state.crampedAt = undefined; }
+  else if (view === 'third' && cramped && now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_THIRD * 0.6) view = 'first';
+  else if (view === 'third') {
+    // A shot or a duel is never missed for the sake of the shot length.
+    if (action && (shootsSoon || duelSoon || fighting || now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_THIRD)) view = 'first';
+  } else if (!action && state.room && now - (state.actionAt ?? -100) >= DIRECTOR_QUIET_BEFORE_THIRD && now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_FIRST) view = 'third';
+  if (newSubject || view !== state.view) state.viewAt = now;
+  state.view = view; state.viewOf = followed.id;
+  return view;
 }
 
 export function evaluateBroadcastDirector(
@@ -697,6 +678,7 @@ export function evaluateBroadcastDirector(
   mode: LiveCameraMode,
   selectedId: string,
   preview?:LiveSnapshot,
+  map = getLiveMapRuntime(snapshot.mapId ?? 'fontessa'),
 ): DirectorDecision {
   if (snapshot.time < state.cutAt - 0.5 || (snapshot.round === 1 && state.round > 1)) {
     resetForNewMatch(state, snapshot);
@@ -709,9 +691,9 @@ export function evaluateBroadcastDirector(
     state.fightLockUntil = -100;
     state.bombPlantSettledUntil = -100;
     state.lastBombStatus = snapshot.bomb.status;
-    state.wideUntil=0;state.widePoints=undefined;state.wideCooldownUntil=0;state.wideEpisodeActive=false;state.wideQuietSince=undefined;
     state.lastPhase = snapshot.phase;
     state.lastFollowedTeam = undefined;
+    state.view = undefined; state.viewOf = undefined; state.viewAt = undefined; state.actionAt = undefined; state.roomAt = undefined; state.crampedAt = undefined;
   } else if (state.lastPhase && state.lastPhase !== snapshot.phase) {
     if (snapshot.phase === 'live') {
       state.cutAt = -100;
@@ -723,14 +705,14 @@ export function evaluateBroadcastDirector(
   }
 
   syncDirectorKillEvents(snapshot, state);
-  const rawPip = selectBombPlantPip(snapshot, state);
+  const rawPip = selectBombPlantPip(snapshot, state, map);
 
   const players = snapshot.players;
   const alive = players.filter((p) => p.hp > 0);
 
   let followed: LivePlayer;
   if (mode === 'director') {
-    followed = pickDirectorFollowedPlayer(snapshot, state,preview);
+    followed = pickDirectorFollowedPlayer(snapshot, state, map, preview);
   } else {
     const selectedPlayer = players.find((p) => p.id === selectedId);
     followed =
@@ -742,9 +724,7 @@ export function evaluateBroadcastDirector(
   state.lastFollowedAtById[followed.id] = snapshot.time;
   state.lastFollowedTeam = followed.team;
 
-  if(mode!=='director')state.wideUntil=0;
-  if(mode==='tactical')state.widePoints=simultaneousFights(snapshot,preview).flatMap(fight=>fight.points);
-  const effectiveMode = mode === 'director' ? chooseDirectorCameraMode(followed, snapshot, state,preview) : mode;
+  const effectiveMode = mode === 'director' ? chooseDirectorCameraMode(followed, snapshot, state,preview,map) : mode;
   // Never display Bomb Plant PIP when the main camera is already following the bomb planter.
   const pip = rawPip.active && rawPip.planterId && followed.id === rawPip.planterId && (effectiveMode === 'first' || effectiveMode === 'third')
     ? { ...rawPip, active: false }
@@ -754,7 +734,6 @@ export function evaluateBroadcastDirector(
     followedId: followed.id,
     effectiveMode,
     pip,
-    engagements:effectiveMode==='tactical'?state.widePoints:undefined,
   };
 }
 
@@ -848,23 +827,6 @@ export function computeFreezeShowcasePose(
   return computeThirdPersonCameraPose(player, runtime);
 }
 
-/** Oblique coverage fitted to the two exchanges, with space reserved for the HUD. */
-export function computeTacticalCameraPose(
-  points: readonly { x: number; z: number }[],
-  aspect: number,
-  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
-): CameraPose {
-  const minX = Math.min(...points.map((p) => p.x)) - 7, maxX = Math.max(...points.map((p) => p.x)) + 7;
-  const minZ = Math.min(...points.map((p) => p.z)) - 8, maxZ = Math.max(...points.map((p) => p.z)) + 8;
-  const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2;
-  const half = Math.max((maxX - minX) / 2 / Math.max(.6, aspect), (maxZ - minZ) * .43 + 3) * 1.22;
-  const range = half / Math.tan(.49);
-  const baseY = runtime.id === 'fontessa' || points.length === 0
-    ? 0
-    : points.reduce((sum, p) => sum + runtime.terrain.groundHeight(p), 0) / points.length;
-  return { position: { x, y: baseY + 1.6 + range * .85, z: z - range * .53 }, target: { x, y: baseY + 1.6, z }, fov: .98 };
-}
-
 export function computeOverviewCameraPose(
   aspect = 16 / 9,
   runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
@@ -881,15 +843,19 @@ export function computeOverviewCameraPose(
   const bounds = runtime.definition.bounds;
   const safeAspect = Math.max(.35, aspect);
   const tanHalf = Math.tan(overview.fov * .5);
-  let y = Math.max(
-    overview.position.y,
-    (Math.max(runtime.definition.depth * .54, (runtime.definition.width * .52) / safeAspect) * 1.14) / tanHalf,
-  );
-  // Fit all eight map bounding-box corners cleanly inside the frustum across landscape & portrait canvases.
-  for (let pass = 0; pass < 3; pass++) {
-    const fx = overview.target.x - overview.position.x;
-    const fy = overview.target.y - y;
-    const fz = overview.target.z - overview.position.z;
+  const offX = overview.position.x - overview.target.x;
+  const offY = overview.position.y - overview.target.y;
+  const offZ = overview.position.z - overview.target.z;
+  let scale = 1;
+  // Scale uniformly along the view ray so the isometric pitch and azimuth stay constant across all aspect ratios
+  // while fitting all eight map bounding-box corners cleanly inside the frustum.
+  for (let pass = 0; pass < 4; pass++) {
+    const px = overview.target.x + offX * scale;
+    const py = overview.target.y + offY * scale;
+    const pz = overview.target.z + offZ * scale;
+    const fx = overview.target.x - px;
+    const fy = overview.target.y - py;
+    const fz = overview.target.z - pz;
     const fl = Math.hypot(fx, fy, fz) || 1;
     const fux = fx / fl, fuy = fy / fl, fuz = fz / fl;
     const rLen = Math.hypot(fuz, -fux) || 1;
@@ -899,7 +865,7 @@ export function computeOverviewCameraPose(
     for (const bx of [bounds.minX, bounds.maxX]) {
       for (const bz of [bounds.minZ, bounds.maxZ]) {
         for (const by of [0, 8]) {
-          const vx = bx - overview.position.x, vy = by - y, vz = bz - overview.position.z;
+          const vx = bx - px, vy = by - py, vz = bz - pz;
           const depth = Math.max(1, vx * fux + vy * fuy + vz * fuz);
           const half = depth * tanHalf;
           maxRatio = Math.max(
@@ -910,14 +876,14 @@ export function computeOverviewCameraPose(
         }
       }
     }
-    if (maxRatio <= .92) break;
-    y = overview.target.y + (y - overview.target.y) * (maxRatio / .9);
+    if (maxRatio <= .965 && pass > 0) break;
+    scale *= Math.max(.5, maxRatio / .955);
   }
   return {
     position: {
-      x: overview.position.x,
-      y,
-      z: overview.position.z,
+      x: overview.target.x + offX * scale,
+      y: overview.target.y + offY * scale,
+      z: overview.target.z + offZ * scale,
     },
     target: { ...overview.target },
     fov: overview.fov,

@@ -8,7 +8,7 @@ import {freshFpsExhibitionSeed} from './fps/fpsExhibitionSeed.ts';
 import {recordFpsOpponentPattern,knownFpsTendency} from './fps/fpsOpponentPatterns.ts';
 import {launchLiveGrenade,predictLiveGrenade,stepLiveGrenade,LIVE_UTILITY_RULES} from './fps/fpsLiveGrenades.ts';
 import {liveShotSpeedLimit,advanceLiveJump,LIVE_JUMP_VELOCITY} from './fps/fpsLiveMovement.ts';
-import {liveWalkable,findLivePath,distance,LIVE_FPS_MAP,LIVE_ACTOR_RADIUS} from './fps/fpsLiveMap.ts';
+import {liveWalkable,findLivePath,distance,FONTESSA_MAP_RUNTIME,LIVE_FPS_MAP,LIVE_ACTOR_RADIUS} from './fps/fpsLiveMap.ts';
 import {segmentHitsWall} from './fps/fpsSpatialWorld.ts';
 import {createLiveRoutePlanner,assignLiveObjective} from './fps/fpsLivePlanning.ts';
 import {liveOrderActive} from './fps/fpsLiveTactics.ts';
@@ -56,8 +56,10 @@ test('fresh pressure cancels a quiet CT scout order before its timer expires',()
   sim.informationOrders.blue={mode:'probe',responders:[allies[1].id,allies[2].id],point:{x:-19,z:9},until:sim.time+15,strength:0,reason:'Check quiet space'};
   sim.observeIntel(caller,{...contact(1),observed:sim.time,confidence:.7},false);
   sim.callFromInformation(caller,allies);
-  assert.equal(sim.informationOrders.blue.mode,'watch');
-  assert.equal(sim.informationOrders.blue.responders.length,0);
+  // Since 2026-11-21 the caller scores options; the old `watch` mode (intent text only) is gone. The
+  // invariant: the scouts are recalled at once, and at most one proportionate supporter moves.
+  assert.notEqual(sim.informationOrders.blue.mode,'probe');
+  assert.ok(sim.informationOrders.blue.responders.length<=1);
 });
 
 test('a defuser with no current threat commits instead of automatically faking',()=>{
@@ -195,6 +197,14 @@ test('approaches and objective roles use the route around the civic clock tower 
   assert.equal(assignLiveObjective(actors,position).id,'reachable');
   assert.equal(assignLiveObjective(actors,position,12,true).id,'reachable');
   assert.equal(assignLiveObjective(actors,position,10,true),undefined);
+  const routed=[];
+  const runtime={...FONTESSA_MAP_RUNTIME,findPath:(from,to)=>{
+    routed.push({x:from.x,z:from.z});
+    return FONTESSA_MAP_RUNTIME.findPath(from,to);
+  }};
+  const distant={x:0,z:-20,id:'distant',slot:2,kit:false,channel:0};
+  assert.deepEqual(assignLiveObjective([distant,...actors],position,40,true,runtime),assignLiveObjective(actors,position,40,true));
+  assert.deepEqual(routed,[behindWall,open],'Check the close detour but skip a route that cannot win');
 });
 
 test('unreachable approaches cannot survive commitment and assigned teammate goals spread an advance',()=>{
@@ -222,6 +232,10 @@ test('objective election preserves a viable active channel and includes kits and
   assert.equal(assignLiveObjective([kit,{...channeler,channel:0}],target,6,true).id,'kit');
   assert.equal(assignLiveObjective([kit,channeler],target,2,true),undefined);
   assert.equal(assignLiveObjective([{...kit,x:target.x+1}],target,5,true).seconds,5,'A player already in interaction range need not reach the exact centre');
+  assert.equal(assignLiveObjective([{...kit,id:'z'},{...kit,id:'a',slot:1},{...kit,id:'b'}],target,5,true).id,'b');
+  const outsideMap={x:FONTESSA_MAP_RUNTIME.definition.bounds.clampMaxX+10,z:target.z};
+  const safe=FONTESSA_MAP_RUNTIME.safePoint(outsideMap);
+  assert.equal(assignLiveObjective([{...kit,...safe}],outsideMap,5,true).seconds,5,'Use the snapped route endpoint for the travel bound');
 });
 
 test('a defender without a kit keeps covering a teammate who can still finish the defuse',()=>{

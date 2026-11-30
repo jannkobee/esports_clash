@@ -23,7 +23,7 @@ export function AuthenticationPage({ mode }: { mode: 'sign-in' | 'register' }) {
     if (registering && password !== confirmation) { setError('Your passwords do not match.'); return; }
     setBusy(true); setError('');
     try {
-      const input = { email: email.trim(), password, device_name: 'Hexatrick web client' };
+      const input = { email: email.trim(), password, device_name: 'Hexafrags web client' };
       const session = registering ? await registerCloudAccount({ ...input, name: name.trim(), password_confirmation: confirmation }) : await loginCloudAccount(input);
       persistApiSession(session);
       window.location.hash = authenticationDestination();
@@ -32,9 +32,9 @@ export function AuthenticationPage({ mode }: { mode: 'sign-in' | 'register' }) {
   }
 
   return <section className="auth-page public-container">
-    <div className="auth-introduction"><a className="public-text-link" href="#welcome"><ArrowLeft size={15} /> Back to Hexatrick</a><p className="public-eyebrow">{registering ? 'A new club. Your call.' : 'Your club is waiting'}</p><h1>{registering ? <>Every club starts<br />with a manager.</> : <>Back for the<br /><span>next matchday.</span></>}</h1><p>{registering ? 'Create your manager account, then make the club yours. Your starter roster gives you a place to begin.' : 'Sign in to set your lineup, follow your fixtures, and take care of the team you are building.'}</p><ul>{['A name, crest, and kit of your own', 'Fixtures that start on a real schedule', 'One account across your entire club'].map(text => <li key={text}><Check size={16} />{text}</li>)}</ul></div>
+    <div className="auth-introduction"><a className="public-text-link" href="#welcome"><ArrowLeft size={15} /> Back to Hexafrags</a><p className="public-eyebrow">{registering ? 'A new club. Your call.' : 'Your club is waiting'}</p><h1>{registering ? <>Every club starts<br />with a manager.</> : <>Back for the<br /><span>next matchday.</span></>}</h1><p>{registering ? 'Create your manager account, then make the club yours. Your starter roster gives you a place to begin.' : 'Sign in to set your lineup, follow your fixtures, and take care of the team you are building.'}</p><ul>{['A name, crest, and kit of your own', 'Fixtures that start on a real schedule', 'One account across your entire club'].map(text => <li key={text}><Check size={16} />{text}</li>)}</ul></div>
     <div className="auth-card">
-      <p className="public-eyebrow">Manager account</p><h2>{registering ? 'Create your account' : 'Welcome back'}</h2><p>{registering ? 'Already a manager?' : 'New to Hexatrick?'} <a href={registering ? '#sign-in' : '#register'}>{registering ? 'Sign in' : 'Create an account'}</a></p>
+      <p className="public-eyebrow">Manager account</p><h2>{registering ? 'Create your account' : 'Welcome back'}</h2><p>{registering ? 'Already a manager?' : 'New to Hexafrags?'} <a href={registering ? '#sign-in' : '#register'}>{registering ? 'Sign in' : 'Create an account'}</a></p>
       {!isCloudPersistenceConfigured() && <p className="auth-error" role="status">Accounts are unavailable while the club server is disconnected.</p>}
       <form onSubmit={submit} aria-busy={busy}>
         {error && <p ref={errorRef} tabIndex={-1} role="alert" className="auth-error">{error}</p>}

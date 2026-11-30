@@ -125,6 +125,31 @@
 .tactics label.tactics-field { display: grid; color: inherit; font-size: inherit; }
 .tactics label.tactics-field select { margin-top: 0; min-height: 34px; }
 
+/* The club's tactics editor follows the roster's flat surfaces and compact controls. */
+#tactical-system .tactics { border-radius: var(--hx-radius-md); }
+#tactical-system .tactics-head h3 { font-size: 18px; font-weight: 650; }
+#tactical-system .tactics-progress { padding: 0; border: 0; background: transparent; }
+#tactical-system .tactics-preset-tile { min-height: 64px; padding-right: 12px; border-radius: var(--hx-radius-sm); }
+#tactical-system .tactics-preset-tile:hover { transform: none; }
+#tactical-system .tactics-preset-tile.is-active { background: var(--cm-bg-panel-alt); box-shadow: none; }
+#tactical-system .tactics-preset-tile__icon { width: 28px; height: 28px; border-radius: 4px; background: transparent; }
+#tactical-system .tactics-preset-tile__bars { display: none; }
+#tactical-system .tactics-plan-pill { padding: 0; border: 0; background: transparent; color: var(--cm-text-muted); }
+#tactical-system .tactics-dials { column-gap: 24px; }
+#tactical-system .tactics-dial { padding: 12px 0; border: 0; border-bottom: 1px solid var(--cm-border); border-radius: 0; background: transparent; }
+#tactical-system .tactics-order { padding: 12px 0; border: 0; border-bottom: 1px solid var(--cm-border); border-radius: 0; background: transparent; }
+#tactical-system .tactics-diagnostics { border-radius: var(--hx-radius-sm); background: transparent; }
+#tactical-system .tactics-board__field { border-color: var(--cm-border); border-radius: var(--hx-radius-md); background: var(--cm-bg-canvas); }
+#tactical-system .tactics-board__panel { border-radius: var(--hx-radius-md); }
+#tactical-system .tactics-board__sides button[aria-selected='true'] { box-shadow: none; }
+#tactical-system .board-node { animation: none; }
+#tactical-system .board-node__ring { animation: none; box-shadow: none; }
+#tactical-system .board-node.is-filled .board-node__ring { background: var(--cm-bg-panel); }
+#tactical-system .board-node.is-picking .board-node__ring,
+#tactical-system .board-node.is-over .board-node__ring { border-color: var(--hx-accent); box-shadow: 0 0 0 2px var(--hx-accent); }
+#tactical-system .board-pick__fit i.is-best { box-shadow: none; }
+#tactical-system .tactics-actions { background: var(--cm-bg-panel); backdrop-filter: none; border-radius: 0 0 var(--hx-radius-md) var(--hx-radius-md); }
+
 @media (max-width: 1180px) {
   .tactics-order { grid-template-columns: minmax(0, 1fr) auto; }
   .tactics-order__training, .tactics-order__fit { grid-column: span 1; }

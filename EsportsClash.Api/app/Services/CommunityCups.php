@@ -85,7 +85,7 @@ class CommunityCups
                 DB::table('community_cup_invitations')->updateOrInsert(['week_id'=>$weekId,'club_id'=>$clubId],['tier'=>$tier,'status'=>'assigned','tournament_id'=>$event->id,'created_at'=>now(),'updated_at'=>now()]);
                 app(ClubOffice::class)->notify($clubId,'community:'.$weekId.':pod','competition','Your weekly cup is ready','Your tier-based cup field is confirmed. Fixture times are published by the server, subject to official recovery and calendar availability.',['type'=>'route','route'=>'play?community=cups']);
             }
-            \App\Jobs\ProcessCompetitionEdition::dispatch($event->id)->afterCommit();
+            DB::afterCommit(fn () => \App\Jobs\ProcessCompetitionEdition::dispatch($event->id));
             return true;
         },3);
     }

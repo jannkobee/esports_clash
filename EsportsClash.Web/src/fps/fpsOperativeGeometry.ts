@@ -294,6 +294,86 @@ export function createOperativeTorso(name: string, scene: Scene, height: number,
   return MeshBuilder.CreateLathe(name, { shape: profile.map(([r, y]) => new Vector3(Math.max(1e-4, r), y, 0)), tessellation: 28, updatable: true, closed: true }, scene);
 }
 
+/** Tailored cross sections in the torso pivot. Each ring gives height, half-width and half-depth in metres. */
+export function createOperativeGarment(name: string, scene: Scene, cut: 'carrier' | 'jacket' | 'suit'): Mesh {
+  const carrier = cut === 'carrier';
+  const rings = carrier ? [
+    [-.014,.145,.105], [.004,.164,.115], [.082,.172,.126], [.165,.169,.128],
+    [.202,.143,.122], [.247,.101,.105], [.255,.093,.095],
+  ] : [
+    [cut === 'suit' ? -.30 : -.245,.163,.112], [-.215,.161,.112], [-.16,.15,.108],
+    [-.10,.145,.102], [-.05,.154,.10], [.01,.158,.098],
+  ];
+  const mesh = MeshBuilder.CreateLathe(name, {
+    shape: rings.map(([y,width]) => new Vector3(width,y,0)), tessellation:32,
+    cap: Mesh.CAP_ALL, updatable:true,
+  }, scene);
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  for (let i=0; i<positions.length; i+=3) {
+    const y=positions[i+1], ring=rings.find(r=>Math.abs(r[0]-y)<1e-5)!;
+    const theta=Math.atan2(positions[i+2],positions[i]);
+    const radius=Math.hypot(positions[i],positions[i+2]);
+    if (radius<1e-6) continue;
+    const x=Math.cos(theta), z=Math.sin(theta);
+    if (carrier) {
+      // A broad sternum and flat back, chamfered up to the collar to leave both shoulders free.
+      positions[i]=Math.sign(x)*Math.pow(Math.abs(x),.8)*ring[1];
+      positions[i+2]=Math.sign(z)*Math.pow(Math.abs(z),.68)*ring[2];
+    } else {
+      const drape=clamp01(-y/.23);
+      const pleat=.006*drape*Math.cos(7*theta+.9*drape);
+      positions[i]=x*(ring[1]+pleat);
+      positions[i+2]=z*(ring[2]+pleat);
+      positions[i+1]+=drape*drape*(.009*Math.sin(theta*3)+.025*Math.max(0,z)**8);
+    }
+  }
+  recomputeNormalsAndRefresh(mesh,positions,mesh.getIndices()!);
+  return mesh;
+}
+
+/** A continuous strip wrapped at the neck, with the loose front edge draping onto the chest. */
+export function createOperativeScarf(name: string, scene: Scene): Mesh {
+  const shape:Vector3[]=[];
+  for(let i=0;i<=12;i++){
+    const t=i/12;
+    shape.push(new Vector3(.45+.045*Math.sin(Math.PI*t)+.02*Math.cos(t*Math.PI*6),t-.5,0));
+  }
+  const mesh=MeshBuilder.CreateLathe(name,{shape,tessellation:32,updatable:true,cap:Mesh.CAP_ALL},scene);
+  const points=mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const colors:number[]=[];
+  for(let i=0;i<points.length;i+=3){
+    const theta=Math.atan2(points[i+2],points[i]);
+    const t=clamp01(points[i+1]+.5);
+    const front=Math.max(0,Math.sin(theta+.24))**4;
+    const drape=front*(1-t)**2;
+    points[i+1]+=.07*Math.cos(theta*2+t*3)-.82*drape;
+    points[i+2]+=.20*drape;
+    const shade=.82+.1*Math.cos(t*6*Math.PI+.6*Math.cos(theta));
+    colors.push(shade,shade,shade,1);
+  }
+  recomputeNormalsAndRefresh(mesh,points,mesh.getIndices()!);
+  mesh.setVerticesData(VertexBuffer.ColorKind,colors);
+  return mesh;
+}
+
+/** Compressed cloth at a joint forms diagonal ridges and shadowed valleys around the existing limb. */
+export function shapeOperativeCloth(mesh: Mesh, height: number, side: number, fullness: number): void {
+  const positions=mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const colors:number[]=[];
+  for(let i=0;i<positions.length;i+=3){
+    const x=positions[i],z=positions[i+2],t=clamp01(.5+positions[i+1]/height);
+    const theta=Math.atan2(z,side*x);
+    const bias=.09*Math.cos(theta)+.04*Math.sin(2*theta);
+    const fold=bump(t+bias,.23,.14)-.60*bump(t+bias,.36,.09)+.65*bump(t-bias,.65,.12);
+    const scale=1+fullness*(.38*Math.sin(Math.PI*t)+fold);
+    positions[i]*=scale;positions[i+2]*=scale;
+    const shade=.94+.06*fold;
+    colors.push(shade,shade,shade,1);
+  }
+  recomputeNormalsAndRefresh(mesh,positions,mesh.getIndices()!);
+  mesh.setVerticesData(VertexBuffer.ColorKind,colors);
+}
+
 /**
  * Anatomically sculpted 3D human cranium and face: rounded parietal dome, occipital back curve,
  * defined jawline & chin projection, zygomatic cheekbones, slight temple hollows, brow ridge & eye sockets.

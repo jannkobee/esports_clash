@@ -27,6 +27,13 @@ export interface LiveInformationOrder {
   issuedAt?:number;callerId?:string;point?:FpsPoint;
   executePhase?:'regroup'|'utility'|'breach';phaseAt?:number;smokesSent?:number;flashSent?:boolean;flashesSent?:number;flashPhaseAt?:number;breachAt?:number;
   smokeLineupOrder?:string[];smokeLineupDone?:string[];
+  quickEntry?:boolean;
+  executeStyle?:'prepared'|'contact'|'fast'|'partial'|'staged';
+  executeReason?:string;
+  opportunityId?:string;
+  /** What the call rests on, so responders can weigh it without parsing the reason text. */
+  evidence?:'sighted'|'device'|'located'|'noise';
+  midSplitId?:string;
   entryId?:string;lanes?:Record<string,number>;nextUtilityAt?:number;
   setPiece?:string;
   utilityPlan?:LiveCallUtilityAssignment[];

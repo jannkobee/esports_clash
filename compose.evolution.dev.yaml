@@ -146,7 +146,7 @@ services:
     cpus: 1
 
   match-worker:
-    image: teamfight-online-worker:fps-identity-v3-20261110
+    image: teamfight-online-worker:fps-live-v5-20261120
     mem_limit: 3g
     memswap_limit: 4g
     build:

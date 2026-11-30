@@ -5,6 +5,7 @@ import type { FpsTeamId } from './fpsTypes.ts';
 
 /** Shared gameplay facts consumed by both physics and the local utility planner. */
 export const LIVE_UTILITY_RULES=Object.freeze({smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:38,flashRadius:13,flashFacingDuration:2.2,flashTurnedDuration:.45,gravity:18});
+export const LIVE_GRENADE_GROUND_BOUNCE=Object.freeze({verticalRetention:.3,horizontalRetention:.68});
 
 /** Verified Counter-Strike 2 utility detonation timers and rest thresholds (in seconds). */
 export const LIVE_UTILITY_FUSES=Object.freeze({
@@ -100,6 +101,34 @@ export function launchLiveGrenade(
   return base;
 }
 
+/**
+ * A grenade thrown by a person along their view (exhibition control): the style's throw speed along the
+ * look direction, lifted a little above the crosshair as in CS, plus the thrower's momentum. Flight,
+ * bounces and fuses are exactly those of every other grenade; there is no planned target.
+ */
+export function launchLiveGrenadeFromView(
+  id: number, kind: LiveGrenadeKind, actorId: string, team: FpsTeamId,
+  from: FpsPoint, height: number, yaw: number, pitch: number, now: number,
+  throwStyle: LiveThrowStyle = 'standard', momentum: FpsPoint = { x: 0, z: 0 },
+  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+): LiveGrenade {
+  const phys = LIVE_THROW_PHYSICS[throwStyle] ?? LIVE_THROW_PHYSICS.standard;
+  const elevation = Math.max(-1.4, Math.min(1.4, pitch + (throwStyle === 'underhand' ? .05 : .12)));
+  const horizontal = Math.cos(elevation) * phys.speed;
+  const base: LiveGrenade = {
+    id, kind, actorId, team, x: from.x, y: height, z: from.z, level: from.level,
+    vx: Math.sin(yaw) * horizontal + momentum.x * phys.momentumScale,
+    vz: Math.cos(yaw) * horizontal + momentum.z * phys.momentumScale,
+    vy: Math.sin(elevation) * phys.speed,
+    releaseAt: now, detonateAt: now, coordinated: false, throwStyle,
+  };
+  if (kind === 'flash') base.detonateAt = now + LIVE_UTILITY_FUSES.flashFuse;
+  else if (kind === 'he') base.detonateAt = now + LIVE_UTILITY_FUSES.heFuse;
+  else if (kind === 'incendiary') base.detonateAt = resolveFireDetonationTime(base, runtime);
+  else base.detonateAt = resolveSmokeDetonationTime(base, runtime);
+  return base;
+}
+
 /** Detect downward contact with a walkable floor or horizontal solid top (vertical walls bounce instead). */
 export function grenadeHitHorizontalSurface(
   before: Pick<LiveGrenade, 'x' | 'y' | 'z' | 'level' | 'vy'>,
@@ -179,7 +208,13 @@ export function stepLiveGrenade(g: LiveGrenade, dt: number, runtime: LiveMapRunt
     }
   }
   const floor = runtime.terrain.floorAt(g, g.y) + .09;
-  if (g.y < floor) { g.y = floor; g.vy = Math.abs(g.vy) * .3; g.vx *= .68; g.vz *= .68; if (g.vy < .8) g.vy = 0; }
+  if (g.y < floor) {
+    g.y = floor;
+    g.vy = Math.abs(g.vy) * LIVE_GRENADE_GROUND_BOUNCE.verticalRetention;
+    g.vx *= LIVE_GRENADE_GROUND_BOUNCE.horizontalRetention;
+    g.vz *= LIVE_GRENADE_GROUND_BOUNCE.horizontalRetention;
+    if (g.vy < .8) g.vy = 0;
+  }
   if (runtime.terrain.upperArea(g) && g.y >= runtime.terrain.groundHeight({ ...g, level: 'upper' }) - .15) {
     g.level = 'upper';
   } else if (runtime.terrain.canalArea(g) && g.y < runtime.terrain.groundHeight({ ...g, level: undefined }) - .05) {

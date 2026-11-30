@@ -40,7 +40,7 @@ export function planLivePlant(from:FpsPoint,site:LivePlantSite,beliefs:readonly 
 }
 /** Minimum distance from the device for a post-plant hold (metres). */
 export const LIVE_POST_PLANT_OFF_DEVICE=3.5;
-export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint,slot:number,beliefs:readonly LiveIntelBelief[],occupied:readonly FpsPoint[],quality:number,cheeky=false,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,routePlanner?:(point:FpsPoint)=>LiveRoutePlan):{point:FpsPoint;watch:FpsPoint;reason:string} {
+export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint,slot:number,beliefs:readonly LiveIntelBelief[],occupied:readonly FpsPoint[],quality:number,cheeky=false,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,routePlanner?:(point:FpsPoint)=>LiveRoutePlan,recentDeathPoints:readonly FpsPoint[]=[]):{point:FpsPoint;watch:FpsPoint;reason:string} {
  const entrances=runtime.definition.tactical[site].retakeEntrances;
  const evidence=beliefs.filter(b=>b.age<8&&b.certainty>.4);
  const pressure=entrances.map((p,i)=>({p,i,w:evidence.reduce((n,b)=>n+b.certainty*Math.max(0,1-distance(b,p)/24),0)})).sort((a,b)=>b.w-a.w||a.i-b.i);
@@ -49,7 +49,9 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
  const extras=runtime.definition.tactical[site].postPlantCheeky;
  // Standing on the device is not a post-plant position: the planter's own spot (zero travel, perfect
  // view of the bomb) would otherwise always win and the planter would never leave it.
- const allCandidates=[...runtime.definition.tactical[site].postPlant,...(cheeky?extras:[]),from].map(p=>runtime.safePoint(p));
+ // Include complementary off-angles when a standard post-plant spot was recently died in.
+ const adaptOffAngle=cheeky||recentDeathPoints.some(d=>runtime.definition.tactical[site].postPlant.some(p=>distance(d,p)<4.8));
+ const allCandidates=[...runtime.definition.tactical[site].postPlant,...(adaptOffAngle?extras:[]),from].map(p=>runtime.safePoint(p));
  const offDevice=allCandidates.filter(p=>distance(p,bomb)>=LIVE_POST_PLANT_OFF_DEVICE);
  const candidates=offDevice.length?offDevice:allCandidates;
  const route=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime);
@@ -66,13 +68,66 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
   },0);
   const exposed=evidence.reduce((n,b)=>n+(runtime.sightline(b,point)?b.certainty:0),0);
   const bombPenalty=runtime.sightline(point,bomb)?0:(bombWatched?2.2:5);
-  return {point,score:route(point).seconds*.7+spacing+exposed*quality*9+bombPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
+  // Anti-repeat memory: avoid post-plant positions where this player recently died.
+  const deathPenalty=recentDeathPoints.filter(d=>distance(d,point)<4.8).length*(5.2+quality*2.0);
+  return {point,score:route(point).seconds*.7+spacing+exposed*quality*9+bombPenalty+deathPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
  }).sort((a,b)=>a.score-b.score);
  let point=scored[0]?.point;
- if(!point){const alternate=candidates.flatMap(p=>entrances.filter(e=>runtime.sightline(p,e)&&Number.isFinite(route(p).seconds)).map(e=>({p,e,cost:route(p).seconds+occupied.filter(a=>distance(a,p)<2.5).length*6}))).sort((a,b)=>a.cost-b.cost)[0];if(alternate){point=alternate.p;watch=alternate.e;}}
- point??=runtime.safePoint(runtime.definition.tactical[site].postPlant[slot%runtime.definition.tactical[site].postPlant.length]);
+ const repeatDeath=!!point&&recentDeathPoints.some(d=>distance(d,point!)<4.8);
+ if(!point||repeatDeath){
+  const altPool=repeatDeath?candidates.filter(p=>recentDeathPoints.every(d=>distance(d,p)>=4.8)):candidates;
+  const alternate=altPool.flatMap(p=>entrances.filter(e=>runtime.sightline(p,e,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(e)+1.55)&&Number.isFinite(route(p).seconds)).map(e=>({p,e,cost:route(p).seconds+occupied.filter(a=>distance(a,p)<2.5).length*6}))).sort((a,b)=>a.cost-b.cost)[0];
+  if(alternate){point=alternate.p;watch=alternate.e;}
+ }
+ const fallbackPool=runtime.definition.tactical[site].postPlant.filter(p=>recentDeathPoints.every(d=>distance(d,p)>=4.8));
+ const pickPool=fallbackPool.length?fallbackPool:runtime.definition.tactical[site].postPlant;
+ point??=runtime.safePoint(pickPool[slot%pickPool.length]);
  const personal=evidence.find(b=>runtime.sightline(point,b)&&distance(point,b)<30);
  return {point,watch:personal?{x:personal.x,z:personal.z,level:personal.level}:watch,reason:personal?'Cover the reported retake approach from a separated crossfire':`Cover ${slot<3?'a separate retake lane':'the likely retake lane'}; ${runtime.sightline(point,bomb)?'keep the device visible':'trade the device peek'}`};
+}
+
+/**
+ * Given 2+ lawful enemy threat positions during a 1vX clutch, pick a reachable position within 16 m
+ * that isolates a clean 1v1 sightline onto one threat while breaking sightlines to the remaining threats.
+ */
+export function selectClutchIsolationPoint(
+  from: FpsPoint,
+  threats: readonly FpsPoint[],
+  candidates: readonly FpsPoint[],
+  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+): { point: FpsPoint; watch: FpsPoint; isolatedCount: number } | undefined {
+  if (threats.length < 2 || !candidates.length) return undefined;
+  const routeTo = createLiveRoutePlanner(from, undefined, 0, undefined, runtime);
+  let best: { point: FpsPoint; watch: FpsPoint; isolatedCount: number; score: number } | undefined;
+  const seenKeys = new Set<string>();
+  for (const raw of candidates) {
+    const point = runtime.safePoint(raw);
+    const key = `${Math.round(point.x * 2)},${Math.round(point.z * 2)},${point.level ?? 'street'}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    const dFrom = distance(from, point);
+    if (dFrom > 16) continue;
+    const plan = routeTo(point);
+    if (!Number.isFinite(plan.seconds) || plan.seconds > 4.5) continue;
+    const eyeY = runtime.terrain.groundHeight(point) + 1.56;
+    const visibleThreats = threats.filter(t => {
+      const targetY = runtime.terrain.groundHeight(t) + 1.54;
+      return distance(point, t) < 42 && runtime.sightline(point, t, eyeY, targetY);
+    });
+    if (visibleThreats.length === 0) continue;
+    const sortedVis = visibleThreats.slice().sort((a, b) => distance(point, a) - distance(point, b));
+    const watch = sortedVis[0];
+    const isolatedCount = visibleThreats.length;
+    const dWatch = distance(point, watch);
+    const score = (isolatedCount === 1 ? 10 : -4 * (isolatedCount - 1))
+      - plan.seconds * 1.15
+      - Math.abs(dWatch - 12) * 0.08;
+    if (!best || score > best.score) {
+      best = { point, watch, isolatedCount, score };
+    }
+  }
+  if (!best || best.isolatedCount !== 1) return undefined;
+  return { point: best.point, watch: best.watch, isolatedCount: best.isolatedCount };
 }
 
 /** A decision-local cache. Inputs are static geometry and this actor's own evidence. */
@@ -118,15 +173,30 @@ export interface LiveObjectiveAssignment {id:string;seconds:number;route:LiveRou
 
 /** Elect one reachable recoverer/defuser; a teammate's kit can keep the whole retake viable. */
 export function assignLiveObjective(actors:readonly LiveObjectiveCandidate[],target:FpsPoint,remaining=Infinity,defuse=false,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LiveObjectiveAssignment|undefined {
-  const ranked=actors.map(actor=>{
-    const route=createLiveRoutePlanner(actor,undefined,0,undefined,runtime)(target);
+  if(!actors.length)return undefined;
+  // findPath ends at this same destination after snapping an obstructed point to safety.
+  const destination=runtime.walkable(target)?target:runtime.safePoint(target);
+  const contenders=actors.map(actor=>{
     const inRange=distance(actor,target)<(defuse?1.5:1.2)&&runtime.sightline(actor,target);
     const channeling=defuse&&actor.channel>0&&inRange;
-    const seconds=(inRange?0:route.seconds)+(defuse?Math.max(0,(actor.kit?5:10)-(channeling?actor.channel:0)):0);
-    return {actor,route,seconds,channeling};
-  }).filter(c=>Number.isFinite(c.seconds)&&c.seconds<=remaining);
-  ranked.sort((a,b)=>Number(b.channeling)-Number(a.channeling)||a.seconds-b.seconds||a.actor.slot-b.actor.slot||a.actor.id.localeCompare(b.actor.id));
-  const best=ranked[0];return best?{id:best.actor.id,seconds:best.seconds,route:best.route}:undefined;
+    const actionSeconds=defuse?Math.max(0,(actor.kit?5:10)-(channeling?actor.channel:0)):0;
+    // Straight-line travel underestimates the full route. Leave room for segment rounding.
+    const travelFloor=inRange?0:Math.max(0,distance(actor,destination)/LIVE_RUN_SPEED-1e-9);
+    return {actor,inRange,channeling,actionSeconds,earliest:actionSeconds+travelFloor};
+  }).filter(candidate=>candidate.earliest<=remaining);
+  const tieBreak=(a:LiveObjectiveCandidate,b:LiveObjectiveCandidate)=>a.slot-b.slot||a.id.localeCompare(b.id);
+  contenders.sort((a,b)=>Number(b.channeling)-Number(a.channeling)||a.earliest-b.earliest||tieBreak(a.actor,b.actor));
+  let best:{actor:LiveObjectiveCandidate;channeling:boolean;seconds:number;route:LiveRoutePlan}|undefined;
+  for(const candidate of contenders){
+    if(best&&((best.channeling&&!candidate.channeling)||candidate.earliest>best.seconds))break;
+    const route=createLiveRoutePlanner(candidate.actor,undefined,0,undefined,runtime)(target);
+    const seconds=(candidate.inRange?0:route.seconds)+candidate.actionSeconds;
+    if(!Number.isFinite(seconds)||seconds>remaining)continue;
+    if(!best||seconds<best.seconds||(seconds===best.seconds&&tieBreak(candidate.actor,best.actor)<0)){
+      best={actor:candidate.actor,channeling:candidate.channeling,seconds,route};
+    }
+  }
+  return best?{id:best.actor.id,seconds:best.seconds,route:best.route}:undefined;
 }
 
 /** Quantize evidence changes so new reports invalidate paths without replanning every tick. */

@@ -6,6 +6,7 @@ import { buildLiveScenery, LIVE_FESTOON_SPANS, liveFestoonCablePoint } from './f
 import { buildVillageArchitecture } from './fps/fpsVillageArchitecture.ts';
 import { MeshBuilder } from '@babylonjs/core';
 import { createTacticalOperativeMesh } from './fps/fpsLiveViewer.ts';
+import { FONTESSA_MARKET_GALLERY } from './fps/fpsLiveTerrain.ts';
 import { LIVE_FPS_MAP } from './fps/fpsLiveMap.ts';
 
 // CPU canvas stand-in verifies texture data and scene structure; it does not claim GPU/visual acceptance.
@@ -119,15 +120,36 @@ test('italian village architecture builds distinct landmarks without facade coll
     return m;
   };
   try {
-    buildVillageArchitecture(f.scene, { box, detail }, material, f.library);
+    buildVillageArchitecture(f.scene, { box, detail }, material, f.library, true);
     for (const landmark of ['a-crates-campanile-spire', 'village-fontanella-column', 'a-loggia-arch-ring-0-0', 'b-car-kiosk-rolling-slat-0']) {
       const mesh = f.scene.getMeshByName(landmark);
       assert.ok(mesh, `Expected landmark mesh ${landmark}`);
       assert.ok(mesh.getVerticesData('position').every(Number.isFinite));
     }
-    assert.equal(f.scene.getMeshByName('a-loggia-wall--1-door-surround'), null);
+    assert.equal(f.scene.getMeshByName('a-loggia-wall--1-door-jamb--1'), null);
     assert.equal(f.scene.getMeshByName('b-apartments-back--1-3.5-15.1-window-frame'), null);
-    assert.equal(f.scene.getMeshByName('mid-approach-screen--1-door-surround'), null);
+    assert.equal(f.scene.getMeshByName('mid-approach-screen--1-door-jamb--1'), null);
+    const deck = f.scene.getMeshByName('market-gallery-tiled-promenade');
+    deck.computeWorldMatrix(true);
+    assert.ok(Math.abs(deck.getBoundingInfo().boundingBox.minimumWorld.z - FONTESSA_MARKET_GALLERY.startZ - .05) < 1e-4);
+    assert.equal(f.scene.getMeshByName('market-gallery-door--24'), null);
+    const door = f.scene.meshes.find(mesh => mesh.name.includes('-store-door-board--1'));
+    assert.ok(door, 'A store should have a real timber leaf');
+    const jamb = f.scene.getMeshByName(door.name.replace('door-board','door-jamb'));
+    assert.ok(jamb);
+    for (const mesh of [door, jamb]) mesh.computeWorldMatrix(true);
+    const leafBounds = door.getBoundingInfo().boundingBox, jambBounds = jamb.getBoundingInfo().boundingBox;
+    assert.ok(leafBounds.minimumWorld.x > jambBounds.maximumWorld.x || leafBounds.minimumWorld.z > jambBounds.maximumWorld.z,
+      'The store leaf and stone jamb must have separate faces');
+    const pumpDoor = f.scene.getMeshByName('pump-house--1-door-board--1');
+    const pumpFootings = f.scene.meshes.filter(mesh => mesh.name.startsWith('pump-house-footing--1-'));
+    assert.ok(pumpDoor && pumpFootings.length === 2);
+    for(const footing of pumpFootings){
+      footing.computeWorldMatrix(true);
+      const bounds=footing.getBoundingInfo().boundingBox;
+      assert.ok(pumpDoor.position.x<bounds.minimumWorld.x || pumpDoor.position.x>bounds.maximumWorld.x,
+        'The house footing must stop at the doorway');
+    }
     assert.ok(f.scene.meshes.every(mesh => mesh.position.asArray().every(Number.isFinite) && mesh.rotation.asArray().every(Number.isFinite) && (!mesh.getVerticesData('position') || mesh.getVerticesData('position').every(Number.isFinite))));
   } finally { f.dispose(); }
 });

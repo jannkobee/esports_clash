@@ -1,6 +1,7 @@
 import { MeshBuilder, Mesh, Vector3, StandardMaterial, Color3, DynamicTexture, type Scene } from '@babylonjs/core';
 import { liveBoxSurfaceUV, LIVE_SURFACE_BOX_WRAP, LIVE_SURFACE_METRES, type LiveSurface, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { LIVE_B_APARTMENTS, LIVE_BRIDGE, LIVE_RIVER, LIVE_CANAL_BANK, liveCutPavingRect } from './fpsLiveTerrain.ts';
+import { FONTESSA_SHORTCUT_CRATES } from './fpsLiveMap.ts';
 import { buildVillageArchitecture } from './fpsVillageArchitecture.ts';
 import { buildCanalWaterfront } from './fpsCanalWaterfront.ts';
 import { buildMidWindowScenery } from './fpsMidWindowScenery.ts';
@@ -23,23 +24,35 @@ export function liveFestoonCablePoint(span:typeof LIVE_FESTOON_SPANS[number],t:n
 
 /** Original Fontessa village: public market, civic courtyard and residential streets. */
 /** `batch: false` keeps every piece as its own named mesh (visual/collision audits); rendering always batches. */
-export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,options:{batch?:boolean}={}):Mesh[] {
+export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,options:{batch?:boolean;exhibition?:boolean}={}):Mesh[] {
   const details:Mesh[]=[];
   const detailMesh=<T extends Mesh>(mesh:T,color:string)=>{
     mesh.material=material(color);mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
   };
   const box=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>{
     const kind:LiveSurface|undefined=/tile-roof|terracotta-eave|ridge|chimney-pot|coping/.test(name)?'clay':/door-board|crossbar|crate|gallery|balcony|side-shutter|side-slat|shutter-\d|shutter--1|rafter|corbel|door-leaf/.test(name)?'timber'
-      :/arch-|loggia-|plinth|capital|side-sill|side-frame|mortar|quoin|stringcourse|cornice|pilaster|window-frame|door-surround|door-cornice|window-sill|edicola|chimney-shaft|chimney-cap/.test(name)?'stone':undefined;
+      :/arch-|loggia-|plinth|capital|side-sill|side-frame|mortar|quoin|stringcourse|cornice|pilaster|window-frame|door-jamb|door-header|door-cornice|door-step|window-sill|edicola|chimney-shaft|chimney-cap/.test(name)?'stone':undefined;
     const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d,...(kind?{faceUV:liveBoxSurfaceUV(w,h,d,LIVE_SURFACE_METRES[kind]),wrap:LIVE_SURFACE_BOX_WRAP}:{})},scene);
     mesh.position.set(x,y,z);mesh.material=kind&&surfaces?surfaces.material(kind,color):material(color);
     mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
   };
 
-  buildVillageArchitecture(scene,{box,detail:detailMesh},material,surfaces);
+  buildVillageArchitecture(scene,{box,detail:detailMesh},material,surfaces,options.exhibition);
   buildCanalWaterfront(scene,{box,detail:detailMesh},surfaces);
-  buildMidWindowScenery(scene,{box,detail:detailMesh});
+  buildMidWindowScenery(scene,{box,detail:detailMesh},options.exhibition);
   buildVillageDetails(scene,{box,detail:detailMesh},surfaces);
+  if(options.exhibition)for(const [i,crate] of FONTESSA_SHORTCUT_CRATES.entries()){
+    const { x,z,width,depth,height }=crate;
+    // Battens sit against the sides and finish beneath the walkable top.
+    for(const side of [-1,1])for(const end of [-1,1]){
+      box(`market-crate-${i}-batten-${side}-${end}`,x+side*(width/2-.12),height*.5,z+end*(depth/2+.009),
+        .12,height-.028,.025,'#6c4c34');
+    }
+    for(const side of [-1,1]){
+      box(`market-crate-${i}-strap-${side}`,x+side*(width/2+.008),height*.77,z,
+        .027,.085,depth-.05,'#4b453b');
+    }
+  }
 
   // The attackers start in an actual dining room with a clear central departure aisle.
   // Beams sit flush under the 4.4 m roof slab; lamp cables run from it.

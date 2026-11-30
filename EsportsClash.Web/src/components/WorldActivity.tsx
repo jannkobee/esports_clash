@@ -28,8 +28,8 @@ export function WorldActivity({onWatch}: {onWatch?:(id:string)=>void}) {
     return()=>{controller.abort();stopTimer();stopLive();};
   },[]);
   const events=feed?.events.filter(event=>filter==='all'||filter==='market'&&['auction','bid','transfer'].includes(event.kind)||filter==='clubs'&&['club','recruitment'].includes(event.kind)||filter==='competition'&&['competition','result'].includes(event.kind))??[];
-  return <section className="world-activity cm-panel" aria-label="Hexatrick world activity">
-    <header className="cm-panel-header"><span className="flex items-center gap-2"><Activity size={15}/> Hexatrick world</span><label className="world-filter">Show <select aria-label="Filter world activity" value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">All activity</option><option value="market">Transfers & bids</option><option value="clubs">Clubs & recruitment</option><option value="competition">Competitions</option></select></label></header>
+  return <section className="world-activity cm-panel" aria-label="Hexafrags world activity">
+    <header className="cm-panel-header"><span className="flex items-center gap-2"><Activity size={15}/> Hexafrags world</span><label className="world-filter">Show <select aria-label="Filter world activity" value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">All activity</option><option value="market">Transfers & bids</option><option value="clubs">Clubs & recruitment</option><option value="competition">Competitions</option></select></label></header>
     {error&&<p className="world-note" role="status">{error}</p>}
     {!feed&&!error&&<p className="world-note" role="status">Loading world records…</p>}
     {feed&&<><p className="world-note">Clubs share one living transfer market. Follow appointments, player moves and competition entries as they happen.</p>

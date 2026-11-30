@@ -1,3 +1,4 @@
+import { operativeGaitParams } from './fpsOperativeGait.ts';
 import { Mesh, Vector3, VertexBuffer, VertexData, type TransformNode } from '@babylonjs/core';
 import { liveSprayOffset } from './fpsLiveGunplay.ts';
 import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
@@ -8,7 +9,21 @@ import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiv
  */
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smoothstep01 = (t: number) => {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+};
 const pos = (n: number) => Math.max(0, n);
+
+/** Wrap an angle in radians to (-PI, PI]. */
+export const wrapOperativeAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/** Anatomical torso twist threshold before standing turn-in-place footwork pivots the pelvis (~33 deg). */
+export const OPERATIVE_TORSO_TWIST_LIMIT = 0.58;
+/** Maximum waist twist angle while moving diagonally/strafing (~39 deg). */
+export const OPERATIVE_MOVE_TWIST_LIMIT = 0.68;
 const bump = (t: number, centre: number, width: number) => {
   const u = (t - centre) / Math.max(1e-4, width);
   return Math.abs(u) >= 1 ? 0 : (1 - u * u) * (1 - u * u);
@@ -148,38 +163,356 @@ export function sculptOperativeSegment(mesh: Mesh, profile: OperativeSegmentProf
   mesh.refreshBoundingInfo();
 }
 
+export interface ViewmodelMotionState {
+  initialized: boolean;
+  x: number; z: number; yaw: number; pitch: number; jumpY: number;
+  /** Stride position, advanced by distance walked: the bob lands with the feet. */
+  phase: number;
+  move: number; run: number; side: number; ahead: number; calm: number;
+  lagYaw: number; lagPitch: number;
+  dip: number; dipVel: number; air: number; wasAirborne: boolean; fall: number;
+}
+export interface ViewmodelMotionInput {
+  dt: number; time: number;
+  x: number; z: number; yaw: number; pitch: number; speed: number;
+  jumpY: number; groundY: number;
+  crouch: boolean; scoped: number; sinceShot: number; busy: boolean;
+  /** Cycle position of the operative's own feet (0 is a left footfall), when that operative is being drawn. */
+  stridePhase?: number;
+}
+/** Camera-space offsets of the first-person arms and weapon. The camera and the crosshair never move with them. */
+export interface ViewmodelMotion { right: number; up: number; forward: number; pitch: number; yaw: number; roll: number }
+
+export const createViewmodelMotion = (): ViewmodelMotionState => ({
+  initialized: false, x: 0, z: 0, yaw: 0, pitch: 0, jumpY: 0, phase: 0, move: 0, run: 0, side: 0, ahead: 0, calm: 1,
+  lagYaw: 0, lagPitch: 0, dip: 0, dipVel: 0, air: 0, wasAirborne: false, fall: 0,
+});
+
+/**
+ * Weapon bob, strafe lean, turn lag, jump lag and landing dip. The owner asked for a strong bob (2026-11-29), found it
+ * overdramatic and had it cut to about 40% (2026-11-30). It is display only and keeps time with the skinned operative's
+ * steps, so a footfall seen in third person is the same one.
+ */
+export function stepViewmodelMotion(s: ViewmodelMotionState, i: ViewmodelMotionInput): ViewmodelMotion {
+  const dx = i.x - s.x, dz = i.z - s.z, travel = Math.hypot(dx, dz);
+  if (!s.initialized || travel > 1.5) {
+    Object.assign(s, createViewmodelMotion(), { initialized: true, x: i.x, z: i.z, yaw: i.yaw, pitch: i.pitch, jumpY: i.jumpY });
+    return { right: 0, up: 0, forward: 0, pitch: 0, yaw: 0, roll: 0 };
+  }
+  const dt = Math.max(0, Math.min(.1, i.dt));
+  const follow = (rate: number) => 1 - Math.exp(-dt * rate);
+  const airborne = i.jumpY - i.groundY > .06;
+  const sin = Math.sin(i.yaw), cos = Math.cos(i.yaw);
+  const ahead = dt > 0 ? (dx * sin + dz * cos) / dt : 0, side = dt > 0 ? (dx * cos - dz * sin) / dt : 0;
+  if (dt > 0) {
+    s.ahead = mix(s.ahead, clamp(ahead, -5, 5), follow(11));
+    s.side = mix(s.side, clamp(side, -5, 5), follow(11));
+  }
+  const speed = Math.hypot(s.ahead, s.side);
+  if (i.stridePhase !== undefined) s.phase = i.stridePhase;
+  else if (travel > 1e-6 && !airborne) s.phase += travel / operativeGaitParams(Math.max(i.speed, .4), i.crouch ? 1 : 0, speed > .05 ? s.ahead / speed : 1, speed > .05 ? s.side / speed : 0).stride;
+  s.move = mix(s.move, airborne ? .12 : smoothstep01((i.speed - .2) / 1.9), follow(9));
+  s.run = mix(s.run, smoothstep01((i.speed - 1.7) / 2.1) * (i.crouch ? 0 : 1), follow(7));
+  // Aiming down a scope, firing and handling the weapon all steady the arms.
+  const calm = (1 - .88 * i.scoped) * (i.sinceShot >= 0 && i.sinceShot < .32 ? .32 : 1) * (i.busy ? .6 : 1) * (i.crouch ? .72 : 1);
+  s.calm = mix(s.calm, calm, follow(calm < s.calm ? 22 : 6));
+
+  // Turn lag: the weapon trails a turn and catches up.
+  s.lagYaw += wrapOperativeAngle(i.yaw - s.yaw);
+  s.lagPitch += i.pitch - s.pitch;
+  s.lagYaw = clamp(s.lagYaw * Math.exp(-dt * 11), -.20, .20);
+  s.lagPitch = clamp(s.lagPitch * Math.exp(-dt * 12), -.15, .15);
+
+  // Jump lag and landing dip on a damped spring.
+  const rise = dt > 0 ? (i.jumpY - s.jumpY) / dt : 0;
+  if (airborne) s.fall = Math.min(s.fall, rise);
+  if (s.wasAirborne && !airborne) { s.dipVel -= Math.min(.95, .26 + Math.max(0, -s.fall) * .12); s.fall = 0; }
+  s.air = mix(s.air, airborne ? clamp(-rise * .0085, -.034, .030) : 0, follow(10));
+  for (let left = dt; left > 1e-6;) {
+    const step = Math.min(left, 1 / 240);
+    s.dipVel += (-190 * s.dip - 17 * s.dipVel) * step;
+    s.dip += s.dipVel * step;
+    left -= step;
+  }
+  s.wasAirborne = airborne;
+  s.x = i.x; s.z = i.z; s.yaw = i.yaw; s.pitch = i.pitch; s.jumpY = i.jumpY;
+
+  const a = s.move * s.calm, turn = s.phase * Math.PI * 2, run = s.run;
+  const swing = Math.sin(turn), step2 = turn * 2 - .55;
+  const breath = (1 - s.move) * s.calm, t = i.time;
+  return {
+    right: swing * mix(.0050, .0086, run) * a - s.side * .0013 * s.calm - s.lagYaw * .042 * s.calm + Math.sin(t * 1.1) * .0006 * breath,
+    up: (-Math.cos(step2) * mix(.0032, .0060, run) - mix(.002, .004, run)) * a + s.dip * .55 + s.air * .5 * s.calm - s.lagPitch * .030 * s.calm + Math.sin(t * 1.9) * .0010 * breath,
+    forward: (Math.sin(step2) * mix(.0014, .0030, run) - mix(.003, .008, run)) * a - s.ahead * .0006 * s.calm + s.dip * .14,
+    pitch: (Math.sin(step2 + .4) * mix(.0036, .0076, run) + mix(.002, .008, run)) * a - s.dip * .70 + s.lagPitch * .22 * s.calm + s.air * .55 * s.calm + Math.sin(t * 1.9 + .6) * .0014 * breath,
+    yaw: (Math.cos(turn) * mix(.0048, .0096, run)) * a - s.lagYaw * .20 * s.calm,
+    roll: (swing * mix(.0080, .0160, run)) * a + s.side * .0060 * s.calm + s.lagYaw * .15 * s.calm + s.dip * .14,
+  };
+}
+
+export interface OperativeLowerBodyState {
+  initialized: boolean;
+  feetYaw: number;
+  turnStepPhase: number;
+  turnStepDir: number;
+  turnStepWeight: number;
+}
+
+export interface OperativeLowerBodyResult {
+  feetYaw: number;
+  torsoTwist: number;
+  turnLeftHip: number;
+  turnRightHip: number;
+  turnLeftKnee: number;
+  turnRightKnee: number;
+  turnLeftSpread: number;
+  turnRightSpread: number;
+  turnStepActive: boolean;
+}
+
+/**
+ * CS2-style upper/lower body yaw separation and turn-in-place footwork (display-only).
+ * - Standing/holding: pelvis and feet lag naturally behind `aimYaw` up to `OPERATIVE_TORSO_TWIST_LIMIT` (~33°),
+ *   then smoothly pivot into alignment with an alternating turn-in-place knee lift.
+ * - Moving: pelvis smoothly orients toward the grounded travel heading (clamped within waist twist limits
+ *   and smoothly mirrored when backpedaling) so the upper body counter-rotates cleanly onto `aimYaw`.
+ */
+export function stepOperativeLowerBody(
+  state: OperativeLowerBodyState,
+  aimYaw: number,
+  travelDx: number,
+  travelDz: number,
+  speed: number,
+  airborne: boolean,
+  crouch: number,
+  dt: number,
+  teleported = false,
+): OperativeLowerBodyResult {
+  if (!state.initialized || teleported) {
+    state.initialized = true;
+    state.feetYaw = aimYaw;
+    state.turnStepPhase = 0;
+    state.turnStepDir = 0;
+    state.turnStepWeight = 0;
+    return {
+      feetYaw: aimYaw,
+      torsoTwist: 0,
+      turnLeftHip: 0,
+      turnRightHip: 0,
+      turnLeftKnee: 0,
+      turnRightKnee: 0,
+      turnLeftSpread: 0,
+      turnRightSpread: 0,
+      turnStepActive: false,
+    };
+  }
+
+  const travel = Math.hypot(travelDx, travelDz);
+  const moving = !airborne && speed > .22 && travel > 1e-5;
+
+  if (airborne) {
+    const airAlign = 1 - Math.exp(-dt * 8);
+    state.feetYaw = wrapOperativeAngle(state.feetYaw + wrapOperativeAngle(aimYaw - state.feetYaw) * airAlign);
+    state.turnStepWeight *= Math.exp(-dt * 14);
+  } else if (moving) {
+    const moveYaw = Math.atan2(travelDx, travelDz);
+    const relMove = wrapOperativeAngle(moveYaw - aimYaw);
+    const moveFwd = Math.cos(relMove);
+    const fwdOffset = clamp(relMove, -OPERATIVE_MOVE_TWIST_LIMIT, OPERATIVE_MOVE_TWIST_LIMIT);
+    const backOffset = clamp(wrapOperativeAngle(relMove + Math.PI) * .65, -OPERATIVE_MOVE_TWIST_LIMIT * .8, OPERATIVE_MOVE_TWIST_LIMIT * .8);
+    // Keep pelvis oriented along forward & lateral movement (0..99°); blend smoothly to mirrored stance when backpedaling.
+    const fwdBlend = smoothstep01((moveFwd + .55) / .40);
+    const desiredOffset = mix(backOffset, fwdOffset, fwdBlend);
+    const targetFeetYaw = wrapOperativeAngle(aimYaw + desiredOffset);
+    const moveFactor = clamp01((speed - .15) / .65);
+    const follow = 1 - Math.exp(-dt * (11 * moveFactor));
+    state.feetYaw = wrapOperativeAngle(state.feetYaw + wrapOperativeAngle(targetFeetYaw - state.feetYaw) * follow);
+    state.turnStepWeight *= Math.exp(-dt * 14);
+  } else {
+    let twist = wrapOperativeAngle(aimYaw - state.feetYaw);
+    const absTwist = Math.abs(twist);
+    const maxAllowedTwist = OPERATIVE_TORSO_TWIST_LIMIT + .14;
+    if (absTwist > OPERATIVE_TORSO_TWIST_LIMIT) {
+      // Exceeded comfortable torso twist: initiate/continue turn-in-place pivot step.
+      state.turnStepDir = twist >= 0 ? 1 : -1;
+      state.turnStepWeight = mix(state.turnStepWeight, 1, 1 - Math.exp(-dt * 16));
+      if (absTwist > maxAllowedTwist) {
+        state.feetYaw = wrapOperativeAngle(aimYaw - Math.sign(twist) * maxAllowedTwist);
+        twist = wrapOperativeAngle(aimYaw - state.feetYaw);
+      }
+      const prevFeet = state.feetYaw;
+      const pivotBlend = 1 - Math.exp(-dt * 9.5);
+      state.feetYaw = wrapOperativeAngle(state.feetYaw + twist * pivotBlend);
+      const yawDelta = Math.abs(wrapOperativeAngle(state.feetYaw - prevFeet));
+      state.turnStepPhase += yawDelta * 3.0 + dt * 4.5;
+    } else if (state.turnStepWeight > .08) {
+      // Smoothly finish a running pivot step into comfortable alignment.
+      const prevFeet = state.feetYaw;
+      const settleBlend = 1 - Math.exp(-dt * 8.5);
+      state.feetYaw = wrapOperativeAngle(state.feetYaw + twist * settleBlend);
+      const yawDelta = Math.abs(wrapOperativeAngle(state.feetYaw - prevFeet));
+      state.turnStepPhase += yawDelta * 2.6 + dt * 3.0;
+      const remTwist = Math.abs(wrapOperativeAngle(aimYaw - state.feetYaw));
+      if (remTwist < .05) {
+        state.turnStepWeight *= Math.exp(-dt * 14);
+      } else {
+        state.turnStepWeight *= Math.exp(-dt * 3.5);
+      }
+    } else {
+      // Standing/holding within anatomical torso twist: feet stay planted!
+      state.turnStepWeight *= Math.exp(-dt * 14);
+      if (state.turnStepWeight < 1e-4) state.turnStepWeight = 0;
+    }
+  }
+
+  const torsoTwist = wrapOperativeAngle(aimYaw - state.feetYaw);
+  const crouchScale = 1 - crouch * .55;
+  const activeWeight = state.turnStepWeight * crouchScale;
+  const leftLift = Math.max(0, Math.sin(state.turnStepPhase)) * activeWeight;
+  const rightLift = Math.max(0, -Math.sin(state.turnStepPhase)) * activeWeight;
+
+  return {
+    feetYaw: state.feetYaw,
+    torsoTwist,
+    turnLeftHip: -.15 * leftLift,
+    turnRightHip: -.15 * rightLift,
+    turnLeftKnee: .30 * leftLift,
+    turnRightKnee: .30 * rightLift,
+    turnLeftSpread: -.055 * leftLift,
+    turnRightSpread: .055 * rightLift,
+    turnStepActive: state.turnStepWeight > .08,
+  };
+}
+
+export interface OperativeVelocityInertiaState {
+  initialized: boolean;
+  velFastX: number;
+  velFastZ: number;
+  velSlowX: number;
+  velSlowZ: number;
+  lastGroundY: number;
+  slopeGrade: number;
+}
+
+export interface OperativeVelocityInertiaResult {
+  /** Normalized forward acceleration (-1 braking/counter-strafe stop .. +1 sprint takeoff). */
+  accelFwd: number;
+  /** Normalized lateral acceleration (-1 reversing left .. +1 reversing right). */
+  accelLat: number;
+  /** Smoothed vertical slope grade rise/run (+ ascending stairs/ramp, - descending). */
+  slopeGrade: number;
+}
+
+/**
+ * Display-only horizontal acceleration inertia and stair/ramp slope tracker.
+ * Uses a two-stage exponential velocity filter `(velFast - velSlow) * k` so acceleration lean,
+ * counter-strafe braking pitch, and strafe-reversal weight shift are immune to `1/dt` jitter
+ * and match consistently across 30 / 60 / 144 Hz refresh rates.
+ */
+export function stepOperativeVelocityInertia(
+  state: OperativeVelocityInertiaState,
+  aimYaw: number,
+  travelDx: number,
+  travelDz: number,
+  groundY: number,
+  airborne: boolean,
+  dt: number,
+  teleported = false,
+): OperativeVelocityInertiaResult {
+  if (!state.initialized || teleported) {
+    state.initialized = true;
+    state.velFastX = 0;
+    state.velFastZ = 0;
+    state.velSlowX = 0;
+    state.velSlowZ = 0;
+    state.lastGroundY = groundY;
+    state.slopeGrade = 0;
+    return { accelFwd: 0, accelLat: 0, slopeGrade: 0 };
+  }
+
+  let rawVx = travelDx / dt;
+  let rawVz = travelDz / dt;
+  const rawMag = Math.hypot(rawVx, rawVz);
+  if (rawMag > 6) {
+    rawVx = (rawVx / rawMag) * 6;
+    rawVz = (rawVz / rawMag) * 6;
+  }
+  const fastAlpha = 1 - Math.exp(-dt * 20);
+  const slowAlpha = 1 - Math.exp(-dt * 8);
+  state.velFastX = mix(state.velFastX, airborne ? 0 : rawVx, fastAlpha);
+  state.velFastZ = mix(state.velFastZ, airborne ? 0 : rawVz, fastAlpha);
+  state.velSlowX = mix(state.velSlowX, airborne ? 0 : rawVx, slowAlpha);
+  state.velSlowZ = mix(state.velSlowZ, airborne ? 0 : rawVz, slowAlpha);
+
+  const ax = (state.velFastX - state.velSlowX) * 7.5;
+  const az = (state.velFastZ - state.velSlowZ) * 7.5;
+  const sinY = Math.sin(aimYaw), cosY = Math.cos(aimYaw);
+  const accelFwd = clamp((ax * sinY + az * cosY) / 10, -1, 1);
+  const accelLat = clamp((ax * cosY - az * sinY) / 10, -1, 1);
+
+  const travel = Math.hypot(travelDx, travelDz);
+  if (!airborne && travel > 1e-4) {
+    const rawGrade = clamp((groundY - state.lastGroundY) / Math.max(.02, travel), -.9, .9);
+    state.slopeGrade = mix(state.slopeGrade, rawGrade, 1 - Math.exp(-dt * 12));
+  } else {
+    state.slopeGrade *= Math.exp(-dt * 10);
+  }
+  state.lastGroundY = groundY;
+
+  return { accelFwd, accelLat, slopeGrade: state.slopeGrade };
+}
+
 export interface OperativeGaitPose {
   leftHip: number; rightHip: number; leftKnee: number; rightKnee: number;
   leftSpread: number; rightSpread: number; pelvisRoll: number;
+  /** Subtle vertical pelvis compression on heel-strike / lift on toe-off (applied to pelvis/legs, never gun height). */
+  pelvisBob: number;
 }
 
 /**
  * Gait from the travel-driven stride phase. The thigh moves at a near-constant rate through stance (so the
  * planted foot does not skate) and swings forward with a tucked knee; jogging tucks more than walking.
  * Strafing alternates a lead-leg step out with a trailing close-in instead of scissoring forward.
+ * `slopeGrade` (> 0 climbing stairs/ramps, < 0 descending) adapts knee lift and stance shock absorption.
  */
-export function operativeGaitPose(phase: number, walkAmount: number, runAmount: number, crouch: number, lateral: number): OperativeGaitPose {
+export function operativeGaitPose(
+  phase: number,
+  walkAmount: number,
+  runAmount: number,
+  crouch: number,
+  lateral: number,
+  forward = 1,
+  slopeGrade = 0,
+): OperativeGaitPose {
   const shuffle = clamp01(Math.abs(lateral));
   const sagittal = walkAmount * (1 - crouch * .45) * (1 - shuffle * .72);
-  const hipAmp = .48 * sagittal;
+  const climb = pos(slopeGrade);
+  const descend = pos(-slopeGrade);
+  const hipAmp = .48 * sagittal * (1 - descend * .20);
   const leg = (p: number) => {
     const s = Math.sin(p), tri = (2 / Math.PI) * Math.asin(Math.max(-1, Math.min(1, s)));
-    const hip = hipAmp * (s * .55 + tri * .45);
-    // Positive hip = foot behind. Swing (thigh travelling forward) is where cos < 0; the knee tucks most
-    // just after toe-off, then extends for heel strike and takes a small loading flex in early stance.
+    // Slight toe-off extension accent on trailing stance + forward lift when climbing stairs.
     const swing = Math.max(0, -Math.cos(p + .3));
-    const tuck = (.5 + runAmount * .6) * Math.pow(swing, 1.35);
-    const loading = .1 * Math.pow(Math.max(0, -Math.sin(p - .4)), 3) * (1 - runAmount * .4);
-    return {hip, knee: sagittal * (tuck + loading + .04)};
+    const toeOff = Math.pow(Math.max(0, Math.sin(p - .25)), 2) * .045 * sagittal * forward;
+    const stairLift = -.18 * climb * Math.pow(swing, 1.2) * sagittal;
+    const hip = hipAmp * (s * .55 + tri * .45) * forward + toeOff + stairLift;
+    // Positive hip = foot behind. Swing (thigh travelling forward) is where cos < 0; the knee tucks most
+    // just after toe-off, then extends for heel strike and takes a loading flex in early stance.
+    const tuck = (.5 + runAmount * .6 + climb * .42) * Math.pow(swing, 1.35);
+    const loading = (.11 + descend * .22) * Math.pow(Math.max(0, -Math.sin(p - .4)), 3) * (1 - runAmount * .35);
+    return { hip, knee: sagittal * (tuck + loading + .04 + climb * .08) };
   };
   const left = leg(phase), right = leg(phase + Math.PI);
   const open = .5 + .5 * Math.sin(phase);
   const dir = lateral >= 0 ? 1 : -1, side = shuffle * walkAmount * (1 - crouch * .5);
   const lead = .2 * open * side, close = .12 * (1 - open) * side;
+  // Double-frequency grounded weight dip at each heel strike (-cos(2*phase) dips twice per stride cycle).
+  const pelvisBob = -Math.abs(Math.sin(phase)) * (.016 + runAmount * .014 + descend * .012) * walkAmount * (1 - crouch * .55);
   return {
     leftHip: left.hip, rightHip: right.hip, leftKnee: left.knee, rightKnee: right.knee,
     leftSpread: dir > 0 ? close : -lead, rightSpread: dir > 0 ? lead : -close,
     pelvisRoll: .012 * Math.sin(phase) * walkAmount * (1 - shuffle) * (1 - crouch * .6),
+    pelvisBob,
   };
 }
 

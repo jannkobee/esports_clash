@@ -235,6 +235,8 @@ test('stale uncleared space triggers a cautious recon flash after ~20s uncleared
     hp: 100, role: 'support', decision: 'probe',
     x: bApproach.point.x, z: bApproach.point.z + 11, yaw: Math.PI,
     flash: 1, smoke: 0, he: 0, incendiary: 0, utilityAt: 0, reload: 0, blinded: 0, channel: 0, target: undefined, utilityPreparation: undefined,
+    // Since 2026-11-20 a recon flash covers space the player is about to take: the probe walks to the approach.
+    path: [{ x: bApproach.point.x, z: bApproach.point.z }], goal: { x: bApproach.point.x, z: bApproach.point.z },
   });
   const intent = sim.useInformationUtility(ct, [ct]);
   assert.equal(intent, 'Throw a recon flash into stale uncleared space');

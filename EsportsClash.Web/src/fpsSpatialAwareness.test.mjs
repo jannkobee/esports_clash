@@ -268,6 +268,17 @@ test('evaluateRetakeCohesion stages disciplined CTs for rotating teammates while
   assert.ok(disciplined.point);
   assert.ok(distance(disciplined.point, bomb) > 3);
 
+  const team = {
+    allies: [nearActor, rotatingAlly], bomb, livingEnemies: 3, stagingPoints,
+    traits: {teamCoordination: .9, teamStructure: .9, playDiscipline: .9},
+  };
+  assert.equal(evaluateRetakeCohesion({
+    ...team, actor: rotatingAlly, defuserId: nearActor.id,
+  }, FONTESSA_MAP_RUNTIME).shouldStage, false, 'The last rotator keeps moving toward the site');
+  assert.equal(evaluateRetakeCohesion({
+    ...team, actor: nearActor, defuserId: rotatingAlly.id, defuseSeconds: bomb.remaining - 6,
+  }, FONTESSA_MAP_RUNTIME).shouldStage, false, 'Travel and interaction together leave too little time to stage');
+
   // Solo-initiative player with lower slack breaches immediately instead of staging
   const solo = evaluateRetakeCohesion(
     {

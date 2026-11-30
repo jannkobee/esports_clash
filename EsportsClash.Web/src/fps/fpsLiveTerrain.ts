@@ -8,7 +8,7 @@ export const LIVE_B_APARTMENTS = Object.freeze({
 /** The CT lookout is entered from the rear stairs, never through a painted wall. */
 export const LIVE_MID_WINDOW = Object.freeze({
   minX: -4.5, maxX: 4.5, minZ: 17, maxZ: 26.5, height: 1.8,
-  frontZ: 17, openingHalfWidth: 1.3, sillY: 2.82, lintelY: 4.32, roofY: 5.4,
+  frontZ: 17, openingHalfWidth: 1.3, sillY: 2.55, lintelY: 4.32, roofY: 5.4,
   /** Window opening between these x values (normal size); the street door into the stair hall. */
   windowMinX: -.7, windowMaxX: 1.9, doorMinX: -3.75, doorMaxX: -2.45, doorTopY: 2.25,
   stairMinX: -4.4, stairMaxX: -1.8, stairStart: 18, stairEnd: 22.4, steps: 12,
@@ -21,6 +21,12 @@ export const LIVE_MID_PASSAGE = Object.freeze({
 });
 export const LIVE_BRIDGE = { minX: -1.6, maxX: 1.6, deckY: 1, parapetY: 1.85, southApproach: -6.2, northEnd: 5.6 };
 export const LIVE_STEP_HEIGHT = .24;
+
+export const FONTESSA_CT_ENTRANCE = { minX: 2, maxX: 3.55, topY: 2.36, z: 26.5 };
+export const FONTESSA_CIVIC_ENTRANCE = { x: -15.5, minZ: 23.55, maxZ: 25.1, topY: 2.36, stairStartX: -13.85 };
+export const FONTESSA_STAIR_RAIL = { x: 1.12, minZ: 21.5, maxZ: 23.3, topY: 2.4, copingDepth: .09 };
+export const FONTESSA_MARKET_GALLERY = { startZ: -16, southStairsZ: -22, minX: 30.4, maxX: 33.4, height: 1.8 };
+
 
 export interface LiveTerrainSolid extends FpsWall {
   id: string;
@@ -510,7 +516,7 @@ const fontessaExtraSolids: LiveTerrainSolid[] = [
   { id: 'b-apartments-roof', minX: 30.15, maxX: 37.5, minZ: 13.7, maxZ: 22.3, baseY: 4.35, height: 4.52, color: '#b16d4e', cutawayGroup: 'roof' },
 ];
 
-export const FONTESSA_TERRAIN_RUNTIME = createLiveTerrainRuntime({
+const fontessaTerrainSpec: LiveTerrainSpec = {
   id: 'fontessa',
   bounds: { minX: -36, maxX: 36, minZ: -46, maxZ: 50, cellSize: 4 },
   baseHeight: 0,
@@ -537,6 +543,34 @@ export const FONTESSA_TERRAIN_RUNTIME = createLiveTerrainRuntime({
   extraTerrainSolids: fontessaExtraSolids,
   defaultPatchColor: '#c5b79b',
   canalPatchColor: '#a3a28b',
+};
+
+export const FONTESSA_TERRAIN_RUNTIME = createLiveTerrainRuntime(fontessaTerrainSpec);
+
+const gallery = FONTESSA_MARKET_GALLERY;
+export const FONTESSA_EXHIBITION_TERRAIN = createLiveTerrainRuntime({
+  ...fontessaTerrainSpec,
+  groundPatches: [
+    ...fontessaGroundPatches.filter(patch =>
+      !patch.id?.startsWith('mid-window-side-stair-')
+      && !(patch.minX === gallery.minX && patch.maxX === gallery.maxX && patch.minZ < -12)),
+    ...Array.from({ length: LIVE_MID_PASSAGE.steps }, (_, i) => {
+      const depth = (LIVE_MID_PASSAGE.stairStart - FONTESSA_CIVIC_ENTRANCE.stairStartX) / LIVE_MID_PASSAGE.steps;
+      return {
+        minX: LIVE_MID_PASSAGE.stairStart - (i + 1) * depth, maxX: LIVE_MID_PASSAGE.stairStart - i * depth,
+        minZ: LIVE_MID_PASSAGE.stairMinZ, maxZ: LIVE_MID_PASSAGE.stairMaxZ,
+        height: (LIVE_MID_PASSAGE.steps - i) * .15, id: `mid-window-side-stair-${i}`, surface: 'stone' as const,
+      };
+    }),
+    ...Array.from({ length: 10 }, (_, step) => ({
+      id: `market-gallery-south-stair-${step}`,
+      minX: gallery.minX, maxX: gallery.maxX,
+      minZ: gallery.southStairsZ + step * .6, maxZ: gallery.southStairsZ + (step + 1) * .6,
+      height: (step + 1) * .18, surface: 'stone' as const,
+    })),
+    { id: 'market-gallery-deck', minX: gallery.minX, maxX: gallery.maxX,
+      minZ: gallery.startZ, maxZ: apartment.endZ, height: gallery.height, surface: 'wood' },
+  ],
 });
 
 export const LIVE_TERRAIN_SOLIDS: readonly LiveTerrainSolid[] = FONTESSA_TERRAIN_RUNTIME.terrainSolids;

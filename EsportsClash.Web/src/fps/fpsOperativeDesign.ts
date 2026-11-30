@@ -338,7 +338,7 @@ export type KitPartBuilder = (
   h: number,
   d: number,
   color: string,
-  shape?: 'box' | 'sphere' | 'cylinder',
+  shape?: 'box' | 'sphere' | 'cylinder' | 'scarf',
   rotX?: number,
   rotY?: number,
   rotZ?: number,
@@ -377,19 +377,23 @@ export function buildVariantOperativeDetails(
   for (const side of [-1, 1]) {
     part(`ear-${side}`, headPivot, side * .096 * face.headScaleX, .004, -.006, .024, .052, .034, style.eyePatchColor, 'sphere', 0, side * -.18, 0);
     part(`ear-lobe-${side}`, headPivot, side * .094 * face.headScaleX, -.02, -.004, .018, .02, .022, style.eyePatchColor, 'sphere');
-    part(`cheekbone-${side}`, headPivot, side * .048 * face.headScaleX, -.002, .072, .046, .034, .044, skin, 'sphere', .1, side * .3, 0);
-    part(`brow-ridge-${side}`, headPivot, side * .035 * face.eyeSpacing, .04, .089, .054 * face.browWidth, .016, .026, skin, 'sphere', .15, side * .18, side * face.browTilt);
-    part(`eyebrow-${side}`, headPivot, side * .035 * face.eyeSpacing, .042, .095, .046 * face.browWidth, .01, .014, hairOrFacial ?? '#3f2e24', 'box', 0, 0, side * face.browTilt);
+    if (!fullBalaclava) {
+      part(`cheekbone-${side}`, headPivot, side * .048 * face.headScaleX, -.002, .072, .046, .034, .044, skin, 'sphere', .1, side * .3, 0);
+      part(`brow-ridge-${side}`, headPivot, side * .035 * face.eyeSpacing, .04, .089, .054 * face.browWidth, .016, .026, skin, 'sphere', .15, side * .18, side * face.browTilt);
+      part(`eyebrow-${side}`, headPivot, side * .035 * face.eyeSpacing, .042, .095, .046 * face.browWidth, .01, .014, hairOrFacial ?? '#3f2e24', 'box', 0, 0, side * face.browTilt);
+    }
     if (!eyesBehindOptics) {
       part(`eye-sclera-${side}`, headPivot, side * .033 * face.eyeSpacing, .021, .093, .026, .012, .01, '#cbd5e1', 'sphere');
+      part(`eye-iris-${side}`, headPivot, side * .033 * face.eyeSpacing, .021, .098, .014, .011, .008, '#1e1b18', 'sphere');
+      part(`eyelid-upper-${side}`, headPivot, side * .033 * face.eyeSpacing, .027, .096, .028, .007, .014, skin, 'box', -.18, 0, side * -.06);
     }
-    part(`eye-iris-${side}`, headPivot, side * .033 * face.eyeSpacing, .021, .098, .014, .011, .008, '#1e1b18', 'sphere');
-    part(`eyelid-upper-${side}`, headPivot, side * .033 * face.eyeSpacing, .027, .096, .028, .007, .014, skin, 'box', -.18, 0, side * -.06);
   }
-  part('nose-bridge', headPivot, 0, .012, .101, .024 * face.noseWidth, .044 * face.noseLength, .028, skin, 'cylinder', -.22, 0, 0, .72);
-  part('nose-tip', headPivot, 0, -.005, .112, .024 * face.noseWidth, .018, .024, skin, 'sphere');
-  for (const side of [-1, 1]) {
-    part(`nostril-wing-${side}`, headPivot, side * .011 * face.noseWidth, -.009, .105, .012, .012, .015, skin, 'sphere');
+  if (style.headgear !== 'fast-nvg') {
+    part('nose-bridge', headPivot, 0, .012, .101, .024 * face.noseWidth, .044 * face.noseLength, .028, skin, 'cylinder', -.22, 0, 0, .72);
+    part('nose-tip', headPivot, 0, -.005, .112, .024 * face.noseWidth, .018, .024, skin, 'sphere');
+    for (const side of [-1, 1]) {
+      part(`nostril-wing-${side}`, headPivot, side * .011 * face.noseWidth, -.009, .105, .012, .012, .015, skin, 'sphere');
+    }
   }
   if (!mouthCovered) {
     part('mouth-upper-lip', headPivot, 0, -.032, .094, .046 * face.jawWidth, .01, .016, skin, 'cylinder', .15, 0, 0, .85);
@@ -457,13 +461,12 @@ export function buildVariantOperativeDetails(
         part('t-mustache', headPivot, 0, -.016, .098, .064 * face.noseWidth, .018, .024, hairOrFacial ?? '#2a1d17', 'box');
       }
     }
-    part('scarf-neck-wrap', headPivot, 0, -.076, -.002, .176, .068, .174, accent, 'cylinder', 0, 0, 0, .92);
-    part('scarf-pattern-trim', headPivot, 0, -.074, .004, .180, .020, .178, secondaryAccent, 'cylinder');
+    part('hair-under-beanie', headPivot, 0, .024, -.034, .181, .12, .147, hairOrFacial ?? trim, 'sphere');
+    part('scarf-neck-wrap', headPivot, 0, -.087, .002, .176, .085, .18, '#883f3d', 'scarf');
     part('knit-beanie-crown', headPivot, 0, .076, -.01, .206, .125, .218, headColor, 'sphere');
     part('knit-beanie-cuff', headPivot, 0, .048, -.008, .212, .038, .224, trim, 'cylinder');
     part('shades-lens', headPivot, 0, .024, .098, .148, .032, .032, lens, 'cylinder');
     part('shades-bridge', headPivot, 0, .028, .082, .176, .016, .065, trim, 'box');
-    part('chest-sling-strap', spine, .02, .08, 0, .065, .42, .215, rig, 'box', 0, 0, .32);
     for (let i = 0; i < 3; i++) {
       part(`bandolier-pouch-${i}`, spine, -.03 + i * .055, .02 + i * .065, .114, .044, .078, .032, pouch, 'box', 0, 0, .32);
     }

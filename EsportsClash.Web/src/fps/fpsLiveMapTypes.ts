@@ -186,6 +186,12 @@ export interface LiveMapNavConfig {
   fineLinks: readonly [FpsPoint, FpsPoint][];
 }
 
+export interface LiveJumpShortcut {
+  action: string;
+  start: FpsPoint;
+  landings: readonly (FpsPoint & { height: number })[];
+}
+
 export interface LiveMapDefinition {
   id: LiveMapId;
   runtimeId: string;
@@ -203,6 +209,7 @@ export interface LiveMapDefinition {
   terrainSpec: LiveTerrainSpec;
   radialShapesById: Readonly<Record<string, { maxHeight: number; shapes: readonly LiveRadialShape[] }>>;
   elevationDrops: readonly LiveElevationDrop[];
+  jumpShortcuts?: readonly LiveJumpShortcut[];
   perchIgnorePattern: RegExp;
   resolveAssetStyle: (id: string) => { purpose: string; surface: LiveSurface; color?: string };
   tactical: LiveTacticalProfile;

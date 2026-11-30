@@ -26,7 +26,7 @@ import { VerifyEmailBanner } from './components/EmailSettings';
 import { SettingsPage } from './components/SettingsPage';
 import { PracticeLauncher } from './components/PracticeLauncher';
 import { ClubStaffRoom } from './components/ClubStaffRoom';
-import { HexatrickMark } from './components/HexatrickBrand';
+import { HexafragsMark } from './components/HexafragsBrand';
 import { ClubHome } from './components/ClubHome';
 import { FpsMatchView } from './components/FpsMatchView';
 import { FpsLiveBroadcast } from './components/FpsLiveBroadcast';
@@ -215,7 +215,7 @@ export function App() {
         : 'Play · Scheduled Matchday',
     finances: 'Finances | Cash, income and expenses',
     market: 'Transfer Exchange · Player signings & club-to-club trades',
-    hexapedia: 'Hexapedia | The Hexatrick reference',
+    hexapedia: 'Hexapedia | The Hexafrags reference',
     history: 'Match history | Every club fixture',
     supporter: 'Supporter studio | Identity and themes',
     settings: 'Settings · Club Options & Diagnostics'
@@ -232,7 +232,7 @@ export function App() {
       <a href="#main-content" className="cm-skip-link" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
       <aside className="cm-sidebar" aria-label="Club navigation">
         <div className="cm-brand">
-          <a href="#welcome" className="cm-brand-title" aria-label="Hexatrick landing page"><HexatrickMark/><span>hexatrick</span></a>
+          <a href="#welcome" className="cm-brand-title" aria-label="Hexafrags landing page"><HexafragsMark/><span>hexafrags</span></a>
           <div className="cm-brand-sub">Your club. Every matchday.</div>
           <button type="button" className="cm-nav-toggle" aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(open => !open)}>
             {navOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}

@@ -223,8 +223,19 @@ test('Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on pist
   Object.assign(defuser, { hp: 100, kit: true, x: bombPt.x + 11, z: bombPt.z + 8, retakeWaitUntil: undefined });
   Object.assign(rotator, { hp: 100, kit: false, x: bombPt.x + 24, z: bombPt.z + 10 });
   Object.assign(attacker, { hp: 100, x: bombPt.x - 4, z: bombPt.z - 4 });
+  const landedTradeCall = {
+    point: { x: attacker.x, z: attacker.z },
+    via: { x: bombPt.x + 8, z: bombPt.z + 5 },
+    at: sim.time - .1,
+    until: sim.time + 2,
+    victim: sim.actors.find(a => a !== defuser && a !== rotator && !a.attacking).id,
+  };
+  defuser.tradeSwing = { ...landedTradeCall };
+  rotator.tradeSwing = { ...landedTradeCall };
   sim.decide(defuser);
   assert.ok(defuser.intent.includes('Stage with retake group'), `defuser with 35s slack and rotating ally should stage briefly, got "${defuser.intent}"`);
+  sim.decide(rotator);
+  assert.equal(rotator.intent, 'Swing the called position to trade');
 });
 
 test('Gunplay Polish 8: non-auto pistols tap-pace at long range instead of mag-dumping into spam inaccuracy', () => {

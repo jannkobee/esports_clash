@@ -176,7 +176,7 @@ test('first-person viewmodels reflect operative sleeve roll, fingerless gloves, 
 
     const vmFull = createViewmodelMesh('m4a1_s', 'blue', 'vm-full', f.scene, f.getMat, false, fullCt);
     const fullMeshes = vmFull.getChildMeshes();
-    assert.ok(fullMeshes.some((m) => m.name === 'vm-full-r-strap'), 'full-sleeve variant wears watch/cuff strap');
+    assert.ok(fullMeshes.some((m) => m.name === 'vm-full-r-strap'), 'full-sleeve variant wears a cuff strap');
     assert.equal(fullMeshes.some((m) => m.name === 'vm-full-r-sleeve'), false);
     assert.equal(fullMeshes.find((m) => m.name === 'vm-full-r-forearm')?.material, f.getMat(fullCt.fabric));
 
@@ -565,7 +565,7 @@ test('1st-person POV viewmodels use sculpted cylindrical forearms, contoured han
     assert.ok(meshes.some((m) => m.name === 'vm-pov-ak-gun-gas-block'), 'AK-47 includes slanted gas block');
     assert.ok(meshes.some((m) => m.name === 'vm-pov-ak-gun-cleaning-rod'), 'AK-47 includes under-barrel cleaning rod');
     assert.ok(meshes.some((m) => m.name.includes('tritium')), 'firearms include 3-dot tritium iron sight beads');
-    assert.ok(meshes.some((m) => m.name === 'vm-pov-ak-l-watch-case'), 'left wrist carries 3D tactical chronograph');
+    assert.equal(meshes.some((m) => m.name.includes('watch')), false, 'the owner had the watch removed (2026-11-30)');
     assert.ok(meshes.some((m) => m.name === 'vm-pov-ak-l-digit-0') && meshes.some((m) => m.name === 'vm-pov-ak-r-digit-0'),
       'both hands sculpt individual articulated finger digits');
     assert.equal(meshes.some((m) => m.name.includes('top-rail')), false, 'AK-47 omits bulky boxy Picatinny studs along dust cover');

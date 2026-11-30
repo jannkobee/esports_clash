@@ -155,7 +155,8 @@ export class Store{
       for(const kind of ['navigation','combat','movement']){
         learningSamples[kind]=0;
         for(const row of this.db.prepare('SELECT body FROM records WHERE hour=? AND kind=?').all(hour,kind)){
-          learningSamples[kind]+=JSON.parse(row.body).payload.samples?.length??0;
+          const payload=JSON.parse(row.body).payload;
+          learningSamples[kind]+=(payload.samples?.length??0)+(kind==='movement'?payload.traffic?.length??0:0);
         }
       }
       // Utility experience is a per-round brain delta; its samples are the throws it scored.
@@ -166,7 +167,9 @@ export class Store{
       learningSamples.utility=utility.throws;
       const movementActions={};
       for(const row of this.db.prepare("SELECT body FROM records WHERE hour=? AND kind='movement'").all(hour)){
-        for(const sample of JSON.parse(row.body).payload.samples??[])movementActions[sample.action]=(movementActions[sample.action]??0)+1;
+        const payload=JSON.parse(row.body).payload;
+        for(const sample of payload.samples??[])movementActions[sample.action]=(movementActions[sample.action]??0)+1;
+        for(const sample of payload.traffic??[])movementActions[`traffic:${sample.action}`]=(movementActions[`traffic:${sample.action}`]??0)+1;
       }
       const manifest={version:1,hour,sha256:sha(readFileSync(path)),records:this.db.prepare('SELECT COUNT(*) AS n FROM records WHERE hour=?').get(hour).n,
         available:true,rounds,completed:results.filter(r=>r.status==='completed').length,aborted:results.filter(r=>r.status!=='completed').length,

@@ -42,6 +42,26 @@ test('bots calculate throws from distance and blockers, and arc over buildings i
   }
 });
 
+test('calculated smokes aim for the final rest point on flat ground and off a deck', () => {
+  const flat = {...fontessa, collisionSolidsAt: () => [], terrain: {
+    ...fontessa.terrain, groundHeight: () => 0, floorAt: () => 0,
+    upperArea: () => false, canalArea: () => false,
+  }};
+  for (const [runtime, from, target] of [
+    [flat, {x: 0, z: 0}, {x: 0, z: 20}],
+    [spillway, {x: 18.2, z: 24, level: 'upper'}, {x: 20, z: 16}],
+  ]) {
+    const height = runtime.terrain.groundHeight(from) + 1.55;
+    const plan = calculateLiveThrow('smoke', from, target, height, runtime);
+    assert.equal(plan.source, 'calculated');
+    const grenade = launchLiveGrenade(1, 'smoke', 'thrower', 'blue', from, plan.aimTarget, 0, false,
+      plan.style, height, {x: 0, z: 0}, plan.flightTime, runtime);
+    const landing = predictLiveGrenade(grenade, 0, runtime);
+    assert.ok(Math.hypot(landing.x - target.x, landing.z - target.z) < 2, `${runtime.id} smoke rested near its target`);
+    assert.ok(Math.abs(landing.y - runtime.terrain.groundHeight(target) - .09) < .12, `${runtime.id} smoke rested on its target floor`);
+  }
+});
+
 test('a missed smoke teaches a correction, and the next throw from that spot uses it', () => {
   const brain = createFpsUtilityBrain();
   const lineup = spillway.authoredSmokeLineups.find(l => l.id === 'sw-ct-b-main');

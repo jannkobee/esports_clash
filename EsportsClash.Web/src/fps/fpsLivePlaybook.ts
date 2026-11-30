@@ -177,6 +177,8 @@ function specId(spec:object):string {
 export interface FpsPlaybookRound {
   /** Unique round id (ledger dedup; also seeds the deterministic innovation step). */
   id:string;side:FpsPlaySide;playId:string;won:boolean;opponent?:string;
+  /** Optional 0..1 ideal-play execution fidelity recorded alongside round outcomes (never mutates `version: 1` wins invariants). */
+  executionQuality?:number;
   /** A learned variant travels with its spec and lineage, so any copy of the book can adopt it. */
   variant?:{spec:LiveAttackPlay|LiveDefensePlay;parent?:string;generation:number};
 }

@@ -117,6 +117,19 @@ Artisan::command('online:install-catalog {--original-roster}', function () {
     $this->info('Versioned online starter catalog installed. Existing cards and saves preserved.');
 })->purpose('Install the server-authored card/avatar catalog for Normal matches');
 
+// Migrations can rewrite the active catalog in place (e.g. the v4 player architecture re-hashes it),
+// so the match worker must carry the database's catalog, not the packaged one, or every pinned plan is rejected.
+Artisan::command('online:export-worker-catalog {dir? : Output directory (default storage/app/worker-catalog)}', function () {
+    $catalog = \App\Models\OnlineCatalog::where('active', true)->firstOrFail();
+    $bytes = json_encode($catalog->payload, JSON_THROW_ON_ERROR);
+    if (! hash_equals($catalog->manifest['catalog_version'], hash('sha256', $bytes))) throw new \RuntimeException('Active catalog payload does not match its pinned catalog_version.');
+    $dir = rtrim($this->argument('dir') ?? storage_path('app/worker-catalog'), '/');
+    if (! is_dir($dir)) mkdir($dir, 0775, true);
+    file_put_contents($dir.'/catalog.json', $bytes);
+    file_put_contents($dir.'/manifest.json', json_encode($catalog->manifest, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    $this->info("Exported catalog {$catalog->manifest['catalog_version']} to {$dir}.");
+})->purpose('Write the active online catalog and manifest for the match worker image');
+
 Artisan::command('online:recover', function () {
     foreach (\App\Models\OnlineMatch::whereIn('status', ['allocated', 'running'])->cursor() as $match) {
         if (! $match->isBeforeComputeWindow()) \App\Jobs\PollOnlineMatch::dispatch($match->id);

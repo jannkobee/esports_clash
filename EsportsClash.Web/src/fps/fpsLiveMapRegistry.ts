@@ -1,5 +1,5 @@
 import type { LiveMapDefinition, LiveMapId, LiveMapRuntime } from './fpsLiveMapTypes.ts';
-import { FONTESSA_MAP_DEFINITION, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
+import { getFontessaExhibitionRuntime, FONTESSA_MAP_DEFINITION, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import { SPILLWAY_MAP_DEFINITION, SPILLWAY_MAP_RUNTIME } from './fpsSpillwayMap.ts';
 
 export const LIVE_MAP_DEFINITIONS: Readonly<Record<LiveMapId, LiveMapDefinition>> = Object.freeze({
@@ -16,7 +16,8 @@ export function getLiveMapDefinition(mapId: LiveMapId = 'fontessa'): LiveMapDefi
   return LIVE_MAP_DEFINITIONS[mapId] ?? FONTESSA_MAP_DEFINITION;
 }
 
-export function getLiveMapRuntime(mapId: LiveMapId = 'fontessa'): LiveMapRuntime {
+export function getLiveMapRuntime(mapId: LiveMapId = 'fontessa', exhibition = false): LiveMapRuntime {
+  if (exhibition && mapId === 'fontessa') return getFontessaExhibitionRuntime();
   return LIVE_MAP_RUNTIMES[mapId] ?? LIVE_MAP_RUNTIMES.fontessa;
 }
 

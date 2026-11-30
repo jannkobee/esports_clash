@@ -1,4 +1,4 @@
-import {liveCutPavingRect} from './fpsLiveTerrain.ts';
+import {FONTESSA_MARKET_GALLERY,liveCutPavingRect} from './fpsLiveTerrain.ts';
 import { MeshBuilder, Mesh, VertexData, Vector3, type Scene, type StandardMaterial } from '@babylonjs/core';
 import { LIVE_FPS_MAP, type LiveSolid } from './fpsLiveMap.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
@@ -28,6 +28,8 @@ function buildingStyle(id:string):BuildingStyle {
   if(id==='apartments-south')return {shutter:'#6c523b',door:'#475e56',frame:'#d9cca9',quoins:true};
   if(id==='apartments-north')return {shutter:'#486268',door:'#5b4938',frame:'#dfd2b4',quoins:true};
   if(id==='customs-warehouse-east'||id==='freight-office-east')return {shutter:'#4f7257',door:'#68523d',frame:'#dfd1b0',quoins:true,shopFaces:['w'],rollingShop:true};
+  if(id==='port-customs-west')return {shutter:'#45635d',door:'#594a3b',frame:'#dfd1b0',quoins:true,shopFaces:['n'],rollingShop:true};
+  if(id==='port-customs-east')return {shutter:'#5a756c',door:'#594a3b',frame:'#dfd1b0',quoins:true,shopFaces:['n']};
   if(id==='east-container')return {shutter:'#486e52',door:'#6a503a',frame:'#e0d2b0',quoins:true,shopFaces:['w','s'],rollingShop:true};
   if(id==='b-screen'||id==='pump-house')return {shutter:'#8f4239',door:'#e0d5be',frame:'#e2d5b7',quoins:true};
   if(id==='b-canal-house')return {shutter:'#476b59',door:'#dfd4be',frame:'#dfd1b2',quoins:true};
@@ -53,7 +55,7 @@ const FACADE_NEIGHBOURS=LIVE_FPS_MAP.solids.filter(s=>!s.id.startsWith('mid-wind
 export function liveFacadeBlocked(selfId:string,minX:number,maxX:number,minY:number,maxY:number,minZ:number,maxZ:number):boolean {
   return FACADE_NEIGHBOURS.some(s=>s.id!==selfId&&s.minX<maxX-.02&&s.maxX>minX+.02&&(s.baseY??0)<maxY-.02&&s.height>minY+.02&&s.minZ<maxZ-.02&&s.maxZ>minZ+.02);
 }
-export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(hex:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary):void {
+export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(hex:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,exhibition=false):void {
   const {box,detail}=b;
   /** Feature envelope on a Z-facing face (x along the face) or X-facing face (z along the face). */
   const blockedZ=(id:string,x:number,halfW:number,minY:number,maxY:number,fz:number,face:number,depth=.32)=>liveFacadeBlocked(id,x-halfW,x+halfW,minY,maxY,Math.min(fz,fz+face*depth),Math.max(fz,fz+face*depth));
@@ -104,21 +106,44 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       }
     }
   };
-  const door=(id:string,x:number,z:number,height:number,width:number,dirX:number,dirZ:number,style:BuildingStyle,wide=false)=>{
-    const h=Math.min(2.35,height-.32),w=Math.min(wide?1.6:1.28,width*.46);
-    // Callers pass a point 2.8 cm off the wall: step back onto the face so the surround, cornice, door and
-    // leaves stay within 5 cm of the wall's collision (they stood up to 15 cm out, where shots grazed through).
-    x-=dirX*.028;z-=dirZ*.028;
-    const frameThick=.06,leafOut=.02;
+  const panelDoor=(id:string,x:number,z:number,h:number,w:number,dirX:number,dirZ:number,style:BuildingStyle)=>{
     const isZ=dirZ!==0;
-    box(`${id}-door-surround`,x+dirX*.01,h/2+.06,z+dirZ*.01,isZ?w+.28:frameThick,h+.2,isZ?frameThick:w+.28,style.frame);
-    box(`${id}-door-cornice`,x+dirX*.01,h+.18,z+dirZ*.01,isZ?w+.42:.08,.13,isZ?.08:w+.42,style.frame);
-    box(`${id}-timber-door`,x+dirX*leafOut,h/2,z+dirZ*leafOut,isZ?w:.03,h,isZ?.03:w,style.door);
+    const place=(name:string,u:number,y:number,out:number,width:number,height:number,depth:number,color:string)=>
+      box(`${id}-${name}`,x+dirX*out+(isZ?u:0),y,z+dirZ*out+(isZ?0:u),isZ?width:depth,height,isZ?depth:width,color);
+    // Each jamb ends at the opening. A door leaf sits between them with a real shadow gap.
     for(const side of [-1,1]){
-      box(`${id}-door-leaf-${side}`,x+dirX*(leafOut+.02)+(isZ?side*w*.23:0),h*.5,z+dirZ*(leafOut+.02)+(isZ?0:side*w*.23),isZ?w*.34:.016,h*.78,isZ?.016:w*.34,'#c5b89e');
-      box(`${id}-door-ring-${side}`,x+dirX*(leafOut+.045)+(isZ?side*w*.1:0),h*.48,z+dirZ*(leafOut+.045)+(isZ?0:side*w*.1),.04,.07,.04,'#c4a463');
+      place(`door-jamb-${side}`,side*(w/2+.057),h/2,.014,.114,h,.066,style.frame);
+      place(`door-jamb-foot-${side}`,side*(w/2+.057),.13,.019,.132,.26,.07,'#b8ab90');
     }
-    box(`${id}-door-step`,x+dirX*.12,.04,z+dirZ*.12,isZ?w+.36:.28,.08,isZ?.28:w+.36,'#b3a68c');
+    place('door-header',0,h+.065,.013,w+.228,.13,.074,style.frame);
+    place('door-cornice',0,h+.15,.017,w+.29,.06,.092,style.frame);
+    place('door-reveal',0,h/2,.004,w,h,.017,'#332d24');
+    const panelWidth=(w-.04)/2;
+    for(const side of [-1,1]){
+      const center=side*(w/4+.004);
+      place(`door-board-${side}`,center,h/2,.022,panelWidth,h-.038,.028,style.door);
+      for(const [index,y] of [h*.25,h*.67].entries()){
+        const panelHeight=h*(index?.34:.23);
+        place(`door-leaf-moulding-${side}-${index}`,center,y,.038,panelWidth-.1,panelHeight,.019,'#9d8260');
+        place(`door-leaf-inset-${side}-${index}`,center,y,.049,panelWidth-.144,panelHeight-.048,.012,style.door);
+      }
+      place(`door-handle-${side}`,side*w*.09,h*.49,.063,.034,.095,.029,'#af9159');
+    }
+    place('door-step',0,.035,.07,w+.27,.07,.17,'#b3a68c');
+  };
+  const door=(id:string,x:number,z:number,height:number,width:number,dirX:number,dirZ:number,style:BuildingStyle,wide=false)=>{
+    panelDoor(id,x-dirX*.028,z-dirZ*.028,Math.min(2.35,height-.32),Math.min(wide?1.6:1.28,width*.46),dirX,dirZ,style);
+  };
+  const facadeFooting=(id:string,alongX:boolean,min:number,max:number,plane:number,
+      opening?:{center:number;halfWidth:number},height=.38)=>{
+    const spans=opening?[[min,Math.min(max,opening.center-opening.halfWidth)],
+      [Math.max(min,opening.center+opening.halfWidth),max]]:[[min,max]];
+    for(const [index,[start,end]] of spans.entries()){
+      if(end-start<.025)continue;
+      const center=(start+end)/2,length=end-start;
+      box(`${id}-${index}`,alongX?center:plane,height/2+.005,alongX?plane:center,
+        alongX?length:.05,height,alongX?.05:length,'#a69a80');
+    }
   };
   const quoins=(wall:LiveSolid)=>{
     const w=wall.maxX-wall.minX,d=wall.maxZ-wall.minZ;
@@ -142,9 +167,11 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     // Callers pass a point 2.8 cm off the wall: the frame sits 1.3 cm back from it, at most 5 cm proud of the wall.
     box(`${key}-window-frame`,at,floor,fz-face*.013,1.16,h,.065,style.frame);
     box(`${key}-window-recess`,at,floor,fz+face*.035,.96,recessH,.035,'#2e4549');
-    box(`${key}-interior-ceiling`,at,floor+recessH/2-.03,fz+face*.14,.94,.04,.22,'#a99b7c');
-    const curtain=box(`${key}-window-curtain`,at-.28,floor,fz+face*.1,.18,recessH*.9,.03,'#d7cab0');curtain.rotation.y=.18;
-    box(`${key}-window-lamp`,at+.2,floor-.14,fz+face*.05,.16,.2,.03,'#d4ad67');
+    const sashZ=fz+face*.06;
+    box(`${key}-window-sash-vertical`,at,floor,sashZ,.045,recessH,.027,'#7c7866');
+    box(`${key}-window-sash-horizontal`,at,floor-.08,sashZ,.96,.043,.027,'#7c7866');
+    const curtain=box(`${key}-window-curtain`,at-.29,floor,fz+face*.056,.25,recessH*.86,.012,'#bdb194');
+    curtain.rotation.y=.08;
     if(!tall)box(`${key}-window-sill`,at,floor-h/2-.05,fz+face*.06,1.3,.1,.22,'#cdbf9d');
     const swing=[.82,.52,.16][Math.round(Math.abs(angleSeed))%3];
     for(const side of [-1,1]){
@@ -166,7 +193,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       leaves.position.set(fx+side*.15,floor-.52,at-.24+plant*.24);
     }
   };
-  const shopBay=(key:string,cx:number,cz:number,isZ:boolean,dir:number,wSpan:number,rolling:boolean,top=2.745)=>{
+  const shopBay=(key:string,cx:number,cz:number,isZ:boolean,dir:number,wSpan:number,rolling:boolean,top=2.745,withSconce=true)=>{
     const bayW=Math.min(2.35,wSpan-.9),recessTop=Math.min(2.495,top-.05);
     // Ring centred on the wall face (5 cm proud) with the recess set back behind it; it used to stand 8 cm out.
     // On a wall lower than the ring (the B car kiosk) it stops under the eave instead of rising through the tiles.
@@ -182,9 +209,11 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       for(const off of [-bayW*.34,0,bayW*.34])box(`${key}-mullion-${off}`,cx+(!isZ?dir*.03:off),1.32,cz+(isZ?dir*.03:off),.04,2.3,.04,'#dfd3b4');
       box(`${key}-window-shelf`,cx+(!isZ?dir*.12:0),.32,cz+(isZ?dir*.12:0),isZ?bayW+.18:.22,.16,isZ?.22:bayW+.18,'#b6a88a');
     }
-    const sconceY=2.72;
-    box(`${key}-sconce-arm`,cx+(!isZ?dir*.16:bayW*.58),sconceY,cz+(isZ?dir*.16:bayW*.58),isZ?.05:.22,.05,isZ?.22:.05,'#3d4541');
-    box(`${key}-sconce-lantern`,cx+(!isZ?dir*.24:bayW*.58),sconceY-.14,cz+(isZ?dir*.24:bayW*.58),.14,.2,.14,'#e0b668');
+    if(withSconce){
+      const sconceY=2.72;
+      box(`${key}-sconce-arm`,cx+(!isZ?dir*.16:bayW*.58),sconceY,cz+(isZ?dir*.16:bayW*.58),isZ?.05:.22,.05,isZ?.22:.05,'#3d4541');
+      box(`${key}-sconce-lantern`,cx+(!isZ?dir*.24:bayW*.58),sconceY-.14,cz+(isZ?dir*.24:bayW*.58),.14,.2,.14,'#e0b668');
+    }
   };
   /**
    * Street-level window that never swings into a lane: closed louvred shutters or an iron grille, all within
@@ -278,7 +307,9 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   const pavilion=(wall:LiveSolid)=>{
     const w=wall.maxX-wall.minX,d=wall.maxZ-wall.minZ,x=(wall.minX+wall.maxX)/2,z=(wall.minZ+wall.maxZ)/2;
     const style=buildingStyle(wall.id);
-    box(`${wall.id}-footing`,x,.16,z,w+.07,.32,d+.07,'#a69a80');
+    if(['mid-approach-screen','b-car','b-coffins','west-container'].includes(wall.id)){
+      box(`${wall.id}-footing`,x,.16,z,w+.07,.32,d+.07,'#a69a80');
+    }
     box(`${wall.id}-cornice`,x,wall.height-.08,z,w+.09,.14,d+.09,'#dfd2b5');
     quoins(wall);
     roof(wall.id,x,z,w,d,wall.height,'#a96548',false);
@@ -332,10 +363,14 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     const along=alongX?x:z,doorW=Math.min(1.1,span*.4);
     const put=(name:string,offset:number,face:number,dir:number,out:number,y:number,wAlong:number,h:number,depth:number,color:string)=>
       box(`${wall.id}-${name}`,alongX?along+offset:face+dir*out,y,alongX?face+dir*out:along+offset,alongX?wAlong:depth,h,alongX?depth:wAlong,color);
-    put('store-door-surround',0,doorFace,doorDir,0,1.13,doorW+.24,2.26,.06,'#cfc0a0');
-    put('store-door-board',0,doorFace,doorDir,.015,1.05,doorW,2.1,.03,'#66523e');
-    for(const y of [.42,1.68])put(`store-door-strap-${y}`,0,doorFace,doorDir,.055,y,doorW-.08,.06,.012,'#3d4541');
-    put('store-door-handle',doorW*.36,doorFace,doorDir,.065,1.05,.03,.14,.03,'#c4a463');
+    for(const face of [-1,1]){
+      facadeFooting(`${wall.id}-footing-z-${face}`,true,wall.minX,wall.maxX,
+        face<0?wall.minZ-.01:wall.maxZ+.01,alongX&&face<0?{center:x,halfWidth:doorW/2+.135}:undefined,.32);
+      facadeFooting(`${wall.id}-footing-x-${face}`,false,wall.minZ+.03,wall.maxZ-.03,
+        face<0?wall.minX-.01:wall.maxX+.01,!alongX&&face>0?{center:z,halfWidth:doorW/2+.135}:undefined,.32);
+    }
+    panelDoor(`${wall.id}-store`,alongX?along:doorFace-doorDir*.015,alongX?doorFace-doorDir*.015:along,
+      2.1,doorW,alongX?0:doorDir,alongX?doorDir:0,{frame:'#cfc0a0',door:'#765d43',shutter:'#43574e'});
     put('store-window-frame',0,winFace,winDir,0,1.6,.9,.76,.05,'#cfc0a0');
     put('store-window-recess',0,winFace,winDir,.02,1.6,.72,.58,.02,'#2e4549');
     for(let i=0;i<4;i++)put(`store-window-bar-${i}`,-.24+i*.16,winFace,winDir,.045,1.6,.018,.58,.018,'#3d4541');
@@ -370,16 +405,27 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
 
     for(const face of [-1,1]){
       const fz=face<0?wall.minZ-.028:wall.maxZ+.028;
-      box(`${wall.id}-footing-${face}`,x,.195,fz,w,.38,.05,'#a69a80');
+      let opening:{center:number;halfWidth:number}|undefined;
       const skipDoor=(wall.id==='a-loggia-wall'&&face<0)||(wall.id==='b-canal-house'&&face>0)||(wall.id==='mid-backstop'&&face<0)||(wall.id==='a-screen'&&face<0);
       if(!skipDoor){
         const shopDir=face<0?'s':'n';
-        if(style.shopFaces?.includes(shopDir)){if(!blockedZ(wall.id,x,Math.min(2.35,w-.9)/2+.2,.1,2.9,fz,face))shopBay(`${wall.id}-shop-${face}`,x,fz,true,face,w,!!style.rollingShop);}
+        if(style.shopFaces?.includes(shopDir)){
+          const halfWidth=Math.min(2.35,w-.9)/2+.15;
+          if(!blockedZ(wall.id,x,halfWidth+.05,.1,2.9,fz,face)){
+            shopBay(`${wall.id}-shop-${face}`,x,fz,true,face,w,!!style.rollingShop,2.745,!wall.id.startsWith('port-customs-'));
+            opening={center:x,halfWidth};
+          }
+        }
         else {
           const doorX=wall.id==='b-screen'&&face<0?18.1:x;
-          if(!blockedZ(wall.id,doorX,Math.min(1.28,w*.46)/2+.22,.1,2.6,fz,face))door(`${wall.id}-${face}`,doorX,fz,wall.height,w,0,face,style);
+          const halfWidth=Math.min(1.28,w*.46)/2+.135;
+          if(!blockedZ(wall.id,doorX,halfWidth+.085,.1,2.6,fz,face)){
+            door(`${wall.id}-${face}`,doorX,fz,wall.height,w,0,face,style);
+            opening={center:doorX,halfWidth};
+          }
         }
       }
+      facadeFooting(`${wall.id}-footing-${face}`,true,wall.minX,wall.maxX,fz,opening);
       for(let floor=3.5;floor<wall.height-.55;floor+=2.25)for(let at=wall.minX+1.25;at<wall.maxX-.7;at+=2.65){
         if(wall.id==='a-loggia-wall'&&face<0&&floor<5.7)continue;
         if(wall.id==='b-canal-house'&&face>0&&floor<4.2)continue;
@@ -413,13 +459,18 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     const promenadeDoors=[-24,-16,-8,0,8];
     for(const side of [-1,1]){
       const fx=side<0?wall.minX-.028:wall.maxX+.028;
-      box(`${wall.id}-side-footing-${side}`,fx,.195,z,.05,.38,Math.max(.2,d-.12),'#a69a80');
+      let opening:{center:number;halfWidth:number}|undefined;
       const shopDir=side<0?'w':'e';
       if(style.shopFaces?.includes(shopDir)&&d>=4&&wall.id!=='b-apartments-back'){
         // The market house's side shop faces the fountain, north of the Mercato gate rather than split by its pier.
         const shopZ=wall.id==='customs-warehouse-east'||wall.id==='freight-office-east'?z-2.5:wall.id==='east-container'?13:z;
-        if(!blockedX(wall.id,shopZ,Math.min(2.35,Math.min(d,3.4)-.9)/2+.2,.1,2.9,fx,side))shopBay(`${wall.id}-side-shop-${side}`,fx,shopZ,false,side,Math.min(d,3.4),!!style.rollingShop);
+        const halfWidth=Math.min(2.35,Math.min(d,3.4)-.9)/2+.15;
+        if(!blockedX(wall.id,shopZ,halfWidth+.05,.1,2.9,fx,side)){
+          shopBay(`${wall.id}-side-shop-${side}`,fx,shopZ,false,side,Math.min(d,3.4),!!style.rollingShop);
+          opening={center:shopZ,halfWidth};
+        }
       }
+      facadeFooting(`${wall.id}-side-footing-${side}`,false,wall.minZ+.06,wall.maxZ-.06,fx,opening);
       if(!(wall.id==='b-apartments-back'&&side<0)){
         const floors=[3.5,5.75].filter(y=>y<wall.height-.6);
         for(const y of floors)for(let at=wall.minZ+1.3;at<wall.maxZ-.8;at+=2.8){
@@ -599,8 +650,13 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   buildVillageMarket(scene,b);
 
   // Raised market residential promenade paving and doorways.
-  const galleryPaving=detail(MeshBuilder.CreateGround('market-gallery-tiled-promenade',{width:2.8,height:41.9},scene),'#b9ab8d');galleryPaving.position.set(31.9,1.814,-7);galleryPaving.setVerticesData('uv',[0,0,.7,0,0,10.5,.7,10.5]);galleryPaving.material=surfaces?.material('clay','#b9ab8d')??material('#b9ab8d');
-  for(const z of [-24,-16,-8,0,8]){
+  const gallerySouth=(exhibition?FONTESSA_MARKET_GALLERY.startZ:-28)+.05,galleryNorth=13.95;
+  const galleryLength=galleryNorth-gallerySouth;
+  const galleryPaving=detail(MeshBuilder.CreateGround('market-gallery-tiled-promenade',{width:2.8,height:galleryLength},scene),'#b9ab8d');
+  galleryPaving.position.set(31.9,1.814,(gallerySouth+galleryNorth)/2);
+  tileGround(galleryPaving,2.8,galleryLength,4);
+  galleryPaving.material=surfaces?.material('clay','#b9ab8d')??material('#b9ab8d');
+  for(const z of [-24,-16,-8,0,8].filter(z=>!exhibition||z-.7>=gallerySouth)){
     box(`market-gallery-door-frame-${z}`,33.47,2.93,z,.06,2.25,1.25,'#dfceaa');
     box(`market-gallery-door-${z}`,33.42,2.85,z,.035,2.08,1.07,'#4c7164');
     box(`market-gallery-door-handle-${z}`,33.38,2.8,z+.35,.04,.16,.04,'#b89a5e');

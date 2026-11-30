@@ -40,8 +40,12 @@ test('fresh C4 reports can redirect an active call without needing a larger pres
   }
   b.actors.slice(5).forEach(p=>Object.assign(p,{x:31,z:-40}));
   for(const sim of [a,b])sim.callFromInformation(sim.actors[2],sim.actors.slice(0,5));
-  assert.equal(a.informationOrders.blue.site,'B');assert.equal(a.informationOrders.blue.mode,'reinforce');
-  assert.equal(a.informationOrders.blue.responders.length,1);
+  // Since 2026-11-21 a device sighting with an escort may rotate the free defenders rather than send one,
+  // but it never releases the other site's anchor (a carry can be a fake).
+  assert.equal(a.informationOrders.blue.site,'B');assert.ok(['reinforce','rotate'].includes(a.informationOrders.blue.mode));
+  assert.ok(a.informationOrders.blue.responders.length>=1);
+  assert.ok(!a.informationOrders.blue.responders.includes(a.actors.slice(0,5).find(p=>p.position==='CT_ANCHOR_A').id));
+  assert.equal(a.informationOrders.blue.evidence,'device');
   assert.deepEqual(a.informationOrders.blue,b.informationOrders.blue,'Hidden positions cannot affect the IGL call');
 });
 

@@ -1,0 +1,278 @@
+import type { FpsTeamId } from './fpsTypes.ts';
+
+export interface LivePlayerProMetrics {
+  crosshairPlacement: number;
+  counterStrafe: number;
+  angleIsolation: number;
+  tradeDiscipline: number;
+  utilityDiscipline: number;
+  playbookExecution: number;
+}
+
+export interface LivePlayerProReview {
+  playerId: string;
+  name: string;
+  team: FpsTeamId;
+  round: number;
+  overall: number;
+  grade: 'S' | 'A' | 'B' | 'C' | 'D';
+  metrics: LivePlayerProMetrics;
+  strengths: string[];
+  advice: string[];
+  /** Bounded reward delta (-0.30..+0.40) summarizing how cleanly the player executed pro habits. */
+  rewardDelta: number;
+}
+
+interface PlayerProAccumulator {
+  playerId: string;
+  name: string;
+  team: FpsTeamId;
+  aimSamples: number;
+  aimQualitySum: number;
+  wallStareSamples: number;
+  precisionShots: number;
+  accurateShots: number;
+  hits: number;
+  isolatedDuels: number;
+  multiAngleDuels: number;
+  tradeSwings: number;
+  refrags: number;
+  utilityThrows: number;
+  utilitySuccess: number;
+  teamFlashes: number;
+  objectivePlays: number;
+}
+
+export interface LiveProRoundTracker {
+  round: number;
+  players: Map<string, PlayerProAccumulator>;
+}
+
+const clamp100 = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+export function createProRoundTracker(
+  round: number,
+  actors: readonly { id: string; name: string; team: FpsTeamId }[],
+): LiveProRoundTracker {
+  const players = new Map<string, PlayerProAccumulator>();
+  for (const a of actors) {
+    players.set(a.id, {
+      playerId: a.id,
+      name: a.name,
+      team: a.team,
+      aimSamples: 0,
+      aimQualitySum: 0,
+      wallStareSamples: 0,
+      precisionShots: 0,
+      accurateShots: 0,
+      hits: 0,
+      isolatedDuels: 0,
+      multiAngleDuels: 0,
+      tradeSwings: 0,
+      refrags: 0,
+      utilityThrows: 0,
+      utilitySuccess: 0,
+      teamFlashes: 0,
+      objectivePlays: 0,
+    });
+  }
+  return { round, players };
+}
+
+export function recordProCrosshairSample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  yawErrorRad: number,
+  pitchErrorRad: number,
+  staringAtWall = false,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  acc.aimSamples++;
+  if (staringAtWall) {
+    acc.wallStareSamples++;
+    return;
+  }
+  // Within 0.08 rad (~4.6 deg) yaw and 0.05 rad pitch counts as crisp pre-aim; smoothly decays outward.
+  const yawScore = Math.max(0, 1 - Math.abs(yawErrorRad) / 0.48);
+  const pitchScore = Math.max(0, 1 - Math.abs(pitchErrorRad) / 0.28);
+  acc.aimQualitySum += yawScore * 0.65 + pitchScore * 0.35;
+}
+
+export function recordProShotSample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  precisionWeapon: boolean,
+  settledVelocity: boolean,
+  hitTarget: boolean,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  if (precisionWeapon) {
+    acc.precisionShots++;
+    if (settledVelocity) acc.accurateShots++;
+  }
+  if (hitTarget) acc.hits++;
+}
+
+export function recordProDuelSample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  isolatedOneVOne: boolean,
+  exposedMultiAngle: boolean,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  if (isolatedOneVOne) acc.isolatedDuels++;
+  if (exposedMultiAngle) acc.multiAngleDuels++;
+}
+
+export function recordProTradeSample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  refragKill: boolean,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  acc.tradeSwings++;
+  if (refragKill) acc.refrags++;
+}
+
+export function recordProUtilitySample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  achieved: boolean,
+  alliesBlinded = 0,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  acc.utilityThrows++;
+  if (achieved && alliesBlinded === 0) acc.utilitySuccess++;
+  acc.teamFlashes += alliesBlinded;
+}
+
+export function recordProObjectivePlay(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (acc) acc.objectivePlays++;
+}
+
+export function evaluateProRound(
+  tracker: LiveProRoundTracker,
+  wonTeam: FpsTeamId,
+  playbookFidelityByTeam: Record<FpsTeamId, number>,
+): LivePlayerProReview[] {
+  const reviews: LivePlayerProReview[] = [];
+  for (const acc of tracker.players.values()) {
+    const teamFidelity = playbookFidelityByTeam[acc.team] ?? 0.5;
+    const wallPenalty = acc.aimSamples > 0 ? (acc.wallStareSamples / acc.aimSamples) * 35 : 0;
+    const crosshairPlacement = clamp100(
+      acc.aimSamples > 0 ? (acc.aimQualitySum / acc.aimSamples) * 100 - wallPenalty : 62,
+    );
+    const counterStrafe = clamp100(
+      acc.precisionShots > 0 ? (acc.accurateShots / acc.precisionShots) * 100 : 66,
+    );
+    const totalDuels = acc.isolatedDuels + acc.multiAngleDuels;
+    const angleIsolation = clamp100(
+      totalDuels > 0 ? (acc.isolatedDuels / totalDuels) * 100 : 68,
+    );
+    const tradeDiscipline = clamp100(
+      acc.tradeSwings > 0
+        ? Math.min(100, 62 + acc.tradeSwings * 12 + acc.refrags * 22)
+        : 58,
+    );
+    const utilityDiscipline = clamp100(
+      acc.utilityThrows > 0
+        ? Math.max(0, (acc.utilitySuccess / acc.utilityThrows) * 100 - acc.teamFlashes * 22)
+        : 65,
+    );
+    const playbookExecution = clamp100(
+      teamFidelity * 75 + Math.min(25, acc.objectivePlays * 12 + (acc.team === wonTeam ? 10 : 0)),
+    );
+
+    const metrics: LivePlayerProMetrics = {
+      crosshairPlacement,
+      counterStrafe,
+      angleIsolation,
+      tradeDiscipline,
+      utilityDiscipline,
+      playbookExecution,
+    };
+
+    const overall = clamp100(
+      crosshairPlacement * 0.24 +
+        counterStrafe * 0.2 +
+        angleIsolation * 0.16 +
+        tradeDiscipline * 0.14 +
+        utilityDiscipline * 0.12 +
+        playbookExecution * 0.14,
+    );
+
+    const grade: LivePlayerProReview['grade'] =
+      overall >= 84 ? 'S' : overall >= 72 ? 'A' : overall >= 58 ? 'B' : overall >= 44 ? 'C' : 'D';
+
+    const strengths: string[] = [];
+    const advice: string[] = [];
+    if (crosshairPlacement >= 74) strengths.push('Crisp head-level crosshair pre-aim');
+    else if (crosshairPlacement < 56) advice.push('Keep crosshair at corner head level before peeking');
+
+    if (counterStrafe >= 76) strengths.push('Clean counter-strafes on first bullets');
+    else if (acc.precisionShots >= 3 && counterStrafe < 58) advice.push('Counter-strafe to 0 velocity before rifle taps');
+
+    if (angleIsolation >= 74) strengths.push('Isolated clean 1v1 duels');
+    else if (acc.multiAngleDuels >= 1 && angleIsolation < 55) advice.push('Slice one angle at a time to avoid multi-angle exposure');
+
+    if (acc.refrags > 0 || tradeDiscipline >= 76) strengths.push('Prompt trade swinging off teammate contact');
+    else advice.push('Stay within trade spacing to swing with teammates');
+
+    if (acc.teamFlashes > 0) advice.push('Call flashes clearly and bounce away from teammate sightlines');
+    else if (acc.utilitySuccess > 0) strengths.push('High-value tactical utility');
+
+    if (playbookExecution >= 75) strengths.push('Executed IGL playbook timings');
+    else if (playbookExecution < 52) advice.push('Play faster around the IGL call and mid-round openings');
+
+    const rewardDelta = Math.max(-0.3, Math.min(0.4, (overall - 62) / 100));
+    reviews.push({
+      playerId: acc.playerId,
+      name: acc.name,
+      team: acc.team,
+      round: tracker.round,
+      overall,
+      grade,
+      metrics,
+      strengths: strengths.slice(0, 2),
+      advice: advice.slice(0, 2),
+      rewardDelta: Math.round(rewardDelta * 1000) / 1000,
+    });
+  }
+  return reviews;
+}
+
+export function formatProCoachingCue(
+  reviews: readonly LivePlayerProReview[],
+  team: FpsTeamId,
+): string | undefined {
+  const teamReviews = reviews.filter((r) => r.team === team);
+  if (!teamReviews.length) return undefined;
+  const avg = teamReviews.reduce((s, r) => s + r.overall, 0) / teamReviews.length;
+  if (avg >= 74) {
+    return 'Mechanics looked sharp last round — keep head-level pre-aim and clean trades.';
+  }
+  const counts = {
+    crosshair: teamReviews.filter((r) => r.metrics.crosshairPlacement < 58).length,
+    strafe: teamReviews.filter((r) => r.metrics.counterStrafe < 58).length,
+    isolate: teamReviews.filter((r) => r.metrics.angleIsolation < 58).length,
+  };
+  if (counts.crosshair >= counts.strafe && counts.crosshair >= counts.isolate && counts.crosshair > 0) {
+    return 'Focus on pre-aiming corners at head level before we swing.';
+  }
+  if (counts.strafe >= counts.isolate && counts.strafe > 0) {
+    return 'Tighten counter-strafes on first contact and trade cleanly.';
+  }
+  if (counts.isolate > 0) {
+    return 'Clear one angle at a time — use flashes/smokes before wide peeks.';
+  }
+  return 'Stay connected in pairs so every contact gets traded.';
+}

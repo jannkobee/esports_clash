@@ -133,7 +133,7 @@ export function stepLiveManualAim(
       const sd = (size * (.035 + .1 * (1 - skill)) + .0007 + (1 - precision) * .0035) * shake * optic;
       aim.fromYaw = aim.errYaw; aim.fromPitch = aim.errPitch;
       aim.toYaw = aim.errYaw * (1 - gain) + gauss(random) * sd;
-      aim.toPitch = aim.errPitch * (1 - gain) + gauss(random) * sd * .75;
+      aim.toPitch = aim.errPitch * (1 - gain) + gauss(random) * sd * (ballistic ? .75 : .60);
       aim.lagYaw = 0; aim.lagPitch = 0;
       aim.moveStart = now;
       aim.moveEnd = now + .04 + size * (.32 - flick * .16) + (options.scoped && !ballistic ? .025 : 0);
@@ -161,8 +161,8 @@ export type LiveAimZone = 'head' | 'neck' | 'body';
 
 /** Distance (m) inside which this weapon family can realistically one-tap a skull-sized head, at precision 1. */
 const HEAD_REACH: Partial<Record<LiveWeapon, number>> = {
-  deagle: 21, usp_s: 18, p250: 17, fiveseven: 17, glock: 12, pistol: 12, tec9: 12, cz75: 9.5,
-  ak47: 17, m4a1_s: 17, rifle: 16, budget_ct: 14, budget_t: 14, smg: 8, mp9: 8, mac10: 7.5, scout: 50,
+  deagle: 22, usp_s: 21, p250: 19, fiveseven: 19, glock: 15, pistol: 15, tec9: 14, cz75: 10,
+  ak47: 17, m4a1_s: 17, rifle: 16, budget_ct: 15, budget_t: 15, smg: 8.5, mp9: 8.5, mac10: 8, scout: 50,
 };
 
 /**
@@ -197,9 +197,9 @@ export function liveTriggerReady(step: Pick<LiveManualAimStep, 'errYaw' | 'errPi
   const p = clamp01(precision);
   const head = options.head ?? Math.abs(size.halfHeight - size.halfWidth) < 1e-9;
   // A bolt-action shot is one deliberate pull: snipers wait to be on rather than firing while settling.
-  // Unscoped headshots fire near the head/neck edge rather than waiting for dead-center lock; body shots stay within the torso.
-  const unscoped = head ? 1.10 + (1 - p) * 1.10 : .85 + (1 - p) * .75;
-  const baseTolerance = options.scoped ? .6 + (1 - p) * .6 : unscoped * (options.inSpray ? 2.2 : 1);
+  // Unscoped headshots fire near the skull edge rather than 40% outside it; body shots stay tight on torso.
+  const unscoped = head ? .95 + (1 - p) * .75 : .84 + (1 - p) * .70;
+  const baseTolerance = options.scoped ? .6 + (1 - p) * .6 : unscoped * (options.inSpray ? 1.95 : 1);
   const tolerance = baseTolerance * Math.max(1, options.scale ?? 1);
   return Math.abs(step.errYaw) <= size.halfWidth * tolerance && Math.abs(step.errPitch) <= size.halfHeight * tolerance;
 }
@@ -211,7 +211,12 @@ export function liveBoltAction(weapon: LiveWeapon): boolean {
 
 /**
  * Cumulative spray patterns (radians: pitch up, yaw right) for shot n of an uninterrupted spray, modelled
- * on CS2 shapes. AK: about nine shots straight up, then a swing left, then right, then back.
+ * on CS2 weapon families so each platform has a distinct, learnable shape:
+ * - AK-47 / Rifle: strong vertical climb (~9 shots), then hard left -> right -> left T-pattern.
+ * - M4A1-S / Budget CT: tighter, lower climb with a gentle predictable right-then-left S-curve.
+ * - Budget T (Galil-class): moderate climb with wider early horizontal sway before swinging left-right.
+ * - SMG (MP9 / MAC-10): fast compact low climb and tight horizontal weave for run-and-gun stability.
+ * - Negev: erratic wide bloom across shots 1–7 that converges into a flat suppressive laser beam on shots 8+.
  */
 const AK_PATTERN: readonly [number, number][] = [
   [0, 0], [.0055, 0], [.0145, .0006], [.0265, .0012], [.0405, .0008], [.0545, -.0006], [.0675, -.0028], [.0785, -.0062], [.0870, -.0108],
@@ -219,12 +224,46 @@ const AK_PATTERN: readonly [number, number][] = [
   [.1030, .0010], [.1034, .0104], [.1038, .0180], [.1042, .0228], [.1046, .0242], [.1050, .0220], [.1054, .0170], [.1058, .0102],
   [.1062, .0028], [.1066, -.0042], [.1070, -.0098], [.1074, -.0132], [.1078, -.0140],
 ];
-const PATTERN_SCALE: Partial<Record<LiveWeapon, number>> = {ak47: 1, rifle: .9, m4a1_s: .7, budget_t: .8, budget_ct: .74, smg: .5, mp9: .48, mac10: .55, negev: .9};
+const M4A1S_PATTERN: readonly [number, number][] = [
+  [0, 0], [.0038, 0], [.0096, .0004], [.0170, .0010], [.0252, .0022], [.0334, .0042], [.0408, .0064], [.0470, .0080], [.0518, .0086],
+  [.0554, .0076], [.0580, .0048], [.0598, .0006], [.0610, -.0042], [.0618, -.0088], [.0624, -.0118], [.0629, -.0126], [.0633, -.0110],
+  [.0636, -.0074], [.0639, -.0026], [.0641, .0020], [.0643, .0054], [.0645, .0068], [.0647, .0060], [.0649, .0036], [.0650, .0008],
+];
+const BUDGET_T_PATTERN: readonly [number, number][] = [
+  [0, 0], [.0048, -.0009], [.0122, .0022], [.0216, .0038], [.0320, .0044], [.0428, .0024], [.0528, -.0022], [.0612, -.0088], [.0678, -.0148],
+  [.0724, -.0186], [.0754, -.0196], [.0770, -.0174], [.0780, -.0124], [.0787, -.0056], [.0792, .0020], [.0796, .0096], [.0800, .0156],
+  [.0803, .0186], [.0805, .0178], [.0807, .0142], [.0809, .0084], [.0811, .0014], [.0813, -.0054], [.0814, -.0110], [.0816, -.0140],
+  [.0817, -.0138], [.0818, -.0110], [.0819, -.0066], [.0820, -.0020], [.0821, .0018],
+];
+const SMG_PATTERN: readonly [number, number][] = [
+  [0, 0], [.0045, .0004], [.0110, .0012], [.0185, .0024], [.0258, .0042], [.0320, .0062], [.0368, .0080], [.0400, .0092], [.0418, .0090],
+  [.0428, .0070], [.0433, .0034], [.0436, -.0012], [.0438, -.0058], [.0440, -.0092], [.0442, -.0108], [.0443, -.0102], [.0444, -.0076],
+  [.0445, -.0036], [.0446, .0010], [.0447, .0050], [.0448, .0076], [.0449, .0082], [.0450, .0068], [.0451, .0040], [.0452, .0006],
+  [.0453, -.0026], [.0454, -.0050], [.0455, -.0060], [.0456, -.0052], [.0457, -.0032],
+];
+const NEGEV_PATTERN: readonly [number, number][] = [
+  [0, 0], [.0150, -.0180], [.0300, .0220], [.0415, -.0240], [.0485, .0185], [.0515, -.0125], [.0525, .0072], [.0528, -.0032],
+  [.0525, .0010], [.0522, -.0007], [.0520, .0005], [.0520, -.0004], [.0520, .0004], [.0520, -.0003], [.0520, .0003], [.0520, -.0003],
+  [.0520, .0003], [.0520, -.0003], [.0520, .0003], [.0520, -.0003], [.0520, .0003], [.0520, -.0003], [.0520, .0003], [.0520, -.0003],
+  [.0520, .0003], [.0520, -.0003], [.0520, .0003], [.0520, -.0003], [.0520, .0003], [.0520, -.0003],
+];
+
+const SPRAY_PATTERNS: Partial<Record<LiveWeapon, { pattern: readonly [number, number][]; scale: number }>> = {
+  ak47: { pattern: AK_PATTERN, scale: 1 },
+  rifle: { pattern: AK_PATTERN, scale: .92 },
+  m4a1_s: { pattern: M4A1S_PATTERN, scale: 1 },
+  budget_ct: { pattern: M4A1S_PATTERN, scale: 1.1 },
+  budget_t: { pattern: BUDGET_T_PATTERN, scale: 1 },
+  smg: { pattern: SMG_PATTERN, scale: 1 },
+  mp9: { pattern: SMG_PATTERN, scale: .9 },
+  mac10: { pattern: SMG_PATTERN, scale: 1.08 },
+  negev: { pattern: NEGEV_PATTERN, scale: 1 },
+};
 
 /** Pistol and single-shot kicks: [pitch per follow-up shot, yaw spread, shots to full reset per second]. */
 const KICK: Partial<Record<LiveWeapon, [number, number, number]>> = {
-  deagle: [.055, .006, 2.2], cz75: [.016, .004, 9], tec9: [.018, .005, 7], fiveseven: [.016, .004, 7], p250: [.019, .004, 6],
-  glock: [.012, .004, 9], usp_s: [.013, .003, 8], pistol: [.013, .003, 8], sniper: [0, 0, 6], scout: [0, 0, 6],
+  deagle: [.055, .006, 2.2], cz75: [.016, .004, 9.5], tec9: [.016, .0045, 8.5], fiveseven: [.014, .0035, 9.5], p250: [.017, .0035, 8.5],
+  glock: [.011, .0035, 10.5], usp_s: [.0115, .0025, 10.5], pistol: [.012, .003, 9.5], sniper: [0, 0, 6], scout: [0, 0, 6],
   mag7: [.035, .006, 2], nova: [.035, .006, 2],
 };
 
@@ -233,10 +272,11 @@ export function liveSprayOffset(weapon: LiveWeapon, index: number): {pitch: numb
   const i = Math.max(0, index);
   // No spray for bolt-action rifles: the kick is visual only and is gone by the time the bolt has cycled.
   if (liveBoltAction(weapon)) return {pitch: 0, yaw: 0};
-  const scale = PATTERN_SCALE[weapon];
-  if (scale !== undefined) {
-    const at = Math.min(Math.floor(i), AK_PATTERN.length - 1), next = Math.min(at + 1, AK_PATTERN.length - 1), f = i - Math.floor(i);
-    const [p0, y0] = AK_PATTERN[at], [p1, y1] = AK_PATTERN[next];
+  const entry = SPRAY_PATTERNS[weapon];
+  if (entry) {
+    const { pattern, scale } = entry;
+    const at = Math.min(Math.floor(i), pattern.length - 1), next = Math.min(at + 1, pattern.length - 1), f = i - Math.floor(i);
+    const [p0, y0] = pattern[at], [p1, y1] = pattern[next];
     return {pitch: (p0 + (p1 - p0) * f) * scale, yaw: (y0 + (y1 - y0) * f) * scale};
   }
   const kick = KICK[weapon] ?? [.015, .004, 8];
@@ -246,8 +286,8 @@ export function liveSprayOffset(weapon: LiveWeapon, index: number): {pitch: numb
 
 /** How fast an idle trigger resets the spray (pattern shots per second), and after how long. */
 export function liveSprayRecovery(weapon: LiveWeapon): {delay: number; rate: number} {
-  if (PATTERN_SCALE[weapon] !== undefined) return {delay: Math.max(.16, LIVE_WEAPONS[weapon].interval * 1.55), rate: weapon === 'negev' ? 14 : LIVE_WEAPONS[weapon].category === 'smg' ? 26 : 20};
-  return {delay: Math.max(.05, LIVE_WEAPONS[weapon].interval * .6), rate: (KICK[weapon] ?? [0, 0, 8])[2]};
+  if (SPRAY_PATTERNS[weapon] !== undefined) return {delay: Math.max(.16, LIVE_WEAPONS[weapon].interval * 1.55), rate: weapon === 'negev' ? 14 : LIVE_WEAPONS[weapon].category === 'smg' ? 30 : 20};
+  return {delay: Math.max(.05, LIVE_WEAPONS[weapon].interval * .55), rate: (KICK[weapon] ?? [0, 0, 8])[2]};
 }
 
 export function recoverLiveSpray(index: number, weapon: LiveWeapon, sinceShot: number, dt: number): number {
@@ -261,16 +301,28 @@ export function recoverLiveSpray(index: number, weapon: LiveWeapon, sinceShot: n
  */
 export function liveRecoilResidual(weapon: LiveWeapon, index: number, recoilControl: number, consistency: number, random: () => number): {pitch: number; yaw: number} {
   const offset = liveSprayOffset(weapon, index), control = clamp01(recoilControl);
-  const compensation = .12 + control * .8;
-  const wobble = (1 - clamp01(consistency)) * .22 + (1 - control) * .1;
+  const negevBeam = weapon === 'negev' && index >= 8;
+  const compensation = Math.min(.97, (negevBeam ? .30 + control * .66 : .12 + control * .8));
+  const wobble = ((1 - clamp01(consistency)) * .22 + (1 - control) * .1) * (negevBeam ? .4 : 1);
   const pull = (v: number) => v * compensation * (1 + gauss(random) * wobble);
   return {pitch: offset.pitch - pull(offset.pitch), yaw: offset.yaw - pull(offset.yaw)};
 }
 
-/** Extra inaccuracy from firing again before a heavy pistol has recovered (CS2 Deagle spam penalty). */
+/**
+ * Extra inaccuracy from firing before recovery (CS2 Deagle spam penalty, pistol spam bloom,
+ * and the Negev's iconic early wide bloom converging into a tight suppressive laser beam on shots 8+).
+ */
 export function liveSpamInaccuracy(weapon: LiveWeapon, index: number): number {
   if (weapon === 'deagle') return 1 + Math.min(3, index) * 1.1;
-  if (LIVE_WEAPONS[weapon].category === 'pistol') return 1 + Math.min(4, index) * .22;
+  if (weapon === 'negev') {
+    if (index <= .1) return 1;
+    if (index < 8) {
+      const bloom = index < 4 ? 1.85 + Math.min(2, index - 1) * .25 : 2.35 - (index - 4) * .46;
+      return clamp(bloom, .52, 2.35);
+    }
+    return .42;
+  }
+  if (LIVE_WEAPONS[weapon].category === 'pistol') return 1 + Math.max(0, Math.min(4, index) - .35) * .2;
   return 1;
 }
 

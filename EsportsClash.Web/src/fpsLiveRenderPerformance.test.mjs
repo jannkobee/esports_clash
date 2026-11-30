@@ -89,6 +89,39 @@ test('reload and equip interpolation smooth visual timers while preserving autho
 });
 
 const player={id:'smooth',hp:100,x:0,z:0,yaw:0,pitch:0,weapon:'ak47',equipped:'ak47',speed:0,crouch:false,channel:0,reload:0,reloadDuration:2.5,weaponReady:0,lastShot:-100,lastSwing:-100,blinded:0,attacking:true};
+
+test('CT and T walk on elevated floors instead of holding an airborne tuck',()=>{
+  const f=sceneFixture();
+  try{
+    for(const force of ['ct','t']){
+      const view={operative:createTacticalOperativeMesh(force,`elevated-${force}`,f.scene,f.material),force};
+      for(let i=0;i<60;i++)applyOperativeAnimation(view,{...player,z:i/60*3,speed:3,jump:false,jumpY:2.8,groundY:2.8},10+i/60,1/60);
+      assert.equal(view.operative.wasAirborne,false,`${force} standing above map zero is grounded`);
+      assert.ok(view.operative.leftKneePivot.rotation.x<.5,'Grounded legs keep striding');
+      applyOperativeAnimation(view,{...player,jump:true,jumpY:3.1,groundY:2.8,jumpVy:3},11,1/60);
+      assert.equal(view.operative.wasAirborne,true,'A real jump still tucks the legs');
+    }
+  }finally{f.dispose();}
+});
+
+test('backward and turning strides stay continuous at 30, 60 and 144 Hz',()=>{
+  const f=sceneFixture();
+  try{
+    const phases=[];
+    for(const hz of [30,60,144]){
+      const view={operative:createTacticalOperativeMesh('t',`backward-${hz}`,f.scene,f.material),force:'t'};
+      applyOperativeAnimation(view,{...player,speed:.2},10,1/hz);
+      const start=view.operative.stridePhase;
+      for(let i=1;i<=hz;i++){
+        const before=view.operative.stridePhase;
+        applyOperativeAnimation(view,{...player,z:-.2*i/hz,speed:.2,yaw:i>hz/2?Math.PI:0},10+i/hz,1/hz);
+        assert.ok(view.operative.stridePhase>=before,'Turning the view cannot reverse the footfall clock');
+      }
+      phases.push(view.operative.stridePhase-start);
+    }
+    assert.ok(Math.max(...phases)-Math.min(...phases)<1e-6,'Stride distance is independent of display rate');
+  }finally{f.dispose();}
+});
 test('utility pose changes blend at display rate without delaying the weapon world position',()=>{
   const f=sceneFixture();
   try{

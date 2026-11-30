@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {getLiveMapRuntime} from './fps/fpsLiveMapRegistry.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {createFpsIdentityContext} from './fps/fpsIdentityMatch.ts';
 import {LIVE_FPS_MAP,LIVE_MARKET_PASSAGE,findLivePath,distance,liveWalkable,liveMovementSegmentClear,liveWallIntersections} from './fps/fpsLiveMap.ts';
@@ -7,16 +8,16 @@ import {LIVE_MID_WINDOW as window,liveGroundHeight} from './fps/fpsLiveTerrain.t
 import {LIVE_WINDOW_FURNITURE} from './fps/fpsMidWindowInterior.ts';
 
 const cards=Array.from({length:10},(_,i)=>({id:`routing-${i}`,name:`Route ${i}`,stats:{rifling:80,sniping:80,entry:80,utility:80,positioning:80,shotcalling:80}}));
-function game(){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,createFpsIdentityContext(cards.slice(0,5),cards.slice(5)));
+function game(exhibitionMap=false){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,createFpsIdentityContext(cards.slice(0,5),cards.slice(5)),{exhibitionMap});
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0,liveElapsed:20,remaining:80});
   for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,vx:0,vz:0,speed:0,jump:false,jumpY:0,jumpVy:0,nextJump:Infinity,nextPeek:Infinity,
     target:undefined,contact:undefined,contactAt:-100,damageAt:-100,freezeDelay:0,equipped:'knife',reload:0,stuckFor:0,utilityPreparation:undefined,smokeLineupId:undefined,clearUntil:0,
-    objectiveUrgent:false,trafficYield:undefined,routeRepairAt:0,brakeAt:undefined,knownSmokes:[],path:[],goal:undefined});
+    objectiveUrgent:false,trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0,brakeAt:undefined,knownSmokes:[],path:[],goal:undefined});
   return sim;
 }
 function route(p,from,to){
-  Object.assign(p,{...from,hp:100,goal:to,path:findLivePath(from,to),vx:0,vz:0,speed:0,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,trafficYield:undefined});
+  Object.assign(p,{...from,hp:100,goal:to,path:findLivePath(from,to),vx:0,vz:0,speed:0,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,trafficChoice:undefined,trafficBlockedAt:undefined});
   assert.ok(p.path.length,JSON.stringify({from,to}));
 }
 function tick(sim,players){
@@ -36,12 +37,15 @@ test('all 80 valid restaurant start/exit combinations physically reach their rou
   assert.equal(count,80);
 });
 
-test('five teammates crossing toward opposite restaurant exits yield and leave the doorway',()=>{
+test('five teammates crossing toward opposite restaurant exits resolve contact and leave the doorway',()=>{
   const sim=game(),players=sim.actors.filter(a=>a.attacking);
   for(const [i,p] of players.entries())route(p,{x:(i-2)*1.1,z:-31},{x:(i%2?1:-1)*8,z:-24});
-  let yielded=false;
-  for(let i=0;i<600;i++){tick(sim,players);yielded||=players.some(p=>p.action==='Making room for teammate');}
-  assert.ok(yielded,'Crossing players must resolve the old symmetric blockage');
+  let choseContact=false;
+  for(let i=0;i<600;i++){
+    tick(sim,players);choseContact||=players.some(p=>p.trafficChoice);
+    assert.ok(players.every(p=>p.action!=='Making room for teammate'),'No forced right-of-way detour');
+  }
+  assert.ok(choseContact,'Actual contact must reach the movement policy');
   for(const p of players){assert.ok(p.z>-29,JSON.stringify({x:p.x,z:p.z,path:p.path}));assert.equal(p.stuckFor,0);}
   assert.ok(players.some(p=>p.action==='Holding trade spacing'),'A shared occupied destination is a hold, not endless running');
 });
@@ -94,4 +98,59 @@ test('window furniture is grounded and solid while the main firing line remains 
     assert.ok(hits.some(h=>h.wall.id===item.id));
   }
   assert.equal(liveWallIntersections({x:0,y:3.4,z:18.6},{x:0,y:1.6,z:6}).length,0);
+});
+
+
+test('Fontessa exhibitions shorten the raised catwalk and narrow the civic stair and add an interior cubby without changing replay terrain',()=>{
+  const replay=getLiveMapRuntime('fontessa'), live=getLiveMapRuntime('fontessa',true);
+  assert.notEqual(live.definition.runtimeId,replay.definition.runtimeId);
+  assert.equal(replay.terrain.groundHeight({x:32,z:-24}),1.8);
+  assert.equal(live.terrain.groundHeight({x:32,z:-24}),0);
+  assert.equal(live.terrain.groundHeight({x:32,z:0}),1.8);
+  assert.equal(replay.terrain.groundHeight({x:-11,z:24}),1.05);
+  assert.equal(live.terrain.groundHeight({x:-14.8,z:24}),0);
+  assert.equal(live.movementSegmentClear({x:-16.3,z:24.3},{x:-14.8,z:24.3}),true);
+  assert.equal(live.movementSegmentClear({x:-16.3,z:22.95},{x:-14.8,z:22.95}),false);
+  assert.equal(live.walkable({x:-14.76,z:22.95}),true);
+  assert.equal(live.sightline({x:-14.76,z:22.95},{x:-13.5,z:22.95},1.6,1.6),false);
+  assert.equal(live.walkable({x:4.55,z:27.48}),true);
+  assert.equal(live.sightline({x:4.55,z:27.48},{x:3,z:27.48},1.6,1.6),false);
+});
+
+function travelFrom(sim,from,to,allowShortcuts){
+  const p=sim.actors.find(actor=>actor.attacking);
+  const path=sim.map.findPath(from,to);
+  assert.ok(path.length,JSON.stringify({from,to}));
+  Object.assign(p,{...from,hp:100,goal:to,path,vx:0,vz:0,speed:0,crouch:false,wasCrouched:false,
+    jump:false,jumpY:sim.map.terrain.groundHeight(from),jumpVy:0,nextJump:allowShortcuts?0:Infinity});
+  const landings=[];
+  let frames=0;
+  for(;frames<750&&distance(p,to)>.45;frames++){
+    const before=p.jump;
+    sim.time+=1/30;
+    sim.advanceElevation(p,1/30);
+    if(before&&!p.jump)landings.push(Math.round(p.jumpY*100)/100);
+    sim.move(p,1/30);
+  }
+  assert.ok(distance(p,to)<.45,JSON.stringify({from,to,x:p.x,z:p.z,landings,path:p.path}));
+  return {landings,seconds:frames/30};
+}
+
+test('bots take the Fontessa crate shortcut, land on each box and beat the walking route',t=>{
+  const from={x:25.75,z:-11.55},to={x:32,z:6.8};
+  const jump=travelFrom(game(true),from,to,true), walk=travelFrom(game(true),from,to,false);
+  assert.deepEqual(jump.landings.slice(0,3),[.6,1.2,1.8],JSON.stringify({jump,walk}));
+  assert.ok(jump.seconds<walk.seconds,JSON.stringify({jump,walk}));
+  t.diagnostic(`Crate route: ${jump.seconds.toFixed(2)} s. Walk: ${walk.seconds.toFixed(2)} s.`);
+});
+
+test('Fontessa bots can hop the customs stair divider and walk the narrowed entrance both ways',()=>{
+  const from={x:.35,z:22.35},outside={x:2.78,z:29};
+  const jump=travelFrom(game(true),from,outside,true);
+  assert.ok(jump.landings.includes(1.35),JSON.stringify(jump));
+  const inside={x:0,z:18.6};
+  const civic={x:-16.6,z:24.32};
+  for(const [a,b] of [[outside,inside],[inside,outside],[civic,inside],[inside,civic]]){
+    assert.deepEqual(travelFrom(game(true),a,b,false).landings,[]);
+  }
 });

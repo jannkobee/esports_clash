@@ -1,0 +1,466 @@
+{
+  "version": 1,
+  "generator": "EsportsClash.Web/scripts/build-fps-operative-models.mjs",
+  "coordinateSystem": "glTF 2.0 right-handed (+Y up, +Z front, +X left, -X right)",
+  "skeleton": {
+    "boneCount": 22,
+    "bones": [
+      {
+        "index": 0,
+        "name": "Root",
+        "parent": null,
+        "bindWorldPos": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "index": 1,
+        "name": "Hips",
+        "parent": "Root",
+        "bindWorldPos": [
+          0,
+          0.88,
+          0
+        ]
+      },
+      {
+        "index": 2,
+        "name": "Spine",
+        "parent": "Hips",
+        "bindWorldPos": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "index": 3,
+        "name": "Spine1",
+        "parent": "Spine",
+        "bindWorldPos": [
+          0,
+          1.15,
+          0
+        ]
+      },
+      {
+        "index": 4,
+        "name": "Chest",
+        "parent": "Spine1",
+        "bindWorldPos": [
+          0,
+          1.3,
+          0
+        ]
+      },
+      {
+        "index": 5,
+        "name": "Neck",
+        "parent": "Chest",
+        "bindWorldPos": [
+          0,
+          1.41,
+          0
+        ]
+      },
+      {
+        "index": 6,
+        "name": "Head",
+        "parent": "Neck",
+        "bindWorldPos": [
+          0,
+          1.54,
+          0
+        ]
+      },
+      {
+        "index": 7,
+        "name": "LeftShoulder",
+        "parent": "Chest",
+        "bindWorldPos": [
+          0.075,
+          1.335,
+          0
+        ]
+      },
+      {
+        "index": 8,
+        "name": "LeftUpperArm",
+        "parent": "LeftShoulder",
+        "bindWorldPos": [
+          0.205,
+          1.33,
+          0
+        ]
+      },
+      {
+        "index": 9,
+        "name": "LeftForearm",
+        "parent": "LeftUpperArm",
+        "bindWorldPos": [
+          0.228,
+          1.07,
+          -0.01
+        ]
+      },
+      {
+        "index": 10,
+        "name": "LeftHand",
+        "parent": "LeftForearm",
+        "bindWorldPos": [
+          0.238,
+          0.82,
+          0.015
+        ]
+      },
+      {
+        "index": 11,
+        "name": "RightShoulder",
+        "parent": "Chest",
+        "bindWorldPos": [
+          -0.075,
+          1.335,
+          0
+        ]
+      },
+      {
+        "index": 12,
+        "name": "RightUpperArm",
+        "parent": "RightShoulder",
+        "bindWorldPos": [
+          -0.205,
+          1.33,
+          0
+        ]
+      },
+      {
+        "index": 13,
+        "name": "RightForearm",
+        "parent": "RightUpperArm",
+        "bindWorldPos": [
+          -0.228,
+          1.07,
+          -0.01
+        ]
+      },
+      {
+        "index": 14,
+        "name": "RightHand",
+        "parent": "RightForearm",
+        "bindWorldPos": [
+          -0.238,
+          0.82,
+          0.015
+        ]
+      },
+      {
+        "index": 15,
+        "name": "RightWeaponSocket",
+        "parent": "RightHand",
+        "bindWorldPos": [
+          -0.238,
+          0.77,
+          0.045
+        ]
+      },
+      {
+        "index": 16,
+        "name": "LeftUpLeg",
+        "parent": "Hips",
+        "bindWorldPos": [
+          0.105,
+          0.84,
+          0
+        ]
+      },
+      {
+        "index": 17,
+        "name": "LeftLeg",
+        "parent": "LeftUpLeg",
+        "bindWorldPos": [
+          0.105,
+          0.45,
+          0
+        ]
+      },
+      {
+        "index": 18,
+        "name": "LeftFoot",
+        "parent": "LeftLeg",
+        "bindWorldPos": [
+          0.105,
+          0.09,
+          0
+        ]
+      },
+      {
+        "index": 19,
+        "name": "RightUpLeg",
+        "parent": "Hips",
+        "bindWorldPos": [
+          -0.105,
+          0.84,
+          0
+        ]
+      },
+      {
+        "index": 20,
+        "name": "RightLeg",
+        "parent": "RightUpLeg",
+        "bindWorldPos": [
+          -0.105,
+          0.45,
+          0
+        ]
+      },
+      {
+        "index": 21,
+        "name": "RightFoot",
+        "parent": "RightLeg",
+        "bindWorldPos": [
+          -0.105,
+          0.09,
+          0
+        ]
+      }
+    ]
+  },
+  "animations": [
+    {
+      "name": "Idle",
+      "duration": 2.4,
+      "fps": 30,
+      "keyframes": 73,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "WalkForward",
+      "duration": 1,
+      "fps": 30,
+      "keyframes": 31,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "RunForward",
+      "duration": 0.6667,
+      "fps": 30,
+      "keyframes": 21,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "WalkBack",
+      "duration": 1,
+      "fps": 30,
+      "keyframes": 31,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "StrafeLeft",
+      "duration": 0.8,
+      "fps": 30,
+      "keyframes": 25,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "StrafeRight",
+      "duration": 0.8,
+      "fps": 30,
+      "keyframes": 25,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "CrouchIdle",
+      "duration": 2,
+      "fps": 30,
+      "keyframes": 61,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "CrouchWalk",
+      "duration": 0.9,
+      "fps": 30,
+      "keyframes": 28,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "Jump",
+      "duration": 0.8,
+      "fps": 30,
+      "keyframes": 25,
+      "loop": false,
+      "channelCount": 22
+    },
+    {
+      "name": "Reload",
+      "duration": 2.2,
+      "fps": 30,
+      "keyframes": 67,
+      "loop": false,
+      "channelCount": 22
+    },
+    {
+      "name": "ThrowGrenade",
+      "duration": 1,
+      "fps": 30,
+      "keyframes": 31,
+      "loop": false,
+      "channelCount": 22
+    },
+    {
+      "name": "PlantBomb",
+      "duration": 3.2,
+      "fps": 30,
+      "keyframes": 97,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "DefuseBomb",
+      "duration": 2.4,
+      "fps": 30,
+      "keyframes": 73,
+      "loop": true,
+      "channelCount": 22
+    },
+    {
+      "name": "HitFlinch",
+      "duration": 0.4,
+      "fps": 30,
+      "keyframes": 13,
+      "loop": false,
+      "channelCount": 22
+    },
+    {
+      "name": "Death",
+      "duration": 1.2,
+      "fps": 30,
+      "keyframes": 37,
+      "loop": false,
+      "channelCount": 22
+    }
+  ],
+  "models": {
+    "ct": {
+      "force": "ct",
+      "file": "ct-operative.glb",
+      "sha256": "d0e87d1a8f54e122b7bc58067400ba31d7a3526948b968a269a93d22e6ec13c3",
+      "bytes": 1311724,
+      "bones": 22,
+      "meshes": [
+        {
+          "name": "Operative_Body",
+          "vertices": 4322,
+          "triangles": 7448,
+          "material": "CT_UniformFabric"
+        },
+        {
+          "name": "Operative_Gear",
+          "vertices": 5336,
+          "triangles": 5652,
+          "material": "CT_TacticalGear"
+        },
+        {
+          "name": "Operative_Headgear",
+          "vertices": 2676,
+          "triangles": 3066,
+          "material": "CT_HeadgearComposite"
+        },
+        {
+          "name": "Operative_Hardware",
+          "vertices": 884,
+          "triangles": 998,
+          "material": "CT_OpticsHardware"
+        }
+      ],
+      "totalVertices": 13218,
+      "totalTriangles": 17164,
+      "bounds": {
+        "min": [
+          -0.2838,
+          0,
+          -0.194
+        ],
+        "max": [
+          0.2838,
+          1.7184,
+          0.1903
+        ],
+        "height": 1.7184
+      },
+      "proportions": {
+        "standingHeight": 1.7184,
+        "headCenterY": 1.54,
+        "pelvisY": 0.88,
+        "shoulderX": 0.205,
+        "shoulderY": 1.33,
+        "feetMinY": 0
+      }
+    },
+    "t": {
+      "force": "t",
+      "file": "t-operative.glb",
+      "sha256": "7c47415247ce31bf298e415abe0f56aa9df388cf4a569ebc1ed2c947c1917f42",
+      "bytes": 1154892,
+      "bones": 22,
+      "meshes": [
+        {
+          "name": "Operative_Body",
+          "vertices": 4770,
+          "triangles": 8112,
+          "material": "T_UniformFabric"
+        },
+        {
+          "name": "Operative_Gear",
+          "vertices": 4223,
+          "triangles": 5054,
+          "material": "T_TacticalGear"
+        },
+        {
+          "name": "Operative_Headgear",
+          "vertices": 1656,
+          "triangles": 2036,
+          "material": "T_HeadgearComposite"
+        },
+        {
+          "name": "Operative_Hardware",
+          "vertices": 383,
+          "triangles": 644,
+          "material": "T_OpticsHardware"
+        }
+      ],
+      "totalVertices": 11032,
+      "totalTriangles": 15846,
+      "bounds": {
+        "min": [
+          -0.2891,
+          0,
+          -0.1941
+        ],
+        "max": [
+          0.2961,
+          1.718,
+          0.1886
+        ],
+        "height": 1.718
+      },
+      "proportions": {
+        "standingHeight": 1.718,
+        "headCenterY": 1.54,
+        "pelvisY": 0.88,
+        "shoulderX": 0.205,
+        "shoulderY": 1.33,
+        "feetMinY": 0
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import type {FpsTeamId} from './fpsTypes.ts';
+import {createFpsTrafficModel,loadFpsTrafficModel,validFpsTrafficSample,learnFpsTrafficSample,chooseFpsTrafficAction,type FpsTrafficModel,type FpsTrafficSample,type FpsTrafficContext,type FpsTrafficAction} from './fpsLiveTrafficLearning.ts';
 
 export type FpsMovementPhase='duel'|'peek';
 export type FpsMovementAction='strafe'|'hold'|'crouch-strafe'|'shoulder'|'crouch-swing'|'ferrari'|'double-pump'|'bait'|'fake';
@@ -9,9 +10,11 @@ export interface FpsMovementModel {
   kind:'fps-movement-choice';version:1;compatibility:string;revision:number;rounds:number;updates:number;
   values:Record<FpsMovementContext,Record<FpsMovementAction,number>>;
   counts:Record<FpsMovementContext,Record<FpsMovementAction,number>>;recentEpisodes:string[];
+  /** Additive extension: existing duel/peek checkpoints keep every learned value. */
+  traffic?:FpsTrafficModel;
 }
 export interface FpsMovementSample {context:FpsMovementContext;action:FpsMovementAction;reward:number}
-export interface FpsMovementRound {id:string;samples:FpsMovementSample[]}
+export interface FpsMovementRound {id:string;samples:FpsMovementSample[];traffic?:FpsTrafficSample[]}
 export interface FpsMovementOptions {mode?:'learn'|'frozen';updateModel?:boolean;model?:unknown;onRound?:(round:FpsMovementRound)=>void}
 export interface FpsMovementStats {revision:number;rounds:number;updates:number;decisions:number;explorations:number;actions:Record<FpsMovementAction,number>}
 
@@ -41,21 +44,28 @@ export function loadFpsMovementModel(raw:unknown):FpsMovementModel|undefined {
     const value=model.values[context]?.[action],count=model.counts[context]?.[action];
     if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1||!Number.isSafeInteger(count)||count<0||count>1e9)return;
   }
+  const traffic=model.traffic===undefined?undefined:loadFpsTrafficModel(model.traffic);
+  if(model.traffic!==undefined&&!traffic)return;
   return {...model,values:Object.fromEntries(contexts.map(context=>[context,{...model.values[context]}])) as FpsMovementModel['values'],
-    counts:Object.fromEntries(contexts.map(context=>[context,{...model.counts[context]}])) as FpsMovementModel['counts'],recentEpisodes:[...model.recentEpisodes]};
+    counts:Object.fromEntries(contexts.map(context=>[context,{...model.counts[context]}])) as FpsMovementModel['counts'],recentEpisodes:[...model.recentEpisodes],...(traffic?{traffic}:{})};
 }
 
 export function applyFpsMovementRound(model:FpsMovementModel,round:FpsMovementRound):boolean {
   if(typeof round.id!=='string'||!round.id||round.id.length>128||!Array.isArray(round.samples)||round.samples.length>200
-    ||round.samples.length===0||round.samples.some(sample=>!sample||!contexts.includes(sample.context)
+    ||(round.samples.length===0&&!round.traffic?.length)||round.samples.some(sample=>!sample||!contexts.includes(sample.context)
       ||!allowed[sample.context.startsWith('duel:')?'duel':'peek'].includes(sample.action)
-      ||!Number.isFinite(sample.reward)||Math.abs(sample.reward)>1))throw Error('Invalid FPS movement round');
+      ||!Number.isFinite(sample.reward)||Math.abs(sample.reward)>1)
+    ||(round.traffic!==undefined&&(!Array.isArray(round.traffic)||round.traffic.length>200||round.traffic.some(s=>!validFpsTrafficSample(s)))))throw Error('Invalid FPS movement round');
   if(model.recentEpisodes.includes(round.id))return false;
   for(const sample of round.samples) {
     const count=model.counts[sample.context][sample.action],value=model.values[sample.context][sample.action];
     const rate=.24/Math.sqrt(1+count/24);
     model.values[sample.context][sample.action]=clamp(value+rate*(sample.reward-value));
     model.counts[sample.context][sample.action]++;model.updates++;
+  }
+  if(round.traffic?.length){
+    model.traffic??=createFpsTrafficModel();
+    for(const sample of round.traffic){learnFpsTrafficSample(model.traffic,sample);model.updates++;}
   }
   model.rounds++;model.revision++;model.recentEpisodes=[...model.recentEpisodes,round.id].slice(-64);
   return true;
@@ -67,9 +77,18 @@ interface PendingChoice {sample:FpsMovementSample;team:FpsTeamId}
 export class FpsLiveMovementLearner {
   readonly model:FpsMovementModel;readonly initial:FpsMovementModel;readonly options:FpsMovementOptions;
   private active=new Map<string,ActiveChoice>();private pending:PendingChoice[]=[];
+  private pendingTraffic:FpsTrafficSample[]=[];
   private decisions=0;private explorations=0;
   private actionCounts=Object.fromEntries(actions.map(action=>[action,0])) as Record<FpsMovementAction,number>;
   constructor(options:FpsMovementOptions={}) {this.options=options;this.model=loadFpsMovementModel(options.model)??createFpsMovementModel();this.initial=loadFpsMovementModel(this.model)!;}
+
+  chooseTraffic(context:FpsTrafficContext,candidates:readonly FpsTrafficAction[],random:()=>number):FpsTrafficAction {
+    return chooseFpsTrafficAction(this.model.traffic??createFpsTrafficModel(),context,candidates,random,this.options.mode!=='frozen');
+  }
+  recordTraffic(sample:FpsTrafficSample):void {
+    if(!validFpsTrafficSample(sample))throw Error('Invalid FPS traffic sample');
+    if(this.options.mode!=='frozen')this.pendingTraffic.push(sample);
+  }
 
   choose(actorId:string,targetId:string,team:FpsTeamId,context:FpsMovementContext,random:()=>number,preferred?:FpsMovementAction):FpsMovementAction {
     const current=this.active.get(actorId);
@@ -100,12 +119,13 @@ export class FpsLiveMovementLearner {
   completeRound(winner:FpsTeamId,id:string):FpsMovementRound|undefined {
     for(const actorId of this.active.keys())this.settle(actorId);
     const samples=this.pending.map(({team,sample})=>({...sample,reward:clamp(sample.reward+(team===winner?.18:-.18))}));
-    this.pending=[];if(!samples.length)return;
-    const round={id,samples:samples.slice(-200)};
+    const traffic=this.pendingTraffic.slice(-200);
+    this.pending=[];this.pendingTraffic=[];if(!samples.length&&!traffic.length)return;
+    const round={id,samples:samples.slice(-200),...(traffic.length?{traffic}:{})};
     if(this.options.updateModel!==false)applyFpsMovementRound(this.model,round);
     return round;
   }
-  abandonRound():void {this.active.clear();this.pending=[];}
+  abandonRound():void {this.active.clear();this.pending=[];this.pendingTraffic=[];}
   checkpoint():FpsMovementModel {return loadFpsMovementModel(this.model)!;}
   stats():FpsMovementStats {return {revision:this.model.revision,rounds:this.model.rounds,updates:this.model.updates,
     decisions:this.decisions,explorations:this.explorations,actions:{...this.actionCounts}};}

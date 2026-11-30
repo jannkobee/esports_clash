@@ -14,9 +14,6 @@ import type {PlayerFormData} from '../playerForm';
 import {fpsScale10 as toScale10} from '../fps/fpsScale10';
 import {pediaHref, pediaMoney} from '../hexapedia';
 import {PlayerCard, type CardPlayer} from './game/PlayerCard';
-import {HexRadar} from './game/HexRadar';
-import {PipMeter} from './game/PipMeter';
-import {ATTRIBUTES, RARITY_LABELS, rarityOf, scaledAttributes, type AttributeKey} from './game/positions';
 import './squad-roster.css';
 
 export interface SquadCard {id:string;training_xp:number;form?:PlayerFormData;definition:{fpsIdentity?:FpsScoutingProfile;presentation?:import('../supporter').PlayerPresentation|null;name:string;ovr:number;wage?:number;nationality?:{code:string;name:string};stats?:Record<string,number>}}
@@ -38,37 +35,20 @@ const toCardPlayer = (c: SquadCard): CardPlayer => ({
 
 const goToTactics = () => document.getElementById('tactical-system')?.scrollIntoView({behavior: 'smooth', block: 'start'});
 
-/** The team at a glance: rating, shape across the six attributes, and whether it may play official games. */
+/** A compact summary of the selected five and their assigned positions. */
 function TeamHero({cards, lineup}: {cards: SquadCard[]; lineup: Slot[]}) {
   const r = lineupReadiness(cards, lineup);
   const five = lineup.map(s => cards.find(c => c.id === s.instance_id)).filter((c): c is SquadCard => !!c);
   const rating = five.length ? five.reduce((sum, c) => sum + toScale10(c.definition.ovr), 0) / five.length : 0;
-  const average: Partial<Record<AttributeKey, number>> = {};
-  for (const {key} of ATTRIBUTES) {
-    const values = five.map(c => scaledAttributes(c.definition.stats)[key]).filter((v): v is number => v != null);
-    if (values.length) average[key] = values.reduce((a, b) => a + b, 0) / values.length;
-  }
-  const best = ATTRIBUTES.filter(a => average[a.key] != null).sort((a, b) => average[b.key]! - average[a.key]!)[0];
-  const tier = rarityOf(Math.round(rating));
-  const circumference = 2 * Math.PI * 44;
-  return <section className={`team-hero is-${tier}`} aria-label="Team overview">
-    <div className="team-hero__rating">
-      <svg viewBox="0 0 100 100" width="112" height="112" aria-hidden="true">
-        <circle cx="50" cy="50" r="44" className="team-hero__track" />
-        <circle cx="50" cy="50" r="44" className="team-hero__progress" style={{strokeDasharray: `${circumference * rating / 10} ${circumference}`}} />
-      </svg>
-      <div><b>{rating.toFixed(1)}</b><small>Team rating</small></div>
-      <span className="team-hero__tier">{RARITY_LABELS[tier]} squad</span>
-    </div>
-    <div className="team-hero__shape">
-      <HexRadar values={average} size={176} labels />
-      {best && <p>Strongest at <strong>{best.label}</strong></p>}
-    </div>
+  return <section className="team-hero" aria-label="Team overview">
+    <dl className="team-hero__facts">
+      <div><dt>Team rating</dt><dd>{rating.toFixed(1)}<small>/10</small></dd></div>
+      <div><dt>Starters</dt><dd>{r.distinct}<small>/5</small></dd></div>
+      <div><dt>T positions</dt><dd>{r.t}<small>/5</small></dd></div>
+      <div><dt>CT positions</dt><dd>{r.ct}<small>/5</small></dd></div>
+    </dl>
     <div className="team-hero__ready">
       <span className={'team-hero__status' + (r.ready ? ' is-ready' : '')}>{r.ready ? <CircleCheck size={15} aria-hidden="true" /> : <CircleAlert size={15} aria-hidden="true" />}{r.ready ? 'Match ready' : 'Not match ready'}</span>
-      <PipMeter label="Starters" value={r.distinct} />
-      <PipMeter label="T positions" value={r.t} color="#e8a948" />
-      <PipMeter label="CT positions" value={r.ct} color="#5aa9ff" />
       {!r.ready && <button type="button" className="cm-btn cm-btn-sm cm-btn-primary" onClick={goToTactics}>Set positions <ArrowRight size={13} aria-hidden="true" /></button>}
     </div>
   </section>;
@@ -158,13 +138,13 @@ export function SquadRoster({cards, lineup, saved, onChange, busy, onReset, fixt
     <section className="squad-five" aria-labelledby="squad-five-title">
       <header className="squad-section-head squad-section-head--row">
         <h3 id="squad-five-title">Starting five</h3>
-        <p className="squad-hint" aria-live="polite">{selectedCard ? <>Replacing <strong>#{slot + 1} {selectedCard.definition.name}</strong>: pick a bench player, or drag one onto any card.</> : 'Pick a slot to fill.'}</p>
+        <p className="squad-hint" aria-live="polite">{selectedCard ? <>Swap <strong>{selectedCard.definition.name}</strong> with a reserve below.</> : 'Pick a slot to fill.'}</p>
       </header>
       <div className="squad-five__cards">{lineup.map((s, i) => {
         const c = cards.find(card => card.id === s.instance_id);
         if (!c) return <button type="button" key={'empty' + i} className={'squad-empty-slot' + (slot === i ? ' is-selected' : '')} onClick={() => setSlot(i)}><span>#{i + 1}</span>Empty slot</button>;
-        return <div className="squad-five__slot" key={c.id} style={{animationDelay: `${i * 60}ms`}}>
-          <PlayerCard className="is-new" size="lg" player={toCardPlayer(c)} slot={i + 1} selected={slot === i} onSelect={() => setSlot(i)} selectLabel={`Select slot ${i + 1}, ${c.definition.name}`}
+        return <div className="squad-five__slot" key={c.id}>
+          <PlayerCard size="lg" player={toCardPlayer(c)} slot={i + 1} selected={slot === i} onSelect={() => setSlot(i)} selectLabel={`Select slot ${i + 1}, ${c.definition.name}`}
             dragData={c.id} onDropPlayer={id => assignTo(i, id)} back={<CardBack card={c} sellable={false} />} />
           <div className="squad-five__order">
             <button type="button" disabled={busy || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${c.definition.name} earlier`}><ArrowLeft size={13} /></button>

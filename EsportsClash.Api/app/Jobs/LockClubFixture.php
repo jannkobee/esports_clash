@@ -40,7 +40,7 @@ class LockClubFixture implements ShouldQueue, ShouldBeUniqueUntilProcessing
                         'participant_type'=>'national','clubs'=>['blue'=>['id'=>$home->id,'name'=>$home->name],'red'=>['id'=>$away->id,'name'=>$away->name]],
                     ]);
                     $fixture->update(['match_id'=>$match->id]);
-                    PollOnlineMatch::dispatch($match->id)->delay(self::computeAt($match,$fixture->kickoff_at))->afterCommit();
+                    DB::afterCommit(fn () => PollOnlineMatch::dispatch($match->id)->delay(self::computeAt($match,$fixture->kickoff_at)));
                 } catch (ValidationException|\Symfony\Component\HttpKernel\Exception\HttpException $error) {
                     $fixture->update(['hold_reason'=>$error->getMessage()]);
                 }
@@ -69,7 +69,7 @@ class LockClubFixture implements ShouldQueue, ShouldBeUniqueUntilProcessing
                     'clubs' => ['blue' => $this->identity($home), 'red' => $this->identity($away)],
                 ]);
             $fixture->update(['match_id' => $match->id]);
-            PollOnlineMatch::dispatch($match->id)->delay(self::computeAt($match,$fixture->kickoff_at))->afterCommit();
+            DB::afterCommit(fn () => PollOnlineMatch::dispatch($match->id)->delay(self::computeAt($match,$fixture->kickoff_at)));
         }, 3);
     }
 

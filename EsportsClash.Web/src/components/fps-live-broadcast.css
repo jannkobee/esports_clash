@@ -2268,3 +2268,103 @@
   .broadcast-stage-controls button { flex: 0 0 auto; }
   .broadcast-radar { top: 92px; }
 }
+
+.broadcast-defuse-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  margin: 1px 0 2px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  color: #e0f2fe;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+  animation: blastPulse 0.65s infinite alternate;
+}
+
+
+/* Spectator overlays use a common panel rhythm and high-contrast numbers at a glance. */
+.broadcast-scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  width: clamp(380px, 34vw, 500px);
+  min-width: 0;
+  background: rgba(9, 16, 26, .97);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px #0008;
+}
+.broadcast-scoreboard__team { gap: 9px; padding: 8px 11px; justify-content: space-between; }
+.broadcast-scoreboard__team--blue { border-left-width: 2px; background: linear-gradient(90deg, #123145, transparent); }
+.broadcast-scoreboard__team--red { border-right-width: 2px; background: linear-gradient(270deg, #401d27, transparent); }
+.broadcast-scoreboard__team-info { min-width: 0; }
+.broadcast-scoreboard__team-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.broadcast-scoreboard__team-name--short { display: none; }
+.broadcast-scoreboard__team-sub { color: #b6c4d3; white-space: nowrap; letter-spacing: .06em; }
+.broadcast-scoreboard__score { background: #090f18; flex-shrink: 0; font-size: 28px; }
+.broadcast-scoreboard__center { min-width: 156px; padding: 6px 11px 7px; }
+.broadcast-scoreboard__round-info { gap: 5px; letter-spacing: .06em; white-space: nowrap; }
+.broadcast-scoreboard__timer { margin: 2px 0 3px; font-size: 30px; line-height: 1; }
+.broadcast-scoreboard__timer.is-planted { color: #ff8585; }
+.broadcast-prediction__header { letter-spacing: .04em; }
+.broadcast-pred-label { color: #9eafc2; }
+.broadcast-bottom-dock {
+  flex-basis: 114px;
+  height: 114px;
+  padding: 7px 10px;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) clamp(218px, 19vw, 286px) minmax(0, 1fr);
+}
+.broadcast-player-card {
+  height: 100%;
+  grid-template-rows: 20px 15px 18px 14px;
+  gap: 3px 5px;
+  padding: 4px 6px;
+}
+.broadcast-player-card__name { font-size: 11px; }
+.broadcast-player-card__hp, .broadcast-player-card__cash { font-variant-numeric: tabular-nums; }
+.broadcast-player-card.is-observed { border-color: #e6c874; box-shadow: inset 0 0 0 1px #e6c87450; }
+.broadcast-player-card:focus-visible, .broadcast-cam-btn:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.broadcast-focus-card { height: 100%; gap: 3px; padding: 6px 8px; box-shadow: none; }
+.broadcast-focus-card__main { align-items: flex-start; }
+.broadcast-focus-card__name { font-size: 14px; }
+.broadcast-focus-card__obs-tag, .broadcast-focus-card__weapon-name { font-size: 9px; }
+.broadcast-focus-card__ammo-val { font-size: 16px; }
+.broadcast-focus-card__meta { min-height: 13px; }
+.broadcast-focus-card__cams { margin-top: auto; gap: 3px; }
+.broadcast-cam-btn {
+  min-height: 22px;
+  padding: 2px 0 !important;
+  font-size: 10px !important;
+  line-height: 14px;
+  color: #c2d0df !important;
+}
+.broadcast-cam-btn.is-active { background: #164a66 !important; box-shadow: none; }
+
+@media (max-width: 768px) {
+  .broadcast-scoreboard { width: calc(100% - 20px); }
+  .broadcast-scoreboard__team { gap: 5px; padding: 6px; }
+  .broadcast-scoreboard__team-sub { display: none; }
+  .broadcast-scoreboard__score { font-size: 22px; }
+  .broadcast-scoreboard__center { min-width: 0; padding-inline: 8px; }
+  .broadcast-scoreboard__timer { font-size: 25px; }
+  .broadcast-scoreboard__team-name--full { display: none; }
+  .broadcast-scoreboard__team-name--short { display: inline; }
+  .broadcast-radar { top: 89px; }
+  .broadcast-stage-controls { flex-wrap: wrap; overflow: visible; }
+  .broadcast-hud-menu { top: auto; bottom: calc(100% + 6px); max-height: min(39vh, 320px); overflow-y: auto; }
+  .broadcast-coverage-label { top: 120px; max-width: calc(100% - 24px); }
+  .broadcast-bottom-dock {
+    flex-basis: 128px;
+    height: 128px;
+    grid-template-columns: minmax(0, 1fr) clamp(155px, 49vw, 218px) minmax(0, 1fr);
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .broadcast-player-card__name { font-size: 9px; }
+  .broadcast-focus-card { padding-inline: 5px; }
+}

@@ -156,7 +156,7 @@ export interface SmartDefenseHoldContext {
   claimedHolds?: readonly FpsPoint[];
   beliefs?: readonly LiveIntelBelief[];
   patterns?: readonly FpsOpponentPattern[];
-  recentDeathPoints?: readonly FpsPoint[];
+  recentDeathPoints?: readonly (FpsPoint & { round?: number })[];
   traits?: Partial<SmartDefenseHoldTraits>;
 }
 
@@ -252,7 +252,7 @@ export function selectSmartDefenseHold(
       if (mate.id === actor.id) continue;
       const matePos = mate.goal ?? mate;
       const pairDist = distance(hold, matePos);
-      if (pairDist < 4 || pairDist > 28) continue;
+      if (pairDist < 3.5 || pairDist > 26) continue;
       const mateEyeY = runtime.terrain.groundHeight(matePos) + 1.58;
       for (const entry of visibleEntries) {
         const entryEyeY = runtime.terrain.groundHeight(entry) + 1.58;
@@ -266,7 +266,9 @@ export function selectSmartDefenseHold(
         const cos = (hx * mx + hz * mz) / denom;
         if (cos < 0.72) {
           const separation = clamp((0.72 - cos) / 0.85, 0.3, 1);
-          const bonus = 0.95 * (0.35 + 0.65 * cfWeight) * separation;
+          // Favor tighter tradeable crossfire distances (<=18m) so site partners can immediately refrag.
+          const tradeProximity = pairDist <= 16 ? 1.18 : pairDist <= 20 ? 1.05 : 0.92;
+          const bonus = 1.05 * (0.35 + 0.65 * cfWeight) * separation * tradeProximity;
           if (bonus > bestCrossfire) bestCrossfire = bonus;
         }
       }
@@ -277,9 +279,17 @@ export function selectSmartDefenseHold(
       defendForwardSign < 0 ? (maxZ - hold.z) / spanZ : (hold.z - minZ) / spanZ;
     score += (forwardUnit - 0.5) * (traits.forwardPositioning - traits.positionConcealment * 0.5) * 0.65;
 
-    const nearbyDeaths = recentDeathPoints.filter(d => distance(d, hold) < 3.5).length;
-    if (nearbyDeaths > 0) {
-      score -= 0.85 * (0.4 + traits.opponentAdaptation * 0.6) * Math.min(2, nearbyDeaths);
+    // Anti-repeat off-angle memory: strongly penalize repeating a hold where this defender recently died,
+    // especially in the immediately preceding 1-2 rounds, so defenders vary angles naturally.
+    let deathPenalty = 0;
+    for (const d of recentDeathPoints) {
+      if (distance(d, hold) < 4.8) {
+        const roundsAgo = d.round !== undefined ? Math.max(1, round - d.round) : 1;
+        deathPenalty += roundsAgo <= 1 ? 1.65 : roundsAgo <= 2 ? 1.25 : 0.85;
+      }
+    }
+    if (deathPenalty > 0) {
+      score -= Math.min(2.6, deathPenalty) * (0.55 + traits.opponentAdaptation * 0.45);
     }
 
     if (
@@ -537,6 +547,8 @@ export interface RetakeCohesionContext {
   actor: FpsPoint & { id: string; slot: number; kit?: boolean };
   allies: readonly (FpsPoint & { id: string; slot: number; kit?: boolean })[];
   defuserId?: string;
+  /** Travel plus remaining interaction time of the elected defender. */
+  defuseSeconds?: number;
   bomb: FpsPoint & { remaining: number; site?: 'A' | 'B' };
   livingEnemies: number;
   stagingPoints: readonly FpsPoint[];
@@ -563,16 +575,16 @@ export function evaluateRetakeCohesion(
     return { shouldStage: false };
   }
 
-  const defuseNeeded = allies.some(a => a.kit) ? 5 : 10;
+  const defuseNeeded = context.defuseSeconds ?? (allies.some(a => a.kit) ? 5 : 10);
   const slack = bomb.remaining - defuseNeeded;
-  if (slack <= 9.5) {
+  if (slack <= 9.5 || distance(actor, bomb) >= 19) {
     return { shouldStage: false };
   }
 
   const readyNearSite = allies.filter(a => distance(a, bomb) < 19).length;
   const rotatingAllies = allies.some(a => {
     const d = distance(a, bomb);
-    return d >= 19 && d < 42;
+    return a.id !== actor.id && d >= 19 && d < 42;
   });
   const wantedGroup = allies.length >= 4 ? 3 : 2;
 

@@ -93,7 +93,7 @@ export function ClubMarketView() {
 
   if (!configured || !session) return <section className="club-workspace club-panel">
     <div className="club-empty">
-      <p className="cm-eyebrow">HEXATRICK · PLAYER EXCHANGE</p>
+      <p className="cm-eyebrow">HEXAFRAGS · PLAYER EXCHANGE</p>
       <h2>Transfer Exchange</h2>
       <p>Bid for players, negotiate trades, and build a roster that fits your club.</p>
       {configured && <button className="cm-btn cm-btn-primary" onClick={() => openAuthentication('sign-in', 'market')}>Sign in to your club</button>}

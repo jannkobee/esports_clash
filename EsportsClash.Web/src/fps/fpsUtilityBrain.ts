@@ -1,7 +1,7 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {planLiveSmokes, liveSmokeRequest} from './fpsSmokePlanner.ts';
 import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
-import {LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
+import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 
 /**
  * Utility brain: bots calculate their own throws and remember what happened.
@@ -316,9 +316,11 @@ function segmentSpan(from: FpsPoint, to: FpsPoint, w: LiveSolid, pad: number): [
 function readPath(from: FpsPoint, to: FpsPoint, runtime: LiveMapRuntime): Band[] {
   const out: Band[] = [];
   // Decks, bridges and platforms the thrower stands on or the smoke lands on are floors, not cover.
-  const floorTop = Math.max(runtime.terrain.groundHeight(from), runtime.terrain.groundHeight(to)) + .35;
+  const fromFloor = runtime.terrain.groundHeight(from);
+  const toFloor = runtime.terrain.groundHeight(to);
+  const isEndpointFloor = (pt: FpsPoint, fl: number, w: LiveSolid) =>
+    w.height <= fl + .35 && pt.x >= w.minX - .45 && pt.x <= w.maxX + .45 && pt.z >= w.minZ - .45 && pt.z <= w.maxZ + .45;
   for (const w of runtime.collisionSolidsAt(from, to, .3)) {
-    if (w.height <= floorTop) continue;
     const span = segmentSpan(from, to, w, .18);
     if (!span) continue;
     // Padding only widens real crossings mid-path: a wall the line never touches that merely sits
@@ -326,6 +328,14 @@ function readPath(from: FpsPoint, to: FpsPoint, runtime: LiveMapRuntime): Band[]
     if (span[1] >= .95 && !segmentSpan(from, to, w, 0)) continue;
     const s0 = Math.max(.02, span[0]), s1 = Math.min(.98, span[1]);
     if (s1 <= s0) continue;
+    const sMid = (s0 + s1) * .5;
+    const slopeFloor = fromFloor + (toFloor - fromFloor) * sMid;
+    const localFloor = Math.max(
+      Math.min(fromFloor, toFloor),
+      slopeFloor,
+      runtime.terrain.groundHeight({ x: from.x + (to.x - from.x) * sMid, z: from.z + (to.z - from.z) * sMid }),
+    ) + .35;
+    if (w.height <= localFloor || isEndpointFloor(from, fromFloor, w) || isEndpointFloor(to, toFloor, w)) continue;
     for (let i = 0; i <= 4; i++) out.push({s: s0 + (s1 - s0) * i / 4, bottom: (w.baseY ?? 0) - .35, top: w.height + .45});
   }
   return out;
@@ -397,9 +407,14 @@ function planWithStyle(
   if (d > reach) return;
   // Remembered flight times may sit outside a style's comfortable range: they were learned by throwing.
   const [lo, styleMax] = trustExperience ? [.42, 3.4] as const : flightRange(style, kind);
-  // Fire must reach its landing surface before the airborne expiry. Leave a physics tick
-  // for floor contact. A longer saved throw must be recalculated against today's geometry.
-  const hi = kind === 'incendiary' ? Math.min(styleMax, LIVE_UTILITY_FUSES.fireAirFuse - 1 / 30) : styleMax;
+  // Fire must reach the floor before its air fuse expires (mid-air molotovs extinguish harmlessly).
+  // HEs prefer a ~1.32s touchdown (via defaultTime below) but may still arc higher over tall cover
+  // (like Fontessa's B screen) to airburst cleanly above the target.
+  const hi = kind === 'incendiary'
+    ? Math.min(styleMax, LIVE_UTILITY_FUSES.fireAirFuse - 1 / 30)
+    : kind === 'he'
+      ? Math.min(styleMax, LIVE_UTILITY_FUSES.heFuse + .75)
+      : styleMax;
   if (kind === 'incendiary' && rememberedFlight !== undefined && rememberedFlight > hi) return;
   const bands = readPath(from, aim, runtime);
   // y(s) = y0 + (targetY - y0)s + g T^2 s(1 - s) / 2, rising with flight time T at every s.
@@ -408,26 +423,58 @@ function planWithStyle(
   const forbidden = bands.map(band => [tFor(band.bottom, band.s), tFor(band.top, band.s)] as const).filter(([a, b]) => b > a);
   const speedAt = (t: number) => Math.hypot(d / t, (targetY - y0 + .5 * g * t * t) / t);
   const allowed = (t: number) => speedAt(t) <= phys.maxLaunchSpeed && (trustExperience || !forbidden.some(([a, b]) => t > a && t < b));
-  // A flash should reach the spot as its fuse runs out, so it pops there in the air.
-  // Start fire on the lowest available path and raise it only when the map requires it.
-  const defaultTime = kind === 'incendiary' ? lo : kind === 'flash' ? LIVE_UTILITY_FUSES.flashFuse : naturalFlight(style, d);
+  // Flashes reach the spot at fuse end; HEs arc to touch down right as the 1.5s fuse pops so they
+  // detonate on impact instead of bouncing 2-6m past the enemy. Fire takes the lowest clear arc.
+  const defaultTime = kind === 'incendiary' ? lo
+    : kind === 'flash' ? LIVE_UTILITY_FUSES.flashFuse
+    : kind === 'he' ? Math.min(hi, Math.max(naturalFlight(style, d), LIVE_UTILITY_FUSES.heFuse - .06))
+    : naturalFlight(style, d);
   const preferred = Math.max(lo, Math.min(hi, rememberedFlight ?? defaultTime));
-  let T: number | undefined;
+  let chosenTime: number | undefined;
   for (let step = 0; step <= Math.ceil((hi - lo) / .04); step++) {
     for (const t of step === 0 ? [preferred] : [preferred + step * .04, preferred - step * .04]) {
-      if (t >= lo - 1e-9 && t <= hi + 1e-9 && allowed(t)) { T = t; break; }
+      if (t >= lo - 1e-9 && t <= hi + 1e-9 && allowed(t)) { chosenTime = t; break; }
     }
-    if (T !== undefined) break;
+    if (chosenTime !== undefined) break;
   }
-  if (T === undefined) return;
-  const vy = (targetY - y0 + .5 * g * T * T) / T, vh = d / T;
-  // Smokes skid after landing; a first attempt aims a little short. Memory replaces this guess.
-  // Fire bursts on contact, HE is judged on contact and flashes pop in the air: no rollback.
-  const rollback = rememberedFlight === undefined && FPS_UTILITY_KIND_RULES[kind].rollback ? Math.min(2.2, vh * .07) : 0;
-  const aimTarget: FpsPoint = {x: aim.x - dx / d * rollback, z: aim.z - dz / d * rollback, level: target.level};
-  const angles = computeLiveThrowAngles({vx: dx / d * vh, vy, vz: dz / d * vh});
-  const path = forbidden.some(([a]) => T! <= a && a > 0) ? 'under-overhang' : forbidden.some(([, b]) => T! >= b) ? 'over-cover' : 'open';
-  return {key, style, aimTarget, flightTime: T, launchYaw: angles.yaw, launchPitch: angles.pitch, source, path, distance: d};
+  if (chosenTime === undefined) return;
+  const flightTime = chosenTime;
+  const arcRise = .5 * g * flightTime * flightTime;
+  let launchVy = (targetY - y0 + arcRise) / flightTime;
+  let launchVh = d / flightTime;
+  let aimTarget: FpsPoint = {x: aim.x, z: aim.z, level: target.level};
+  const path = forbidden.some(([a]) => flightTime <= a && a > 0) ? 'under-overhang' : forbidden.some(([, b]) => flightTime >= b) ? 'over-cover' : 'open';
+  // Estimate how far a smoke skips after impact from its descent speed. Use the shorter aim only
+  // when it stays on the target floor and the revised arc still clears the usual geometry bands.
+  // Remembered throws retain their learned aim and flight time.
+  if (rememberedFlight === undefined && FPS_UTILITY_KIND_RULES[kind].rollback) {
+    const rollback = Math.min(2.2, launchVh * .07);
+    aimTarget = {x: aim.x - dx / d * rollback, z: aim.z - dz / d * rollback, level: target.level};
+    const {verticalRetention, horizontalRetention} = LIVE_GRENADE_GROUND_BOUNCE;
+    const descentSpeed = Math.max(0, g * flightTime - launchVy);
+    // Each flat-floor hop loses both airtime and horizontal speed. Sum that geometric series
+    // as equivalent travel time at launch speed, leaving terrain collisions to the physics.
+    const travelRetention = verticalRetention * horizontalRetention;
+    const bounceTime = (2 * descentSpeed / g) * travelRetention / (1 - travelRetention);
+    const contactFraction = flightTime / (flightTime + bounceTime);
+    const contactPoint = {x: from.x + dx * contactFraction, z: from.z + dz * contactFraction, level: target.level};
+    const contactY = runtime.terrain.groundHeight(contactPoint) + arrivalHeight(kind, style);
+    const contactVy = (contactY - y0 + arcRise) / flightTime;
+    const bounceApex = contactY + (verticalRetention * (g * flightTime - contactVy)) ** 2 / (2 * g);
+    const blocked = bands.some(band => {
+      const s = band.s / contactFraction;
+      if (s >= 1) return band.top >= contactY && band.bottom <= bounceApex;
+      const y = y0 + (contactY - y0) * s + arcRise * s * (1 - s);
+      return y > band.bottom && y < band.top;
+    });
+    if (!blocked && Math.abs(contactY - targetY) < .25) {
+      aimTarget = contactPoint;
+      launchVy = contactVy;
+      launchVh = d * contactFraction / flightTime;
+    }
+  }
+  const angles = computeLiveThrowAngles({vx: dx / d * launchVh, vy: launchVy, vz: dz / d * launchVh});
+  return {key, style, aimTarget, flightTime, launchYaw: angles.yaw, launchPitch: angles.pitch, source, path, distance: d};
 }
 
 export interface FpsThrowOutcome {

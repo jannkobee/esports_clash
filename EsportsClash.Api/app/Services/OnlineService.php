@@ -158,7 +158,7 @@ class OnlineService
                 if (in_array($match->status, ['allocated', 'running'], true)) return ['ticket' => $ticket, 'match' => $match];
             }
             if ($ticket?->status === 'queued') {
-                MatchQueuedBotOpponent::dispatch($user->id)->delay(now()->addSeconds(15))->afterCommit();
+                DB::afterCommit(fn () => MatchQueuedBotOpponent::dispatch($user->id)->delay(now()->addSeconds(15)));
 
                 return ['ticket' => $ticket, 'match' => null];
             }
@@ -173,7 +173,7 @@ class OnlineService
             $opponent = NormalQueueTicket::where('status', 'queued')->where('catalog_id', $catalog->id)
                 ->where('user_id', '<>', $user->id)->orderBy('id')->lockForUpdate()->first();
             if (! $opponent) {
-                MatchQueuedBotOpponent::dispatch($user->id)->delay(now()->addSeconds(15))->afterCommit();
+                DB::afterCommit(fn () => MatchQueuedBotOpponent::dispatch($user->id)->delay(now()->addSeconds(15)));
 
                 return ['ticket' => $ticket, 'match' => null];
             }
@@ -181,7 +181,7 @@ class OnlineService
                 $opponent->lineup, $ticket->lineup, ['blue' => $opponent->club_name, 'red' => $ticket->club_name]);
             $opponent->update(['status' => 'matched', 'match_id' => $match->id]);
             $ticket->update(['status' => 'matched', 'match_id' => $match->id]);
-            PollOnlineMatch::dispatch($match->id)->afterCommit();
+            DB::afterCommit(fn () => PollOnlineMatch::dispatch($match->id));
             return ['ticket' => $ticket->fresh(), 'match' => $match];
         });
     }
@@ -208,7 +208,7 @@ class OnlineService
                     ['blue' => $opponent->club_name, 'red' => $ticket->club_name]);
                 $opponent->update(['status' => 'matched', 'match_id' => $match->id]);
                 $ticket->update(['status' => 'matched', 'match_id' => $match->id]);
-                PollOnlineMatch::dispatch($match->id)->afterCommit();
+                DB::afterCommit(fn () => PollOnlineMatch::dispatch($match->id));
 
                 return true;
             }
@@ -237,7 +237,7 @@ class OnlineService
                 'club_name' => $bot->name,
                 'match_id' => $match->id,
             ])->save();
-            PollOnlineMatch::dispatch($match->id)->afterCommit();
+            DB::afterCommit(fn () => PollOnlineMatch::dispatch($match->id));
 
             return true;
         }, 3);
@@ -434,7 +434,7 @@ class OnlineService
                         ($match->plan['clubs'][$result['winner']] ?? $winner->name).' won a scheduled '.($fps ? 'match'.(($score = $match->finalScore()) ? ' '.max($score).'–'.min($score) : '').'.' : 'Arena match.'),
                         ['match_id' => $match->canSpectate() ? $match->id : null, 'team_id' => $winner->id, 'tournament_id' => $fixture->tournament_id]);
                 }
-                if ($fixture?->stage_id) \App\Jobs\ProcessCompetitionEdition::dispatch($fixture->tournament_id)->afterCommit();
+                if ($fixture?->stage_id) DB::afterCommit(fn () => \App\Jobs\ProcessCompetitionEdition::dispatch($fixture->tournament_id));
             }
             if ($performances && ($progression['player_ratings'] ?? true)) {
                 $rows = [];
@@ -459,7 +459,7 @@ class OnlineService
                 }
                 DB::table('club_player_match_ratings')->insert($rows);
             }
-            \App\Jobs\PublishWorldCoverage::dispatch($match->id)->afterCommit();
+            DB::afterCommit(fn () => \App\Jobs\PublishWorldCoverage::dispatch($match->id));
             \App\Jobs\RecordPlayerCareers::dispatch($match->id)->afterCommit();
             return $match;
         });

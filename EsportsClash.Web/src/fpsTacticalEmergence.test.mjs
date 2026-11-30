@@ -97,16 +97,18 @@ test('Emergence 3: Bullets traversing active smoke transiently disturb its radiu
 
   const shooter = sim.actors[5];
   const dummy = sim.actors[0];
+  // x = -21: the old x = -23 lane started inside `west-container`, which is bullet-opaque since the
+  // 2026-11-20 visual collision pass, so the shot stopped at the muzzle. This lane is clear for 16 m.
   Object.assign(shooter, {
-    hp: 100, x: -23, z: 8, yaw: 0, pitch: 0, weapon: 'ak47', equipped: 'ak47', ammo: 30, reserve: 90,
+    hp: 100, x: -21, z: 8, yaw: 0, pitch: 0, weapon: 'ak47', equipped: 'ak47', ammo: 30, reserve: 90,
     weaponReady: 0, reload: 0, speed: 0, crouch: true, stillSince: 20, utilityPreparation: undefined,
   });
-  Object.assign(dummy, { hp: 100, x: -23, z: 22 });
+  Object.assign(dummy, { hp: 100, x: -21, z: 22 });
   const smoke = {
     id: 404,
-    x: -23,
+    x: -21,
     z: 15,
-    y: liveGroundHeight({ x: -23, z: 15 }) + 1.35,
+    y: liveGroundHeight({ x: -21, z: 15 }) + 1.35,
     startedAt: 20,
     expires: 38,
     radius: LIVE_UTILITY_RULES.smokeRadius,

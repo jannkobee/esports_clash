@@ -9,10 +9,10 @@ import type { LiveManualAim, LiveAimZone } from './fpsLiveGunplay.ts';
 import type { LiveImpact } from './fpsLiveImpact.ts';
 import type { LiveIntelContact, LiveIntelMemory } from './fpsLiveIntel.ts';
 import type { FpsLearningOptions, FpsLearningStats } from './fpsLiveLearning.ts';
-import type { LiveJumpablePerch } from './fpsLiveMap.ts';
-import type { LiveMapId } from './fpsLiveMapTypes.ts';
+import type { LiveJumpablePerch, LiveJumpShortcut, LiveMapId } from './fpsLiveMapTypes.ts';
 import type { FpsMechanicsOptions, FpsMechanicsStats } from './fpsLiveMechanicsLearning.ts';
 import type { LiveStance } from './fpsLiveMovement.ts';
+import type { FpsTrafficAction, FpsTrafficContext } from './fpsLiveTrafficLearning.ts';
 import type { FpsMovementOptions, FpsMovementStats } from './fpsLiveMovementLearning.ts';
 import type { planLiveBombEscape } from './fpsLivePlanning.ts';
 import type { FpsObservedRound, FpsOpponentModel, FpsPlaybookChange, FpsPlaybookRound, FpsTeamPlaybook } from './fpsLivePlaybook.ts';
@@ -47,6 +47,8 @@ export interface LivePlayer extends FpsPoint {
   scopeState?: 'hip' | 'raising' | 'scoped' | 'lowering' | 'cycling'; scopeLevel?: number; scopeUntil?: number; plantStyle?: string;
   information: string; enemyRemaining?: number; actionSkill?: { ability: FpsAbility; value: number; estimated: boolean };
   skillProfile?: { version: 2; revision: number; source: FpsSkillProfile['source'] }; diagnostics?: FpsSkillDiagnostics; mental?: FpsMentalState;
+  /** Exhibitions only: a person is playing this player right now (the bot takes over when they leave). */
+  humanControlled?: boolean;
 }
 
 export interface LiveActor extends LivePlayer {
@@ -70,6 +72,8 @@ export interface LiveActor extends LivePlayer {
   jump: boolean; jumpY: number; jumpVy: number; nextJump: number; jumpQueued: boolean; jumpChain: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
   cleared: Set<string>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
+  crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
+  airLaunchVx?: number; airLaunchVz?: number; airCrouchTuck?: boolean; landRecoveryUntil?: number;
   lookAwayPoint?: FpsPoint & { y?: number }; lookAwayStarts?: number;
   aimPoint?: FpsPoint; sampledHeadY?: number; preparedPitch?: number; scopeHoldUntil?: number; postAssignment?: { point: FpsPoint; watch: FpsPoint; reason: string; until: number }; damageLedger?: Map<string, { damage: number; at: number }>; reactionVariation: number; equipUntil: number; swingAt?: number;
   aimFocus?: { point: FpsPoint; eyeY?: number; source: 'contact' | 'route' | 'hold' | 'clear'; until: number; from: FpsPoint };
@@ -85,10 +89,13 @@ export interface LiveActor extends LivePlayer {
   follow?: { id: string; until: number };
   /** The IGL order this player's call response belongs to: one response per call, not a new dice roll every think. */
   callResponseOrder?: number;
-  trafficYield?: { point: FpsPoint; until: number }; routeRepairAt?: number;
+  routeRepairAt?: number;
+  trafficBlockedAt?:number;
+  trafficChoice?:{context:FpsTrafficContext;action:FpsTrafficAction;point?:FpsPoint;until:number;
+    from:FpsPoint;forward:FpsPoint;blockerId:string;otherFrom:FpsPoint;otherForward:FpsPoint};
   suppression?: { smokeId: number; key: string; startedAt: number; shots: number; burstShots: number; nextBurstAt: number };
   freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number;
-  approachUntil?: number; radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number;
+  approachUntil?: number; radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
   knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number };
   reloadRounds: number;
   routeEvidence?: string; routeUpdatedAt?: number; objectiveUrgent?: boolean;
@@ -101,9 +108,12 @@ export interface LiveActor extends LivePlayer {
   handoff?: { point: FpsPoint; recipientId?: string; readyAt: number; giveUpAt: number; label: string; release: () => void };
   lastFireCallAt?: number;
   underFireAt?: number; underFireFrom?: FpsPoint; underFireKind?: 'hit' | 'near-miss'; underFireCount?: number; lastUnderFireRadioAt?: number;
+  travelJump?: { route: LiveJumpShortcut; stage: number; airborne: boolean; until: number };
+  travelJumpRetryAt?: number;
   vaultDrop?: { target: FpsPoint; landingY: number; clearanceY: number; startedAt: number; until: number };
   utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; intent?: FpsUtilityIntent };
   heardDefuseAt?: number;
+  baitSwitch?: { partnerId: string; point: FpsPoint; until: number; role: 'bait' | 'swing' };
   perchGoal?: LiveJumpablePerch;
   noticedEnemies: { id: string; x: number; z: number; level?: FpsPoint['level']; hp: number; reload: number; blinded: number; lastShot: number; channel: number }[];
   tendencies: FpsTendencyValues;
@@ -135,16 +145,25 @@ export interface LiveActor extends LivePlayer {
   sampledAimZone?: LiveAimZone;
   /** Lawful exposure clock: last time this actor fired, threw loud utility, sprinted near intel, or exchanged direct sight. */
   lastExposedAt?: number;
+  /** CS-style bullet tagging slow: peak speed multiplier (0.38..1), impact timestamp, and expiry timestamp. */
+  tagSlow?: number;
+  tagAt?: number;
+  tagUntil?: number;
   territoryTask?: LiveTerritoryAssignment;
   flankTiming?: LiveFlankTimingState;
   punishWindow?: LivePunishWindow;
 }
+
+import type { LivePlayerProReview } from './fpsLiveProEvaluator.ts';
+import type { LivePlaybookExecutionEvaluation } from './fpsLivePlaybookExecution.ts';
 
 export interface LiveRoundTelemetry {
   round: number; winner: FpsTeamId; attackTeam: FpsTeamId; reason: string; planted: boolean; time: number;
   /** Plays called this round (family names plus play ids) and where the round went. */
   tactic?: LiveTacticArchetype; defenseSetup?: LiveDefenseSetup; site?: 'A' | 'B'; firstBloodSite?: 'A' | 'B' | 'Mid'; attackPlayId?: string; defensePlayId?: string;
   orders?: LiveRoundOrderObservation;
+  playbookExecution?: Record<FpsTeamId, LivePlaybookExecutionEvaluation>;
+  proReviews?: LivePlayerProReview[];
 }
 
 export interface LiveRoundOrderObservation {
@@ -166,9 +185,10 @@ export interface LiveSimulationDiagnostics {
   /** Crosshair snaps to the aim point once the perception delay has passed. */ snapAim?: boolean;
   /** Skip the hidden consistency trait (skills use their own values). */ noConsistency?: boolean;
   /** Ablation: the roster role is the round job (no election, handovers, escorts, elected flasher, entry trade wait or anchor fallback). */ staticRoles?: boolean;
+  /** Ablation: the caller uses the pre-2026-11-21 fixed call rules instead of the tactical opportunity evaluator (all else unchanged). */ fixedTactics?: boolean;
 }
 export interface LiveSimulationOptions {
-  diagnostics?: LiveSimulationDiagnostics; mapId?: LiveMapId; utilityLearning?: FpsUtilityLearningOptions; episodeId?: string;
+  diagnostics?: LiveSimulationDiagnostics; mapId?: LiveMapId; exhibitionMap?: boolean; utilityLearning?: FpsUtilityLearningOptions; episodeId?: string;
   onRoundComplete?: (round: LiveRoundTelemetry) => void;
   teamLearning?: Partial<Record<FpsTeamId, {
     /** This team's persisted playbook (plays chosen and learned per team). */ playbook?: FpsPlaybookOptions;
@@ -182,7 +202,12 @@ export interface LiveDroppedUtility extends FpsPoint { id: number; kind: LiveGre
 /** Cosmetic fatal-hit metadata; never used by perception, targeting or damage. */
 export interface LiveFatalImpact { region: 'head' | 'torso' | 'legs' | 'blast' | 'burn'; point: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; strength: number }
 export interface LiveCorpse extends FpsPoint { id: number; playerId: string; attacking: boolean; at: number; y: number; yaw: number; vx: number; vz: number; vy?: number; crouch: boolean; impact?: LiveFatalImpact }
-export interface LiveTeamReport { id: number; team: FpsTeamId; actorId: string; name: string; at: number; message: string; category: 'contact' | 'utility' | 'plan' | 'objective'; confidence: 'confirmed' | 'reported' | 'plan' }
+export interface LiveTeamReport {
+  id: number; team: FpsTeamId; actorId: string; name: string; at: number; message: string;
+  category: 'contact' | 'utility' | 'plan' | 'objective'; confidence: 'confirmed' | 'reported' | 'plan';
+  replyTo?: number; replyToName?: string;
+  intentTag?: 'huddle' | 'proposal' | 'response' | 'utility_sync' | 'trade_sync' | 'review';
+}
 export interface LiveEvent {
   id: number; time: number; kind: 'kill' | 'round' | 'objective' | 'utility' | 'economy'; text: string;
   team?: FpsTeamId; actorId?: string; targetId?: string; headshot?: boolean; weapon?: LiveEquippedWeapon; wallbang?: boolean; noScope?: boolean;
@@ -201,6 +226,6 @@ export interface LiveSnapshot {
   players: LivePlayer[]; events: LiveEvent[]; shots: LiveShot[]; smokes: LiveSmoke[]; fires: LiveFire[]; blasts: LiveBlast[]; bloodMarks: LiveBloodMark[];
   grenades: LiveGrenade[]; teams: Record<FpsTeamId, LiveTeamPlan>;
   droppedWeapons: DroppedWeapon[]; droppedUtility?: LiveDroppedUtility[]; droppedKits?: { id: number; x: number; z: number; level?: FpsPoint['level'] }[]; corpses?: LiveCorpse[]; teamReports?: LiveTeamReport[]; fireCues?: LiveFireCue[];
-  bomb: { level?: FpsPoint['level']; status: 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; z: number; remaining: number; site?: 'A' | 'B'; plantStyle?: string };
+  bomb: { level?: FpsPoint['level']; status: 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; z: number; remaining: number; site?: 'A' | 'B'; plantStyle?: string; defuseStartedAt?: number; defusing?: boolean };
   learning?: FpsLearningStats; mechanicsLearning?: FpsMechanicsStats; movementLearning?: FpsMovementStats; utilityLearning?: FpsUtilityLearningStats; utilityLearningByTeam?: Record<FpsTeamId, FpsUtilityLearningStats>;
 }

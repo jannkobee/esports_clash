@@ -1,6 +1,11 @@
 import { hasFpsLineOfSight, segmentHitsWall, type FpsPoint, type FpsTerrainLevel, type FpsWall, type LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 import {
   FONTESSA_TERRAIN_RUNTIME,
+  FONTESSA_EXHIBITION_TERRAIN,
+  FONTESSA_CT_ENTRANCE,
+  FONTESSA_CIVIC_ENTRANCE,
+  FONTESSA_STAIR_RAIL,
+  FONTESSA_MARKET_GALLERY,
   LIVE_B_APARTMENTS,
   LIVE_BRIDGE,
   LIVE_BRIDGE_VAULTS,
@@ -42,6 +47,14 @@ export type {
 export const LIVE_ACTOR_RADIUS = .35;
 export const distance = (a: FpsPoint, b: FpsPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 export const LIVE_MAX_CROUCH_JUMP_STEP = .88;
+export const LIVE_MAX_RAIL_VAULT_STEP = .92;
+const NON_VAULTABLE_BOUNDARY = /^(west|east|south)-wall|^port-(quay|landing-head)/;
+/** Low railings, parapets, bridge cheeks, sills, and benches that CT/T models can jump/vault over. */
+export function isVaultableRailing(wall: LiveSolid, floor: number): boolean {
+  if (NON_VAULTABLE_BOUNDARY.test(wall.id)) return false;
+  const base = wall.baseY ?? 0;
+  return base <= floor + .25 && wall.height > floor + .24 && wall.height - floor <= LIVE_MAX_RAIL_VAULT_STEP;
+}
 
 const fontessaSolid = (
   id: string, x: number, z: number, width: number, depth: number, height: number, _color: string, bulletPenetration = 0,
@@ -119,11 +132,13 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
   const actorSolids = (point: FpsPoint, feetY = terrain.groundHeight(point), height = 1.72, crouchJump = false): LiveSolid[] => {
     const floor = terrain.groundHeight(point);
     const climbFloor = crouchJump
-      ? Math.max(feetY, floor + Math.min(LIVE_MAX_CROUCH_JUMP_STEP, feetY - floor + .26))
+      ? Math.max(feetY, floor + Math.min(LIVE_MAX_RAIL_VAULT_STEP, feetY - floor + .28))
       : feetY;
     return movementSolidsAt(point, point, 1.2).filter(w => {
       if (w.height <= feetY + .01 || (w.baseY ?? 0) >= feetY + height) return false;
       if (crouchJump && w.height <= climbFloor + .01 && w.height - floor <= LIVE_MAX_CROUCH_JUMP_STEP && !w.id.includes('bridge')) return false;
+      const refFloor = (w.baseY ?? 0) <= feetY - .16 ? Math.max(floor, w.baseY ?? 0) : floor;
+      if (crouchJump && feetY > refFloor + .16 && isVaultableRailing(w, refFloor) && w.height <= Math.max(feetY + .42, refFloor + LIVE_MAX_RAIL_VAULT_STEP)) return false;
       return true;
     });
   };
@@ -379,15 +394,29 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     nodePairClear.set(key, result);
     return result;
   };
-  const smoothPath = (from: FpsPoint, path: FpsPoint[], departureClear: (target: FpsPoint) => boolean, guarded: boolean): FpsPoint[] => {
+  const smoothPath = (from: FpsPoint, path: FpsPoint[], departureClear: (target: FpsPoint) => boolean, guarded: boolean, relax = true): FpsPoint[] => {
     const result: FpsPoint[] = [];
     let anchor = from;
     for (let i = 0; i < path.length;) {
       let far = i;
       while (far + 1 < path.length
         && (anchor === from ? departureClear(path[far + 1]) : clearBetween(anchor, path[far + 1]))
-        && (!guarded || distance(anchor, path[far + 1]) < 4)) far++;
+        && (!guarded || distance(anchor, path[far + 1]) < 8)) far++;
       result.push({ ...path[far] }); anchor = path[far]; i = far + 1;
+    }
+    if (relax) {
+      for (let k = 0; k + 1 < result.length; k++) {
+        const prev = k === 0 ? from : result[k - 1], curr = result[k], next = result[k + 1];
+        if ((prev.level ?? 'street') !== (curr.level ?? 'street') || (curr.level ?? 'street') !== (next.level ?? 'street')) continue;
+        if (terrain.onStairs(curr) || distance(prev, next) <= 2.0) continue;
+        const mid: FpsPoint = {
+          x: curr.x + ((prev.x + next.x) * .5 - curr.x) * .35,
+          z: curr.z + ((prev.z + next.z) * .5 - curr.z) * .35,
+          level: curr.level,
+        };
+        if (distance(curr, mid) > .25 && walkable(mid) && !terrain.onStairs(mid)
+          && (k === 0 ? departureClear(mid) : clear(prev, mid)) && clear(mid, next)) result[k] = mid;
+      }
     }
     return result;
   };
@@ -594,7 +623,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
           const path: FpsPoint[] = [{ ...to }];
           for (let at = end; at !== start; at = parent[at]) path.push(nodes[at]);
           path.push(nodes[start]); path.reverse();
-          result = smoothPath(from, path, departureClear, threats.length > 0);
+          result = smoothPath(from, path, departureClear, threats.length > 0, false);
         }
       }
       results.set(key, result);
@@ -1039,9 +1068,19 @@ export const LIVE_ELEVATION_DROPS: readonly LiveElevationDrop[] = [
     landing: { x: 28.0, z: 17.0 }, minForwardDot: 0.35,
   },
   {
+    id: 'b-apartments-west-drop-north', name: 'B apartments north balcony drop',
+    from: { minX: 30.4, maxX: 33.4, minZ: 17.6, maxZ: 21.6 },
+    landing: { x: 28.2, z: 19.6 }, minForwardDot: 0.35,
+  },
+  {
     id: 'b-apartments-north-drop', name: 'B apartments north drop',
     from: { minX: 32.2, maxX: 33.4, minZ: 19.5, maxZ: 21.8 },
     landing: { x: 32.8, z: 23.6 }, minForwardDot: 0.35,
+  },
+  {
+    id: 'market-gallery-drop-south', name: 'Market south gallery drop',
+    from: { minX: 30.4, maxX: 33.4, minZ: -26.5, maxZ: -19.0 },
+    landing: { x: 28.0, z: -22.5 }, minForwardDot: 0.35,
   },
   {
     id: 'market-terrace-drop', name: 'Market gallery drop',
@@ -1049,9 +1088,24 @@ export const LIVE_ELEVATION_DROPS: readonly LiveElevationDrop[] = [
     landing: { x: 28.0, z: -15.8 }, minForwardDot: 0.35,
   },
   {
+    id: 'market-gallery-drop-mid', name: 'Market mid gallery drop',
+    from: { minX: 30.4, maxX: 33.4, minZ: -10.0, maxZ: -4.0 },
+    landing: { x: 28.0, z: -7.0 }, minForwardDot: 0.35,
+  },
+  {
+    id: 'market-gallery-drop-north', name: 'Market north gallery drop',
+    from: { minX: 30.4, maxX: 33.4, minZ: 3.0, maxZ: 7.0 },
+    landing: { x: 28.0, z: 5.0 }, minForwardDot: 0.35,
+  },
+  {
     id: 'bridge-canal-drop', name: 'Bridge to canal bank drop',
     from: { minX: -1.6, maxX: 1.6, minZ: 2.9, maxZ: 5.6 },
     landing: { x: 3.1, z: 4.2, level: 'canal' }, minForwardDot: 0.35,
+  },
+  {
+    id: 'bridge-canal-drop-west', name: 'Bridge to west canal bank drop',
+    from: { minX: -1.6, maxX: 1.6, minZ: 2.9, maxZ: 5.6 },
+    landing: { x: -3.1, z: 4.2, level: 'canal' }, minForwardDot: 0.35,
   },
 ];
 
@@ -1214,6 +1268,102 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
 };
 
 export const FONTESSA_MAP_RUNTIME: LiveMapRuntime = createLiveMapRuntime(FONTESSA_MAP_DEFINITION, FONTESSA_TERRAIN_RUNTIME);
+
+export const FONTESSA_EXHIBITION_RUNTIME_ID = 'fontessa-village-v13';
+const entrance = FONTESSA_CT_ENTRANCE;
+const stairRail = FONTESSA_STAIR_RAIL;
+const civic = FONTESSA_CIVIC_ENTRANCE;
+const marketGallery = FONTESSA_MARKET_GALLERY;
+export const FONTESSA_SHORTCUT_CRATES = [
+  { x: 28.3, z: -11.55, width: 1.5, depth: 1.45, height: .6 },
+  { x: 29.8, z: -11.55, width: 1.5, depth: 1.45, height: 1.2 },
+] as const;
+const exhibitionSolid = (
+  id: string, x: number, z: number, width: number, depth: number, height: number, color: string,
+  baseY = 0, surface: LiveSurfaceAcoustic = 'stone',
+): LiveSolid => ({
+  ...fontessaSolid(id, x, z, width, depth, height, color), color, baseY, surface,
+});
+
+const marketGalleryRails = [[marketGallery.startZ, -12.42], [-10.68, 7.5]].map(([minZ,maxZ],i) =>
+  exhibitionSolid(`market-gallery-rail-${i}`, marketGallery.minX, (minZ + maxZ) / 2,
+    .14, maxZ - minZ, 2.49, '#536059', marketGallery.height, 'metal'));
+const marketGalleryIron = marketGalleryRails.flatMap((rail, run) => {
+  const length = rail.maxZ - rail.minZ;
+  const posts = Math.ceil(length) + 1;
+  return [
+    ...[2.1, 2.49].map((top, i) => exhibitionSolid(`market-gallery-iron-bar-${run}-${i}`, marketGallery.minX,
+      (rail.minZ + rail.maxZ) / 2, .055, length, top, '#414b44', top - .05, 'metal')),
+    ...Array.from({ length: posts }, (_, i) => exhibitionSolid(`market-gallery-iron-post-${run}-${i}`, marketGallery.minX,
+      rail.minZ + .05 + i * (length - .1) / (posts - 1), .095, .095, 2.48, '#454e45', marketGallery.height, 'metal')),
+  ];
+});
+const exhibitionSolids = [
+  ...LIVE_FPS_MAP.solids.filter(wall =>
+    wall.id !== 'mid-window-ct-door-header' && wall.id !== 'mid-window-interior-gallery-rail'
+    && !wall.id.startsWith('mid-window-civic-door-')
+    && !wall.id.startsWith('market-gallery-parapet-')),
+  ...[[22.2, civic.minZ], [civic.maxZ, 26.5]].map(([minZ, maxZ], i) =>
+    exhibitionSolid(`mid-window-civic-door-jamb-${i}`, civic.x, (minZ + maxZ) / 2, .24, maxZ - minZ, 5.4, '#ba8068', 0, 'brick')),
+  exhibitionSolid('mid-window-civic-door-header', civic.x, (civic.minZ + civic.maxZ) / 2,
+    .24, civic.maxZ - civic.minZ, 5.4, '#ba8068', civic.topY, 'brick'),
+  exhibitionSolid('mid-window-civic-cubby-divider', -14.02, 22.87, .23, 1.35, 2.45, '#ba8068', 0, 'brick'),
+  ...[[1.2, entrance.minX], [entrance.maxX, 4.5]].map(([minX, maxX], i) =>
+    exhibitionSolid(`mid-window-ct-door-jamb-${i}`, (minX + maxX) / 2, entrance.z, maxX - minX, .24, 5.4, '#ba8068', 0, 'brick')),
+  exhibitionSolid('mid-window-ct-door-header', (entrance.minX + entrance.maxX) / 2, entrance.z,
+    entrance.maxX - entrance.minX, .24, 5.4, '#ba8068', entrance.topY, 'brick'),
+  exhibitionSolid('mid-window-cubby-back', 4.99, 26.63, 1.02, .26, 2.34, '#ba8068', 0, 'brick'),
+  exhibitionSolid('mid-window-cubby-divider', 3.72, 27.23, .24, 1.22, 2.34, '#ba8068', 0, 'brick'),
+  exhibitionSolid('mid-window-cubby-return', 5.38, 27.23, .24, 1.22, 2.34, '#ba8068', 0, 'brick'),
+  exhibitionSolid('mid-window-cubby-lintel', 4.55, 27.23, 1.9, 1.22, 2.5, '#bfae93', 2.34),
+  ...[
+    [20.9, stairRail.minZ, 2.65], [stairRail.minZ, stairRail.maxZ, stairRail.topY], [stairRail.maxZ, 26.5, 2.65],
+  ].map(([minZ, maxZ, height], i) =>
+    exhibitionSolid(`mid-window-interior-gallery-rail-${i}`, stairRail.x, (minZ + maxZ) / 2, .16, maxZ - minZ, height, '#ad7660')),
+  ...marketGalleryIron,
+  ...FONTESSA_SHORTCUT_CRATES.map((crate, i) =>
+    exhibitionSolid(`market-delivery-crate-${i}`, crate.x, crate.z, crate.width, crate.depth, crate.height, '#8d6948', 0, 'wood')),
+];
+const exhibitionTerrainSolids = FONTESSA_EXHIBITION_TERRAIN.terrainSolids;
+let exhibitionRuntime: LiveMapRuntime | undefined;
+export function getFontessaExhibitionRuntime(): LiveMapRuntime {
+  if (exhibitionRuntime) return exhibitionRuntime;
+  const exhibitionVisualColliders = buildFontessaVisualColliders(exhibitionSolids);
+  exhibitionRuntime = createLiveMapRuntime({
+    ...FONTESSA_MAP_DEFINITION,
+    runtimeId: FONTESSA_EXHIBITION_RUNTIME_ID,
+    solids: exhibitionSolids,
+    movementSolids: [
+      ...exhibitionSolids.filter(wall => !wall.id.startsWith('market-gallery-iron-')), ...marketGalleryRails, ...LIVE_BRIDGE_VAULTS, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
+      ...exhibitionVisualColliders.filter(collider => collider.blocksMovement),
+    ],
+    collisionSolids: [...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders],
+    terrainSpec: { ...FONTESSA_MAP_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
+    elevationDrops: LIVE_ELEVATION_DROPS.filter(drop => !drop.id.startsWith('market-gallery-') && drop.id !== 'market-terrace-drop'),
+    perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|market-delivery-crate/,
+    jumpShortcuts: [
+      {
+        action: 'Climbing the market delivery crates', start: { x: 26.94, z: -11.55 },
+        landings: [
+          ...FONTESSA_SHORTCUT_CRATES.map(({ x, z, height }) => ({ x, z, height })),
+          { x: 31.28, z: -11.55, height: marketGallery.height },
+        ],
+      },
+      {
+        action: 'Vaulting the customs stair railing', start: { x: .47, z: 22.35 },
+        landings: [{ x: 2.5, z: 22.35, height: 1.35 }],
+      },
+    ],
+    nav: {
+      ...FONTESSA_MAP_DEFINITION.nav,
+      fineNodes: [...fontessaFineNodes, { x: 2.78, z: 26.5 }, { x: 2.78, z: 27.5 }, { x: 4.55, z: 27.53 },
+        { x: -15.5, z: 24.32 }, { x: -14.7, z: 24.32 }, { x: -14.76, z: 22.95 },
+        ...Array.from({ length: 8 }, (_, step) => ({ x: 32, z: marketGallery.southStairsZ - .6 + step }))],
+    },
+  }, FONTESSA_EXHIBITION_TERRAIN);
+  return exhibitionRuntime;
+}
+
 
 export const LIVE_COLLISION_SOLIDS: readonly LiveSolid[] = FONTESSA_MAP_RUNTIME.collisionSolids;
 export const liveCallout = FONTESSA_MAP_RUNTIME.callout;

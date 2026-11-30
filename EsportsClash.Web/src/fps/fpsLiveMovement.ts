@@ -7,9 +7,478 @@ export const LIVE_CROUCH_SPEED=1.55;
 export const LIVE_JUMP_SPEED=3.85;
 export const LIVE_JUMP_VELOCITY=4.2;
 export const LIVE_JUMP_GRAVITY=12.5;
+/** Floor for CS-style bullet tagging slow so repeated hits never freeze a player in place. */
+export const LIVE_TAG_MIN_SCALE=0.38;
+
+export interface LiveTagState {
+  slow: number;
+  at: number;
+  until: number;
+}
+
+/**
+ * Deterministic CS-style bullet tagging parameters from weapon caliber/category, victim armor, and damage.
+ * Heavy calibers (snipers, shotguns, rifles, Negev, Deagle) bite harder and linger slightly longer than
+ * light pistols/SMGs; armor softens tagging; speed scale is always bounded to [0.38, 0.92].
+ */
+export function liveBulletTagging(weapon: LiveWeapon, armor: number, damage: number): { slow: number; duration: number } {
+  const category = LIVE_WEAPONS[weapon].category;
+  const armored = armor > 0;
+  let baseSlow: number;
+  let duration: number;
+  if (category === 'sniper') {
+    baseSlow = weapon === 'scout' ? (armored ? 0.54 : 0.45) : (armored ? 0.50 : 0.40);
+    duration = weapon === 'scout' ? 0.38 : 0.42;
+  } else if (category === 'shotgun' || category === 'heavy') {
+    baseSlow = armored ? 0.52 : 0.42;
+    duration = 0.40;
+  } else if (category === 'rifle') {
+    baseSlow = armored ? 0.58 : 0.47;
+    duration = 0.36;
+  } else if (weapon === 'deagle') {
+    baseSlow = armored ? 0.62 : 0.50;
+    duration = 0.35;
+  } else if (category === 'smg') {
+    baseSlow = armored ? 0.68 : 0.57;
+    duration = 0.34;
+  } else {
+    baseSlow = armored ? 0.76 : 0.64;
+    duration = 0.32;
+  }
+  const dmgFactor = Math.max(0.55, Math.min(1.18, Math.max(0, damage) / 25));
+  const slow = Math.max(LIVE_TAG_MIN_SCALE, Math.min(0.92, 1 - (1 - baseSlow) * dmgFactor));
+  return { slow, duration };
+}
+
+/** Smoothly decaying movement speed multiplier (0.38..1) for an active bullet tag. */
+export function liveTagSpeedScale(tagSlow: number | undefined, tagAt: number | undefined, tagUntil: number | undefined, now: number): number {
+  if (tagSlow === undefined || tagAt === undefined || tagUntil === undefined || now >= tagUntil) return 1;
+  const span = Math.max(1e-6, tagUntil - tagAt);
+  const progress = Math.max(0, Math.min(1, (now - tagAt) / span));
+  const ease = progress * progress * (3 - 2 * progress);
+  const floor = Math.max(LIVE_TAG_MIN_SCALE, Math.min(1, tagSlow));
+  return Math.max(LIVE_TAG_MIN_SCALE, Math.min(1, floor + (1 - floor) * ease));
+}
+
+/** Apply or refresh a bullet tag onto an actor's current tagging state, clamped above LIVE_TAG_MIN_SCALE. */
+export function applyLiveBulletTag(
+  current: LiveTagState | undefined,
+  weapon: LiveWeapon,
+  armor: number,
+  damage: number,
+  now: number,
+): LiveTagState {
+  const next = liveBulletTagging(weapon, armor, damage);
+  const prevScale = current ? liveTagSpeedScale(current.slow, current.at, current.until, now) : 1;
+  const slow = Math.max(LIVE_TAG_MIN_SCALE, Math.min(next.slow, prevScale * 0.88));
+  const until = Math.max(current?.until ?? now, now + next.duration);
+  return { slow, at: now, until };
+}
+
+export const LIVE_SCOPED_WALK_SPEED=1.1;
+export const LIVE_RELOAD_MOVE_SPEED=3.3;
+
+export const LIVE_CROUCH_BASE_COOLDOWN=0.22;
+export const LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE=0.38;
+export const LIVE_CROUCH_FATIGUE_STEP=0.34;
+export const LIVE_CROUCH_FATIGUE_DECAY=0.45;
+export const LIVE_CROUCH_MIN_SPEED_SCALE=0.55;
+export const LIVE_AIR_CROUCH_CLEARANCE_BONUS=0.18;
+export const LIVE_LAND_RECOVERY_STAND=0.14;
+export const LIVE_LAND_RECOVERY_CROUCH=0.22;
+export const LIVE_LAND_SPEED_DAMPING=0.72;
+export const LIVE_STAND_BODY_HEIGHT=1.72;
+export const LIVE_CROUCH_BODY_HEIGHT=1.3;
 
 export interface LiveVelocity {vx:number;vz:number}
 export type LiveStance='run'|'walk'|'peek'|'brake'|'hold'|'crouch'|'jump'|'strafe';
+
+export type LiveMovementStateKey =
+  | 'jump'
+  | 'crouch'
+  | 'landing'
+  | 'run'
+  | 'walk'
+  | 'scoped'
+  | 'channel'
+  | 'reload'
+  | 'utilityPrep';
+
+export interface LiveMovementInteractionRule {
+  id: string;
+  primaryState: LiveMovementStateKey;
+  secondaryState: LiveMovementStateKey | 'directional_move' | 'peek';
+  allowed: boolean;
+  effect:
+    | 'lock_horizontal_reversal'
+    | 'air_leg_tuck'
+    | 'landing_compression_block_rejump'
+    | 'cancel_sprint_clamp_crouch'
+    | 'cap_scoped_speed_unscope_on_jump'
+    | 'lock_channel_crouch_cancel_on_jump'
+    | 'cap_reload_speed_block_wide_peek'
+    | 'lock_stationary_or_approach_vector';
+  summary: string;
+}
+
+export const LIVE_MOVEMENT_INTERACTION_RULES: readonly LiveMovementInteractionRule[] = [
+  {
+    id: 'airborne-horizontal-momentum-lock',
+    primaryState: 'jump',
+    secondaryState: 'directional_move',
+    allowed: false,
+    effect: 'lock_horizontal_reversal',
+    summary: 'While airborne, launch horizontal direction is locked against reversal (opposing wish components dot(wish, launchDir) < 0 are clamped out; jumping left cannot reverse right in mid-air).',
+  },
+  {
+    id: 'airborne-crouch-leg-tuck',
+    primaryState: 'jump',
+    secondaryState: 'crouch',
+    allowed: true,
+    effect: 'air_leg_tuck',
+    summary: 'Crouching in mid-air is always allowed (bypassing ground crouch cooldown) and tucks the legs upward (+0.18 m lower-body obstacle clearance) without altering horizontal flight trajectory.',
+  },
+  {
+    id: 'landing-compression-bunnyhop-prevention',
+    primaryState: 'landing',
+    secondaryState: 'jump',
+    allowed: false,
+    effect: 'landing_compression_block_rejump',
+    summary: 'Landing applies a recovery window (0.14 s standing, 0.22 s air-crouched) that dampens horizontal speed (0.72x) and blocks initiating a new jump until recovery completes.',
+  },
+  {
+    id: 'crouch-sprint-cancellation-and-clearance',
+    primaryState: 'crouch',
+    secondaryState: 'run',
+    allowed: false,
+    effect: 'cancel_sprint_clamp_crouch',
+    summary: 'Grounded crouch immediately cancels running/sprinting, clamps speed to fatigue-scaled LIVE_CROUCH_SPEED (down to 0.55x), enforces re-crouch cooldown (0.22 + fatigue * 0.38 s), and requires 1.72 m overhead clearance to stand.',
+  },
+  {
+    id: 'scope-movement-and-jump-break',
+    primaryState: 'scoped',
+    secondaryState: 'jump',
+    allowed: false,
+    effect: 'cap_scoped_speed_unscope_on_jump',
+    summary: 'While scoped or raising scope, ground movement is capped at 1.1 m/s and jumping immediately breaks scope back to hip (scopeState = hip, scopeLevel = 0).',
+  },
+  {
+    id: 'objective-channel-movement-lock',
+    primaryState: 'channel',
+    secondaryState: 'jump',
+    allowed: false,
+    effect: 'lock_channel_crouch_cancel_on_jump',
+    summary: 'Planting or defusing forces grounded crouch and zero horizontal wish; jumping or horizontal displacement cancels the objective channel.',
+  },
+  {
+    id: 'reload-equip-movement-cap',
+    primaryState: 'reload',
+    secondaryState: 'peek',
+    allowed: true,
+    effect: 'cap_reload_speed_block_wide_peek',
+    summary: 'Active reloading caps movement speed to 3.3 m/s and prevents initiating full-speed wide peeks mid-reload.',
+  },
+  {
+    id: 'utility-prep-movement-interaction',
+    primaryState: 'utilityPrep',
+    secondaryState: 'directional_move',
+    allowed: true,
+    effect: 'lock_stationary_or_approach_vector',
+    summary: 'Stationary/crouch utility lineups lock horizontal translation during release; mobile/jump throws lock horizontal movement along the throw approach vector.',
+  },
+];
+
+export function liveCrouchCooldownSeconds(crouchFatigue=0):number {
+  const f=Math.max(0,Math.min(1,crouchFatigue));
+  return LIVE_CROUCH_BASE_COOLDOWN+f*LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE;
+}
+
+export function liveEffectiveCrouchSpeed(crouchFatigue=0):number {
+  const f=Math.max(0,Math.min(1,crouchFatigue));
+  return LIVE_CROUCH_SPEED*(1-(1-LIVE_CROUCH_MIN_SPEED_SCALE)*f);
+}
+
+export function liveCrouchTransitionSpeed(crouchFatigue=0):number {
+  const f=Math.max(0,Math.min(1,crouchFatigue));
+  return 7.5*(1-.55*f);
+}
+
+export interface LiveCrouchStateInput {
+  wantCrouch: boolean;
+  wasCrouched: boolean;
+  airborne: boolean;
+  channeling?: boolean;
+  overheadClear?: boolean;
+  crouchFatigue?: number;
+  crouchCooldownUntil?: number;
+  crouchTransition?: number;
+  lastCrouchToggleAt?: number;
+  now: number;
+  dt: number;
+}
+
+export interface LiveCrouchStateResult {
+  crouch: boolean;
+  airCrouchTuck: boolean;
+  crouchFatigue: number;
+  crouchCooldownUntil: number;
+  crouchTransition: number;
+  lastCrouchToggleAt: number;
+  crouchSpeedLimit: number;
+  blockedByCooldown: boolean;
+  blockedByCeiling: boolean;
+}
+
+export function stepLiveCrouchState(input:LiveCrouchStateInput):LiveCrouchStateResult {
+  let fatigue=Math.max(0,Math.min(1,input.crouchFatigue??0));
+  let cooldownUntil=input.crouchCooldownUntil??0;
+  let lastToggle=input.lastCrouchToggleAt??-100;
+  let want=input.channeling&&!input.airborne?true:input.wantCrouch;
+  let blockedByCooldown=false;
+  let blockedByCeiling=false;
+
+  if(input.wasCrouched&&!want&&!input.airborne&&input.overheadClear===false){
+    want=true;
+    blockedByCeiling=true;
+  }
+
+  let toggledOnGround=false;
+  if(!input.wasCrouched&&want){
+    if(!input.airborne){
+      if(!input.channeling&&input.now<cooldownUntil){
+        want=false;
+        blockedByCooldown=true;
+      }else{
+        fatigue=Math.min(1,fatigue+LIVE_CROUCH_FATIGUE_STEP);
+        lastToggle=input.now;
+        toggledOnGround=true;
+      }
+    }
+  }else if(input.wasCrouched&&!want){
+    if(!input.airborne){
+      fatigue=Math.min(1,fatigue+LIVE_CROUCH_FATIGUE_STEP);
+      cooldownUntil=Math.max(cooldownUntil,input.now+liveCrouchCooldownSeconds(fatigue));
+      lastToggle=input.now;
+      toggledOnGround=true;
+    }
+  }
+
+  if(!toggledOnGround){
+    fatigue=Math.max(0,fatigue-LIVE_CROUCH_FATIGUE_DECAY*input.dt);
+  }
+
+  const airCrouchTuck=input.airborne&&want;
+  const rate=liveCrouchTransitionSpeed(fatigue);
+  const prevTrans=input.crouchTransition??(input.wasCrouched?1:0);
+  const targetTrans=want?1:0;
+  const crouchTransition=targetTrans>prevTrans
+    ?Math.min(1,prevTrans+rate*input.dt)
+    :Math.max(0,prevTrans-rate*input.dt);
+
+  return {
+    crouch:want,
+    airCrouchTuck,
+    crouchFatigue:fatigue,
+    crouchCooldownUntil:cooldownUntil,
+    crouchTransition,
+    lastCrouchToggleAt:lastToggle,
+    crouchSpeedLimit:liveEffectiveCrouchSpeed(fatigue),
+    blockedByCooldown,
+    blockedByCeiling,
+  };
+}
+
+export function clampAirborneWishVelocity(current:LiveVelocity,wish:FpsPoint,launch?:LiveVelocity):FpsPoint {
+  const hasLaunch=!!launch&&Math.hypot(launch.vx,launch.vz)>.05;
+  const ref=hasLaunch?launch!:current;
+  const refSpeed=Math.hypot(ref.vx,ref.vz);
+  if(refSpeed<=.05)return wish;
+  const ux=ref.vx/refSpeed,uz=ref.vz/refSpeed;
+  const wishAlong=wish.x*ux+wish.z*uz;
+  const currentAlong=Math.max(0,current.vx*ux+current.vz*uz);
+  const perpX=wish.x-wishAlong*ux,perpZ=wish.z-wishAlong*uz;
+  if(wishAlong<currentAlong){
+    // Cannot reverse or brake horizontal launch momentum while in the air.
+    const lockedAlong=Math.max(0,currentAlong);
+    // If wish opposes launch direction (dot < 0), also damp lateral redirection so horizontal flight cannot U-turn.
+    const lateralScale=wishAlong<0?.25:1;
+    return {
+      x:ux*lockedAlong+perpX*lateralScale,
+      z:uz*lockedAlong+perpZ*lateralScale,
+    };
+  }
+  return wish;
+}
+
+export function liveActorCollisionSpan(jumpY:number,crouch:boolean,jump=false):{footY:number;bodyHeight:number} {
+  if(jump&&crouch){
+    return {
+      footY:jumpY+LIVE_AIR_CROUCH_CLEARANCE_BONUS,
+      bodyHeight:LIVE_CROUCH_BODY_HEIGHT-LIVE_AIR_CROUCH_CLEARANCE_BONUS,
+    };
+  }
+  return {
+    footY:jumpY,
+    bodyHeight:crouch?LIVE_CROUCH_BODY_HEIGHT:LIVE_STAND_BODY_HEIGHT,
+  };
+}
+
+export function canInitiateLiveJump(state:{jump?:boolean;channel?:number;landRecoveryUntil?:number},now:number):boolean {
+  return !state.jump&&(state.channel??0)<=0&&now>=(state.landRecoveryUntil??0);
+}
+
+export interface LiveMovementInteractionActorState {
+  vx: number;
+  vz: number;
+  speed: number;
+  crouch: boolean;
+  wasCrouched: boolean;
+  jump: boolean;
+  jumpY: number;
+  jumpVy: number;
+  channel: number;
+  reload: number;
+  weaponReady: number;
+  scopeState?: 'hip' | 'raising' | 'scoped' | 'lowering' | 'cycling';
+  scopeLevel?: number;
+  scopeUntil?: number;
+  scopedAt?: number;
+  crouchFatigue?: number;
+  crouchCooldownUntil?: number;
+  crouchTransition?: number;
+  lastCrouchToggleAt?: number;
+  airLaunchVx?: number;
+  airLaunchVz?: number;
+  airCrouchTuck?: boolean;
+  landRecoveryUntil?: number;
+  utilityPreparation?: {
+    lineupId?: string;
+    throwStyle: string;
+    launchYaw: number;
+    intent?: { primary?: string };
+  };
+  retreatUntil?: number;
+}
+
+export function applyLiveMovementInteractions(
+  actor:LiveMovementInteractionActorState,
+  wish:FpsPoint,
+  stance:LiveStance,
+  now:number,
+  dt:number,
+  overheadClear=true,
+):{wish:FpsPoint;stance:LiveStance;crouchState:LiveCrouchStateResult} {
+  let nextWish={x:wish.x,z:wish.z};
+  let nextStance=stance;
+
+  // Rule 6: Objective Channel + Movement/Jump Lock
+  if(actor.channel>0){
+    if(actor.jump){
+      actor.channel=0;
+    }else{
+      actor.crouch=true;
+      nextWish={x:0,z:0};
+      nextStance='crouch';
+    }
+  }
+
+  // Rule 5: Scope / ADS + Jump breaks scope immediately
+  if(actor.jump&&(actor.scopeState==='scoped'||actor.scopeState==='raising')){
+    actor.scopeState='hip';
+    actor.scopeLevel=0;
+    actor.scopeUntil=0;
+    actor.scopedAt=undefined;
+  }
+
+  // Objective 2 + Rule 2 + Rule 4: CS Crouch Stamina, Cooldown, Air Leg-Tuck, Overhead Clearance
+  const crouchState=stepLiveCrouchState({
+    wantCrouch:actor.crouch,
+    wasCrouched:actor.wasCrouched,
+    airborne:actor.jump,
+    channeling:actor.channel>0,
+    overheadClear,
+    crouchFatigue:actor.crouchFatigue,
+    crouchCooldownUntil:actor.crouchCooldownUntil,
+    crouchTransition:actor.crouchTransition,
+    lastCrouchToggleAt:actor.lastCrouchToggleAt,
+    now,
+    dt,
+  });
+  actor.crouch=crouchState.crouch;
+  actor.airCrouchTuck=crouchState.airCrouchTuck;
+  actor.crouchFatigue=crouchState.crouchFatigue;
+  actor.crouchCooldownUntil=crouchState.crouchCooldownUntil;
+  actor.crouchTransition=crouchState.crouchTransition;
+  actor.lastCrouchToggleAt=crouchState.lastCrouchToggleAt;
+
+  // Rule 8: Utility Throw Prep + Movement Interaction
+  if(actor.utilityPreparation){
+    const prep=actor.utilityPreparation;
+    const retreatThrow=(actor.retreatUntil??0)>now||prep.intent?.primary==='RETREAT_PROTECTION';
+    const approachThrow=!prep.lineupId&&['walk','run','running-bounce','step','walk-jump','run-jump'].includes(prep.throwStyle);
+    const underhandMobile=!prep.lineupId&&prep.throwStyle==='underhand'&&(retreatThrow||Math.hypot(nextWish.x,nextWish.z)>.1);
+    if(!approachThrow&&!underhandMobile){
+      nextWish={x:0,z:0};
+      if(prep.throwStyle==='crouch'||prep.throwStyle==='crouch-jump')actor.crouch=true;
+      nextStance=actor.crouch?'crouch':'brake';
+    }else if(approachThrow&&!retreatThrow){
+      const dirX=Math.sin(prep.launchYaw),dirZ=Math.cos(prep.launchYaw);
+      const mag=Math.hypot(nextWish.x,nextWish.z);
+      if(mag>.05){
+        nextWish={x:dirX*mag,z:dirZ*mag};
+      }
+    }
+  }
+
+  // Rule 4: Ground crouch cancels sprinting/running and clamps speed to fatigue-adjusted LIVE_CROUCH_SPEED
+  if(actor.crouch&&!actor.jump){
+    if(nextStance==='run')nextStance='crouch';
+    const mag=Math.hypot(nextWish.x,nextWish.z);
+    if(mag>crouchState.crouchSpeedLimit){
+      nextWish={x:nextWish.x/mag*crouchState.crouchSpeedLimit,z:nextWish.z/mag*crouchState.crouchSpeedLimit};
+    }
+  }
+
+  // Rule 5: Scoped / raising scope caps ground movement speed to 1.1 m/s
+  if(!actor.jump&&(actor.scopeState==='scoped'||actor.scopeState==='raising')){
+    const mag=Math.hypot(nextWish.x,nextWish.z);
+    if(mag>LIVE_SCOPED_WALK_SPEED){
+      nextWish={x:nextWish.x/mag*LIVE_SCOPED_WALK_SPEED,z:nextWish.z/mag*LIVE_SCOPED_WALK_SPEED};
+    }
+    if(nextStance==='run')nextStance='walk';
+  }
+
+  // Rule 7: Reload caps movement speed to 3.3 m/s
+  if(actor.reload>0&&!actor.jump){
+    const mag=Math.hypot(nextWish.x,nextWish.z);
+    if(mag>LIVE_RELOAD_MOVE_SPEED){
+      nextWish={x:nextWish.x/mag*LIVE_RELOAD_MOVE_SPEED,z:nextWish.z/mag*LIVE_RELOAD_MOVE_SPEED};
+    }
+  }
+
+  // Rule 3: Landing Compression window dampens horizontal speed (~0.72x)
+  if(!actor.jump&&now<(actor.landRecoveryUntil??0)){
+    nextWish={x:nextWish.x*LIVE_LAND_SPEED_DAMPING,z:nextWish.z*LIVE_LAND_SPEED_DAMPING};
+  }
+
+  // Rule 1: Airborne Horizontal Momentum Lock
+  if(actor.jump){
+    if(Math.hypot(actor.airLaunchVx??0,actor.airLaunchVz??0)<.05){
+      if(Math.hypot(actor.vx,actor.vz)>=.05){
+        actor.airLaunchVx=actor.vx;actor.airLaunchVz=actor.vz;
+      }else if(Math.hypot(nextWish.x,nextWish.z)>=.05){
+        actor.airLaunchVx=nextWish.x;actor.airLaunchVz=nextWish.z;
+      }
+    }
+    const launch=Math.hypot(actor.airLaunchVx??0,actor.airLaunchVz??0)>=.05
+      ?{vx:actor.airLaunchVx!,vz:actor.airLaunchVz!}
+      :{vx:actor.vx,vz:actor.vz};
+    nextWish=clampAirborneWishVelocity({vx:actor.vx,vz:actor.vz},nextWish,launch);
+    nextStance='jump';
+  }
+
+  return {wish:nextWish,stance:nextStance,crouchState};
+}
 
 export interface LiveJumpState {
   jump: boolean;
@@ -30,26 +499,194 @@ export function advanceLiveJump(state: LiveJumpState, dt: number): LiveJumpState
   return { ...support, jump: true, jumpY: y, jumpVy: vy };
 }
 /** `counterStrafe`: stopping in a fight by tapping the opposite key, much faster than letting go of the keys. */
-export function advanceLiveVelocity(current:LiveVelocity,wish:FpsPoint,dt:number,mechanics:number,airborne=false,counterStrafe=false):LiveVelocity {
-  const dx=wish.x-current.vx,dz=wish.z-current.vz,d=Math.hypot(dx,dz);
-  const braking=Math.hypot(wish.x,wish.z)<.01;
+export interface LiveDuelStrafePlan {
+  direction: 1 | -1;
+  duration: number;
+  settle: number;
+  speed: number;
+}
+
+/**
+ * Human-like burst-strafe / micro-step counter-strafing rhythm for duels: replaces metronomic walk-speed
+ * L/R toggling with weapon- and range-appropriate lateral burst speed, micro-step duration, occasional
+ * same-direction double-steps, and wall-aware side selection.
+ */
+export function planLiveDuelStrafe(
+  weapon: LiveWeapon,
+  range: number,
+  movementSkill: number,
+  prevDirection: 1 | -1,
+  crouchStrafe: boolean,
+  random: () => number,
+  canPositive = true,
+  canNegative = true,
+): LiveDuelStrafePlan {
+  const skill = Math.max(0, Math.min(1, movementSkill));
+  const info = LIVE_WEAPONS[weapon];
+  const category = info.category;
+  const r1 = random(), r2 = random(), r3 = random();
+
+  // Prefer reversing for crisp AD-AD rhythm (~72%), with occasional double-steps (~28%) to break tracking,
+  // unless static cover blocks the preferred side while the opposite side is open.
+  let direction: 1 | -1 = r1 < .72 ? (prevDirection === 1 ? -1 : 1) : prevDirection;
+  const sideOpen = (dir: 1 | -1) => (dir === 1 ? canPositive : canNegative);
+  if (!sideOpen(direction) && sideOpen(direction === 1 ? -1 : 1)) {
+    direction = direction === 1 ? -1 : 1;
+  }
+
+  let speed: number;
+  let baseDuration: number;
+  let baseSettle: number;
+  if (crouchStrafe) {
+    speed = LIVE_CROUCH_SPEED;
+    baseDuration = .18 + (1 - skill) * .10 + r2 * .05;
+    baseSettle = .34 + info.interval;
+  } else if (category === 'smg' || (category === 'pistol' && weapon !== 'deagle')) {
+    speed = range < 10 ? 3.65 : 3.25;
+    baseDuration = (range < 10 ? .17 : .14) + (1 - skill) * .09 + r2 * .05;
+    baseSettle = (range < 10 ? .28 : .36) + info.interval;
+  } else if (category === 'sniper' || category === 'heavy') {
+    speed = 2.45;
+    baseDuration = .12 + (1 - skill) * .08 + r2 * .04;
+    baseSettle = .48 + info.interval;
+  } else {
+    // Rifles & Deagle: crisp CS2 burst-strafe at combat lateral speed, tighter micro-steps at range.
+    speed = range < 9 ? 2.95 : range < 18 ? 2.70 : 2.35;
+    baseDuration = (range < 9 ? .14 : range < 18 ? .12 : .10) + (1 - skill) * .07 + r2 * .04;
+    baseSettle = (range < 9 ? .38 : range < 18 ? .46 : .52) + (1 - skill) * .05 + info.interval + r3 * .04;
+  }
+  return { direction, duration: baseDuration, settle: baseSettle, speed };
+}
+
+/**
+ * Pure static-geometry corner-tangent steering: if the immediate step toward a waypoint clips a static wall
+ * or impassable terrain lip, pick the smallest open tangent deflection (preferring the turn toward `following`).
+ * Never inspects teammates or enemies — body blocking remains strictly physical.
+ */
+export function steerAroundStaticCorner(
+  from: FpsPoint,
+  target: FpsPoint,
+  stepDistance: number,
+  isStepClear: (candidate: FpsPoint) => boolean,
+  following?: FpsPoint,
+): FpsPoint {
+  const dx = target.x - from.x, dz = target.z - from.z, dist = Math.hypot(dx, dz);
+  if (dist < 1e-6) return { x: 0, z: 0 };
+  const ux = dx / dist, uz = dz / dist;
+  const probeDist = Math.min(dist, Math.max(.22, stepDistance));
+  const direct = { x: from.x + ux * probeDist, z: from.z + uz * probeDist, level: from.level };
+  if (isStepClear(direct)) return { x: ux, z: uz };
+
+  // Bias tie-breaking toward the upcoming turn direction so corner rounding feels natural.
+  let preferredSign = 1;
+  if (following) {
+    const fx = following.x - target.x, fz = following.z - target.z;
+    const cross = ux * fz - uz * fx;
+    if (Math.abs(cross) > 1e-4) preferredSign = cross > 0 ? 1 : -1;
+  }
+  const angles = [.36, .70, 1.05, 1.35]; // ~21°, 40°, 60°, 77°
+  for (const mag of angles) {
+    for (const sign of [preferredSign, -preferredSign]) {
+      const a = mag * sign, c = Math.cos(a), s = Math.sin(a);
+      const rx = ux * c - uz * s, rz = ux * s + uz * c;
+      const cand = { x: from.x + rx * probeDist, z: from.z + rz * probeDist, level: from.level };
+      if (isStepClear(cand)) return { x: rx, z: rz };
+    }
+  }
+  return { x: ux, z: uz };
+}
+
+export interface LivePeekMovementProfile {
+  speed: number;
+  pause: number;
+  reactiveReturn: boolean;
+}
+
+/**
+ * Dynamic Counter-Strike peek velocity, edge pause, and exposure-reactivity profile.
+ * Shoulder, double-pump, fake, and bait peeks jiggle cleanly at running speed with short edge pauses
+ * and snap back behind cover on spot instead of slow walk-outs.
+ */
+export function livePeekMovementProfile(
+  style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake',
+  crouchFatigue = 0,
+  tradeActive = false,
+): LivePeekMovementProfile {
+  switch (style) {
+    case 'ferrari':
+      return { speed: LIVE_RUN_SPEED, pause: tradeActive ? 0.24 : 0.08, reactiveReturn: false };
+    case 'crouch-swing':
+      return { speed: liveEffectiveCrouchSpeed(crouchFatigue), pause: 0.14, reactiveReturn: false };
+    case 'shoulder':
+      return { speed: LIVE_RUN_SPEED * 0.94, pause: 0.06, reactiveReturn: true };
+    case 'double-pump':
+      return { speed: LIVE_RUN_SPEED * 0.92, pause: 0.08, reactiveReturn: true };
+    case 'fake':
+      return { speed: LIVE_RUN_SPEED * 0.92, pause: 0.07, reactiveReturn: true };
+    case 'bait':
+      return { speed: LIVE_RUN_SPEED * 0.88, pause: 0.16, reactiveReturn: true };
+  }
+}
+
+/**
+ * Choose a perpendicular sidestep direction relative to `target` using static geometry clearance so
+ * teammates clearing a firing lane or wide-swinging step into open space instead of grinding walls.
+ */
+export function pickClearSidestepDirection(
+  from: FpsPoint,
+  target: FpsPoint,
+  preferredSide: 1 | -1,
+  isClear: (candidate: FpsPoint) => boolean,
+): { dir: 1 | -1; ux: number; uz: number; clear: boolean } {
+  const dx = target.x - from.x;
+  const dz = target.z - from.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const baseX = -dz / d;
+  const baseZ = dx / d;
+  const alt: 1 | -1 = preferredSide === 1 ? -1 : 1;
+  for (const probeDist of [1.05, 0.65]) {
+    for (const dir of [preferredSide, alt] as const) {
+      const cand: FpsPoint = { x: from.x + baseX * dir * probeDist, z: from.z + baseZ * dir * probeDist, level: from.level };
+      if (isClear(cand)) return { dir, ux: baseX * dir, uz: baseZ * dir, clear: true };
+    }
+  }
+  return { dir: preferredSide, ux: baseX * preferredSide, uz: baseZ * preferredSide, clear: false };
+}
+
+/**
+ * Keep full speed around normal corridor curves (`turnCos >= 0.35`, <= ~70 deg) and only bleed
+ * speed smoothly ahead of sharp hairpin corners (`turnCos < 0.35`).
+ */
+export function liveCornerTurnSpeed(baseSpeed: number, turnCos: number, distToCorner: number): number {
+  if (turnCos >= 0.35) return baseSpeed;
+  const brakeLimit = Math.max(LIVE_WALK_SPEED * 0.85, Math.sqrt(24 * Math.max(0.14, distToCorner - 0.04)));
+  return Math.min(baseSpeed, brakeLimit);
+}
+
+export function advanceLiveVelocity(current:LiveVelocity,wish:FpsPoint,dt:number,mechanics:number,airborne=false,counterStrafe=false,launch?:LiveVelocity):LiveVelocity {
+  const effectiveWish=airborne?clampAirborneWishVelocity(current,wish,launch):wish;
+  const dx=effectiveWish.x-current.vx,dz=effectiveWish.z-current.vz,d=Math.hypot(dx,dz);
+  const braking=Math.hypot(effectiveWish.x,effectiveWish.z)<.01;
   // Air steering is deliberately weaker than ground acceleration. It lets a jump
   // retain launch momentum while still allowing bounded direction correction.
   const control=Math.max(0,Math.min(1,mechanics));
-  const acceleration=airborne?(braking?2+control*2:5+control*5):braking?(counterStrafe?26+control*34:16+control*20):24;
+  const reversing=!airborne&&!braking&&(current.vx*wish.x+current.vz*wish.z)<-.25;
+  const acceleration=airborne?(braking?2+control*2:5+control*5)
+    :braking?(counterStrafe?34+control*42:16+control*20)
+    :reversing?(counterStrafe?28+control*26:24+control*10):24;
   const step=Math.min(d,acceleration*dt);
-  return d<1e-8?{vx:wish.x,vz:wish.z}:{vx:current.vx+dx/d*step,vz:current.vz+dz/d*step};
+  return d<1e-8?{vx:effectiveWish.x,vz:effectiveWish.z}:{vx:current.vx+dx/d*step,vz:current.vz+dz/d*step};
 }
 export function liveShotSpeedLimit(weapon:string,mechanics:number,crouch=false):number {
   const category=LIVE_WEAPONS[weapon as LiveWeapon]?.category;
-  if(category==='smg')return 2.1;
-  if(weapon==='tec9')return 1.85;
-  if(category==='pistol'&&weapon!=='deagle')return crouch?Math.max(1.25,LIVE_CROUCH_SPEED+.05):1.25;
+  if(category==='smg')return 2.45;
+  if(weapon==='tec9')return 1.95;
+  if(category==='pistol'&&weapon!=='deagle')return crouch?Math.max(1.35,LIVE_CROUCH_SPEED+.05):1.35;
   const base=category==='sniper'?.28+(1-Math.max(0,Math.min(1,mechanics)))*.35:.3+(1-Math.max(0,Math.min(1,mechanics)))*.8;
   return crouch&&category!=='sniper'?Math.max(base,LIVE_CROUCH_SPEED+.05):base;
 }
 
-export const liveAccuracySettleTime=(crouch:boolean):number=>crouch?.08:.12;
+export const liveAccuracySettleTime=(crouch:boolean):number=>crouch?.03:.05;
 
 /** Use the same stationary recovery window as ballistic spread before a precision shot. */
 export function liveAccurateShotReady(weapon:LiveWeapon,speed:number,airborne:boolean,stillFor:number,crouch:boolean,range:number):boolean {

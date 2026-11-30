@@ -40,7 +40,7 @@ function RouterContent() {
   }, []);
   useEffect(() => {
     const title = route === 'fps-simulation' ? 'FPS broadcast room' : reference ? 'Hexapedia' : workspace ? 'Your club' : route === 'register' ? 'Create an account' : route === 'sign-in' ? 'Sign in' : 'Build your esports club';
-    if(!reference)document.title = `${title} · Hexatrick`;
+    if(!reference)document.title = `${title} · Hexafrags`;
     if (route !== 'how-it-works') window.scrollTo({ top: 0 });
   }, [route, workspace]);
   useEffect(() => {

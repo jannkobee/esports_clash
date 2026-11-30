@@ -30,6 +30,23 @@ export interface VisualCollisionAudit {
   rays: number; lobRays: number; blockedVisual: number; findings: VisualCollisionFinding[]; phantoms: VisualPhantomFinding[];
 }
 
+export interface VisualSightlineFinding {
+  from: LiveWorldPoint;
+  to: LiveWorldPoint;
+  aiVisible: boolean;
+  visualMesh?: string;
+  visualPoint?: LiveWorldPoint;
+  aiCollider?: string;
+  aiPoint?: LiveWorldPoint;
+}
+
+export interface VisualSightlineAudit {
+  rays: number;
+  visualBlocked: number;
+  aiBlocked: number;
+  findings: VisualSightlineFinding[];
+}
+
 /**
  * Cloth, foliage (with the tree limbs inside the crowns; trunks are collided), glass, paper, water, light fittings,
  * thin ironwork, small props and floor overlays never stop a bullet. Matched as whole name words, so "market" is not
@@ -183,4 +200,99 @@ export function auditVisualCollision(scene: Scene, map: LiveMapRuntime, { rays =
       ...(opaque ? { gap: opaque.t * length - nearest.distance } : {}) });
   }
   return { rays: cast, lobRays: lobCast, blockedVisual, findings, phantoms };
+}
+
+/**
+ * Compares bot eye-level sightlines with triangle hits on the rendered map scenery. A finding means either
+ * the AI can see through a hard-looking rendered surface, or the AI loses sight behind a collision surface
+ * that is not drawn. Callers can pass a map-specific filter for meshes that should count as opaque scenery.
+ */
+export function auditVisualSightlines(
+  scene: Scene,
+  map: LiveMapRuntime,
+  { rays = 4000, seed = 1, cell = 4, visualMeshFilter = (mesh: AbstractMesh) => isHardVisual(mesh.name) }: {
+    rays?: number;
+    seed?: number;
+    cell?: number;
+    visualMeshFilter?: (mesh: AbstractMesh) => boolean;
+  } = {},
+): VisualSightlineAudit {
+  const meshes = scene.meshes.filter(m => m.isEnabled() && m.getTotalVertices() > 0 && visualMeshFilter(m)) as AbstractMesh[];
+  const grid = new Map<string, AbstractMesh[]>();
+  for (const mesh of meshes) {
+    mesh.computeWorldMatrix(true);
+    const b = mesh.getBoundingInfo().boundingBox;
+    const x0 = Math.floor(b.minimumWorld.x / cell), x1 = Math.floor(b.maximumWorld.x / cell);
+    const z0 = Math.floor(b.minimumWorld.z / cell), z1 = Math.floor(b.maximumWorld.z / cell);
+    if ((x1 - x0) * (z1 - z0) > 400) continue;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+      const key = `${x}:${z}`, list = grid.get(key);
+      if (list) list.push(mesh); else grid.set(key, [mesh]);
+    }
+  }
+  const pick = (mesh: AbstractMesh, ray: Ray) => {
+    const world = mesh.getWorldMatrix();
+    const hit = mesh.intersects(Ray.Transform(ray, Matrix.Invert(world)), false, undefined, false, world);
+    return hit.hit && hit.pickedPoint ? Vector3.Distance(ray.origin, hit.pickedPoint) : undefined;
+  };
+
+  const b = map.definition.bounds;
+  const stations: { x: number; z: number; floor: number; level?: 'street' | 'canal' | 'upper' }[] = [];
+  for (const level of map.definition.nav.levels) {
+    for (let x = b.navMinX; x <= b.navMaxX; x += 1.6) for (let z = b.navMinZ; z <= b.navMaxZ; z += 1.6) {
+      const point = level === 'street' ? { x, z } : { x, z, level };
+      if (map.walkable(point)) stations.push({ ...point, floor: map.terrain.groundHeight(point) });
+    }
+  }
+  const random = fpsSkillRandom(seed, 'visual-sightline-audit');
+  const findings: VisualSightlineFinding[] = [];
+  let cast = 0, visualBlocked = 0, aiBlocked = 0;
+  for (let attempt = 0; cast < rays && attempt < rays * 30; attempt++) {
+    const a = stations[Math.floor(random() * stations.length)], c = stations[Math.floor(random() * stations.length)];
+    const flat = Math.hypot(a.x - c.x, a.z - c.z);
+    if (flat < 3 || flat > 45) continue;
+    cast++;
+    const from = { x: a.x, y: a.floor + 1.6, z: a.z };
+    const to = { x: c.x, y: c.floor + 1.6, z: c.z };
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const length = Math.hypot(dx, dy, dz);
+    const ray = new Ray(new Vector3(from.x, from.y, from.z), new Vector3(dx / length, dy / length, dz / length), length, 0);
+    const candidates = new Set<AbstractMesh>();
+    const steps = Math.max(1, Math.ceil(flat / (cell / 2)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const key = `${Math.floor((from.x + dx * t) / cell)}:${Math.floor((from.z + dz * t) / cell)}`;
+      for (const mesh of grid.get(key) ?? []) candidates.add(mesh);
+    }
+    let visualHit: { mesh: AbstractMesh; distance: number } | undefined;
+    for (const mesh of candidates) {
+      const distance = pick(mesh, ray);
+      if (distance !== undefined && distance > .12 && distance < length - .12 && (!visualHit || distance < visualHit.distance)) {
+        visualHit = { mesh, distance };
+      }
+    }
+    const aiVisible = map.sightline(a, c, from.y, to.y);
+    const aiHit = aiVisible ? undefined : map.wallIntersections(from, to).find(hit => hit.t > .002 && hit.t < .998);
+    if (visualHit) visualBlocked++;
+    if (!aiVisible) aiBlocked++;
+    if (Boolean(visualHit) === !aiVisible) continue;
+    findings.push({
+      from,
+      to,
+      aiVisible,
+      ...(visualHit ? {
+        visualMesh: visualHit.mesh.name,
+        visualPoint: {
+          x: from.x + dx * visualHit.distance / length,
+          y: from.y + dy * visualHit.distance / length,
+          z: from.z + dz * visualHit.distance / length,
+        },
+      } : {}),
+      ...(aiHit ? {
+        aiCollider: aiHit.wall.id,
+        aiPoint: { x: from.x + dx * aiHit.t, y: from.y + dy * aiHit.t, z: from.z + dz * aiHit.t },
+      } : {}),
+    });
+  }
+  return { rays: cast, visualBlocked, aiBlocked, findings };
 }

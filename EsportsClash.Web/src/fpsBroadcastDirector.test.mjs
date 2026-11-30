@@ -6,8 +6,6 @@ import {
   PLANT_SETTLE_WINDOW,
   THIRD_PERSON_BACK_OFFSET,
   THIRD_PERSON_LOOK_AHEAD,
-  DIRECTOR_WIDE_DURATION,
-  DIRECTOR_WIDE_COOLDOWN,
   computeBombPlantPipPose,
   computeFreezeShowcasePose,
   computeThirdPersonCameraPose,
@@ -396,7 +394,7 @@ test('auto director rotates off stale walkers to active snipers, utility execute
   assert.equal(decision.effectiveMode, 'first');
 });
 
-test('auto director showcases both CT and T across buy-phase freeze and quiet rounds with creative showcase and tactical views', () => {
+test('auto director showcases both CT and T across buy-phase freeze and quiet rounds', () => {
   const state = createDirectorState();
   const snap = makeLiveSnapshot(0);
   snap.phase = 'freeze';
@@ -433,82 +431,25 @@ test('auto director showcases both CT and T across buy-phase freeze and quiet ro
   }
   assert.equal(liveTeams.size, 2, 'Quiet live AUTO cam should balance coverage across both T and CT');
 
-  // Separated live engagements unlock WIDE tactical coverage
-  const split=makeSplitFightSnapshot(35);
-  const wideDec = evaluateBroadcastDirector(split, state, 'director', split.players[0].id);
-  assert.equal(wideDec.effectiveMode, 'tactical');
 });
 
-test('AUTO WIDE has a fixed deadline and stays in player view throughout a continuing split fight',()=>{
+test('AUTO stays on a player throughout simultaneous fights and after a new round',()=>{
   const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical');
-  const deadline=state.wideUntil;
-  assert.equal(deadline,snap.time+DIRECTOR_WIDE_DURATION);
-  for(let i=1;i<=300;i++){
+  for(let i=0;i<=300;i++){
+    if(i===150)snap.round++;
     continueSplitFights(snap,35+i*.1);
     const decision=evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-    if(snap.time<deadline){assert.equal(decision.effectiveMode,'tactical');assert.equal(state.wideUntil,deadline);}
-    else assert.equal(decision.effectiveMode,'first','A sustained exchange cannot renew WIDE');
+    assert.equal(decision.effectiveMode,'first');
+    assert.ok(snap.players.some(player=>player.id===decision.followedId&&player.hp>0));
   }
 });
 
-test('an imminent kill interrupts AUTO WIDE immediately for the selected killer POV',()=>{
+test('AUTO gives a previewed kill priority during simultaneous fights',()=>{
   const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical');
+  evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
   continueSplitFights(snap,35.4);
   const preview=structuredClone(snap),killer=snap.players.find(p=>p.team==='red'&&p.hp>0),victim=snap.players.find(p=>p.team==='blue'&&p.hp>0);
   preview.time=36;preview.events.push({id:900,time:35.8,kind:'kill',team:killer.team,actorId:killer.id,targetId:victim.id,text:'Eliminated'});
   const decision=evaluateBroadcastDirector(snap,state,'director',snap.players[0].id,preview);
   assert.equal(decision.effectiveMode,'first');assert.equal(decision.followedId,killer.id);
-  assert.equal(state.wideUntil,0);
-});
-
-test('utility-only activity in separated areas cannot be mistaken for simultaneous exchanges',()=>{
-  const snap=makeLiveSnapshot(),state=createDirectorState(),blue=snap.players.filter(p=>p.team==='blue');
-  Object.assign(blue[0],{x:-19,z:17,utilityPrep:{kind:'smoke',releaseAt:36,phase:'pin'}});
-  Object.assign(blue[1],{x:20,z:17,utilityPrep:{kind:'flash',releaseAt:36,phase:'pin'}});
-  assert.notEqual(evaluateBroadcastDirector(snap,state,'director',blue[0].id).effectiveMode,'tactical');
-});
-
-test('AUTO WIDE requires both a cooldown and a new split-fight episode before returning',()=>{
-  const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-  assert.equal(state.wideCooldownUntil,35+DIRECTOR_WIDE_DURATION+DIRECTOR_WIDE_COOLDOWN);
-  const quiet=time=>{
-    snap.time=time;for(const p of snap.players){p.lastShot=-100;p.action='Advancing';}
-    return evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-  };
-  quiet(37);quiet(39.1);
-  continueSplitFights(snap,40);
-  assert.notEqual(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical');
-  continueSplitFights(snap,49);
-  assert.notEqual(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical','A delayed overview cannot interrupt the same fight after cooldown');
-  quiet(50);quiet(52.1);continueSplitFights(snap,53);
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical');
-});
-
-test('AUTO leaves WIDE as soon as the secondary exchange stops and ignores a brief reappearance',()=>{
-  const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-  snap.time=35.2;for(const p of snap.players)if(p.x>0){p.lastShot=-100;p.action='Advancing';}
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'first');
-  continueSplitFights(snap,35.4);
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'first');
-});
-
-test('manual WIDE remains available and returning to AUTO cannot resume an old overview',()=>{
-  const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-  for(const time of [36,40,60]){
-    continueSplitFights(snap,time);
-    assert.equal(evaluateBroadcastDirector(snap,state,'tactical',snap.players[0].id).effectiveMode,'tactical');
-  }
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'first');
-});
-
-test('a new round resets AUTO WIDE episode and cooldown state',()=>{
-  const snap=makeSplitFightSnapshot(),state=createDirectorState();
-  evaluateBroadcastDirector(snap,state,'director',snap.players[0].id);
-  snap.round++;continueSplitFights(snap,40);
-  assert.equal(evaluateBroadcastDirector(snap,state,'director',snap.players[0].id).effectiveMode,'tactical');
 });

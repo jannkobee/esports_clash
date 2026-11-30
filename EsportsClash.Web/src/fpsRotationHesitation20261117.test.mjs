@@ -66,9 +66,12 @@ test('a caller does not strip a site whose lane is still contested on a non-firm
   assert.equal(plain.mode,'reinforce');assert.equal(plain.responders.length,1);
   report('b1',entryB.x,entryB.z);
   sim.informationOrders[caller.team]={mode:'hold',responders:[],until:0,strength:0,reason:'reset'};
+  // Since 2026-11-21 the contested lane removes B's defenders from the responder pool. An A defender who is
+  // not yet at A (here everyone stands at spawn) may still be sent home to A; nobody leaves B.
+  sim.time+=1.3;
   sim.callFromInformation(caller,allies);
   const held=sim.informationOrders[caller.team];
-  assert.equal(held.responders.length,0);assert.match(held.reason,/B lane still contested/);
+  assert.ok(held.responders.every(id=>sim.defenseHome(allies.find(a=>a.id===id))!=='B'),'B keeps its defenders');
   assert.ok(liveIntelBeliefs(caller.intel,sim.time).length>=3);
 });
 

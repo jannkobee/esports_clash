@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {NullEngine,Scene} from '@babylonjs/core';
 import {FpsLiveViewer} from './fps/fpsLiveViewer.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
+import {createLiveRoutePlanner} from './fps/fpsLivePlanning.ts';
+import {recordTeamChaos} from './fps/fpsLiveTiming.ts';
+import {rememberLiveIntel} from './fps/fpsLiveIntel.ts';
 import {launchLiveGrenade,stepLiveGrenade} from './fps/fpsLiveGrenades.ts';
 import {chooseLiveApproach,liveAssaultApproaches,liveRetakeApproaches} from './fps/fpsLiveBrain.ts';
 import {LIVE_MARKET_PASSAGE,findLivePath,distance,liveWalkable} from './fps/fpsLiveMap.ts';
@@ -14,8 +17,8 @@ const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,
 const chemistry={trust:.6,communication:.6,understanding:.6,leadershipAcceptance:.6,roleCompetition:.3};
 const cards=Array.from({length:10},(_,i)=>({id:`autonomy-${i}`,name:`Player ${i}`,stats:{rifling:80,sniping:80,entry:80,utility:80,positioning:80,shotcalling:80}}));
 const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assignments:{t:FPS_T_POSITIONS[i%5],ct:FPS_CT_POSITIONS[i%5]},personality:FPS_IDENTITY_PERSONALITIES[i],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
-function game(){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity);
+function game(mapId='fontessa'){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity,{mapId});
   Object.assign(sim,{phase:'live',time:40,roundLiveAt:0,liveElapsed:25,remaining:90,site:'B'});
   sim.pendingBuys.clear();
   for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,target:undefined,contact:undefined,contactAt:-100,
@@ -100,6 +103,103 @@ test('retake cover follows reachable evidence-led choices rather than player slo
     return p.goal;
   };
   assert.deepEqual(run(1),run(4));
+});
+
+for(const mapId of ['fontessa','spillway']){
+  test(`a CT flank advances past its wrap waypoint on ${mapId}`,()=>{
+    const sim=game(mapId),allies=sim.actors.filter(p=>!p.attacking),p=allies[0];
+    const home=sim.defenseHome(p),zone=sim.mapZones[home==='A'?'A_DEEP':'B_DEEP'];
+    const point=zone.wrapTarget;
+    assert.ok(point);
+    Object.assign(p,point,{hp:100,jumpY:sim.map.terrain.groundHeight(point)});
+    Object.assign(allies[1],sim.map.definition.sites[home],{hp:100});
+    sim.informationOrders[p.team]={mode:'hold',responders:[],until:70,readyAt:0};
+    p.territoryTask={actorId:p.id,zoneId:zone.id,role:'deep_flank',point:{...point},watch:zone.watch,fallback:zone.fallback,until:70,creep:true,reason:'Test wrap'};
+    sim.territory[p.team].assignments.set(p.id,p.territoryTask);
+    p.flankTiming={holdPoint:{...point},targetPoint:{...point},armedAt:38,releaseUntil:48,triggered:true,reason:'Team contact'};
+    sim.decide(p);
+    assert.ok(distance(point,p.territoryTask.point)>3,'Reached wrap must advance to another waypoint');
+    assert.ok(Number.isFinite(sim.map.pathLength(p,p.territoryTask.point)));
+  });
+  test(`the lurker can take an off-site route and keep it through the execute on ${mapId}`,()=>{
+    const sim=game(mapId),allies=sim.actors.filter(p=>p.attacking),p=allies[0];
+    for(const a of allies)Object.assign(a,sim.map.definition.spawns.attackers,{hp:100});
+    allies[1].bomb=true;
+    Object.assign(sim,{site:'A',remaining:110,tacticArchetype:'default_pick',roundAttackPlay:undefined});
+    sim.duty=a=>a===p?'lurker':'trade';
+    sim.informationOrders[p.team]={mode:'execute',site:'A',until:70,readyAt:0,executePhase:'utility',responders:allies.map(a=>a.id)};
+    const route=()=>createLiveRoutePlanner(p,[],0,undefined,sim.map);
+    const destination=sim.attackLurkGoal(p,allies,route());
+    assert.ok(destination,'Off-site route must be reachable with enough time to rejoin');
+    assert.ok(sim.map.definition.tactical.lurkPoints.B.some(pt=>distance(pt,destination)<.1));
+    p.goal=destination;
+    assert.equal(sim.shouldCreep(p,p,5,false,false,false,false,false,false,false),false,'Lurkers can run across the safe spawn approach');
+    Object.assign(p,destination);
+    assert.equal(sim.shouldCreep(p,p,5,false,false,false,false,false,false,false),true,'The lurker walks near the chosen route');
+    sim.attackLurkGoal(p,allies,route());
+    assert.ok(p.flankTiming);
+    assert.ok(distance(p,sim.attackLurkGoal(p,allies,route()))<.1);
+    sim.time+=1;
+    recordTeamChaos(sim.timing[p.team],'A',sim.time);
+    sim.attackLurkGoal(p,allies,route());
+    assert.equal(p.flankTiming.triggered,true);
+    assert.match(p.intent,/Join the attack/);
+    sim.remaining=12;
+    assert.equal(sim.attackLurkGoal(p,allies,route()),undefined,'Urgent clock releases the independent route');
+    sim.remaining=90;p.bomb=true;
+    assert.equal(sim.attackLurkGoal(p,allies,route()),undefined,'Carrier stays with the objective');
+  });
+  test(`a grouped rush and a prepared B take use different utility on ${mapId}`,()=>{
+    function run(family){
+      const sim=game(mapId),allies=sim.actors.filter(p=>p.attacking),[entry,support,carrier]=allies;
+      const point=sim.map.definition.tactical.B.entries[0];
+      for(const p of [entry,support,carrier])Object.assign(p,point,{hp:100,equipped:p.weapon,utilityAt:0});
+      carrier.bomb=true;support.incendiary=1;support.flash=1;
+      const defender=sim.actors.find(p=>!p.attacking);
+      defender.hp=100;
+      const knownHold=sim.map.definition.tactical.B.holds[0];
+      rememberLiveIntel(entry.intel,{key:'known-site-defender',enemyId:defender.id,observerId:entry.id,
+        source:'sight',observed:sim.time,confidence:.4,uncertainty:0,x:knownHold.x,z:knownHold.z},sim.time);
+      Object.assign(sim,{roundVariant:.1,tacticArchetype:family,roundAttackPlay:undefined});
+      sim.duty=p=>p===entry?'entry':'support';
+      sim.executeSmokes=()=>[];
+      sim.siteFlashThreats=()=>[];
+      const attempts=[];
+      sim.throwUtility=(p,kind)=>{attempts.push(kind);return true;};
+      const order={mode:'execute',site:'B',readyAt:0,until:65,phaseAt:40,executePhase:'regroup',responders:allies.map(p=>p.id)};
+      sim.informationOrders[entry.team]=order;
+      for(let i=0;i<22&&order.executePhase!=='breach';i++){sim.time=40+i*.25;sim.updateExecute();}
+      assert.equal(order.executePhase,'breach');
+      return attempts;
+    }
+    assert.deepEqual(run('rush_b'),['flash']);
+    assert.deepEqual(run('split_b'),['incendiary','flash']);
+  });
+}
+
+test('a Mid runner keeps the split until reaching the entrance',()=>{
+  const sim=game(),p=sim.actors.find(a=>a.attacking),split=sim.map.definition.tactical.mid.splits.B;
+  Object.assign(p,{hp:100,...sim.map.definition.tactical.mid.control});
+  const order={mode:'execute',site:'B',responders:[p.id],readyAt:0,until:60,strength:0,executePhase:'breach',midSplitId:p.id};
+  sim.informationOrders[p.team]=order;
+  assert.deepEqual(sim.executeGoal(p,[p]),split);
+  Object.assign(p,split);
+  sim.executeGoal(p,[p]);
+  assert.equal(order.midSplitId,undefined);
+});
+
+test('a CT already covering a teammate on the device holds and watches away from it',()=>{
+  const sim=game(),[p,defuser]=sim.actors.filter(a=>!a.attacking);
+  const site={x:23,z:18.1};
+  sim.bomb={...site,status:'planted',site:'B',remaining:25};
+  Object.assign(defuser,site,{hp:100,kit:true,channel:1});
+  const near=sim.map.definition.tactical.B.postPlant.find(pt=>distance(pt,site)>3&&distance(pt,site)<16&&sim.map.sightline(pt,site,1.6,.6));
+  assert.ok(near);
+  Object.assign(p,near,{hp:100});
+  sim.decide(p);
+  assert.match(p.intent,/Cover the active defuse/);
+  assert.ok(distance(p,p.goal)<.5);
+  assert.ok(distance(p.watchPoint,site)>1);
 });
 
 test('entry losses can interrupt an active execute and wake unengaged players to reassess',()=>{

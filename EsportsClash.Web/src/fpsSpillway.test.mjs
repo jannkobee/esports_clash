@@ -215,6 +215,9 @@ test('Spillway 3D scenery, shallow waters, cutaway roofs, and overview camera wo
     assert.ok(stairCount > 0);
     const treadBandBatch = built.meshes.find(mesh => mesh.material?.name === '#d7b239' && mesh.getTotalVertices() >= stairCount * 4);
     assert.ok(treadBandBatch, 'Every Spillway stair tread should have a visible, batched safety band');
+    assert.ok(built.disposableMaterials.some(m => m.name === 'sw-municipal-road-mat'), 'Spillway must build the textured municipal asphalt roadway');
+    assert.ok(built.disposableMaterials.some(m => m.name === 'sw-circle-site-mat-A') && built.disposableMaterials.some(m => m.name === 'sw-circle-site-mat-B'), 'Spillway must build circular A and B bombsite ground stencils');
+    assert.ok(built.disposableMaterials.some(m => m.name === 'sw-east-arch-graffiti-mat') && built.disposableMaterials.some(m => m.name === 'sw-west-canal-graffiti-mat'), 'Spillway must build canal and culvert graffiti murals');
 
     for (const aspect of [16 / 9, 4 / 3, 9 / 16]) {
       const pose = computeOverviewCameraPose(aspect, SPILLWAY_MAP_RUNTIME);

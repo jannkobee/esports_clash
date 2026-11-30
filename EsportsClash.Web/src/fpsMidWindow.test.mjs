@@ -35,13 +35,14 @@ test('enlarged lookout has reachable civic access while its firing window remain
   }
 });
 
-test('the real window passes elevated Mid sight and bullets while sill, lintel, side walls and roof remain solid',()=>{
+test('the lowered window opens above its sill while lintel, side walls and roof remain solid',()=>{
   const w=LIVE_MID_WINDOW;
   assert.ok(liveSightline(w.hold,w.watch));
   assert.ok(liveSightline(w.hold,{x:0,z:-12}),'The elevated angle looks down the actual Mid corridor');
   assert.ok(!liveSightline(w.hold,LIVE_FPS_MAP.spawns.attackers),'Arrival screen still prevents spawn-to-spawn vision');
   assert.equal(liveWallIntersections({x:0,y:3.3,z:18.6},{x:0,y:3.3,z:15}).length,0);
-  assert.ok(liveWallIntersections({x:0,y:2.6,z:18.6},{x:0,y:2.6,z:15}).some(h=>h.wall.id==='mid-window-front-sill'));
+  assert.ok(liveWallIntersections({x:0,y:2.4,z:18.6},{x:0,y:2.4,z:15}).some(h=>h.wall.id==='mid-window-front-sill'));
+  assert.equal(liveWallIntersections({x:0,y:2.6,z:18.6},{x:0,y:2.6,z:15}).some(h=>h.wall.id==='mid-window-front-sill'),false);
   assert.ok(liveWallIntersections({x:0,y:4.9,z:18.6},{x:0,y:4.9,z:15}).some(h=>h.wall.id==='mid-window-front-lintel'));
   assert.ok(liveWallIntersections({x:0,y:3.4,z:20},{x:5,y:3.4,z:20}).some(h=>h.wall.id==='mid-window-side-1'));
   assert.ok(liveWallIntersections({x:0,y:3.4,z:20},{x:0,y:6,z:20}).some(h=>h.wall.id==='mid-window-roof'));

@@ -1,3 +1,187 @@
+## Free movement, vaultable railings, ideal playbook rewards, pro evaluator & team comms (30 November 2026)
+
+Implemented human-like movement freedom and any-angle corner smoothing (`fpsLiveMap.ts`, `fpsLiveSimulation.ts`), vaultable Fontessa low railings (`isVaultableRailing`, `actorSolids` `refFloor`, `railVaultActive`, and `riverWater` / bridge-ceiling guards), rewarded IGL playbook milestones (`fpsLivePlaybookExecution.ts`), an advisory per-player pro mechanics evaluator covering crosshair placement, counter-strafing, isolation, trades, utility, and objectives (`fpsLiveProEvaluator.ts`), and interactive multi-turn team `COMMS` (`fpsLiveComms.ts`, `FpsLiveBroadcast.tsx`). Fixed a pre-existing missing `AbstractMesh` type import in `fpsLiveViewer.ts`. Read [the record](fps-free-movement-playbook-comms-evaluator-20261130.md).
+
+- **Verified.** `npx tsc -b`, `dist-worker/fps-engine.mjs`, and `npm run build` pass; **`328/331`** tests pass across `31` targeted FPS, human-control, routing, playbook, comms, and Fontessa files (`3` pre-existing calibration-mismatch assertions fail in `fpsLiveCombatDecisions.test.mjs:72`, `fpsRoleInteraction20261117.test.mjs:103`, and `fpsLiveTactics.test.mjs:432`); Fontessa serial audits (`seeds=101,202`, `rounds=8`: `31.3%` T win, `0%` team flash, `1` stuck `0.1 s` at `Market approach`, `10.8%` T still, `1.15 ms` step p50, `19.7%/11.1%` T/CT traded).
+
+## Straight arms and visible triggers, fire, smoke and AUTO (30 November 2026)
+
+The owner sent first-person screenshots and asked for straight arms, no watch, proper gun handling with a visible trigger, less bob, realistic torch, molotov and incendiary fire, the open reload item, better smoke without its spectator bugs, and third person in AUTO. Read [the record](fps-hands-fire-smoke-auto-20261130.md).
+
+- **Hands.** Forearms follow the hands, trigger fingers are solved onto real triggers, guns are raised and canted so the trigger shows, and the bob is about 40% of what it was. Magazines leave the gun during a reload in both views.
+- **Fire.** Flames, embers, smoke, burning fuel and scorch; a lit rag and lighter; a detailed canister; burning players. Two draws a fire, no lights.
+- **Smoke.** It was drawn from the previous camera's eye, which broke it whenever the plant inset was open. Fixed, with soft contact at surfaces, hidden effects behind it, and a visible followed player.
+- **AUTO.** The broadcast's look-ahead had disabled third person entirely.
+- **Found on the way.** Fire damage passes through walls and floors. Left for the owner to decide.
+
+## Fontessa bridge traversal, mid-round coordination & utility accuracy (30 November 2026)
+
+Resolved the Fontessa A-site 2nd canal bridge invisible wall (`street <-> canal` transitions in `applyMotion()`), eliminated mid-round T & CT tactical conflicts identified against `cs2-demo-analysis/output` (T carrier/escort spawn deadlock, 6 s `rotate`/`reinforce` timeout, CT free-flow `territoryTask` vs rotation conflicts, mid-round `continue` loitering, and paired-trader burn distractions), and completed utility accuracy & layering improvements. Read [the record](fps-fontessa-midround-bridge-and-utility-20261130.md).
+
+- **Verified.** `248/250` tests pass across `28` targeted FPS, human-control, formation, and round-responsibility files (`2` pre-existing failures in `fpsLiveCombatDecisions.test.mjs:78` and `fpsRoleInteraction20261117.test.mjs:109`; `tsc -b`, `dist-worker/fps-engine.mjs`, and `npm run build` pass); Fontessa audit (`43.8%` T win, T/CT traded `11.9%/9.6%`, `0%` team flash, `smoke 88.9%`, `incendiary 100%`, `he 100%`, `0` stuck episodes, `10.1%` T still, `0.7 ms` step p50).
+
+## Planted-foot walking and first-person detail (30 November 2026)
+
+The owner asked for more detail in first person and better walking animations, with screenshots of a handgun and a knife, and then asked for a stronger bob. Read [the record](fps-walk-and-viewmodel-20261130.md).
+
+- **Walking.** Feet are planted in the world by a shared gait (`fpsOperativeGait.ts`, `plantRiggedLegs` in `fpsOperativeRig.ts`); the travelling clips are rebaked from it.
+- **First person.** Connected arms with five-fingered hands, modelled handguns and knife, fittings on every long gun, and a strong bob in step with the operative's feet. The camera and crosshair stay still.
+- **Found on the way.** Weapons and arms were invisible on Spillway since the skinned models were added, because the model loader raised every material's light limit. Fixed in `OperativeRigLibrary`.
+
+## CT & T model polish (29 November 2026)
+
+The owner sent screenshots of floating hands, a floating scarf and a broken magazine and asked to polish both models; the plan was approved without colour variations. Read [the record](fps-operative-model-polish-20261129.md).
+
+- **Cause.** The arm solver overwrote its own target, the skinned rig ignored the aim twist, and a generator helper left the feet unskinned (`fpsOperativeRig.ts`, `build-fps-operative-models.mjs`).
+- **Fix.** Solver, twist and palm holds repaired; both bodies and kits resculpted; reload, plant, defuse and carried grenades placed on the skinned body; one continuous curved magazine (`fpsLiveViewer.ts`).
+- **Next request.** More first-person detail and better walking animation; see the 30 November entry.
+
+## Squad visual cleanup (29 November 2026)
+
+The owner described Squad as overengineered, then clarified that they wanted it to look cleaner. This pass applies a visual cleanup to the current module.
+
+- `SquadRoster.tsx` shows the team rating, starter count and T/CT assignment counts in a compact summary with readiness and Set positions. The starting-five hint names the selected player. The summary uses the existing rating conversion and readiness helper.
+- `squad-roster.css` gives Squad's shared player cards flat neutral surfaces, smaller portraits, simple attribute rows and a restrained selection outline. Profile controls remain visible beside player names. The save bar uses a plain bordered surface. Card motion is limited to the existing front/back interaction.
+- `tactical-system.css` uses scoped `#tactical-system` rules for flatter presets, dials, order rows and the position board. Colour continues to identify selected actions, positions and status.
+- The module uses the existing shared cards, substitution handlers, drag payloads, slot order, roster search, profile details and lineup/tactics save requests.
+- Browser pointer checks found the invisible front-face selection button intercepting the profile return button through the 3D transform. Squad now hides the inactive card face, and AGENTS.md records the pointer regression check.
+- Verification passed for eight layouts at 1440 px and 390 px across dark/light themes, complete role assignments and an empty bench. Actual pointer checks passed for profile front/back, substitutions, Undo, slot ordering, save payloads, roster search and player details at both widths, with zero browser exceptions. These checks used browser-only fixture responses.
+- `npm install` completed, the dev app runs on port 5173, `npm run build` passes including TypeScript, and `git diff --check` passes. `npm run check:game` passes architecture/design checks and reports **778/787** tests passing. Its nine failures concern FPS utility learning, flash coordination, smoke/information fire, round jobs, Spillway sightlines and the CPU timing budget.
+
+## Hexafrags manager-facing frontend rebrand (29 November 2026)
+
+The owner requested the Hexatrick to **Hexafrags** rebrand and a system review, then scoped the work to the frontend where managers run their clubs. The owner approved the frontend rebrand plan. The workflow improvements below are proposals for future implementation.
+
+### Frontend implementation
+
+- The public header and footer, sign-in and registration, sidebar, loader, metadata and route titles use Hexafrags. `HexafragsBrand.tsx` exports `HexafragsMark` with the established hexagonal H artwork and theme colour behaviour.
+- Manager-facing copy uses the new name across Transfers, rankings, awards, the game guide, Hexapedia, manager/player profiles, world activity, The Wire and Supporter studio. The descriptor is Esports Club Manager. The feature names are Hexapedia, Hexacast and The Wire.
+- Ledger and diagnostic download filenames use the new name. Broadcast accessibility and picture-in-picture titles use Hexafrags.
+- Browser storage keys, custom event names, drag payloads, skill-profile import/export format identifiers and saved match version identifiers are compatibility contracts. This pass changed presentation strings and component imports.
+- API-supplied competition and organizer names, existing biographies and historical inbox/news content can still contain Hexatrick. Those records require a separately scoped backend data update. The frontend renders the server's record names and authored content verbatim.
+
+### Verification
+
+- `npm install` completed and Vite runs on port 5173. `npm run build` passes, including TypeScript. Vite reports a large-chunk warning.
+- Headless Chrome checked 12 routes at 1440 px and 390 px, covering the landing page, sign-in, registration, password recovery, Home, Squad, Transfers, rankings, Supporter studio, The Wire, the guide and Laurels. All 24 route/width combinations passed checks for the new browser title, visible frontend branding and horizontal overflow. Screenshots were captured and visually inspected for the public and club layouts.
+- The local backend was unavailable. Signed-in browser checks used fixture responses installed only inside the disposable browser. They establish frontend rendering, not live API or account acceptance. Fixture data included an old award-edition name to check the new Laurels heading alongside a legacy API record.
+- `npm run check:game` passed architecture synchronization and design checks, then reported **774/787 tests passing**. The 13 failures concern utility learning, flash coordination, smoke/information fire, proactive utility, refrag behaviour, cadence, round jobs, Spillway sightlines and the simulation CPU budget. TypeScript was verified through the successful production build.
+- `git diff --check` passes.
+
+### Frontend proposals, in priority order
+
+1. Home should open the earliest fixture's order editor directly and show its opponent and deadline. `ClubHome.tsx` currently routes both Review orders and the next-match order action to the calendar. Verify that the intended fixture editor opens with one click.
+2. Lineup readiness should link each missing assignment to its correction. Missing starters should open the lineup picker. Missing T/CT positions should open the tactics board at the affected player. `home/HomeSections.tsx` currently sends both conditions to Squad.
+3. The auction form should show available money after the proposed bid. `TransferAuctionBoard.tsx` already has the required balance and bid amount. Verify typed amounts, quick bids and insufficient funds using the existing server-authoritative bid flow.
+4. First-week progress should belong to the club, and practice completion should follow an actual session start. `home/FirstWeek.tsx` currently uses browser-wide progress keys and records completion on a link click. Verify two accounts sharing a browser and a manager leaving before practice starts.
+5. Profile the manager route's JavaScript requests and load practice/broadcast modules when opened. `App.tsx` statically imports match-viewing and practice functionality, and the current production build emits a 4.36 MB planning chunk before gzip. Measure the manager route before implementation and verify deferred loading through a browser request trace.
+6. Give Squad and Tactics a consistent edited/saving/saved state and a way to recover an unsaved draft during navigation. `SquadRoster.tsx` compares its draft with the saved lineup, while `FpsTacticalSystemEditor.tsx` always offers Save tactics. Verify navigation, retry after a failed save and the distinction between club defaults and a fixture's orders.
+
+## Pro CS2 demo calibration (29 November 2026)
+
+Read [the record](fps-pro-demo-calibration-20261129.md).
+
+- **Source & scope.** Calibrated simulation timings and distributions from `de_inferno` pro CS2 demo telemetry (`PARIVISION vs FlyQuest`, 30 live rounds) across `fpsLiveSimulation.ts`, `fpsLiveGunplay.ts`, and `fpsProDemoCalibration20261129.test.mjs`.
+- **Changes.** `< 12 m` unlinked live-duel damage trade wakeups and `> 5.0 m` trader catch-up sprint; `3`-round thru-smoke bursts (`0.38 s` pause, `8` budget); `4.5 s` live / `2.4 s` post-plant utility cooldown, lawful `4..14 s` CT choke molotovs on real intel, `3.2 s` team flash lockout, concealed mid-round HE/molotov follow-ups; `3`-round mid-range rifle bursts / `5–11` sustain cap & `0.60` micro-pitch scaling; map-agnostic `spawnDir` `6.8 s` opening knife window.
+- **Verified.** `147/147` targeted FPS tests pass (`0` fail), worker & `npm run build` pass; Spillway T traded deaths rose to `21.1%` (`0` stuck, `0%` team flash, `0.56 ms` p50), Fontessa hit `16.1%/20.4%` T/CT trades, `45.8%/24.9%` rifle hit/HS, `3` whiffs, `12.0%` T still (`16.5 s` wait).
+
+## Human-like movement, emergent trading, clutch isolation & active saving (29 November 2026)
+
+Read [the record](fps-human-movement-and-decisions-20261129.md).
+
+- **Movement & peek footwork (`fpsLiveMovement.ts`, `fpsLiveSimulation.ts`).** Added skill-scaled `livePeekMovementProfile`, wall-aware `pickClearSidestepDirection`, corridor corner-rounding `liveCornerTurnSpeed`, dynamic map `clearAngles` (replacing hardcoded Fontessa clear strings), and 4+-whiff statue-spray breaking.
+- **Emergent trading, clutches & saving (`fpsLiveSimulation.ts`, `fpsLivePlanning.ts`, `fpsLiveOpportunities.ts`, `fpsLiveExecuteOpportunity.ts`).** Added `LiveActor.baitSwitch` crossfire swings, commit-style contact double-swings, spawn-timed mid opening peeks (guarded against active plants/drops), `selectClutchIsolationPoint` 1vX threat isolation, active saving watch lanes, and `readyConvert`/`partial`/`fast` opportunity scoring improvements.
+- **Verified.** Targeted FPS suite `117/117` pass (`0` fail), worker bundle & repo `npm run build` pass, serial 16-round audits (`seeds 101,202`): Fontessa `tWinPct 43.8%`, `tradedPct T 15.9% / CT 13.7%`, `stuckEpisodes 0`, `longWhiffDuels 15 -> 8`; Spillway `tWinPct 37.5%`, `stuckEpisodes 0`, T still `16.2% -> 12.0%`, mean site wait `17.5 -> 15.8 s`.
+- **Pre-existing build/HUD fixes.** Fixed `fpsVisualCollisionAudit.ts` `visualMeshFilter` type error and restored `FpsLiveBroadcast.tsx` `DEFUSE SOUND ALERT` badge + minimap ring.
+
+## Current: 7-track FPS engine, 3D rigged operatives, Spillway diorama & tactical polish (22 November 2026)
+
+Read the records: [gunplay](fps-gunplay-upgrade-20261122.md), [model movement](fps-model-movement-20261122.md), [human AI decisions](fps-human-ai-decisions-20261122.md), [3D rigged models](fps-rigged-operative-models-20261122.md), [Spillway 3D diorama](fps-spillway-diorama-upgrade-20261122.md), [movement state-interactions & anti-hesitation](fps-movement-interactions-and-anti-hesitation-20261122.md), and [audible reload & anti-ninja defuse](fps-audible-reload-and-anti-ninja-defuse-20261122.md).
+
+- **Wired into main workspace.** All 7 parallel forks (Gunplay & Tagging, CS2 Model Movement, Human AI Decisions, 22-Bone glTF Rigged CT/T Operatives, Spillway 3D Diorama, Anti-Hesitation & 8-Rule Movement State-Interaction Matrix + CS Crouch Stamina, and Audible Reload + Defuse Sound Indicator + T Anti-Ninja Smoke-Spam / Melee Rush) are integrated together in `src/fps/` and `src/components/FpsLiveBroadcast.tsx`.
+
+## Live broadcast lag (22 November 2026)
+
+The owner asked why the game is so laggy and to fix it. Read [the record](fps-render-lag-20261122.md).
+
+- **Cause.** Rendering, not the simulation. The 3D view drew every operative as about 50 meshes, every gun as about 13 and the static map as about 390 colour batches (1,000–1,650 draw calls a frame). The shadow pass redrew 466 static casters and re-fitted the sun to all of them every frame. On the dev server, the HUD re-rendered all 1,048 elements ten times a second through React's development build.
+- **Fix.**
+  - Static batches merge by material look; `LiveDiffuseTintPlugin` keeps each piece's colour exact (`fpsLiveRenderOptimization.ts`).
+  - The viewer compacts operatives and equipment per pivot, and fits the sun's shadow frustum once per map (`fpsLiveViewer.ts`).
+  - Player cards are memoised and the collapsed impact table builds no rows (`FpsLiveBroadcast.tsx`).
+- **Result.** Render CPU p50 12.2 → 4.5 ms, draw calls 938 → 316; the dev-server page went from p95 54 ms with 304 frames over 50 ms a minute to p95 21 ms with 2. The picture is unchanged (99.99%+ identical pixels); shadows are slightly sharper.
+- **Open.** Occasional simulation spikes remain (`decide()`, `siteTravelSeconds`); removing them changes bot decisions, so they need the owner's go-ahead.
+
+## Playing a player in a live exhibition (21 November 2026, later)
+
+The owner asked for an optional controllable unit: pick any player in the exhibition and play them while the rounds keep going, with a bot taking over when they back out. Read [the record](fps-exhibition-human-control-20261121.md).
+
+- **Use.** Toolbar **Play** → choose a player.
+  - Controls: WASD, Shift walk, C crouch, Space jump; LMB fire or throw, RMB scope or lob; R reload; 1–5 slots; E plant, defuse or pick up; Esc frees the mouse.
+  - **Hand back to the bot** returns the player at once. Your team buys for you.
+- **Engine.** `takeHumanControl`, `releaseHumanControl`, `setHumanCommand` and `humanControl` on `FpsLiveSimulation`. `stepControlled` replaces only the bot's decisions; movement, ballistics, grenades and the objective use the shared code.
+- **Browser.** Near-live playback while playing, a live-look camera, pointer-lock input and a crosshair HUD.
+- **Protection.** Bot-only matches are unchanged (identical 72-round audits). A human-played match saves no bot learning and sends nothing to a club lineage.
+
+## Situation-driven tactical calls (21 November 2026)
+
+The owner supplied an improvement proposal (move from preselected plays and hard thresholds to continuous, situation-driven tactics) and asked for it to be implemented; the first session was interrupted and a second one finished it. Read [the record](fps-tactical-opportunities-20261121.md).
+
+- **Calls.** `fpsLiveOpportunities.ts` scores the team's options every 1.25 s from lawful evidence, reachable routes, the clock, the opening play (a prior) and caller tendencies. `reassessTacticalOpportunity` turns the choice into an order. The legacy rule chain runs only under `diagnostics.fixedTactics` (new) or `staticRoles`.
+- **Executes** pick a style (`fpsLiveExecuteOpportunity.ts`); **flanks** are temporary jobs any positioned player can take (`fpsLiveFlankOpportunity.ts`); **learning** is match-local feedback from observable progress (`fpsLiveOpportunityLearning.ts`).
+- **Second-session fixes:**
+  - CT calls:
+    - no all-located collapse;
+    - reinforce responders came from the called site itself;
+    - small CT teams could not respond;
+    - a fallen site waited behind a hold call;
+    - noise-only verification parsed reason text;
+    - lapsed calls re-acknowledged or restarted the execute.
+  - Caller behaviour:
+    - caller tendencies and behaviour observations were dropped;
+    - `regroup` was the default T call and had no physical effect;
+    - `contain` resisted change like a commitment, so CT information pairs vanished;
+    - fixed 6 s probe calls cancelled distant pairs.
+  - Flanks: a non-lurker flanked with no trigger, and a passive elected lurker never lurked.
+  - Cost: the evaluator took 7–13 ms per call.
+- **Full-suite fixes:**
+  - anti-stack redirects;
+  - the T redirect clock budget and reassessment delay;
+  - fresh-only "all located";
+  - the other site's guard kept on a device sighting;
+  - contested lanes keep their defenders;
+  - new evidence skips the cadence;
+  - small CT teams hold;
+  - no execute commit without the carrier;
+  - dry contact entries no longer beat prepared ones by default.
+
+  Four legacy tests changed assertions that named removed details (`watch`, exact counts); each keeps its invariant.
+- **Owner playtest: "Ts hanging around their site, stuck".** The causes:
+  - regroups never ended and fired after every opening pick;
+  - hurt players hid while any old report stayed in memory;
+  - the whole team ringed a dropped device.
+
+  All three are fixed; `scripts/trace-live-loitering.mjs` measures it. On Fontessa, Ts stood still in 21.2 → 17.7% of samples outside fights, and the wait at the site fell 26.2 → 17.1 s.
+- **Measurement** (record section 3, 36 rounds per arm before side swaps):
+  - T wins 28 → 36% on Fontessa and 36 → 36% on Spillway;
+  - rounds about 7 s shorter, with almost no timeouts;
+  - team flashes lower than under the fixed rules;
+  - T trades on Spillway lower (open);
+  - serial step cost within ±9%.
+
+## Flash discipline, team-flash fixes and the polish audit (20 November 2026, later)
+
+The owner asked to polish the simulation engine, then to finalize quickly. Read [the record](fps-flash-discipline-and-polish-audit-20261120.md).
+
+- **Audit.** New `scripts/audit-live-polish.mjs` measures, in one pass per map: stares, whiffs, time to first damage, gunplay, utility outcomes by purpose (team flashes included), trades, stuck players and step cost.
+- **Flashes** (`fpsLiveSimulation.ts`).
+  - Recon flashes only into plausible, about-to-be-taken space, with no teammate facing the pop.
+  - Escape flashes only against fresh contact while under fire.
+  - The flash call is one heard-or-missed event: look away and swing, or keep your own angle.
+  - Teammates and the thrower can dodge a flash they see coming.
+- **Quick after-check (Fontessa, 36 rounds).** Flashes thrown 128 → 69, purpose achieved 23% → 30%, team flashes 32 → 14. Total enemies blinded fell 40 → 24 (saved flashes are not yet re-spent). Balance was not re-measured.
+- **Tests.** The `Emergence 3` fixture moved out of the now-opaque `west-container`. `Emergence 7` (CPU budget) fails only under full parallel load (2.36 ms per tick alone). Worker bundle rebuilt.
+
 ## Current: FPS aim, gunplay, movement, lawful tactical intelligence & anti-regression polish (20 November 2026)
 
 Owner requested a full simulation upgrade across performance, competitive balance, lawful tactical intelligence (enemy economy reads, map-wide CT territory control, stealth creeping/man-advantage discipline, CS timing), and a follow-up deep polish on aim, gunplay, movement, retakes, and multi-map correctness with permanent anti-regression documentation. Read [the record](fps-gameplay-gunplay-aim-polish-20261120.md).

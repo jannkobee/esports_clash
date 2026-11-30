@@ -9,14 +9,26 @@ export function GameModesProvider({ children }: { children: ReactNode }) {
   const [modes, setModes] = useState(defaults);
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => fetch(`${(import.meta.env.VITE_API_URL ?? '/backend/api/v1').replace(/\/$/, '')}/game-modes`, { signal: controller.signal, cache: 'no-store' })
-      .then(r => { if (!r.ok) throw Error(); return r.json(); })
-      .then(({ data }) => { if (typeof data?.moba_enabled === 'boolean') setModes({ ...defaults, moba_enabled: data.moba_enabled }); })
-      .catch(() => { if (!controller.signal.aborted) setModes(defaults); });
-    void load();
+    let pending = false;
+    const load = async () => {
+      if (controller.signal.aborted || pending) return;
+      pending = true;
+      try {
+        const response = await fetch(`${(import.meta.env.VITE_API_URL ?? '/backend/api/v1').replace(/\/$/, '')}/game-modes`, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw Error();
+        const { data } = await response.json();
+        if (!controller.signal.aborted && typeof data?.moba_enabled === 'boolean') setModes({ ...defaults, moba_enabled: data.moba_enabled });
+      } catch {
+        if (!controller.signal.aborted) setModes(defaults);
+      } finally {
+        pending = false;
+      }
+    };
+    // StrictMode replays mount effects before this task runs, avoiding a cancelled first fetch.
+    const initialLoad = window.setTimeout(load, 0);
     const timer = window.setInterval(load, 15000);
     window.addEventListener('focus', load);
-    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', load); };
+    return () => { window.clearTimeout(initialLoad); controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', load); };
   }, []);
   return <Context.Provider value={modes}>{children}</Context.Provider>;
 }

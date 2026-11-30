@@ -6,7 +6,7 @@ import {buildFpsMatchExperience,submitFpsMatchExperience} from '../fps/fpsLineag
 import type {FpsPlaybookUpdate} from '../fps/fpsLiveSimulation';
 import { canBuyLiveWeapon, LIVE_KNIFE, type LiveEquippedWeapon, type LiveWeapon } from '../fps/fpsLiveWeapons.ts';
 import { LIVE_UTILITY_COST, type LiveUtilityItem } from '../fps/fpsLiveEconomy';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { freshFpsExhibitionSeed } from '../fps/fpsExhibitionSeed';
 import type { PlayerCard } from '../types';
 import type { FpsIdentityExperiment, FpsTeamId } from '../fps/fpsTypes';
@@ -31,6 +31,8 @@ import {pediaHref, type PediaDirectory} from '../hexapedia';
 import type {CSSProperties} from 'react';
 import {FPS_ABILITY_LABELS} from '../fps/fpsSkillProfile';
 import {FpsIncomingFire} from './FpsIncomingFire';
+import {FpsHumanHud,FpsHumanPlayMenu} from './FpsHumanControl';
+import {attachHumanInput,createHumanInputState,humanCommandFrom,readHumanSensitivity,requestHumanPointerLock,saveHumanSensitivity,HUMAN_MOUSE_BASE,type HumanInputState} from './fpsHumanInput';
 import {FpsWeaponIcon as WeaponSilhouette} from './FpsWeaponIcon';
 import './fps-live-broadcast.css';
 
@@ -74,9 +76,17 @@ interface Props {
 type LiveFrameSource = Pick<FpsLiveSimulation,'step'|'snapshot'|'drainAudioCues'>&{learningDiagnostics():ReturnType<FpsLiveSimulation['learningDiagnostics']>|undefined};
 
 const clock = (seconds: number) => `${Math.floor(Math.ceil(seconds) / 60)}:${String(Math.ceil(seconds) % 60).padStart(2, '0')}`;
-const cameraModes:LiveCameraMode[]=['director','first','third','tactical','cinematic','free'];
+const cameraModes: readonly LiveCameraMode[] = ['director', 'first', 'third', 'cinematic', 'free'];
+const cameraLabels: Record<LiveCameraMode, { short: string; label: string }> = {
+  director: { short: 'Auto', label: 'Automatic director' },
+  first: { short: '1P', label: 'First person' },
+  third: { short: '3P', label: 'Third person' },
+  cinematic: { short: 'Film', label: 'Cinematic camera' },
+  free: { short: 'Free', label: 'Free camera' },
+};
 
-function TacticalAvatar({ attacking, isDead }: { attacking:boolean; isDead: boolean }) {
+// The HUD re-renders ten times a second; the avatar only changes with side or death.
+const TacticalAvatar = memo(function TacticalAvatar({ attacking, isDead }: { attacking:boolean; isDead: boolean }) {
   const isCT = !attacking;
   return (
     <div className={`broadcast-avatar ${isCT ? 'is-ct' : 'is-t'} ${isDead ? 'is-dead' : ''}`}>
@@ -117,19 +127,24 @@ function TacticalAvatar({ attacking, isDead }: { attacking:boolean; isDead: bool
       )}
     </div>
   );
-}
+});
 
-function BroadcastPlayerCard({
-  p,
-  slotLabel,
-  followed,
-  onSelect,
-}: {
+type BroadcastPlayerCardProps = {
   p: LivePlayer;
   slotLabel: string;
   followed: string;
   onSelect: (p: LivePlayer) => void;
-}) {
+};
+
+/** Every field the card shows. Each snapshot is a new player object, so the default memo check would never match. */
+const BROADCAST_CARD_FIELDS = ['id','attacking','hp','name','role','cash','kills','deaths','assists','equipped','flash','smoke','incendiary','he','armor','kit','bomb'] as const satisfies readonly (keyof LivePlayer)[];
+const sameBroadcastCard = (a: BroadcastPlayerCardProps, b: BroadcastPlayerCardProps) =>
+  a.slotLabel === b.slotLabel && a.followed === b.followed && a.onSelect === b.onSelect
+  && BROADCAST_CARD_FIELDS.every(field => a.p[field] === b.p[field]);
+
+// Skips cards whose shown fields did not change since the last HUD update (most of them, most of the time).
+// `onSelect` reads only the player's id, so an older player object in the click handler is equivalent.
+const BroadcastPlayerCard = memo(function BroadcastPlayerCard({ p, slotLabel, followed, onSelect }: BroadcastPlayerCardProps) {
   const isObserved = p.id === followed;
   const isDead = p.hp <= 0;
   const lowHp = !isDead && p.hp <= 25;
@@ -171,7 +186,7 @@ function BroadcastPlayerCard({
       </div>
     </button>
   );
-}
+}, sameBroadcastCard);
 
 type ArmorySideFilter = 'auto' | 'all' | 'ct' | 't';
 
@@ -499,15 +514,18 @@ function BroadcastCenterFocusCard({
           )}
         </div>
       ) : null}
-      <div className="broadcast-focus-card__cams" role="group" aria-label="Spectator cameras">
-        {(['first', 'third', 'director', 'tactical', 'cinematic', 'free'] as const).map(cm => (
+      <div className="broadcast-focus-card__cams" role="group" aria-label="Spectator camera mode">
+        {cameraModes.map(cm => (
           <button
             type="button"
             key={cm}
+            aria-label={cameraLabels[cm].label}
+            aria-pressed={mode === cm}
+            title={cameraLabels[cm].label}
             className={`broadcast-cam-btn ${mode === cm ? 'is-active' : ''}`}
             onClick={() => onSelectCamera(cm)}
           >
-            {cm === 'first' ? '1P' : cm === 'third' ? '3P' : cm === 'director' ? 'AUTO' : cm==='tactical'?'WIDE':cm==='free'?'FREE':'FILM'}
+            {cameraLabels[cm].short}
           </button>
         ))}
       </div>
@@ -541,12 +559,14 @@ function BroadcastScoreboard({
   paused: boolean;
 }) {
   const isPlanted = frame.bomb.status === 'planted';
+  const defuseSoundAlert = isPlanted && Boolean(frame.bomb.defusing || (frame.bomb.defuseStartedAt !== undefined && frame.time - frame.bomb.defuseStartedAt <= 1.2));
   return (
-    <div className="broadcast-scoreboard">
+    <div className="broadcast-scoreboard" aria-label="Match score">
       {/* Blue Team Block */}
       <div className={`broadcast-scoreboard__team broadcast-scoreboard__team--blue ${isBlueDefending ? 'is-ct' : 'is-t'}`}>
         <div className="broadcast-scoreboard__team-info">
-          <span className="broadcast-scoreboard__team-name">{blueSideTitle}</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--full">{blueSideTitle}</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">CT</span>
           <span className="broadcast-scoreboard__team-sub">BLUE · {blueSideRole}</span>
           <div className="broadcast-scoreboard__pips" aria-label="Blue alive operatives">
             {frame.players.filter(p => !p.attacking).map(p => (
@@ -577,11 +597,16 @@ function BroadcastScoreboard({
             clock(frame.remaining)
           )}
         </div>
+        {defuseSoundAlert && (
+          <div className="broadcast-defuse-alert" role="status" aria-live="polite">
+            🔊 DEFUSE SOUND ALERT
+          </div>
+        )}
         {/* Win Prediction Bar (producer presentation!) */}
         <div className="broadcast-prediction">
           <div className="broadcast-prediction__header">
             <span className="broadcast-pred-blue">{bluePct}%</span>
-            <span className="broadcast-pred-label">WIN ODDS</span>
+            <span className="broadcast-pred-label">LIVE ADVANTAGE</span>
             <span className="broadcast-pred-red">{redPct}%</span>
           </div>
           <div className="broadcast-prediction__bar">
@@ -597,7 +622,8 @@ function BroadcastScoreboard({
           {frame.score.red}
         </div>
         <div className="broadcast-scoreboard__team-info">
-          <span className="broadcast-scoreboard__team-name">{redSideTitle}</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--full">{redSideTitle}</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">T</span>
           <span className="broadcast-scoreboard__team-sub">RED · {redSideRole}</span>
           <div className="broadcast-scoreboard__pips broadcast-scoreboard__pips--red" aria-label="Red alive operatives">
             {frame.players.filter(p => p.attacking).map(p => (
@@ -619,6 +645,7 @@ interface BroadcastHudOptions {
   lineups: boolean;
   cutawayRoofs: boolean;
   debugOverlays: boolean;
+  cleanEnvironment: boolean;
 }
 
 const DEFAULT_HUD_OPTIONS: BroadcastHudOptions = {
@@ -630,6 +657,7 @@ const DEFAULT_HUD_OPTIONS: BroadcastHudOptions = {
   lineups: true,
   cutawayRoofs: false,
   debugOverlays: false,
+  cleanEnvironment: false,
 };
 
 function loadHudOptions(): BroadcastHudOptions {
@@ -663,35 +691,41 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const [attempt, setAttempt] = useState(0);
   // Round results per contributing team, sent once to its club lineage when the match finishes.
   const contributions = useRef<Record<'blue'|'red',FpsPlaybookUpdate[]>>({blue:[],red:[]});
+  // Once a person has played in a match, nothing from it is saved as bot learning or sent to a club lineage:
+  // those records describe how the bots play, and a human-played round is not that.
+  const humanPlayed = useRef(false);
   const { simulation, activeSeed } = useMemo<{simulation:LiveFrameSource;activeSeed:number}>(
     () => {
       if (replay) return { activeSeed: replay.header.seed, simulation: replay };
       const activeSeed = freshFpsExhibitionSeed(seed);
-      return { activeSeed, simulation: new FpsLiveSimulation(blue, red, activeSeed, identity, { mapId, skillProfiles,
-        learning:learningEnabled?{mode:'learn',model:readFpsLearning(),onRound:round=>{saveFpsLearningRound(round);}}:{mode:'frozen',model:approvedModel?.navigation},
-        mechanicsLearning:learningEnabled?{model:readFpsMechanicsLearning(),onRound:round=>{saveFpsMechanicsRound(round);}}:{mode:'frozen',model:approvedModel?.combat},
-        movementLearning:learningEnabled?{model:readFpsMovementLearning(),onRound:round=>{saveFpsMovementRound(round);}}:{mode:'frozen',model:approvedModel?.movement},
+      return { activeSeed, simulation: new FpsLiveSimulation(blue, red, activeSeed, identity, { mapId, exhibitionMap: true, skillProfiles,
+        learning:learningEnabled?{mode:'learn',model:readFpsLearning(),onRound:round=>{if(!humanPlayed.current)saveFpsLearningRound(round);}}:{mode:'frozen',model:approvedModel?.navigation},
+        mechanicsLearning:learningEnabled?{model:readFpsMechanicsLearning(),onRound:round=>{if(!humanPlayed.current)saveFpsMechanicsRound(round);}}:{mode:'frozen',model:approvedModel?.combat},
+        movementLearning:learningEnabled?{model:readFpsMovementLearning(),onRound:round=>{if(!humanPlayed.current)saveFpsMovementRound(round);}}:{mode:'frozen',model:approvedModel?.movement},
         // Bots remember how their smokes landed; in learn mode each round's corrections are saved to this browser.
-        utilityLearning:learningEnabled?{mode:'learn',model:readFpsUtilityBrain(),onRound:saveFpsUtilityBrain}:{mode:'frozen',model:approvedModel?.utility??seedFpsUtilityBrain()},
+        utilityLearning:learningEnabled?{mode:'learn',model:readFpsUtilityBrain(),onRound:(...args:Parameters<typeof saveFpsUtilityBrain>)=>{if(!humanPlayed.current)saveFpsUtilityBrain(...args);}}:{mode:'frozen',model:approvedModel?.utility??seedFpsUtilityBrain()},
         // Team lineages: each side plays with its own pinned, frozen learned models (and playbook).
         ...(!learningEnabled&&(teamModels||contributeTo)?{teamLearning:buildTeamLearning(mapId,teamModels,contributeTo,(team,update)=>contributions.current[team].push(update))}:{}) }) };
     },
     [mapId, blue, red, seed, identity, skillProfiles, learningEnabled, approvedModel, teamModels, contributeTo, attempt, replay]
   );
   const [frame, setFrame] = useState(() => simulation.snapshot());
-  useEffect(()=>{contributions.current={blue:[],red:[]};},[simulation]);
+  useEffect(()=>{contributions.current={blue:[],red:[]};humanPlayed.current=false;},[simulation]);
   const submitted = useRef<LiveFrameSource|null>(null);
   useEffect(()=>{
     if(frame.phase!=='finished'||!contributeTo||submitted.current===simulation)return;
     submitted.current=simulation;
+    if(humanPlayed.current)return;
     for(const team of ['blue','red'] as const){
       const lineage=contributeTo[team];
       if(lineage)void submitFpsMatchExperience(lineage,buildFpsMatchExperience(`live-${activeSeed}-${team}`,frame.mapId??mapId,contributions.current[team]));
     }
   },[frame.phase,contributeTo,simulation,activeSeed,frame.mapId,mapId]);
   const activeMapId: LiveMapId = frame.mapId ?? mapId;
-  const mapRuntime = useMemo(() => getLiveMapRuntime(activeMapId), [activeMapId]);
+  const mapRuntime = useMemo(() => getLiveMapRuntime(activeMapId, !replay), [activeMapId, replay]);
   const [paused, setPaused] = useState(false);
+  // The impact table is collapsed by default; its rows are only built (ten times a second) while it is open.
+  const [impactOpen, setImpactOpen] = useState(false);
   const [fullscreen,setFullscreen]=useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -750,8 +784,15 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   if(!audioRef.current)audioRef.current=new FpsBroadcastAudio();
   const audioFollowedId = useRef(blue[0].id);
   const scheduleFrameRef = useRef<(() => void) | null>(null);
-  const controls = useRef({ paused, mode, selected, autoPipEnabled, lineups: hudOptions.lineups, cutawayRoofs: hudOptions.cutawayRoofs, debugOverlays: hudOptions.debugOverlays, overviewCam, ready, error, phase:frame.phase, players:frame.players });
-  controls.current = { paused, mode, selected, autoPipEnabled, lineups: hudOptions.lineups, cutawayRoofs: hudOptions.cutawayRoofs, debugOverlays: hudOptions.debugOverlays, overviewCam, ready, error, phase:frame.phase, players:frame.players };
+  // Exhibition control: the player a person is playing (null: everyone is a bot), and their live input.
+  const [controlledId, setControlledId] = useState<string | null>(null);
+  const [playMenuOpen, setPlayMenuOpen] = useState(false);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [sensitivity, setSensitivity] = useState(readHumanSensitivity);
+  const humanInput = useRef<HumanInputState>(createHumanInputState(0, 0, 0));
+  const playable = simulation instanceof FpsLiveSimulation;
+  const controls = useRef({ paused, mode, selected, autoPipEnabled, lineups: hudOptions.lineups, cutawayRoofs: hudOptions.cutawayRoofs, debugOverlays: hudOptions.debugOverlays, overviewCam, ready, error, phase:frame.phase, players:frame.players, controlled:controlledId, sensitivity });
+  controls.current = { paused, mode, selected, autoPipEnabled, lineups: hudOptions.lineups, cutawayRoofs: hudOptions.cutawayRoofs, debugOverlays: hudOptions.debugOverlays, overviewCam, ready, error, phase:frame.phase, players:frame.players, controlled:controlledId, sensitivity };
 
   const toggleHudOption = useCallback((key: keyof BroadcastHudOptions) => {
     setHudOptions(prev => {
@@ -846,6 +887,17 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     let viewer: import('../fps/fpsLiveViewer').FpsLiveViewer | undefined;
     let current = simulation.snapshot(), previous = current, lastHud = 0;
     let latest=current,playbackTime=current.time;
+    // The broadcast plays 0.9 s behind the simulation for smooth interpolation; a person playing needs it live.
+    let broadcastDelay=.9;
+    const live=simulation instanceof FpsLiveSimulation?simulation:undefined;
+    const pushHumanCommand=()=>{
+      if(!live||!controls.current.controlled)return;
+      const view=live.humanControl();if(!view)return;
+      const input=humanInput.current;
+      // Control start or a new round turns the view to where the simulation says the player faces.
+      if(view.viewSeq!==input.viewSeq){input.yaw=view.yaw;input.pitch=view.pitch;input.viewSeq=view.viewSeq;}
+      live.setHumanCommand(humanCommandFrom(input));
+    };
     const history:LiveSnapshot[]=[current];
     const audioQueue:{at:number;cues:FpsAudioCue[]}[]=[];
     let last: number | undefined;
@@ -874,7 +926,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         setPaused(true);
         setError('The 3D graphics context was lost. Restart the exhibition to reconnect.');
       });
-      viewer.setMap(current.mapId ?? mapId);
+      viewer.setMap(current.mapId ?? mapId, !replay);
       viewer.setCutawayRoofs(controls.current.cutawayRoofs);
       viewer.setDebugOverlays(controls.current.debugOverlays);
       viewer.setOverview(controls.current.overviewCam);
@@ -891,18 +943,27 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             const workStarted=performance.now();
             fixed.advance(elapsed,()=>{
               if(latest.phase==='finished')return;
+              pushHumanCommand();
               simulation.step();latest=simulation.snapshot();history.push(latest);
               const cues=simulation.drainAudioCues();
               if(cues.length)audioQueue.push({at:latest.time,cues});
             },4,()=>performance.now()-workStarted<5);
+            // Playing: one step behind (interpolating the last two steps). Leaving: ease back to the broadcast
+            // delay at half speed rather than freezing the picture for 0.9 s.
+            const targetDelay=controls.current.controlled?LIVE_FPS_STEP:.9;
+            broadcastDelay=targetDelay<broadcastDelay?targetDelay:Math.min(targetDelay,broadcastDelay+elapsed*.5);
             playbackTime=latest.phase==='finished'?Math.min(latest.time,playbackTime+elapsed)
-              :Math.max(history[0].time,latest.time-.9+Math.min(LIVE_FPS_STEP,fixed.pendingSeconds));
+              :Math.max(history[0].time,latest.time-broadcastDelay+Math.min(LIVE_FPS_STEP,fixed.pendingSeconds));
           }
           while(history.length>1&&history[1].time<=playbackTime)history.shift();
           previous=history[0];current=history[1]??previous;
           const broadcastAlpha=current.time>previous.time?Math.max(0,Math.min(1,(playbackTime-previous.time)/(current.time-previous.time))):1;
+          const playing=controls.current.controlled;
+          viewer!.setLocalView(playing?{id:playing,yaw:humanInput.current.yaw,pitch:humanInput.current.pitch}:undefined);
           const result=viewer!.render(previous,current,broadcastAlpha,controls.current.mode,controls.current.selected,elapsed,controls.current.autoPipEnabled,latest,controls.current.lineups);
           const listener=current.players.find(player=>player.id===result.followedId)??current.players[0];
+          // Skipping ahead to live play drops sounds that would now arrive all at once.
+          while(audioQueue.length&&audioQueue[0].at<playbackTime-.3)audioQueue.shift();
           while(audioQueue.length&&audioQueue[0].at<=playbackTime){
             const batch=audioQueue.shift()!;
             if(listener)for(const cue of batch.cues)audioRef.current?.play(cue,listener);
@@ -986,7 +1047,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         setPopoutHudVisible(true);
         const win = await docPip.requestWindow({ width: 960, height: 540 });
         cloneDocumentStylesToPipWindow(document, win.document);
-        win.document.title = 'HEXATRICK · Live Broadcast PIP';
+        win.document.title = 'HEXAFRAGS · Live Broadcast PIP';
         win.document.body.style.margin = '0';
         win.document.body.style.background = '#080c12';
         win.document.body.style.overflow = 'hidden';
@@ -1065,7 +1126,38 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     setNotice('Browser pop-out Picture-in-Picture is unavailable in this browser.');
   };
 
+  /** Play any player now; the round keeps running. Clicking the stage captures the mouse for aiming. */
+  const takeControl = useCallback((id: string) => {
+    if (!(simulation instanceof FpsLiveSimulation) || !simulation.takeHumanControl(id)) return;
+    humanPlayed.current = true;
+    const view = simulation.humanControl();
+    humanInput.current = createHumanInputState(view?.yaw ?? 0, view?.pitch ?? 0, view?.viewSeq ?? 0);
+    controls.current.controlled = id; controls.current.selected = id; controls.current.mode = 'first';
+    audioFollowedId.current = id;
+    setControlledId(id); setSelected(id); setFollowed(id); setMode('first'); setEffectiveCamera('first'); setOverviewCam(false);
+    setPlayMenuOpen(false); setHudMenuOpen(false); setBuyMenuOpen(false);
+    if (canvas.current) requestHumanPointerLock(canvas.current);
+    scheduleFrameRef.current?.();
+  }, [simulation]);
+  /** Leave the player: its bot takes over immediately with a fresh plan. */
+  const releaseControl = useCallback(() => {
+    if (simulation instanceof FpsLiveSimulation) simulation.releaseHumanControl();
+    controls.current.controlled = null;
+    setControlledId(null); setPointerLocked(false);
+    viewerRef.current?.setLocalView(undefined);
+    const doc = canvas.current?.ownerDocument;
+    if (doc && doc.pointerLockElement === canvas.current) doc.exitPointerLock();
+  }, [simulation]);
+  useEffect(() => () => { controls.current.controlled = null; setControlledId(null); setPointerLocked(false); }, [simulation]);
+  useEffect(() => {
+    if (!controlledId || !canvas.current) return;
+    return attachHumanInput(canvas.current, () => humanInput.current, () => HUMAN_MOUSE_BASE * controls.current.sensitivity, setPointerLocked);
+  }, [controlledId]);
+  const changeSensitivity = useCallback((value: number) => { setSensitivity(value); saveHumanSensitivity(value); }, []);
+
   const observe = useCallback((p: LivePlayer) => {
+    // While playing, the camera stays on your own player (or the teammate it follows after you die).
+    if (controls.current.controlled) return;
     const prevMode = controls.current.mode;
     const nextMode = prevMode === 'director' || prevMode === 'cinematic' ? 'first' : prevMode;
     controls.current.selected = p.id;
@@ -1075,7 +1167,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     setFollowed(p.id);
     if (nextMode !== prevMode) {
       setMode(nextMode);
-      setEffectiveCamera(nextMode === 'free' ? 'free' : nextMode === 'tactical' ? 'tactical' : nextMode === 'third' ? 'third' : 'first');
+      setEffectiveCamera(nextMode === 'free' ? 'free' : nextMode === 'third' ? 'third' : 'first');
     }
     scheduleFrameRef.current?.();
   },[]);
@@ -1110,6 +1202,8 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       if(key==='f'){event.preventDefault();toggleFullscreen();return;}
       if(!state.ready||state.error)return;
       if(event.code==='Space'){event.preventDefault();togglePause();return;}
+      // Camera and POV shortcuts would take the view off the player being played.
+      if(state.controlled)return;
       if(key==='c'){event.preventDefault();setOverviewCam(false);setMode(value=>cameraModes[(cameraModes.indexOf(value)+1)%cameraModes.length]);}
       if(key==='o'){event.preventDefault();setOverviewCam(value=>!value);}
       if(key==='p'){event.preventDefault();setAutoPipEnabled(value=>!value);}
@@ -1132,7 +1226,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `hexatrick-fps-diagnostics-${activeSeed}.json`;
+    link.download = `hexafrags-fps-diagnostics-${activeSeed}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1172,8 +1266,8 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const bluePct = Math.max(5, Math.min(95, Math.round((bluePower / totalPower) * 100)));
   const redPct = 100 - bluePct;
 
-  const blueReports = (frame.teamReports ?? []).filter(r => r.team === ctTeam && frame.time - r.at < 14).slice(-3).reverse();
-  const redReports = (frame.teamReports ?? []).filter(r => r.team === tTeam && frame.time - r.at < 14).slice(-3).reverse();
+  const blueReports = (frame.teamReports ?? []).filter(r => r.team === ctTeam && frame.time - r.at < 20).slice(-5).reverse();
+  const redReports = (frame.teamReports ?? []).filter(r => r.team === tTeam && frame.time - r.at < 20).slice(-5).reverse();
 
   const radarStaticLayers = useMemo(() => {
     const vb = mapRuntime.definition.broadcast.radarViewBox;
@@ -1317,7 +1411,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       className={`live-fps ${fullscreen ? 'is-fullscreen' : ''}`}
       data-presentation={presentation.layout} data-organizer={presentation.id} style={presentationStyle}
       ref={host}
-      aria-label="Hexatrick live 3D exhibition"
+      aria-label="Hexafrags live 3D exhibition"
       tabIndex={0}
       onPointerDownCapture={() => audioRef.current?.activate()}
 
@@ -1351,10 +1445,16 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
         {/* In-Game Top-Right Broadcast Options & Controls */}
         <div className="broadcast-stage-controls" role="toolbar" aria-label="In-game broadcast options">
-          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error} onClick={()=>setOverviewCam(value=>!value)} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
+          <button type="button" className={controlledId || playMenuOpen ? 'is-active' : undefined} aria-expanded={playMenuOpen}
+            disabled={!ready || !!error || frame.phase === 'finished'}
+            onClick={() => { setPlayMenuOpen(v => !v); setHudMenuOpen(false); setBuyMenuOpen(false); }}
+            title={playable ? 'Play any player yourself; the bot takes over when you leave' : 'Recorded broadcasts cannot be played'}>
+            {controlledId ? 'Playing' : 'Play'}
+          </button>
+          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>setOverviewCam(value=>!value)} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
             Overview
           </button>
-          <button type="button" className={mode==='free' ? 'is-active' : undefined} disabled={!ready||!!error} onClick={()=>{setOverviewCam(false);setMode(value=>value==='free'?'director':'free');}} title="Toggle Free Camera">
+          <button type="button" className={mode==='free' ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>{setOverviewCam(false);setMode(value=>value==='free'?'director':'free');}} title="Toggle Free Camera">
             {mode === 'free' ? 'Auto cam' : 'Free cam'}
           </button>
           <button type="button" className={paused ? 'is-paused' : undefined} disabled={!ready || !!error || frame.phase === 'finished'} onClick={togglePause} title="Pause or resume (Space)" aria-pressed={paused}>
@@ -1364,12 +1464,12 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             type="button"
             className={buyMenuOpen ? 'is-active' : undefined}
             aria-expanded={buyMenuOpen}
-            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); }}
+            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); setPlayMenuOpen(false); }}
             title="Show purchasable weapons & items (B)"
           >
             Buy List <kbd className="broadcast-toolbar-kbd">B</kbd>
           </button>
-          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); }} title="Show or hide HUD elements and match options">
+          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); setPlayMenuOpen(false); }} title="Show or hide HUD elements and match options">
             Options
           </button>
           <button type="button" className={fullscreen ? 'is-active' : undefined} onClick={toggleFullscreen} title="Toggle Fullscreen (F)">
@@ -1378,6 +1478,11 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           <button type="button" className="broadcast-stage-controls__exit" onClick={onExit} title="Exit match">
             Exit
           </button>
+          {playMenuOpen && (
+            <FpsHumanPlayMenu frame={frame} controlledId={controlledId} available={playable} sensitivity={sensitivity}
+              onSensitivity={changeSensitivity} onPlay={takeControl} onRelease={() => { releaseControl(); setPlayMenuOpen(false); }}
+              onClose={() => setPlayMenuOpen(false)} />
+          )}
           {hudMenuOpen && (
             <div className="broadcast-hud-menu" role="dialog" aria-label="HUD display and broadcast options">
               <div className="broadcast-hud-menu__header">
@@ -1385,7 +1490,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 <button type="button" className="broadcast-hud-menu__close" onClick={() => setHudMenuOpen(false)} aria-label="Close options">×</button>
               </div>
               <div className="broadcast-hud-menu__toggles">
-                <label><input type="checkbox" checked={hudOptions.scoreboard} onChange={() => toggleHudOption('scoreboard')} /> Scoreboard &amp; Odds</label>
+                <label><input type="checkbox" checked={hudOptions.scoreboard} onChange={() => toggleHudOption('scoreboard')} /> Scoreboard &amp; Advantage</label>
                 <label><input type="checkbox" checked={hudOptions.minimap} onChange={() => toggleHudOption('minimap')} /> Minimap Radar</label>
                 <label><input type="checkbox" checked={hudOptions.killfeed} onChange={() => toggleHudOption('killfeed')} /> Killfeed</label>
                 <label><input type="checkbox" checked={hudOptions.callouts} onChange={() => toggleHudOption('callouts')} /> Team Callouts (CT / T)</label>
@@ -1393,6 +1498,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 <label><input type="checkbox" checked={hudOptions.lineups} onChange={() => toggleHudOption('lineups')} /> Grenade Lineup Lines</label>
                 <label><input type="checkbox" checked={hudOptions.cutawayRoofs} onChange={() => toggleHudOption('cutawayRoofs')} /> Cutaway Roofs &amp; Overpasses</label>
                 <label><input type="checkbox" checked={hudOptions.debugOverlays} onChange={() => toggleHudOption('debugOverlays')} /> Tactical Nav &amp; Drop Overlays</label>
+                <label><input type="checkbox" checked={hudOptions.cleanEnvironment} onChange={() => toggleHudOption('cleanEnvironment')} /> Clean Environment (Hide Players)</label>
                 <label><input type="checkbox" checked={overviewCam} onChange={() => setOverviewCam(v => !v)} /> Map Overview Cam</label>
                 <label><input type="checkbox" checked={autoPipEnabled} onChange={() => setAutoPipEnabled(v => !v)} /> Bomb Plant PIP</label>
                 <label><input type="checkbox" checked={soundEnabled} onChange={toggleSound} /> FPS Audio</label>
@@ -1424,8 +1530,11 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         </div>}
 
         {overviewCam && mode !== 'free' && <div className="broadcast-coverage-label">OVERVIEW · {mapRuntime.definition.broadcast.displayName.toUpperCase()}</div>}
-        {!overviewCam && effectiveCamera==='tactical'&&<div className="broadcast-coverage-label">MULTIPLE ENGAGEMENTS</div>}
         {mode==='free'&&<div className={`broadcast-coverage-label${paused?' is-below-pause':''}`} style={{pointerEvents:'none'}}>FREE CAM · Click map · WASD move · Q/E down/up · Drag to look · Shift faster · Space pause</div>}
+        {controlledId && ready && !error && frame.phase !== 'finished' && (
+          <FpsHumanHud frame={frame} controlledId={controlledId} pointerLocked={pointerLocked} map={mapRuntime}
+            onResume={() => { if (canvas.current) requestHumanPointerLock(canvas.current); }} onRelease={releaseControl} />
+        )}
         {paused && ready && !error && frame.phase !== 'finished' && (
           <div className="broadcast-pause-banner" role="status" aria-live="polite">
             <span className="broadcast-pause-banner__dot">⏸</span>
@@ -1525,6 +1634,17 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
               {/* Bomb indicator */}
               {(frame.bomb.status === 'planted' || frame.bomb.status === 'dropped') && (
                 <g>
+                  {frame.bomb.status === 'planted' && (frame.bomb.defusing || (frame.bomb.defuseStartedAt !== undefined && frame.time - frame.bomb.defuseStartedAt <= 1.2)) && (
+                    <circle
+                      cx={rx(frame.bomb.x)}
+                      cy={ry(frame.bomb.z)}
+                      r={4.8 * rScale}
+                      fill="rgba(56, 189, 248, 0.14)"
+                      stroke="#38bdf8"
+                      strokeWidth={0.6 * rScale}
+                      strokeDasharray={`${1.1 * rScale} ${0.8 * rScale}`}
+                    />
+                  )}
                   <rect x={rx(frame.bomb.x) - 1.7 * rScale} y={ry(frame.bomb.z) - 1.7 * rScale} width={3.4 * rScale} height={3.4 * rScale} rx={0.7 * rScale} fill="#facc15" stroke="#1e293b" strokeWidth={0.4 * rScale} />
                   <circle cx={rx(frame.bomb.x)} cy={ry(frame.bomb.z)} r={0.8 * rScale} fill="#ef4444" />
                 </g>
@@ -1544,7 +1664,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
               {blueReports.map(r => (
                 <div key={r.id} className="broadcast-callout-feed__item broadcast-callout-feed__item--blue">
                   <span className="broadcast-callout-feed__sender">{r.name}</span>
-                  <span className="broadcast-callout-feed__msg">{fpsBroadcastText(r.message, activeMapId)}</span>
+                  <span className="broadcast-callout-feed__msg">{r.replyToName ? `↳ @${r.replyToName} ` : ''}{fpsBroadcastText(r.message, activeMapId)}</span>
                   <time className="broadcast-callout-feed__age">{Math.max(0, Math.floor(frame.time - r.at))}s</time>
                 </div>
               ))}
@@ -1657,7 +1777,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 {redReports.map(r => (
                   <div key={r.id} className="broadcast-callout-feed__item broadcast-callout-feed__item--red">
                     <time className="broadcast-callout-feed__age">{Math.max(0, Math.floor(frame.time - r.at))}s</time>
-                    <span className="broadcast-callout-feed__msg">{fpsBroadcastText(r.message, activeMapId)}</span>
+                    <span className="broadcast-callout-feed__msg">{r.replyToName ? `↳ @${r.replyToName} ` : ''}{fpsBroadcastText(r.message, activeMapId)}</span>
                     <span className="broadcast-callout-feed__sender">{r.name}</span>
                   </div>
                 ))}
@@ -1728,7 +1848,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       />
 
       {/* Deep Match Impact Summary Table */}
-      <details className="live-fps__impact">
+      <details className="live-fps__impact" onToggle={event => setImpactOpen(event.currentTarget.open)}>
         <summary>Player impact beyond kills</summary>
         <p>Measured actions from this exhibition. Compare players in their assigned roles and round context; these figures are not an overall player rating.</p>
         <div className="live-fps__impact-scroll">
@@ -1750,7 +1870,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
               </tr>
             </thead>
             <tbody>
-              {frame.players.map(p => {
+              {impactOpen && frame.players.map(p => {
                 const m = p.impact;
                 return (
                   <tr key={p.id}>

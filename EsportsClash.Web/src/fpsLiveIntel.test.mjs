@@ -95,7 +95,8 @@ test('defense holds against a sound cue, reinforces confirmed pressure, preserve
   const sim=game(),allies=sim.actors.slice(0,5),caller=allies[2];
   allies.forEach((p,i)=>{p.role=i===0?'anchor':i===2?'caller':'trade';p.target=undefined;});
   sim.observeIntel(caller,{key:'noise',observerId:caller.id,source:'footstep',x:20,z:14,observed:20,confidence:.5,uncertainty:4},false);
-  sim.callFromInformation(caller,allies);assert.equal(sim.informationOrders.blue.mode,'watch');assert.equal(sim.informationOrders.blue.responders.length,0);
+  // Since 2026-11-21 the old `watch` mode (intent text only) is gone: one sound holds the setup.
+  sim.callFromInformation(caller,allies);assert.ok(['hold','watch'].includes(sim.informationOrders.blue.mode));assert.equal(sim.informationOrders.blue.responders.length,0);
   sim.time=20.2;addStack(sim,caller,'B',2);
   sim.callFromInformation(caller,allies);const order=sim.informationOrders.blue;
   assert.equal(order.mode,'reinforce');assert.equal(order.responders.length,1);assert.ok(!order.responders.includes(allies[0].id));
@@ -106,7 +107,9 @@ test('defense holds against a sound cue, reinforces confirmed pressure, preserve
   assert.ok(responder.goal.x>10);assert.match(responder.intent,/Reinforce B/);
   sim.time=20.5;sim.observeIntel(caller,{key:'other-noise',observerId:caller.id,source:'footstep',x:-20,z:14,observed:20.5,confidence:.5,uncertainty:4},false);
   sim.callFromInformation(caller,allies);assert.equal(sim.informationOrders.blue.site,'B');
-  sim.time=40;sim.callFromInformation(caller,allies);assert.equal(sim.informationOrders.blue.mode,'recheck');assert.equal(sim.informationOrders.blue.responders.length,0);
+  sim.time=40;sim.callFromInformation(caller,allies);{const reset=sim.informationOrders.blue;
+    // Since 2026-11-21 an empty site (here everyone stands at spawn) may get a coverage call, never one resting on the stale reports.
+    assert.ok(['recheck','hold'].includes(reset.mode)||/^Nobody covers/.test(reset.reason),'Stale reports reset the call');assert.ok(reset.responders.length<=1);}
 });
 
 test('corroborated gunfire and movement can draw one supporter without inventing an enemy count',()=>{

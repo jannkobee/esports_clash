@@ -1,10 +1,10 @@
 import {MeshBuilder,type Scene} from '@babylonjs/core';
-import {LIVE_MID_WINDOW as w} from './fpsLiveTerrain.ts';
+import {FONTESSA_CIVIC_ENTRANCE, FONTESSA_CT_ENTRANCE, FONTESSA_STAIR_RAIL, LIVE_MID_PASSAGE, LIVE_MID_WINDOW as w} from './fpsLiveTerrain.ts';
 import type {VillageBuilder} from './fpsVillageArchitecture.ts';
 import {LIVE_WINDOW_FURNITURE} from './fpsMidWindowInterior.ts';
 
 /** Enlarged customs house: civic side wing and ground-level open T door on Mid. */
-export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder):void {
+export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,exhibition=false):void {
   const front=16.84;
   const winMid=(w.windowMinX+w.windowMaxX)/2,winW=w.windowMaxX-w.windowMinX,winH=w.lintelY-w.sillY;
   // Jamb stones sit on the piers either side of the opening (inside it they were solid-looking but bullet-thin),
@@ -31,7 +31,7 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder):v
   box('mid-window-t-upper-shutter',-3.1,4.05,front-.04,1.12,1.12,.05,'#57716a');
   for(const side of [-1,1])for(let row=0;row<8;row++){
     const x=winMid+side*(winW/2+.18+(row%3)*.18);
-    box(`mid-window-brick-${side}-${row}`,x,2.82+row*.23,front,.26,.13,.035,row%3?'#ae8d70':'#c2a080');
+    box(`mid-window-brick-${side}-${row}`,x,Math.max(2.82,w.sillY)+row*.23,front,.26,.13,.035,row%3?'#ae8d70':'#c2a080');
   }
   // The flat tile-coloured caps that sat on these roofs are replaced by pitched clay roofs (village architecture).
   for(const z of [18,21,24,26])box(`mid-window-house-beam-${z}`,0,5.34,z,8.75,.12,.16,'#74583d');
@@ -40,20 +40,39 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder):v
   // Visible stair flights remain inside the house and civic wing behind street doors.
   // Street door posts stand on the jamb ends at most 4 cm proud of the wall (they stood 8 cm into the opening,
   // where bullets crossed them).
-  for(const z of [22.47,26.23])box(`mid-window-civic-street-frame-${z}`,-15.61,1.3,z,.1,2.6,.1,'#dcc8a5');
-  box('mid-window-civic-street-top',-15.61,2.65,24.35,.1,.14,3.86,'#dcc8a5');
+  if(!exhibition)for(const z of [22.47,26.23])box(`mid-window-civic-street-frame-${z}`,-15.61,1.3,z,.1,2.6,.1,'#dcc8a5');
+  if(!exhibition)box('mid-window-civic-street-top',-15.61,2.65,24.35,.1,.14,3.86,'#dcc8a5');
   for(let i=0;i<12;i++){
     const h=(i+1)*.15,z=w.stairStart+(i+1)*(w.stairEnd-w.stairStart)/w.steps-.025;
     box(`mid-window-t-interior-tread-${i}`,-3.1,h+.008,z,2.4,.016,.07,'#d7c6a5');
-    const sh=(12-i)*.15,x=-7.2-(i+1)*.675+.025;
+    const depth=exhibition?(LIVE_MID_PASSAGE.stairStart-FONTESSA_CIVIC_ENTRANCE.stairStartX)/LIVE_MID_PASSAGE.steps:.675;
+    const sh=(12-i)*.15,x=LIVE_MID_PASSAGE.stairStart-(i+1)*depth+.025;
     box(`mid-window-civic-interior-tread-${i}`,x,sh+.008,24.3,.07,.016,3.6,'#d7c6a5');
   }
   for(let i=0;i<12;i++)box(`mid-window-ct-interior-tread-${i}`,2.8,(12-i)*.15+.008,20.5+(i+1)*.5-.025,3.05,.016,.07,'#d7c6a5');
-  for(const x of [1.2,4.5]){
+  if(exhibition){
+    const civic=FONTESSA_CIVIC_ENTRANCE;
+    for(const z of [civic.minZ-.075,civic.maxZ+.075]){
+      box(`mid-window-civic-street-frame-${z}`,civic.x-.125,civic.topY/2,z,.07,civic.topY,.15,'#d4c2a1');
+    }
+    box('mid-window-civic-street-top',civic.x-.125,civic.topY+.085,(civic.minZ+civic.maxZ)/2,.09,.17,civic.maxZ-civic.minZ+.3,'#ddcbae');
+    box('mid-window-civic-cubby-plinth',-14.155,.14,22.92,.05,.28,1.17,'#ae9a80');
+    const { minX, maxX, topY, z } = FONTESSA_CT_ENTRANCE;
+    for(const x of [minX-.075,maxX+.075]){
+      box(`mid-window-ct-street-frame-${x}`,x,topY/2,z+.125,.15,topY,.07,'#d4c2a1');
+      box(`mid-window-ct-street-plinth-${x}`,x,.16,z+.13,.15,.32,.085,'#b5a388');
+    }
+    box('mid-window-ct-street-top',(minX+maxX)/2,topY+.085,z+.125,maxX-minX+.3,.17,.09,'#ddcbae');
+    box('mid-window-cubby-stone-sill',4.55,.035,27.69,1.41,.07,.22,'#c6b69b');
+    box('mid-window-cubby-plinth',4.92,.16,26.78,.89,.32,.07,'#ae9a80');
+    box('mid-window-cubby-street-cornice',4.55,2.47,27.82,1.9,.095,.095,'#d0bea0');
+    const rail=FONTESSA_STAIR_RAIL;
+    box('mid-window-vault-coping',rail.x,rail.topY-rail.copingDepth/2,(rail.minZ+rail.maxZ)/2,.17,rail.copingDepth,rail.maxZ-rail.minZ,'#c6ab8a');
+  }else for(const x of [1.2,4.5]){
     const px=x>3?4.44:1.14;
     box(`mid-window-ct-street-frame-${x}`,px,1.4,26.59,.12,2.8,.14,'#dcc8a5');
   }
-  box('mid-window-ct-street-top',2.79,2.85,26.59,3.42,.14,.14,'#dcc8a5');
+  if(!exhibition)box('mid-window-ct-street-top',2.79,2.85,26.59,3.42,.14,.14,'#dcc8a5');
   // Upper windows stay above the ground-level CT doorway.
   for(const x of [-2.8,0,2.8]){
     box(`mid-window-rear-frame-${x}`,x,4.2,w.maxZ+.14,1.35,1.4,.08,'#dac6a4');
@@ -71,8 +90,11 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder):v
       box(`mid-window-quoin-${sx}-${sz}-${idx}`,qx,y,qz,qw,course,qd,idx%2?'#d9ccb0':'#cdc0a2');
     }
   }
-  // Belt course across the whole Mid facade under the window sill (it was a 1.6 m stub on the east end).
-  box('mid-window-east-belt-course',0,2.66,front,9.04,.14,.16,'#d9ccb0');
+  // The belt course follows the facade but leaves the lowered firing opening clear, meeting its stone reveals.
+  const beltMinX=-4.52,beltMaxX=4.52;
+  const beltWestEnd=w.windowMinX-.125,beltEastStart=w.windowMaxX+.125;
+  box('mid-window-belt-course-west',(beltMinX+beltWestEnd)/2,2.66,front,beltWestEnd-beltMinX,.14,.16,'#d9ccb0');
+  box('mid-window-belt-course-east',(beltEastStart+beltMaxX)/2,2.66,front,beltMaxX-beltEastStart,.14,.16,'#d9ccb0');
   box('mid-window-door-sconce-arm',-1.56,2.56,front-.08,.05,.05,.18,'#3d4541');
   box('mid-window-door-sconce-lantern',-1.56,2.42,front-.16,.14,.2,.14,'#e2b86b');
   box('mid-window-house-plaque',-1.56,1.52,front-.03,.24,.18,.03,'#e8dec2');

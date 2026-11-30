@@ -23,7 +23,7 @@ export function FpsSkillEditor({roster,profiles,onChange,equalized}:{roster:Play
   const [importError,setImportError]=useState('');
   const download=()=>{
     const url=URL.createObjectURL(new Blob([JSON.stringify({format:'hexatrick-fps-skill-lab-v2',profiles},null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='hexatrick-fps-skill-profiles.json';link.click();URL.revokeObjectURL(url);
+    const link=document.createElement('a');link.href=url;link.download='hexafrags-fps-skill-profiles.json';link.click();URL.revokeObjectURL(url);
   };
   return <details className="fps-skill-editor"><summary><span>Edit player abilities</span><small>6 attributes · 1–10 scale</small></summary>
     <p className="fps-skill-editor__intro">Local test profiles are separate from club cards. Six attributes control execution quality. Personality and assignments guide intentions. Changes stay in this browser.</p>

@@ -1,6 +1,6 @@
-> Current Hexatrick deployment: [first-deployment initializer and Supporter runbook](docs/hexatrick-first-deployment-and-supporters-20261109.md), [living-world implementation](docs/hexatrick-living-world-ui-20261109.md), [tactical FPS broadcast architecture](docs/fps-blast-hud-and-proactive-play-20261111.md), and [active handoff](docs/agent-handoff.md).
+> Current Hexafrags deployment: [first-deployment initializer and Supporter runbook](docs/hexatrick-first-deployment-and-supporters-20261109.md), [living-world implementation](docs/hexatrick-living-world-ui-20261109.md), [tactical FPS broadcast architecture](docs/fps-blast-hud-and-proactive-play-20261111.md), and [active handoff](docs/agent-handoff.md).
 
-# hexatrick
+# Hexafrags
 
 A club-management game with scheduled tactical FPS matches, a shared human/bot transfer market, global competitions, and Hexapedia as its public reference. Open the local app at `http://localhost:8088`.
 

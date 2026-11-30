@@ -36,6 +36,8 @@ export interface LiveIntelContact extends FpsPoint {
   key:string;enemyId?:string;observerId:string;source:LiveIntelSource;via?:string;
   observed:number;confidence:number;uncertainty:number;
   weaponHint?:LiveWeaponHint;carryingBomb?:boolean;utilityKind?:string;
+  /** Lawfully observed/called "lit" enemy (significant visible damage dealt by own team). */
+  lit?:boolean;
 }
 export interface LiveIntelMemory {contacts:LiveIntelContact[]}
 export interface LiveIntelBelief extends LiveIntelContact {certainty:number;radius:number;age:number}
@@ -72,6 +74,7 @@ export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContac
       weaponHint:contact.weaponHint??previous.weaponHint,
       carryingBomb:contact.carryingBomb!==undefined?contact.carryingBomb:(contact.source==='sight'?undefined:previous.carryingBomb),
       utilityKind:contact.utilityKind??previous.utilityKind,
+      lit:contact.lit||previous.lit||undefined,
     };
   } else memory.contacts.push({...contact});
   const priority=(c:LiveIntelContact)=>c.confidence*Math.exp(-Math.max(0,now-c.observed)/lifetimes[c.source])*(c.enemyId?2:1);

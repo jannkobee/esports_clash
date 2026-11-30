@@ -1,8 +1,8 @@
 /**
- * The Hexatrick mark: a faceted hexagon holding an italic H whose crossbar is a rising slash, the "trick".
+ * The Hexafrags mark is a faceted hexagon holding an italic H with a rising crossbar.
  * Drawn in currentColor so it takes the theme accent; the facets are tints of the same colour.
  */
-export function HexatrickMark({className=''}: {className?:string}) {
+export function HexafragsMark({className=''}: {className?:string}) {
   return <svg className={className} width="26" height="28" viewBox="0 0 40 44" aria-hidden="true">
     <path d="M20 1.6 37.6 11.8v20.4L20 42.4 2.4 32.2V11.8Z" fill="currentColor" opacity=".12"/>
     <path d="M20 1.6 37.6 11.8 20 22Z" fill="currentColor" opacity=".14"/>

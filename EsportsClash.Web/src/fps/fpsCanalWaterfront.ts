@@ -33,7 +33,20 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
     for(const side of [-1,1])at(`gunwale-${side}`,0,.25,side*.46,length*.8,.08,.09,'#a68c5d');
     for(const dx of [-.7,.65])at(`seat-${dx}`,dx,.19,0,.22,.08,.88,'#a78d60');
     at('bow',length*.42,.24,0,.48,.2,.62,'#3a504a');
-    if(covered)at('canvas',-.35,.42,0,length*.44,.14,.93,'#4f6b7c');
+    if(covered){
+      const canvas=at('canvas',-.35,.42,0,length*.44,.14,.93,'#4f6b7c');
+      canvas.metadata={castShadow:false};
+      if(id==='port-cargo-skiff'){
+        for(const side of [-1,1]){
+          const seam=at(`canvas-seam-${side}`,-.35,.42+.074,side*.22,length*.34,.012,.018,'#72858a');
+          seam.metadata={castShadow:false};
+        }
+        for(const dx of [-.82,.18]){
+          const lash=at(`canvas-lash-${dx}`,dx,.42+.078,0,.024,.015,.9,'#a9956d');
+          lash.metadata={castShadow:false};
+        }
+      }
+    }
   };
 
   // Each side crossing has a short stone arch instead of a broad floating slab.
@@ -111,7 +124,14 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
   boat('port-police-launch',-7,51,6.4,Math.PI/2);
   box('port-police-cabin',-7,-.42,51,1.55,.9,2.2,'#d6ceb6');
   box('port-police-windscreen',-7,.03,49.98,1.22,.48,.04,'#42656b');
+  const launchAntenna=detail(MeshBuilder.CreateCylinder('port-police-radio-antenna',{height:.34,diameter:.022,tessellation:6},scene),'#3d4a46');
+  launchAntenna.position.set(-7.58,.2,50.34);launchAntenna.metadata={castShadow:false};
+  const launchAntennaFoot=box('port-police-radio-antenna-foot',-7.58,.035,50.34,.1,.05,.1,'#9c885e');launchAntennaFoot.metadata={castShadow:false};
   boat('port-cargo-skiff',8,54,7,Math.PI/2,true);
+  for(const x of [-11,11]){
+    const ropeCoil=detail(MeshBuilder.CreateTorus(`port-coiled-rope-${x}`,{diameter:.32,thickness:.055,tessellation:10},scene),'#a58f60');
+    ropeCoil.position.set(x,.155,44);ropeCoil.metadata={castShadow:false};
+  }
   for(const x of [-11,11]){
     post(`port-quay-mooring-${x}`,x,44.65,.65,true);
     box(`port-coiled-rope-base-${x}`,x,.07,44,.5,.14,.5,'#a58f60');
