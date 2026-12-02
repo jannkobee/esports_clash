@@ -11,7 +11,7 @@ const cards=Array.from({length:10},(_,i)=>({id:`routing-${i}`,name:`Route ${i}`,
 function game(exhibitionMap=false){
   const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,createFpsIdentityContext(cards.slice(0,5),cards.slice(5)),{exhibitionMap});
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0,liveElapsed:20,remaining:80});
-  for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,vx:0,vz:0,speed:0,jump:false,jumpY:0,jumpVy:0,nextJump:Infinity,nextPeek:Infinity,
+  for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,vx:0,vz:0,speed:0,jump:false,jumpY:0,jumpVy:0,landRecoveryUntil:Infinity,nextPeek:Infinity,
     target:undefined,contact:undefined,contactAt:-100,damageAt:-100,freezeDelay:0,equipped:'knife',reload:0,stuckFor:0,utilityPreparation:undefined,smokeLineupId:undefined,clearUntil:0,
     objectiveUrgent:false,trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0,brakeAt:undefined,knownSmokes:[],path:[],goal:undefined});
   return sim;
@@ -114,7 +114,9 @@ test('Fontessa exhibitions shorten the raised catwalk and narrow the civic stair
   assert.equal(live.walkable({x:-14.76,z:22.95}),true);
   assert.equal(live.sightline({x:-14.76,z:22.95},{x:-13.5,z:22.95},1.6,1.6),false);
   assert.equal(live.walkable({x:4.55,z:27.48}),true);
-  assert.equal(live.sightline({x:4.55,z:27.48},{x:3,z:27.48},1.6,1.6),false);
+  assert.equal(live.sightline({x:4.55,z:27.48},{x:3,z:27.48},1.6,1.6),true);
+  assert.equal(live.movementSegmentClear({x:3,z:27.48},{x:5.8,z:27.48}),true);
+  assert.ok(live.collisionSolids.every(wall=>!wall.id.startsWith('mid-window-cubby-')));
 });
 
 function travelFrom(sim,from,to,allowShortcuts){
@@ -122,7 +124,7 @@ function travelFrom(sim,from,to,allowShortcuts){
   const path=sim.map.findPath(from,to);
   assert.ok(path.length,JSON.stringify({from,to}));
   Object.assign(p,{...from,hp:100,goal:to,path,vx:0,vz:0,speed:0,crouch:false,wasCrouched:false,
-    jump:false,jumpY:sim.map.terrain.groundHeight(from),jumpVy:0,nextJump:allowShortcuts?0:Infinity});
+    jump:false,jumpY:sim.map.terrain.groundHeight(from),jumpVy:0,landRecoveryUntil:allowShortcuts?0:Infinity});
   const landings=[];
   let frames=0;
   for(;frames<750&&distance(p,to)>.45;frames++){

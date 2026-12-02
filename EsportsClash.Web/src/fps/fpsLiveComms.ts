@@ -164,6 +164,7 @@ export function evaluateMidRoundComms(ctx: {
   allies: readonly LiveCommsActorSummary[];
   assessment: Record<'A' | 'B' | 'Mid', { identified: number; confirmed: number; strength: number; point?: FpsPoint }>;
   clearedLanes: ReadonlySet<'A' | 'B' | 'Mid'>;
+  forecast?: Partial<Record<'A' | 'B' | 'Mid', number>>;
   orderMode: string;
   random: () => number;
 }): LiveMidRoundCommsDecision {
@@ -246,7 +247,11 @@ export function evaluateMidRoundComms(ctx: {
 
   // 3. Quiet lane CT/T flank or space report + IGL coordination reply.
   if (now - state.proposalAt[team] >= 13 && (clearedLanes.has('Mid') || clearedLanes.has(alt))) {
-    const area = clearedLanes.has('Mid') ? 'Mid' : alt;
+    const quiet = (['Mid', alt] as const).filter(area => clearedLanes.has(area));
+    const area = quiet.reduce((best, next) => (ctx.forecast?.[next] ?? 0) < (ctx.forecast?.[best] ?? 0) ? next : best);
+    const crossing = (['A', 'B', 'Mid'] as const).reduce((best, next) =>
+      (ctx.forecast?.[next] ?? 0) > (ctx.forecast?.[best] ?? 0) ? next : best);
+    const crossingEvidence = ctx.forecast?.[crossing] ?? 0;
     const scout = allies.find((a) => a.id !== igl.id && (a.duty === 'lurker' || !a.bomb)) ?? allies[1];
     if (scout) {
       state.lastConversationAt[team] = now;
@@ -256,7 +261,8 @@ export function evaluateMidRoundComms(ctx: {
         actorId: scout.id,
         message: attacking
           ? `${area} is quiet up here — I can hold timing or pinch with you guys.`
-          : `${area} is completely empty — creeping up to pinch their push.`,
+          : `No contact on the last check of ${area}. ${crossingEvidence > .2
+            ? `Watch for a crossing near ${crossing}.` : 'I can cover the connector.'}`,
         replyToName: igl.name,
         intentTag: 'proposal',
       };

@@ -13,6 +13,7 @@ import type { LiveDefensePlay } from './fpsLivePlays.ts';
 import type { FpsPosition } from './fpsPlayerArchitecture.ts';
 import type { FpsRoundDuty } from './fpsRoundResponsibilities.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
+import { evaluateSiteCoverageTradeoff } from './fpsLiveSidePriorities.ts';
 
 export type LiveZoneId =
   | 'A_SITE'
@@ -476,6 +477,7 @@ export function evaluateEmptySpaceExpansion(ctx: {
     forward: number;
     lurking: number;
     initiative: number;
+    aggressiveAwp?: number;
   };
   allies: readonly { id: string; home: 'A' | 'B'; x: number; z: number }[];
   assessment: LiveIntelAssessment;
@@ -483,16 +485,16 @@ export function evaluateEmptySpaceExpansion(ctx: {
   liveElapsed: number;
   remaining: number;
   now: number;
+  /** 0..1 team structural discipline (default 0.65). Higher structure weighs uncovered-site risk more heavily. */
+  teamStructure?: number;
+  /** True when an active IGL rotate/reinforce order targets the opposite site. */
+  otherSiteOrderActive?: boolean;
+  /** Relative importance of covering the planned plant route while teammates check a crossing. */
+  coverageCommitment?: number;
 }): LiveTerritoryAssignment | undefined {
   const { zones, state, actor, allies, assessment, advantage, liveElapsed, remaining, now } = ctx;
-  if (liveElapsed < 9 || remaining <= 24 || actor.hp < 48 || actor.weaponCategory === 'sniper') return undefined;
-  // Lane must be quiet!
-  if (assessment[actor.home].strength >= 0.25) return undefined;
-
   const otherSite: 'A' | 'B' = actor.home === 'A' ? 'B' : 'A';
-  const oppositeBusy = assessment[otherSite].strength >= 0.45 || assessment.Mid.strength >= 0.45;
-  // Track 8 Man-Advantage discipline: when up >= 2 without opposite-site pressure, hold paired crossfires rather than solo wandering.
-  if (advantage >= 2 && !oppositeBusy) return undefined;
+  const outsidePressure = Math.min(1, Math.max(assessment[otherSite].strength, assessment.Mid.strength));
 
   const aliveIds = new Set(allies.map(a => a.id));
   // Prune expired or dead assignments so lane uniqueness checks stay accurate.
@@ -500,7 +502,7 @@ export function evaluateEmptySpaceExpansion(ctx: {
     if (!aliveIds.has(id) || now >= t.until) state.assignments.delete(id);
   }
 
-  // Never send a second solo expander down the same lane, and keep at least one live guard on site unless opposite is genuinely busy.
+  // Physical lane de-duplication: don't body-block two solo expanders down the exact same corridor.
   const laneAlreadyClaimed = Array.from(state.assignments.values()).some(
     t => t.actorId !== actor.id && zones[t.zoneId].area === actor.home && t.until > now,
   );
@@ -510,81 +512,53 @@ export function evaluateEmptySpaceExpansion(ctx: {
   const siteGuardsRemaining = allies.filter(
     a => a.id !== actor.id && a.home === actor.home && !expandingIds.has(a.id),
   ).length;
-  const mobileRole = actor.position === 'CT_ROTATOR' || actor.position === 'CT_FLEX' || actor.duty !== 'anchor';
-  const canLeave =
-    siteGuardsRemaining >= 1 ||
-    (oppositeBusy && allies.length >= 3) ||
-    (mobileRole && (actor.forward + actor.initiative) >= 0.9 && liveElapsed >= 14);
-  if (!canLeave) return undefined;
+  const coverage = evaluateSiteCoverageTradeoff({
+    siteGuardsRemaining,
+    homeStrength: assessment[actor.home].strength,
+    oppositeConfirmed: assessment[otherSite].confirmed,
+    oppositeStrength: assessment[otherSite].strength,
+    midStrength: assessment.Mid.strength,
+    advantage,
+    alliesAlive: allies.length,
+    liveElapsed,
+    remaining,
+    hp: actor.hp,
+    isSniper: actor.weaponCategory === 'sniper',
+    aggressiveAwp: actor.aggressiveAwp,
+    teamStructure: ctx.teamStructure ?? 0.65,
+    actorInitiative: actor.initiative,
+    actorLurking: actor.lurking,
+    actorForward: actor.forward,
+    isAnchor: actor.duty === 'anchor' || actor.position === 'CT_ANCHOR_A' || actor.position === 'CT_ANCHOR_B',
+    otherSiteOrderActive: ctx.otherSiteOrderActive,
+  });
+  if (!coverage.shouldExpand) return undefined;
 
   const fwdId: LiveZoneId = actor.home === 'A' ? 'A_FORWARD' : 'B_FORWARD';
   const deepId: LiveZoneId = actor.home === 'A' ? 'A_DEEP' : 'B_DEEP';
   const fwdRec = state.zones[fwdId];
   const deepRec = state.zones[deepId];
 
-  // Stage 3: forward zone is genuinely cleared and Ts are busy elsewhere (or deep already cleared) -> deep flank wrap behind the execute!
-  if (
-    fwdRec.status === 'cleared' &&
-    (oppositeBusy || deepRec.status === 'cleared') &&
-    deepRec.status !== 'contested' &&
-    (actor.lurking >= 0.35 || actor.initiative >= 0.4 || oppositeBusy)
-  ) {
-    const deepZone = zones[deepId];
-    const targetPoint = deepZone.wrapTarget ?? deepZone.anchor;
-    const task: LiveTerritoryAssignment = {
-      actorId: actor.id,
-      zoneId: deepId,
-      role: 'deep_flank',
-      point: targetPoint,
-      fallback: deepZone.fallback,
-      watch: deepZone.watch,
-      until: now + 22,
-      creep: true,
-      reason: `${actor.home} forward cleared while ${otherSite}/Mid busy — creeping deep flank wrap`,
-    };
-    state.assignments.set(actor.id, task);
-    return task;
-  }
-
-  // Stage 2: forward zone genuinely cleared while lane remains quiet -> push into deep T-side lane to claim full lane control.
-  if (
-    fwdRec.status === 'cleared' &&
-    (deepRec.status === 'unknown' || deepRec.status === 'stale') &&
-    (siteGuardsRemaining >= 1 || oppositeBusy || mobileRole)
-  ) {
-    const deepZone = zones[deepId];
-    const task: LiveTerritoryAssignment = {
-      actorId: actor.id,
-      zoneId: deepId,
-      role: 'info_creep',
-      point: deepZone.anchor,
-      fallback: deepZone.fallback,
-      watch: deepZone.watch,
-      until: now + 18,
-      creep: true,
-      reason: `${actor.home} forward clear — advancing deep into T lane to shrink the map`,
-    };
-    state.assignments.set(actor.id, task);
-    return task;
-  }
-
-  // Stage 1: expand from site -> forward choke if unchecked/stale.
-  if (fwdRec.status === 'unknown' || fwdRec.status === 'stale') {
-    const fwdZone = zones[fwdId];
-    const task: LiveTerritoryAssignment = {
-      actorId: actor.id,
-      zoneId: fwdId,
-      role: 'info_creep',
-      point: fwdZone.anchor,
-      fallback: fwdZone.fallback,
-      watch: fwdZone.watch,
-      until: now + 18,
-      creep: !oppositeBusy,
-      reason: `Quiet ${actor.home} lane — pushing forward to claim info and shrink the map`,
-    };
-    state.assignments.set(actor.id, task);
-    return task;
-  }
-
-  return undefined;
+  const forwardClear=Math.exp(-Math.max(0,now-fwdRec.clearedAt)/14);
+  const deepClear=Math.exp(-Math.max(0,now-deepRec.clearedAt)/14);
+  const forwardThreat=Math.exp(-Math.max(0,now-fwdRec.lastContestedAt)/6);
+  const deepThreat=Math.exp(-Math.max(0,now-deepRec.lastContestedAt)/6);
+  const checkForward=.57-.65*forwardClear-.67*forwardThreat;
+  const checkDeep=.09+.67*forwardClear-.42*deepClear-.34*forwardThreat-.58*deepThreat;
+  const wrap=.02+.39*forwardClear+.32*deepClear+.32*outsidePressure+.13*actor.lurking-.54*forwardThreat-.71*deepThreat;
+  const zoneId=checkForward>=Math.max(checkDeep,wrap)?fwdId:deepId;
+  const wrapping=zoneId===deepId&&wrap>checkDeep;
+  const score=zoneId===fwdId?checkForward:wrapping?wrap:checkDeep;
+  if(score<=(ctx.coverageCommitment??0)*.85)return undefined;
+  const zone=zones[zoneId];
+  const task:LiveTerritoryAssignment={
+    actorId:actor.id,zoneId,role:wrapping?'deep_flank':'info_creep',
+    point:wrapping?zone.wrapTarget??zone.anchor:zone.anchor,fallback:zone.fallback,watch:zone.watch,
+    until:now+(wrapping?22:18),creep:zoneId===deepId||outsidePressure<.45,
+    reason:wrapping?`${actor.home} lane coverage frees a flank toward ${otherSite}/Mid`
+      :zoneId===deepId?`Check deeper beyond the cleared ${actor.home} approach`
+      :`Check the quiet ${actor.home} approach for fresh information`,
+  };
+  state.assignments.set(actor.id,task);
+  return task;
 }

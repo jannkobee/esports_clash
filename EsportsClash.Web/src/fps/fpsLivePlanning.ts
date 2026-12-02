@@ -2,7 +2,7 @@ import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { distance, FONTESSA_MAP_RUNTIME, LIVE_FPS_MAP, LIVE_TACTICAL } from './fpsLiveMap.ts';
-import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
+import type { LiveMapRuntime, LiveRouteExposure } from './fpsLiveMapTypes.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 
 export interface LiveRoutePlan {
@@ -51,26 +51,31 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
  // view of the bomb) would otherwise always win and the planter would never leave it.
  // Include complementary off-angles when a standard post-plant spot was recently died in.
  const adaptOffAngle=cheeky||recentDeathPoints.some(d=>runtime.definition.tactical[site].postPlant.some(p=>distance(d,p)<4.8));
- const allCandidates=[...runtime.definition.tactical[site].postPlant,...(adaptOffAngle?extras:[]),from].map(p=>runtime.safePoint(p));
+ const includeFrom=distance(from,bomb)<=22;
+ const allCandidates=[...runtime.definition.tactical[site].postPlant,...(adaptOffAngle?extras:[]),...(includeFrom?[from]:[])].map(p=>runtime.safePoint(p));
  const offDevice=allCandidates.filter(p=>distance(p,bomb)>=LIVE_POST_PLANT_OFF_DEVICE);
  const candidates=offDevice.length?offDevice:allCandidates;
  const route=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime);
  const bombWatched=occupied.some(a=>distance(a,bomb)<24&&runtime.sightline(a,bomb));
- const scored=candidates.filter(p=>Number.isFinite(route(p).seconds)&&route(p).seconds<12&&runtime.sightline(p,watch,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(watch)+1.55)&&distance(p,bomb)<24).map(point=>{
+ const maxRouteSec=distance(from,bomb)>22?24:12;
+ const scored=candidates.filter(p=>Number.isFinite(route(p).seconds)&&route(p).seconds<maxRouteSec&&runtime.sightline(p,watch,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(watch)+1.55)&&distance(p,bomb)<24).map(point=>{
   const spacing=occupied.reduce((n,a)=>n+Math.max(0,3-distance(a,point))*12,0);
-  // Prefer crossfire separation over stacking parallel angles with an occupying teammate.
+  // Prefer tradeable crossfire separation (4.5-15 m from an ally) over stacking (<3 m) or splitting across the map (>18 m).
   const crossfireBonus=occupied.reduce((best,a)=>{
    const d=distance(a,point);if(d<3.5||d>26)return best;
    const ax=watch.x-a.x,az=watch.z-a.z,px=watch.x-point.x,pz=watch.z-point.z;
    const denom=Math.hypot(ax,az)*Math.hypot(px,pz);if(denom<.1)return best;
    const cos=(ax*px+az*pz)/denom;
-   return Math.max(best,cos<.78?1-Math.abs(cos+.1)*.5:0);
+   const angleGain=cos<.78?1-Math.abs(cos+.1)*.5:0;
+   const tradeRangeBonus=d>=4.5&&d<=15?.45:0;
+   return Math.max(best,angleGain+tradeRangeBonus);
   },0);
+  const isolationPenalty=occupied.length>0&&Math.min(...occupied.map(a=>distance(a,point)))>18?2.2:0;
   const exposed=evidence.reduce((n,b)=>n+(runtime.sightline(b,point)?b.certainty:0),0);
   const bombPenalty=runtime.sightline(point,bomb)?0:(bombWatched?2.2:5);
   // Anti-repeat memory: avoid post-plant positions where this player recently died.
   const deathPenalty=recentDeathPoints.filter(d=>distance(d,point)<4.8).length*(5.2+quality*2.0);
-  return {point,score:route(point).seconds*.7+spacing+exposed*quality*9+bombPenalty+deathPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
+  return {point,score:route(point).seconds*.7+spacing+isolationPenalty+exposed*quality*9+bombPenalty+deathPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
  }).sort((a,b)=>a.score-b.score);
  let point=scored[0]?.point;
  const repeatDeath=!!point&&recentDeathPoints.some(d=>distance(d,point!)<4.8);
@@ -130,8 +135,11 @@ export function selectClutchIsolationPoint(
   return { point: best.point, watch: best.watch, isolatedCount: best.isolatedCount };
 }
 
-/** A decision-local cache. Inputs are static geometry and this actor's own evidence. */
-export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelBelief[]=[],caution=0,heatAt?:(point:FpsPoint)=>number,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME) {
+/**
+ * A decision-local cache. Inputs are static geometry and this actor's own evidence. Planners of one decision that have
+ * the same beliefs, caution and heat may pass one `shared`: the sight checks are most of what a cautious search costs.
+ */
+export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelBelief[]=[],caution=0,heatAt?:(point:FpsPoint)=>number,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,shared?:LiveRouteExposure) {
   const origin:FpsPoint={x:from.x,z:from.z,level:from.level},cache=new Map<string,LiveRoutePlan>();
   const threats=beliefs.filter(b=>b.certainty>.35&&b.radius<16);
   const searchThreats=caution>0?threats:[];
@@ -140,7 +148,7 @@ export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelB
   let pathsFrom:((destination:FpsPoint)=>FpsPoint[])|undefined,queries=0;
   const pathTo=(destination:FpsPoint)=>{
     if(!searchThreats.length&&!heatAt&&queries++===0)return runtime.findPath(origin,destination);
-    pathsFrom??=runtime.findPathsFrom(origin,searchThreats,caution,heatAt);
+    pathsFrom??=runtime.findPathsFrom(origin,searchThreats,caution,heatAt,shared);
     return pathsFrom(destination);
   };
   return (destination:FpsPoint):LiveRoutePlan=>{
@@ -210,13 +218,20 @@ export function liveRouteEvidenceKey(beliefs:readonly LiveIntelBelief[]):string 
 export function planLiveBombEscape(from:FpsPoint,bomb:FpsPoint,slot=0,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LiveRoutePlan&{point:FpsPoint}|undefined {
  if(distance(from,bomb)>=LIVE_C4_RULES.safeDistance)return {point:{...from},path:[],distance:0,seconds:0,exposure:0};
  const baseEscapes:FpsPoint[]=runtime.id==='fontessa'
-  ?[{x:-32,z:40},{x:-14,z:40},{x:18,z:40},{x:32,z:40},{x:-32,z:-12},{x:32,z:-12},{x:0,z:-21}]
-  :[runtime.definition.spawns.attackers,runtime.definition.spawns.defenders,runtime.definition.tactical.mid.approach,runtime.definition.tactical.mid.control,...runtime.definition.tactical.A.staging,...runtime.definition.tactical.B.staging];
- const candidates=[...baseEscapes,
-  ...Array.from({length:12},(_,i)=>({x:bomb.x+Math.sin(i*Math.PI/6)*18.5,z:bomb.z+Math.cos(i*Math.PI/6)*18.5}))]
-  .map(p=>runtime.safePoint(p)).filter((p,i,all)=>distance(p,bomb)>=LIVE_C4_RULES.safeDistance&&distance(p,from)<(runtime.id==='fontessa'?45:65)&&all.findIndex(q=>distance(p,q)<.2)===i)
+  ?[{x:-32,z:40},{x:-14,z:40},{x:18,z:40},{x:32,z:40},{x:-20,z:-16},{x:20,z:-16},{x:-32,z:-16},{x:32,z:-16},{x:-20,z:-24},{x:20,z:-24},{x:0,z:-26},{x:-30,z:-26},{x:30,z:-26}]
+  :[runtime.definition.spawns.attackers,runtime.definition.spawns.defenders,runtime.definition.sites.A,runtime.definition.sites.B,runtime.definition.tactical.mid.approach,runtime.definition.tactical.mid.control,...runtime.definition.tactical.A.staging,...runtime.definition.tactical.B.staging,...runtime.definition.tactical.A.holds,...runtime.definition.tactical.B.holds];
+ const ringPts:FpsPoint[]=[];
+ for(const r of [LIVE_C4_RULES.safeDistance+1.2,LIVE_C4_RULES.safeDistance+6.5]){
+  for(let i=0;i<12;i++)ringPts.push({x:bomb.x+Math.sin(i*Math.PI/6)*r,z:bomb.z+Math.cos(i*Math.PI/6)*r});
+ }
+ const candidates=[...baseEscapes,...ringPts]
+  .map(p=>runtime.safePoint(p)).filter((p,i,all)=>distance(p,bomb)>=LIVE_C4_RULES.safeDistance&&distance(p,from)<(runtime.id==='fontessa'?64:86)&&all.findIndex(q=>distance(p,q)<.5)===i)
   .sort((a,b)=>distance(from,a)-distance(from,b));
  const route=createLiveRoutePlanner(from,undefined,0,undefined,runtime),plans=candidates.slice(0,6).map(point=>({point,...route(point)})).filter(p=>Number.isFinite(p.seconds));
- plans.sort((a,b)=>(a.seconds+.12*a.path.length)-(b.seconds+.12*b.path.length)||distance(a.point,{x:from.x+(slot%2?1:-1),z:from.z})-distance(b.point,{x:from.x+(slot%2?1:-1),z:from.z}));
+ plans.sort((a,b)=>{
+  const spreadA=distance(a.point,{x:from.x+(slot%2?1.2:-1.2),z:from.z+(slot%3-1)*.8})*.04;
+  const spreadB=distance(b.point,{x:from.x+(slot%2?1.2:-1.2),z:from.z+(slot%3-1)*.8})*.04;
+  return (a.seconds+.12*a.path.length+spreadA)-(b.seconds+.12*b.path.length+spreadB);
+ });
  const best=plans[0];return best?{...best,seconds:best.seconds+.6+best.path.length*.1}:undefined;
 }

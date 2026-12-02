@@ -54,22 +54,22 @@ export interface GaitParams {
 }
 
 /** `forward` and `lateral` are the travel direction in the pelvis frame (unit vector). */
-export function operativeGaitParams(speed: number, crouch: number, forward: number, lateral: number): GaitParams {
+export function operativeGaitParams(speed: number, crouch: number, forward: number, lateral: number, stair = 0): GaitParams {
   const run = RUN(speed) * (1 - crouch);
   const fwd = Math.max(0, forward), back = Math.max(0, -forward), side = Math.abs(lateral);
   const total = Math.max(1e-4, fwd + back + side);
   const byDir = (f: number, b: number, s: number) => (f * fwd + b * back + s * side) / total;
-  const stride = Math.max(0.34, STRIDE(speed) * byDir(1, 0.84, 0.88) * mix(1, 0.80, crouch));
+  const stride = Math.max(0.34, STRIDE(speed) * byDir(1, 0.84, 0.81) * mix(1, 0.80, crouch) * mix(1, .76, stair));
   const reach = byDir(mix(0.73, 0.67, run), 0.60, 0.56) * mix(1, 0.78, crouch);
-  const duty = clamp(Math.min(mix(DUTY(speed), 0.64, crouch), reach / stride), 0.24, 0.74);
+  const duty = clamp(Math.min(mix(mix(DUTY(speed), 0.64, crouch), .55, stair * .62), reach / stride), 0.24, 0.74);
   return {
     stride,
     duty,
     stance: stride * duty,
     bias: byDir(mix(-0.075, -0.115, run), 0.05, 0) * (1 - crouch) + 0.05 * crouch * (forward < 0 ? 0.4 : 1),
-    strike: byDir(mix(-0.30, -0.10, run), 0.26, -0.04) * mix(1, 0.45, crouch),
-    toeOff: byDir(mix(0.82, 1.10, run), -0.20, 0.34) * mix(1, 0.42, crouch),
-    lift: byDir(mix(0.075, 0.20, run), 0.07, mix(0.075, 0.11, run)) * mix(1, 0.75, crouch),
+    strike: byDir(mix(-0.30, -0.10, run), 0.26, -0.04) * mix(1, 0.45, crouch) * (1 - stair),
+    toeOff: byDir(mix(0.69, 0.91, run), -0.17, 0.27) * mix(1, 0.42, crouch) * mix(1, .30, stair),
+    lift: byDir(mix(0.067, 0.167, run), 0.064, mix(0.061, 0.098, run)) * mix(1, 0.75, crouch) + stair * .075,
     run,
     crouch,
     width: mix(mix(0.095, 0.070, run), 0.125, Math.max(crouch, side / total * 0.5)),
@@ -153,6 +153,7 @@ export interface OperativeFeetState {
   velX: number; velZ: number;
   speed: number;
   moving: boolean;
+  stair: number;
   /** Left-foot cycle position, 0..1. */
   phase: number;
   /** How far the pelvis must sink for both feet to reach (stairs, long steps); smoothed. */
@@ -169,6 +170,7 @@ export interface OperativeFeetInput {
   crouch: number;
   time: number;
   teleported?: boolean;
+  stairs?: boolean;
   /** Floor height under a landing spot; defaults to the player's floor. */
   floorAt?: (x: number, z: number) => number;
 }
@@ -179,7 +181,7 @@ const newFoot = (): OperativeFoot => ({
 });
 export function createOperativeFeet(): OperativeFeetState {
   return {
-    initialized: false, time: 0, x: 0, z: 0, velX: 0, velZ: 0, speed: 0, moving: false, phase: 0, drop: 0,
+    initialized: false, time: 0, x: 0, z: 0, velX: 0, velZ: 0, speed: 0, moving: false, stair: 0, phase: 0, drop: 0,
     params: operativeGaitParams(0, 0, 1, 0), feet: [newFoot(), newFoot()],
   };
 }
@@ -191,7 +193,7 @@ const standing = (foot: 0 | 1, crouch: number): readonly [number, number, number
 
 const floorUnder = (input: OperativeFeetInput, x: number, z: number, foot?: OperativeFoot): number => {
   // A landing spot drifts a little every frame of the swing; look the terrain up only when it has really moved.
-  if (foot && Math.abs(foot.floorX - x) < 0.04 && Math.abs(foot.floorZ - z) < 0.04) {
+  if (foot && !input.stairs && Math.abs(foot.floorX - x) < 0.04 && Math.abs(foot.floorZ - z) < 0.04) {
     return Math.abs(foot.floor - input.floorY) <= 0.36 ? foot.floor : input.floorY;
   }
   const floor = input.floorAt?.(x, z) ?? input.floorY;
@@ -199,6 +201,16 @@ const floorUnder = (input: OperativeFeetInput, x: number, z: number, foot?: Oper
   // A ledge or a wall top is not a step.
   return Math.abs(floor - input.floorY) <= 0.36 ? floor : input.floorY;
 };
+
+/** Keep the full sole clear when a boot straddles two treads. */
+function stairBootFloor(input: OperativeFeetInput, x: number, z: number, yaw: number): number {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  return Math.max(
+    floorUnder(input, x, z),
+    floorUnder(input, x + fx * GAIT_FOOT.toe, z + fz * GAIT_FOOT.toe),
+    floorUnder(input, x + fx * GAIT_FOOT.heel, z + fz * GAIT_FOOT.heel),
+  );
+}
 
 /**
  * Advances both feet. A planted foot never moves until it lifts; a swinging foot travels to where the body will be.
@@ -214,11 +226,13 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
     state.x = input.x; state.z = input.z;
     state.velX = state.velZ = state.speed = state.drop = 0;
     state.moving = false;
+    state.stair = input.stairs ? 1 : 0;
+    state.phase = 0;
     state.feet.forEach((foot, i) => {
       const [right, forward, out, pitch] = standing(i as 0 | 1, input.crouch);
       [foot.x, foot.z] = spot(right, forward);
-      foot.y = floorUnder(input, foot.x, foot.z);
-      foot.yaw = input.feetYaw + out; foot.pitch = pitch; foot.lift = 0; foot.swinging = false; foot.u = 0;
+      foot.y = input.stairs ? stairBootFloor(input, foot.x, foot.z, input.feetYaw + out) : floorUnder(input, foot.x, foot.z);
+      foot.yaw = input.feetYaw + out; foot.pitch = input.stairs ? 0 : pitch; foot.lift = 0; foot.swinging = false; foot.u = 0; foot.rest = false;
     });
     return;
   }
@@ -235,14 +249,15 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
   state.moving = state.speed > (wasMoving ? 0.30 : 0.45);
   const dirX = state.speed > 0.05 ? state.velX / state.speed : sin, dirZ = state.speed > 0.05 ? state.velZ / state.speed : cos;
   const forward = dirX * sin + dirZ * cos, lateral = dirX * cos - dirZ * sin;
-  const p = state.params = operativeGaitParams(state.speed, input.crouch, forward, lateral);
+  state.stair = mix(state.stair, input.stairs ? 1 : 0, 1 - Math.exp(-dt * 15));
+  const p = state.params = operativeGaitParams(state.speed, input.crouch, forward, lateral, state.stair);
 
   if (state.moving) {
     if (!wasMoving) {
       // Lead off with whichever foot is free, else the one trailing along the travel direction.
       const behind = (foot: OperativeFoot) => (foot.x - input.x) * dirX + (foot.z - input.z) * dirZ;
       const free = state.feet.findIndex((foot) => foot.swinging);
-      const first = free >= 0 ? free : behind(state.feet[0]) <= behind(state.feet[1]) ? 0 : 1;
+      const first = free >= 0 ? free : Math.abs(lateral) > .72 ? (lateral > 0 ? 1 : 0) : behind(state.feet[0]) <= behind(state.feet[1]) ? 0 : 1;
       const swung = free >= 0 ? state.feet[first].u * (1 - p.duty) * 0.8 : 0;
       state.phase = frac(p.duty + 1e-4 + swung - first * 0.5);
       for (const foot of state.feet) {
@@ -279,14 +294,15 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
         const left = foot.timed ? Math.max(0, 1 - foot.u) * 0.16 * state.speed : (foot.u >= 1 ? -phase : 1 - phase) * p.stride;
         const ahead = foot.timed ? p.bias + p.stance * 0.25 : p.bias + p.stance * 0.5;
         const toX = neutralX + dirX * (left + ahead), toZ = neutralZ + dirZ * (left + ahead);
-        settleSwing(foot, input, toX, toZ, input.feetYaw + side * 0.07, p, dt);
+        settleSwing(foot, other, side, input, toX, toZ, input.feetYaw + side * 0.07, p, dt);
         if (!foot.swinging) foot.rest = phase >= p.duty;
       } else {
         foot.lift = 0;
         foot.pitch = gaitFootPitch(Math.min(phase, p.duty), p);
       }
     } else {
-      const [right, ahead, out, pitch] = standing(i as 0 | 1, input.crouch);
+      const [right, ahead, out, restPitch] = standing(i as 0 | 1, input.crouch);
+      const pitch = restPitch * (1 - state.stair);
       const [toX, toZ] = spot(right, ahead);
       const yaw = input.feetYaw + out;
       if (!foot.swinging) {
@@ -301,7 +317,7 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
       if (foot.swinging) {
         foot.timed = true;
         foot.u += dt / mix(0.21, 0.27, input.crouch);
-        settleSwing(foot, input, toX, toZ, yaw, { ...p, strike: pitch, toeOff: 0.22, lift: mix(0.055, 0.04, input.crouch), run: 0 }, dt);
+        settleSwing(foot, other, side, input, toX, toZ, yaw, { ...p, strike: pitch, toeOff: 0.22, lift: mix(0.055, 0.04, input.crouch), run: 0 }, dt);
       }
     }
   });
@@ -310,24 +326,35 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
 /** A foot is a limb, not a cursor: when the landing spot jumps (a reversal, a stop) it follows at a bounded speed. */
 const FOOT_SPEED = 11;
 
-function settleSwing(foot: OperativeFoot, input: OperativeFeetInput, toX: number, toZ: number, yaw: number, p: GaitParams, dt: number): void {
+function settleSwing(foot: OperativeFoot, other: OperativeFoot, side: number, input: OperativeFeetInput, toX: number, toZ: number, yaw: number, p: GaitParams, dt: number): void {
   const u = clamp(foot.u, 0, 1), e = swingEase(u);
-  const moveX = mix(foot.fromX, toX, e) - foot.x, moveZ = mix(foot.fromZ, toZ, e) - foot.z;
+  const rightX = Math.cos(input.feetYaw) * side, rightZ = -Math.sin(input.feetYaw) * side;
+  const targetX = mix(foot.fromX, toX, e), targetZ = mix(foot.fromZ, toZ, e);
+  // A lateral step opens or closes the stance. A planted foot keeps its contact.
+  const separation = (targetX - other.x) * rightX + (targetZ - other.z) * rightZ;
+  const correction = Math.max(0, mix(.10, .14, p.crouch) - separation);
+  const moveX = targetX + correction * rightX - foot.x, moveZ = targetZ + correction * rightZ - foot.z;
   const scale = Math.min(1, (FOOT_SPEED * dt) / Math.max(1e-6, Math.hypot(moveX, moveZ)));
   foot.x += moveX * scale;
   foot.z += moveZ * scale;
   if (foot.u >= 1) {
     foot.swinging = false; foot.timed = false; foot.u = 0;
-    foot.y = floorUnder(input, foot.x, foot.z, foot); foot.yaw = yaw; foot.lift = 0; foot.pitch = p.strike;
+    foot.y = input.stairs ? stairBootFloor(input, foot.x, foot.z, yaw) : floorUnder(input, foot.x, foot.z);
+    foot.yaw = yaw; foot.lift = 0; foot.pitch = p.strike;
     return;
   }
-  const toY = floorUnder(input, toX, toZ, foot);
+  const toY = input.stairs ? stairBootFloor(input, toX, toZ, yaw) : floorUnder(input, toX, toZ, foot);
   // Clear a step before moving over it.
   foot.y = mix(foot.fromY, toY, toY > foot.fromY ? smooth(u * 1.7) : smooth((u - 0.25) / 0.75));
   foot.yaw = foot.fromYaw + wrapGaitAngle(yaw - foot.fromYaw) * smooth(u);
   foot.lift = gaitSwingLift(u, p) + Math.abs(toY - foot.fromY) * 0.25 * Math.sin(Math.PI * u);
   const swing = gaitFootPitch(p.duty + (1 - p.duty) * u, p);
   foot.pitch = mix(foot.fromPitch, swing, smooth(u / 0.25));
+  if (input.stairs) {
+    // The boot can pass over a higher riser than its landing tread on a turn or reversal.
+    const floor = stairBootFloor(input, foot.x, foot.z, foot.yaw);
+    foot.lift = Math.max(foot.lift, floor - foot.y + .014);
+  }
 }
 
 /** Ankle of a foot in the world, after its pitch about heel or ball and its swing lift. */

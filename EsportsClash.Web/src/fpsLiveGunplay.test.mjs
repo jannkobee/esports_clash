@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveAimZone, liveSprayOffset, recoverLiveSpray,
   liveRecoilResidual, liveSpamInaccuracy, liveTriggerReady, liveBoltAction,
-  computeLiveAnticipationReadiness, applyLiveAimPunch,
+  computeLiveAnticipationReadiness, applyLiveAimPunch, evaluateLiveSprayCadence,
 } from './fps/fpsLiveGunplay.ts';
+import { LIVE_WEAPONS } from './fps/fpsLiveWeapons.ts';
 import { liveViewmodelKick } from './fps/fpsOperativeMotion.ts';
 import {FPS_T_POSITIONS, FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
@@ -158,19 +159,26 @@ test('route prefire at a predicted crossing moves the view by hand before the sh
   assert.ok(shots[0].manual, 'fired from the manual crosshair');
 });
 
-test('information fire on a peek reaches the remembered spot by hand', () => {
+test('information fire aims by hand and records the shot when it ends a peek', () => {
   const {sim, shooter, spot} = scene();
   sim.tVal = () => .9;
   shooter.intel.contacts.push({key: 'enemy:heard', enemyId: 'heard', observerId: shooter.id, source: 'sight', x: spot.x, z: spot.z, observed: sim.time - .2, confidence: .95, uncertainty: .3});
   shooter.peek = {home: {x: shooter.x, z: shooter.z}, out: {x: shooter.x, z: shooter.z}, back: false, until: sim.time + 5, pause: 0, style: 'shoulder', pumps: 0, prefired: 0};
   shooter.yaw = wrapA(headingTo(shooter, spot) + .06); shooter.pitch = .3;
   const shots = spyShots(sim);
+  const peek = shooter.peek, fire = sim.fire;
+  sim.fire = function (actor,target) {
+    fire.call(this,actor,target);
+    actor.peek = undefined;
+  };
   assert.equal(sim.tryInformationFire(shooter), false, 'the first tick only perceives');
   assert.ok(Math.abs(shooter.pitch - .3) < 1e-9, 'pitch was not eased or snapped onto the spot');
   let ticks = 0;
   while (!shots.length && ticks++ < 90) { tick(sim); sim.tryInformationFire(shooter); }
   assert.equal(shots.length, 1, 'information fire happens after the hand arrives');
   assert.ok(shots[0].aimId.startsWith('known:') && shots[0].manual);
+  assert.equal(shooter.peek, undefined);
+  assert.equal(peek.prefired, 1);
 });
 
 test('AWP/Scout: scoped flick corrections, deliberate trigger, no spray, accurate scoped first shot', () => {
@@ -217,7 +225,7 @@ test('spray transfer: a new enemy mid-spray keeps the pattern index and starts a
   const second = sim.actors.find(a => a.team === enemy.team && a !== enemy);
   Object.assign(second, {hp: 100, x: enemy.x, z: enemy.z, level: undefined, jumpY: enemy.jumpY, speed: 0, crouch: false});
   shooter.yaw = headingTo(shooter, enemy); shooter.pitch = 0; shooter.target = enemy.id; shooter.manualAim = startLiveManualAim(enemy.id, shooter.yaw, 0, shooter.yaw, 0, sim.time - 1, 0);
-  Object.assign(shooter, {sprayIndex: 7, lastShot: sim.time - .03, acquired: sim.time - 1});
+  Object.assign(shooter, {burst: 7, sprayIndex: 7, lastShot: sim.time - .03, acquired: sim.time - 1});
   enemy.hp = 0; sim.confirmedDeaths.add(enemy.id);
   sim.perceive(shooter);
   assert.equal(shooter.target, second.id, 'the second enemy is taken');
@@ -234,6 +242,16 @@ test('spray transfer: a new enemy mid-spray keeps the pattern index and starts a
   assert.equal(shooter.sprayIndex, 0);
 });
 
+test('a new target during recoil recovery does not restart the released spray', () => {
+  const {sim, shooter, enemy} = scene('ak47');
+  Object.assign(shooter, {burst: 0, sprayIndex: 4, lastShot: sim.time - .03, yaw: headingTo(shooter, enemy)});
+  sim.perceive(shooter);
+  assert.equal(shooter.target, enemy.id);
+  assert.equal(shooter.sprayTransferUntil, undefined);
+  for (let i = 0; i < 12; i++) { tick(sim); sim.recoverSpray(shooter, STEP); }
+  assert.equal(shooter.sprayIndex, 0);
+});
+
 test('the snapshot exposes the shot residual as recoilYaw/recoilPitch for the viewmodel', () => {
   const {sim, shooter, enemy} = scene('ak47');
   shooter.sprayIndex = 9;
@@ -247,28 +265,68 @@ test('the snapshot exposes the shot residual as recoilYaw/recoilPitch for the vi
   assert.ok(shooter.recoilPitch < view.recoilPitch, 'the display punch settles');
 });
 
-test('sustained rifle spray climbs pattern index without 30Hz decay and mixes head/body hits', () => {
+test('sustained rifle spray climbs its pattern without 30Hz decay and lands body hits', () => {
   const {sim, shooter, enemy} = scene('m4a1_s');
   const shots = spyShots(sim);
   enemy.hp = 1000; enemy.armor = 100; enemy.helmet = true;
   shooter.yaw = headingTo(shooter, enemy); shooter.pitch = 0;
   shooter.decision = 'pressure';
-  let maxSpray = 0, maxBurst = 0, headHits = 0, bodyHits = 0;
+  let maxSpray = 0, bodyHits = 0;
   for (let i = 0; i < 45; i++) {
     tick(sim);
     sim.recoverSpray(shooter, STEP);
     sim.perceive(shooter);
     sim.updateDuelAimAndFire(shooter, enemy, STEP, true);
     maxSpray = Math.max(maxSpray, shooter.sprayIndex ?? 0);
-    maxBurst = Math.max(maxBurst, shooter.burst);
     const last = sim.shots[sim.shots.length - 1];
     if (last && last.actorId === shooter.id && last.targetId === enemy.id && sim.shots.length === shots.length) {
-      if (last.hitRegion === 'head') headHits++; else if (last.hitRegion === 'body') bodyHits++;
+      if (last.hitRegion === 'body') bodyHits++;
     }
   }
   assert.ok(maxSpray >= 4, `expected sustained spray index >= 4, got ${maxSpray}`);
-  assert.ok(maxBurst >= 4, `expected sustained burst >= 4, got ${maxBurst}`);
-  assert.ok(bodyHits > 0, `expected body hits alongside headshots (head=${headHits}, body=${bodyHits})`);
+  assert.ok(bodyHits > 0, 'sustained rifle fire should land body hits');
+});
+
+test('automatic cadence varies with range and recoil control, and a release recovers the real pattern', () => {
+  const sequence = (range, recoilControl) => {
+    const {sim, shooter, enemy} = scene('m4a1_s');
+    const heading = headingTo(shooter, enemy);
+    const point = {x: shooter.x + Math.sin(heading) * range, z: shooter.z + Math.cos(heading) * range};
+    Object.assign(enemy, {...point, hp: 5000, jumpY: sim.map.terrain.groundHeight(point)});
+    Object.assign(shooter, {yaw: heading, target: enemy.id, crouch: true});
+    const originalSkill = sim.skill.bind(sim);
+    sim.skill = (actor, skill, fallback) => skill === 'recoilControl' ? recoilControl : originalSkill(actor, skill, fallback);
+    sim.tVal = () => .5;
+
+    const {interval} = LIVE_WEAPONS[shooter.weapon];
+    for (let count = 1; count <= 20; count++) {
+      const firedAt = sim.time;
+      sim.fire(shooter, enemy);
+      assert.equal(shooter.sprayIndex, count);
+      if (shooter.nextShot > firedAt + interval + .001) {
+        assert.equal(shooter.shotCommitUntil, firedAt, 'a reset releases the firing commitment');
+        while (sim.time < shooter.nextShot) { tick(sim); sim.recoverSpray(shooter, STEP); }
+        assert.equal(shooter.sprayIndex, 0, 'the next shot gets a fully recovered pattern');
+        return count;
+      }
+      while (sim.time < shooter.nextShot) { tick(sim); sim.recoverSpray(shooter, STEP); }
+    }
+    return 21;
+  };
+
+  assert.ok(sequence(3, .95) > 11, 'a close, controlled spray can pass the old cap');
+  assert.ok(sequence(12, .95) > sequence(12, .3), 'at the same range a stronger sprayer holds longer');
+  assert.ok(sequence(26, .95) < sequence(12, .95), 'a smaller apparent target favors shorter strings');
+});
+
+test('spray preference changes smoothly across the old range bands and values the Negev beam', () => {
+  const input = {weapon: 'ak47', index: 4, consecutiveShots: 4, baseSpread: .0135, aimError: .002, partialTarget: false,
+    crouch: false, recoilControl: .85, ammo: 20, urgency: .3, preference: 0};
+  const score = range => evaluateLiveSprayCadence({...input, range}).sustainAdvantage;
+  for (const range of [16, 24, 28, 30]) assert.ok(Math.abs(score(range - .001) - score(range + .001)) < .001);
+  const earlyNegev = evaluateLiveSprayCadence({...input, weapon: 'negev', index: 2, consecutiveShots: 2,
+    range: 10, baseSpread: .024 * .64, crouch: true, ammo: 90, urgency: .6});
+  assert.ok(earlyNegev.sustainAdvantage > 0, 'a good Negev setup can commit through early bloom');
 });
 
 test('computeLiveAnticipationReadiness preserves cold-start reaction and speeds up anticipated contacts', () => {

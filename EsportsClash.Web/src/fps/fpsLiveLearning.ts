@@ -3,7 +3,7 @@ import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsPrimaryRole } from './fpsIdentity.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { FONTESSA_MAP_RUNTIME, LIVE_ACTOR_RADIUS, distance } from './fpsLiveMap.ts';
-import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
+import type { LiveMapRuntime, LiveRouteExposure } from './fpsLiveMapTypes.ts';
 import { createLiveRoutePlanner, LIVE_PLANT_RULES } from './fpsLivePlanning.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
@@ -97,7 +97,8 @@ function ahead(from:FpsPoint,path:readonly FpsPoint[],metres:number):FpsPoint {
 /** Candidate generation sees static geometry, allies and the actor's own bounded
  * beliefs. No world-opponent list or hidden positions enter the learner. */
 export function liveNavigationChoices(c:FpsNavigationContext,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):FpsNavigationChoice[] {
-  const routeTo=createLiveRoutePlanner(c.actor,c.beliefs,c.caution,undefined,runtime),direct=routeTo(c.goal);
+  const sight:LiveRouteExposure={};
+  const routeTo=createLiveRoutePlanner(c.actor,c.beliefs,c.caution,undefined,runtime,sight),direct=routeTo(c.goal);
   if(!Number.isFinite(direct.distance)||direct.distance<3)return [];
   const goalDistance=c.caution>0?createLiveRoutePlanner(c.actor,undefined,0,undefined,runtime)(c.goal).distance:direct.distance;
   const front=ahead(c.actor,direct.path,6),dx=front.x-c.actor.x,dz=front.z-c.actor.z,len=Math.hypot(dx,dz)||1;
@@ -117,7 +118,7 @@ export function liveNavigationChoices(c:FpsNavigationContext,runtime:LiveMapRunt
     // Local alternatives are directly reachable steps. Crossing a wall is not a
     // local action; the existing route gets the actor to the next opening first.
     if(i>0&&runtime.movementSolidsAt(c.actor,point,LIVE_ACTOR_RADIUS+.08).some(w=>segmentHitsWall(c.actor,point,w,LIVE_ACTOR_RADIUS+.08)))continue;
-    const prefix=routeTo(point),suffix=createLiveRoutePlanner(point,c.beliefs,c.caution,undefined,runtime)(c.goal);
+    const prefix=routeTo(point),suffix=createLiveRoutePlanner(point,c.beliefs,c.caution,undefined,runtime,sight)(c.goal);
     if(!Number.isFinite(prefix.distance+suffix.distance))continue;
     const exposure=bounded(prefix.exposure/12,0,1),crowd=bounded(c.allies.filter(a=>distance(a,point)<3).length/3,0,1);
     const support=bounded(c.allies.filter(a=>distance(a,point)>=3&&distance(a,point)<9).length/3,0,1);

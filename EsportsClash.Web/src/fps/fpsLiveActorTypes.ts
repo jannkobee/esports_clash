@@ -41,7 +41,7 @@ export interface LivePlayer extends FpsPoint {
   callout: string; intent: string; skills: LiveSkills; exertion: number;
   impact: LiveImpact;
   speed: number; stance: LiveStance; crouch: boolean;
-  jump?: boolean; jumpY?: number; jumpVy?: number; groundY?: number; radioAt?: number; radioMessage?: string; recoilYaw?: number; recoilPitch?: number;
+  jump?: boolean; jumpY?: number; jumpVy?: number; groundY?: number; radioAt?: number; radioMessage?: string; recoilYaw?: number; recoilPitch?: number; sprayIndex?: number; spreadEstimate?: number;
   equipped: LiveEquippedWeapon; weaponReady: number; lastSwing: number;
   primaryWeapon?: LiveWeapon; secondaryWeapon?: LiveWeapon; secondaryAmmo?: number; secondaryReserve?: number; meleeWeapon?: 'knife';
   scopeState?: 'hip' | 'raising' | 'scoped' | 'lowering' | 'cycling'; scopeLevel?: number; scopeUntil?: number; plantStyle?: string;
@@ -69,7 +69,8 @@ export interface LiveActor extends LivePlayer {
   reportAt: number; stuckFor: number; watchPoint?: FpsPoint;
   engagementShots: number; engagementDamaged: boolean; openingAttempted: boolean;
   vx: number; vz: number; nextFootstep: number; nextAudioFootstep: number; stillSince: number; wasCrouched: boolean; nextPeek: number; peek?: { home: FpsPoint; out: FpsPoint; back: boolean; until: number; pause: number; style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake'; pumps: number; prefired: number };
-  jump: boolean; jumpY: number; jumpVy: number; nextJump: number; jumpQueued: boolean; jumpChain: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
+  jump: boolean; jumpY: number; jumpVy: number; lastBotJumpAt?: number; jumpConfidence?: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
+  lastJumpSpot?: { from: FpsPoint; watch: FpsPoint; at: number };
   cleared: Set<string>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
   crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
@@ -152,6 +153,13 @@ export interface LiveActor extends LivePlayer {
   territoryTask?: LiveTerritoryAssignment;
   flankTiming?: LiveFlankTimingState;
   punishWindow?: LivePunishWindow;
+  /** Deterministic per-bot CS2 mouse sensitivity (eDPI, ~560..1520) and normalized factor (`edpi / 880`). */
+  mouseEdpi?: number;
+  mouseSensFactor?: number;
+  /** Anchored aim direction during an active spray so bots do not magnetically track targets mid-spray. */
+  sprayAnchor?: FpsPoint & { yaw: number; pitch: number; at: number };
+  /** Per-spray human recoil-pull calibration bias sampled once at spray onset. */
+  sprayBias?: { pitchScale: number; yawScale: number; yawLag: number };
 }
 
 import type { LivePlayerProReview } from './fpsLiveProEvaluator.ts';
@@ -215,7 +223,7 @@ export interface LiveEvent {
 export interface LiveShot { id: number; time: number; actorId: string; weapon: LiveWeapon; from: FpsPoint; to: FpsPoint; fromY: number; toY: number; team: FpsTeamId; targetId?: string; hitRegion?: 'head' | 'body' }
 export interface LiveSmoke extends FpsPoint { id: number; startedAt: number; expires: number; radius: number; y: number; disturbedUntil?: number; disturbance?: number; blastUntil?: number }
 export interface LiveFire extends FpsPoint { id: number; ownerId: string; team: FpsTeamId; startedAt: number; expires: number; nextDamageAt: number; radius: number }
-export interface LiveBlast extends FpsPoint { id: number; startedAt: number; endsAt: number; radius: number }
+export interface LiveBlast extends FpsPoint { id: number; startedAt: number; endsAt: number; radius: number; kind?: 'he' | 'c4' }
 export interface LiveBloodMark extends FpsPoint { id: number; startedAt: number; region: 'head' | 'body'; radius: number }
 export interface LiveTeamPlan { buy: LiveBuyMode; buyReason: string; style: LiveAttackStyle | 'defense'; phase: LiveAttackPhase | 'hold'; site?: 'A' | 'B'; information: string; forces?: { allies: number; enemies: number } }
 export interface LiveFireCue { id: number; playerId: string; at: number; bearing: number; kind: 'hit' | 'near-miss'; strength: number }

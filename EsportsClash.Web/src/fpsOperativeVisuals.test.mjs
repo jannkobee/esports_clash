@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Color3, FreeCamera, Mesh, NullEngine, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
+import { Color3, FreeCamera, NullEngine, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
 import {
   CT_OPERATIVE_STYLES,
   OPERATIVE_FACE_TRAITS,
   T_OPERATIVE_STYLES,
   resolveOperativeStyle,
-  resolveOperativeVariantIndex,
 } from './fps/fpsOperativeDesign.ts';
 import { FpsBroadcastAudio } from './fps/fpsBroadcastAudio.ts';
 import {
@@ -103,60 +102,14 @@ function makeBasePlayer(force, id) {
   };
 }
 
-test('all 5 CT and 5 T operative variants are visually distinct, grounded, and bounded in mesh budget', () => {
-  assert.equal(CT_OPERATIVE_STYLES.length, 5);
-  assert.equal(T_OPERATIVE_STYLES.length, 5);
-  assert.equal(new Set(CT_OPERATIVE_STYLES.map((s) => s.code)).size, 5);
-  assert.equal(new Set(T_OPERATIVE_STYLES.map((s) => s.code)).size, 5);
-  assert.equal(new Set(CT_OPERATIVE_STYLES.map((s) => s.headgear)).size, 5);
-  assert.equal(new Set(T_OPERATIVE_STYLES.map((s) => s.headgear)).size, 5);
-  assert.equal(new Set(CT_OPERATIVE_STYLES.map((s) => s.fabric)).size, 5);
-  assert.equal(new Set(T_OPERATIVE_STYLES.map((s) => s.fabric)).size, 5);
-
-  const f = createSceneFixture();
-  try {
-    for (const force of ['ct', 't']) {
-      for (let variant = 0; variant < 5; variant++) {
-        const id = `op-${force}-${variant}`;
-        const op = createTacticalOperativeMesh(force, id, f.scene, f.getMat, variant);
-        const expected = resolveOperativeStyle(force, id, variant);
-        assert.equal(op.variantIndex, resolveOperativeVariantIndex(force, id, variant));
-        assert.equal(op.variantStyle?.code, expected.code);
-
-        const children = op.root.getChildMeshes();
-        const kit = children.filter((m) => m.name.includes(`-${force}-kit-`));
-        const pivots = new Set([
-          op.spine, op.headPivot, op.leftArmPivot, op.rightArmPivot,
-          op.leftElbowPivot, op.rightElbowPivot, op.leftLegPivot,
-          op.rightLegPivot, op.leftKneePivot, op.rightKneePivot,
-        ]);
-
-        assert.ok(children.length < 75, `${expected.code} should stay under 75 meshes (got ${children.length})`);
-        assert.ok(kit.length > 8, `${expected.code} should have > 8 kit groups (got ${kit.length})`);
-        assert.ok(kit.some((m) => m.parent === op.headPivot), `${expected.code} must attach merged headgear to headPivot`);
-
-        for (const suffix of ['torso', 'head', 'arm-l', 'arm-r', 'forearm-l', 'forearm-r', 'leg-l', 'leg-r', 'shin-l', 'shin-r', 'boot-l', 'boot-r']) {
-          assert.ok(children.some((m) => m.name === `${id}-${suffix}`), `${expected.code} missing core limb ${suffix}`);
-        }
-
-        const forearmL = children.find((m) => m.name === `${id}-forearm-l`);
-        assert.equal(forearmL?.material, f.getMat(expected.sleeveRolled ? expected.skin : expected.fabric));
-
-        const fullBalaclava = expected.headgear === 'fast-nvg' || expected.headgear === 'gign-shield' || expected.headgear === 'swat-cap';
-        assert.equal(op.head.material, f.getMat(fullBalaclava ? expected.eyePatchColor : expected.skin));
-
-        for (const mesh of kit) {
-          assert.equal(mesh.isPickable, false);
-          assert.equal(mesh.receiveShadows, true);
-          assert.ok(pivots.has(mesh.parent));
-          const positions = mesh instanceof Mesh ? mesh.getVerticesData(VertexBuffer.PositionKind) : undefined;
-          assert.ok(positions && positions.length > 0 && positions.every(Number.isFinite));
-        }
-      }
-    }
-  } finally {
-    f.dispose();
-  }
+test('handling anchors contain no legacy CT or T body geometry',()=>{
+  const f=createSceneFixture();
+  try{for(const force of ['ct','t']){
+    const op=createTacticalOperativeMesh(force,`anchors-${force}`,f.scene,f.getMat,0);
+    assert.equal(op.root.getChildMeshes().filter(m=>m.isEnabled()).length,0);
+    assert.equal(op.root.getChildMeshes().length,5,'Only the reload magazine and four carried utilities are meshes');
+    assert.ok(op.root.getChildTransformNodes().length>=10);
+  }}finally{f.dispose();}
 });
 
 test('first-person viewmodels reflect operative sleeve roll, fingerless gloves, and fabric palette', () => {
@@ -308,9 +261,6 @@ test('Fontessa operatives use 1 CT and 1 T outfit with varied facial traits and 
     assert.equal(new Set(ctStyles.map((s) => s.face?.code)).size, 5, '5 distinct facial profiles across CT squad');
     assert.equal(new Set(tStyles.map((s) => s.face?.code)).size, 5, '5 distinct facial profiles across T squad');
 
-    const ctHeads = ctIds.map((id, i) => createTacticalOperativeMesh('ct', id, f.scene, f.getMat, i).head.scaling.clone());
-    assert.ok(new Set(ctHeads.map((s) => `${s.x.toFixed(4)}:${s.y.toFixed(4)}`)).size >= 4, 'head proportions vary across look-alikes');
-
     // Other maps can still select all 5 CT and 5 T unit styles explicitly via mapStyleSlot
     assert.equal(new Set([0, 1, 2, 3, 4].map((slot) => resolveOperativeStyle('ct', 'm', 0, slot).code)).size, 5);
     assert.equal(new Set([0, 1, 2, 3, 4].map((slot) => resolveOperativeStyle('t', 'm', 0, slot).code)).size, 5);
@@ -412,6 +362,42 @@ test('CS2 steady walk keeps upper torso and firearms level with anatomical knee 
   }
 });
 
+test('supplied gunshot samples replace only their matching weapons and retain spatial cues', async (t) => {
+  const audio = new FpsBroadcastAudio();
+  const context = {
+    currentTime: 10,
+    state: 'running',
+    decodeAudioData: async data => ({ url: new TextDecoder().decode(data), duration: 2 }),
+  };
+  t.mock.method(globalThis, 'fetch', async url => new Response(url, { status: url === '/audio/footsteps.mp3' ? 404 : 200 }));
+  const played = [];
+  let synthesized = 0;
+  Object.assign(audio, {
+    context,
+    playBufferSlice: (_, buffer, when, offset, duration, pan, gain) => played.push({ url: buffer.url, when, offset, duration, pan, gain }),
+    playNoiseBurst: () => { synthesized++; },
+    playTone: () => {},
+  });
+  const shot = (weapon, x) => audio.play({ kind: 'gunshot', weapon, x, z: 0 }, { x: 0, z: 0, yaw: 0 });
+  shot('ak47', 0);
+  assert.ok(synthesized > 0, 'AK stays audible while the sample is loading');
+  await audio.loadAudioSamples(context);
+  const fallbackBefore = synthesized;
+  shot('ak47', 0);
+  shot('m4a1_s', -6);
+  shot('deagle', 6);
+  shot('ak47', 30);
+  assert.deepEqual(played.map(({ url }) => url), ['/audio/ak.mp3', '/audio/m4.mp3', '/audio/deagle.mp3', '/audio/ak.mp3']);
+  assert.ok(played.every(({ when, offset }) => when === 10 && offset > 0), 'each shot cues its trimmed sample immediately');
+  assert.ok(played[0].offset + played[0].duration <= .14, 'one AK cue ends before the recorded follow-up shot');
+  assert.deepEqual(played.map(({ pan }) => pan), [0, -1, 1, 1]);
+  assert.ok(played[3].gain < played[0].gain, 'the same shot gets quieter at a distance');
+  assert.equal(synthesized, fallbackBefore, 'the sample replaces the corresponding synthesized shot');
+  shot('usp_s', 0);
+  assert.equal(played.length, 4);
+  assert.ok(synthesized > fallbackBefore);
+});
+
 test('HE grenade detonation audio is synthesized separately from the C4 bomb explosion sample', () => {
   const audio = new FpsBroadcastAudio();
   const playedBuffers = [];
@@ -488,60 +474,7 @@ test('rig grenades follow the inventory: none carried, none shown; the one in ha
   }
 });
 
-test('anatomically sculpted 3D human operatives mirror asymmetric limbs, sculpt front/back torso and facial skull contours', () => {
-  const f = createSceneFixture();
-  try {
-    const op = createTacticalOperativeMesh('ct', 'anat-ct', f.scene, f.getMat, 1);
-    const meshes = op.root.getChildMeshes();
-    const posOf = (mesh) => Array.from(mesh.getVerticesData(VertexBuffer.PositionKind));
 
-    // 1. Torso front (+z chest) differs from back (-z scapulae / spine)
-    const torsoPts = posOf(op.torso);
-    let frontMaxZ = 0, backMinZ = 0;
-    for (let i = 0; i < torsoPts.length; i += 3) {
-      frontMaxZ = Math.max(frontMaxZ, torsoPts[i + 2]);
-      backMinZ = Math.min(backMinZ, torsoPts[i + 2]);
-    }
-    assert.ok(frontMaxZ > Math.abs(backMinZ) + 0.008, `pectoral projection (+z=${frontMaxZ.toFixed(4)}) exceeds back (${backMinZ.toFixed(4)})`);
-
-    // 2. Left and right thighs & combat boots mirror medial/lateral 3D asymmetry
-    const leftThigh = posOf(op.leftLeg), rightThigh = posOf(op.rightLeg);
-    let leftMinX = Infinity, leftMaxX = -Infinity, rightMinX = Infinity, rightMaxX = -Infinity;
-    for (let i = 0; i < rightThigh.length; i += 3) {
-      leftMinX = Math.min(leftMinX, leftThigh[i]);
-      leftMaxX = Math.max(leftMaxX, leftThigh[i]);
-      rightMinX = Math.min(rightMinX, rightThigh[i]);
-      rightMaxX = Math.max(rightMaxX, rightThigh[i]);
-    }
-    assert.ok(Math.abs(leftMinX + rightMaxX) < 1e-4 && Math.abs(leftMaxX + rightMinX) < 1e-4, 'mirrored thigh extents are exact X reflections');
-    assert.ok(Math.abs(rightMaxX - Math.abs(rightMinX)) > 0.002, 'thigh has 3D outer/inner muscle asymmetry');
-
-    const bootL = meshes.find((m) => m.name === 'anat-ct-boot-l');
-    const bootR = meshes.find((m) => m.name === 'anat-ct-boot-r');
-    assert.ok(bootL && bootR);
-    const bootLPts = posOf(bootL), bootRPts = posOf(bootR);
-    let asymDiff = 0;
-    for (let i = 0; i < bootRPts.length; i += 3) asymDiff = Math.max(asymDiff, Math.abs(bootLPts[i] - bootRPts[i]));
-    assert.ok(asymDiff > 0.004, 'left/right combat boots sculpt asymmetric medial toe sweeps');
-
-    // 3. Head skull sculpts brow/cheek/chin projection (+z) differently from occiput/nape (-z)
-    const headPts = posOf(op.head);
-    let headFrontZ = 0, headBackZ = 0;
-    for (let i = 0; i < headPts.length; i += 3) {
-      headFrontZ = Math.max(headFrontZ, headPts[i + 2]);
-      headBackZ = Math.min(headBackZ, headPts[i + 2]);
-    }
-    assert.ok(Math.abs(headFrontZ - Math.abs(headBackZ)) > 0.003, 'head features asymmetric anterior face vs posterior skull');
-
-    // 4. SAS gas-mask CT variant builds thigh harness & sculpted respirator within mesh budget
-    const sas = createTacticalOperativeMesh('ct', 'anat-sas', f.scene, f.getMat, 0);
-    assert.equal(sas.variantStyle?.code, 'sas-fast');
-    assert.ok(sas.root.getChildMeshes().length < 75, 'SAS gas-mask kit stays within mesh budget');
-    assert.ok(sas.headPivot.getChildMeshes().some((m) => m.isEnabled()), 'SAS head pivot carries merged respirator parts');
-  } finally {
-    f.dispose();
-  }
-});
 
 test('1st-person POV viewmodels use sculpted cylindrical forearms, contoured hands, and beveled AK/M4 receivers', () => {
   const f = createSceneFixture();

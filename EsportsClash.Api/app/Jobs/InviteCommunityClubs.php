@@ -8,7 +8,7 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 class InviteCommunityClubs implements ShouldQueue,ShouldBeUniqueUntilProcessing {
     use Queueable;
-    public int $tries=3;public int $timeout=45;public int $uniqueFor=120;
+    public int $tries=3;public int $timeout=45;public int $uniqueFor=900;
     public function __construct(public int $weekId){}
     public function uniqueId():string{return (string)$this->weekId;}
     public function middleware():array{return [(new WithoutOverlapping('community-invites:'.$this->weekId))->releaseAfter(10)->expireAfter(60)];}

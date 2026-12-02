@@ -27,7 +27,7 @@ import type {
   LiveElevationDrop,
   LiveJumpablePerch,
   LiveMapDefinition,
-  LiveMapRuntime,
+  LiveMapRuntime, LiveRouteExposure,
   LiveRadialShape,
   LiveSolid,
   LiveWallIntersection,
@@ -552,7 +552,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
    * `findPath`'s consistent A*; endpoint snapping and path smoothing are shared with it.
    */
   const findPathsFrom = (
-    from: FpsPoint, threats: readonly FpsPoint[] = [], caution = 0, heatAt?: (point: FpsPoint) => number,
+    from: FpsPoint, threats: readonly FpsPoint[] = [], caution = 0, heatAt?: (point: FpsPoint) => number, shared?: LiveRouteExposure,
   ): ((destination: FpsPoint) => FpsPoint[]) => {
     const fromHasMargin = walkable(from);
     const departureClear = departureCheck(from, fromHasMargin);
@@ -562,7 +562,8 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     const parent = new Int32Array(nodes.length).fill(-1);
     const cost = new Float64Array(nodes.length).fill(Infinity);
     const settled = new Uint8Array(nodes.length);
-    const exposure = new Float64Array(nodes.length).fill(-1);
+    const exposure = shared?.values ?? new Float64Array(nodes.length).fill(-1);
+    if (shared) shared.values = exposure;
     const heapNode: number[] = [], heapScore: number[] = [];
     const less = (i: number, j: number) => heapScore[i] < heapScore[j] || (heapScore[i] === heapScore[j] && heapNode[i] < heapNode[j]);
     const swap = (i: number, j: number) => {
@@ -1312,10 +1313,6 @@ const exhibitionSolids = [
     exhibitionSolid(`mid-window-ct-door-jamb-${i}`, (minX + maxX) / 2, entrance.z, maxX - minX, .24, 5.4, '#ba8068', 0, 'brick')),
   exhibitionSolid('mid-window-ct-door-header', (entrance.minX + entrance.maxX) / 2, entrance.z,
     entrance.maxX - entrance.minX, .24, 5.4, '#ba8068', entrance.topY, 'brick'),
-  exhibitionSolid('mid-window-cubby-back', 4.99, 26.63, 1.02, .26, 2.34, '#ba8068', 0, 'brick'),
-  exhibitionSolid('mid-window-cubby-divider', 3.72, 27.23, .24, 1.22, 2.34, '#ba8068', 0, 'brick'),
-  exhibitionSolid('mid-window-cubby-return', 5.38, 27.23, .24, 1.22, 2.34, '#ba8068', 0, 'brick'),
-  exhibitionSolid('mid-window-cubby-lintel', 4.55, 27.23, 1.9, 1.22, 2.5, '#bfae93', 2.34),
   ...[
     [20.9, stairRail.minZ, 2.65], [stairRail.minZ, stairRail.maxZ, stairRail.topY], [stairRail.maxZ, 26.5, 2.65],
   ].map(([minZ, maxZ, height], i) =>
@@ -1356,7 +1353,7 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
     ],
     nav: {
       ...FONTESSA_MAP_DEFINITION.nav,
-      fineNodes: [...fontessaFineNodes, { x: 2.78, z: 26.5 }, { x: 2.78, z: 27.5 }, { x: 4.55, z: 27.53 },
+      fineNodes: [...fontessaFineNodes, { x: 2.78, z: 26.5 }, { x: 2.78, z: 27.5 },
         { x: -15.5, z: 24.32 }, { x: -14.7, z: 24.32 }, { x: -14.76, z: 22.95 },
         ...Array.from({ length: 8 }, (_, step) => ({ x: 32, z: marketGallery.southStairsZ - .6 + step }))],
     },

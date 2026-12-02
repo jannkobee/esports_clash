@@ -1,3 +1,4 @@
+import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
@@ -15,6 +16,50 @@ function deterministicUnitHash(text: string): number {
     h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   }
   return ((h >>> 0) % 10000) / 10000;
+}
+
+export interface LiveCoverageMate extends FpsPoint {
+  id: string;
+  yaw?: number;
+  goal?: FpsPoint;
+  watchPoint?: FpsPoint;
+  tradeFor?: string;
+}
+
+/** Current bodies and planned positions both take space. A linked trade can share a lane at an offset. */
+export function scoreLiveTeamCoverage(
+  point: FpsPoint, watch: FpsPoint, mates: readonly LiveCoverageMate[], tradeFor?: string,
+  canSee?: (from: FpsPoint, to: FpsPoint) => boolean,
+) {
+  const headingToLane = heading(point, watch);
+  let crowding = 0, redundancy = 0, crossfire = 0, trade = 0;
+  for (const mate of mates) {
+    const position = mate.goal ?? mate, gap = distance(point, position);
+    const nowGap = distance(point, mate);
+    const sameFloor = (a: FpsPoint, b: FpsPoint) => (a.level ?? 'street') === (b.level ?? 'street') ? 1 : .18;
+    const overlap = (range: number) => Math.max(0, 1 - range / 5.5) ** 1.35;
+    const paired = mate.id === tradeFor;
+    const stack = Math.max(overlap(nowGap) * sameFloor(mate, point) * .88, overlap(gap) * sameFloor(position, point));
+    crowding += stack * (paired ? .55 + .45 * Math.exp(-gap / 1.3) : 1);
+    const mateHeading = mate.watchPoint && distance(position, mate.watchPoint) > .5
+      ? heading(position, mate.watchPoint) : mate.yaw;
+    const towardLane = heading(position, watch);
+    const aimOnLane = mateHeading === undefined ? .55 : Math.max(0, Math.cos(mateHeading - towardLane)) ** 4;
+    const similar = Math.max(0, Math.cos(headingToLane - towardLane));
+    const duplicates = (mate.watchPoint ? Math.exp(-distance(watch, mate.watchPoint) / 9) : .5)
+      * similar ** 5 * Math.exp(-gap / 19) * aimOnLane * sameFloor(position, point);
+    redundancy += duplicates * (paired ? .45 : 1);
+    const separation = Math.acos(clamp(Math.cos(headingToLane - towardLane), -1, 1)) * 180 / Math.PI;
+    const offset = Math.exp(-Math.pow((separation - 82) / 38, 2));
+    const spacing = (1 - Math.exp(-gap / 4)) * Math.exp(-gap / 23);
+    const geometry = aimOnLane * (canSee && aimOnLane * spacing > .025 && !canSee(position, watch) ? 0 : 1);
+    crossfire = Math.max(crossfire, offset * spacing * geometry);
+    // Reward clean 5.5–11.5 m tradeable support (outside <4 m clustering) even when watching complementary angles.
+    const tradeRing = Math.exp(-Math.pow((gap - 7.5) / 5.2, 2)) * (1 - Math.exp(-gap / 2.8)) * sameFloor(position, point);
+    const tradeSupport = Math.max(geometry, 0.42 * Math.max(0.2, offset));
+    trade = Math.max(trade, tradeRing * tradeSupport * (paired ? 1 : .78));
+  }
+  return { crowding, redundancy, crossfire, trade };
 }
 
 export interface PeripheralNoticeObserver extends FpsPoint {
@@ -145,14 +190,7 @@ export interface SmartDefenseHoldContext {
   round: number;
   holds: readonly FpsPoint[];
   entries: readonly FpsPoint[];
-  mates: readonly {
-    id: string;
-    slot: number;
-    x: number;
-    z: number;
-    goal?: FpsPoint;
-    watchPoint?: FpsPoint;
-  }[];
+  mates: readonly (LiveCoverageMate & { slot: number })[];
   claimedHolds?: readonly FpsPoint[];
   beliefs?: readonly LiveIntelBelief[];
   patterns?: readonly FpsOpponentPattern[];
@@ -201,19 +239,8 @@ export function selectSmartDefenseHold(
 
     const isCurrentGoal =
       !!actor.currentGoal && distance(actor.currentGoal, hold) < 0.75;
-    const crowdedByMate = mates.some(
-      m =>
-        m.id !== actor.id &&
-        ((m.goal && distance(m.goal, hold) < 3.5 && (!isCurrentGoal || m.slot < actor.slot)) ||
-          (!m.goal && distance(m, hold) < 2.8 && (!isCurrentGoal || m.slot < actor.slot))),
-    );
-    const crowdedByClaim = claimedHolds.some(c => distance(c, hold) < 3.5 && !isCurrentGoal);
-
-    if (crowdedByMate || crowdedByClaim) {
-      score -= 8.0;
-    } else if (isCurrentGoal) {
-      score += 0.65;
-    }
+    if (isCurrentGoal) score += .45;
+    score -= claimedHolds.reduce((penalty, c) => Math.max(penalty, Math.max(0, 1 - distance(c, hold) / 5.5)), 0);
 
     const holdEyeY = runtime.terrain.groundHeight(hold) + 1.58;
     const visibleEntries = entries.filter(e =>
@@ -247,33 +274,15 @@ export function selectSmartDefenseHold(
     }
 
     const cfWeight = traits.crossfirePreference * 0.6 + traits.teamUnderstanding * 0.4;
-    let bestCrossfire = 0;
-    for (const mate of mates) {
-      if (mate.id === actor.id) continue;
-      const matePos = mate.goal ?? mate;
-      const pairDist = distance(hold, matePos);
-      if (pairDist < 3.5 || pairDist > 26) continue;
-      const mateEyeY = runtime.terrain.groundHeight(matePos) + 1.58;
-      for (const entry of visibleEntries) {
-        const entryEyeY = runtime.terrain.groundHeight(entry) + 1.58;
-        if (!runtime.sightline(matePos, entry, mateEyeY, entryEyeY)) continue;
-        const hx = entry.x - hold.x;
-        const hz = entry.z - hold.z;
-        const mx = entry.x - matePos.x;
-        const mz = entry.z - matePos.z;
-        const denom = Math.hypot(hx, hz) * Math.hypot(mx, mz);
-        if (denom < 0.1) continue;
-        const cos = (hx * mx + hz * mz) / denom;
-        if (cos < 0.72) {
-          const separation = clamp((0.72 - cos) / 0.85, 0.3, 1);
-          // Favor tighter tradeable crossfire distances (<=18m) so site partners can immediately refrag.
-          const tradeProximity = pairDist <= 16 ? 1.18 : pairDist <= 20 ? 1.05 : 0.92;
-          const bonus = 1.05 * (0.35 + 0.65 * cfWeight) * separation * tradeProximity;
-          if (bonus > bestCrossfire) bestCrossfire = bonus;
-        }
-      }
+    const peers = mates.filter(m => m.id !== actor.id);
+    const availableWatches = visibleEntries.length ? visibleEntries : [entries[0] ?? hold];
+    let bestCoverage = -Infinity;
+    for (const watch of availableWatches) {
+      const coverage = scoreLiveTeamCoverage(hold, watch, peers);
+      bestCoverage = Math.max(bestCoverage, coverage.crossfire * (.75 + .95 * cfWeight) + coverage.trade * .82
+        - coverage.crowding * 2.5 - coverage.redundancy * .6);
     }
-    score += bestCrossfire;
+    score += bestCoverage;
 
     const forwardUnit =
       defendForwardSign < 0 ? (maxZ - hold.z) / spanZ : (hold.z - minZ) / spanZ;
@@ -545,7 +554,7 @@ export interface RetakeCohesionTraits {
 
 export interface RetakeCohesionContext {
   actor: FpsPoint & { id: string; slot: number; kit?: boolean };
-  allies: readonly (FpsPoint & { id: string; slot: number; kit?: boolean })[];
+  allies: readonly (FpsPoint & { id: string; slot: number; kit?: boolean; weaponReady?: number; reload?: number })[];
   defuserId?: string;
   /** Travel plus remaining interaction time of the elected defender. */
   defuseSeconds?: number;
@@ -577,16 +586,24 @@ export function evaluateRetakeCohesion(
 
   const defuseNeeded = context.defuseSeconds ?? (allies.some(a => a.kit) ? 5 : 10);
   const slack = bomb.remaining - defuseNeeded;
-  if (slack <= 9.5 || distance(actor, bomb) >= 19) {
-    return { shouldStage: false };
-  }
-
-  const readyNearSite = allies.filter(a => distance(a, bomb) < 19).length;
-  const rotatingAllies = allies.some(a => {
+  const actorDist = distance(actor, bomb);
+  const travel=(from:FpsPoint,to:FpsPoint)=>runtime.pathLength(from,to)/LIVE_RUN_SPEED;
+  const actorEta=travel(actor,bomb);
+  if(!Number.isFinite(actorEta))return {shouldStage:false};
+  const support=allies.filter(a=>a.id!==actor.id).map(a=>({a,eta:travel(a,bomb),
+    ready:Math.exp(-Math.max(0,a.weaponReady??0)-Math.max(0,a.reload??0))})).filter(m=>Number.isFinite(m.eta));
+  const arrivalSupport=support.reduce((sum,m)=>sum+m.ready*Math.exp(-Math.abs(m.eta-actorEta)/2.5),0);
+  const catchup=support.reduce((best,m)=>Math.min(best,Math.max(0,m.eta-actorEta)),Infinity);
+  const waitValue=Number.isFinite(catchup)?Math.exp(-catchup/4)*clamp((slack-actorEta-catchup-2)/8,0,1):0;
+  const readyNearSite = allies.filter(a => distance(a, bomb) < 22).length;
+  const nearestMateDist = allies
+    .filter(a => a.id !== actor.id)
+    .reduce((best, a) => Math.min(best, distance(actor, a)), Infinity);
+  const rotatingCount = allies.filter(a => {
     const d = distance(a, bomb);
-    return a.id !== actor.id && d >= 19 && d < 42;
-  });
-  const wantedGroup = allies.length >= 4 ? 3 : 2;
+    return a.id !== actor.id && d > actorDist + 2 && d >= 18 && d < 58;
+  }).length;
+  if (rotatingCount === 0) return { shouldStage: false };
 
   const traits: RetakeCohesionTraits = {
     teamCoordination: clamp(context.traits?.teamCoordination ?? 0.5, 0, 1),
@@ -597,18 +614,34 @@ export function evaluateRetakeCohesion(
     retakeCommitment: clamp(context.traits?.retakeCommitment ?? 0.5, 0, 1),
   };
 
-  const maxWaitSlack = clamp(
-    16.5 -
-      (traits.teamStructure * 2.5 +
-        traits.teamCoordination * 2.0 +
-        traits.callerRegroupPreference * 2.0 +
-        traits.playDiscipline * 2.0 -
-        traits.soloInitiative * 3.0),
-    10.0,
-    18.0,
-  );
+  // Continuous Stage-for-Group vs. Breach-Now score driven by clock slack, teammate proximity, and identity.
+  const slackComfort = clamp((slack - 8.5) / 14, -1.2, 1.35);
+  const groupNeed = clamp((Math.min(3, allies.length) - readyNearSite) / 2, 0, 1);
+  const isolatedNeed = nearestMateDist > 13 && catchup <= 7.5 ? clamp((nearestMateDist - 12) / 10, 0, 1) * clamp((slack - 8) / 8, 0, 1) : 0;
+  const aloneNeed = readyNearSite <= 1 && catchup <= 7.5 ? clamp((slack - 8.5) / 8, 0, 1) * (1 - Math.min(1, arrivalSupport)) : 0;
+  const inStagingBand = clamp((26 - actorDist) / 14, -1.2, 1);
+  const cohesionDrive =
+    traits.teamStructure * 0.35 +
+    traits.teamCoordination * 0.3 +
+    traits.callerRegroupPreference * 0.25 +
+    traits.playDiscipline * 0.3;
 
-  if (readyNearSite < wantedGroup && rotatingAllies && slack > maxWaitSlack) {
+  const stageScore =
+    slackComfort * 0.95 +
+    groupNeed * (0.48 + cohesionDrive * 0.98) +
+    Math.max(aloneNeed, isolatedNeed) * (0.36 + cohesionDrive * 0.88) +
+    inStagingBand * 0.65 +
+    Math.min(0.45, rotatingCount * 0.22) + waitValue * (0.26 + cohesionDrive) - arrivalSupport * .55;
+
+  const breachScore =
+    ((readyNearSite <= 1 || nearestMateDist > 13.5) && slack > 9.5 && arrivalSupport < 0.50 && cohesionDrive >= 0.4 ? 0.88 : 1.15) +
+    traits.soloInitiative * 1.15 +
+    (1 - traits.playDiscipline) * 0.35 +
+    clamp((11 - slack) / 6, 0, 2.2) +
+    clamp((actorDist - 24) / 9, 0, 1.8) +
+    (readyNearSite >= Math.min(3, allies.length) && nearestMateDist <= 13 ? 1.0 : 0);
+
+  if (stageScore > breachScore) {
     const nearAllies = allies
       .filter(a => distance(a, bomb) < 24)
       .sort((a, b) => a.slot - b.slot || a.id.localeCompare(b.id));

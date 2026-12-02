@@ -14,7 +14,7 @@ class LockClubFixture implements ShouldQueue, ShouldBeUniqueUntilProcessing
 {
     use Queueable;
 
-    public int $uniqueFor = 120;
+    public int $uniqueFor = 900;
 
     public function __construct(public int $fixtureId) {}
 

@@ -16,10 +16,133 @@
 - **Trim both layers of a revised floor.** Update decorative paving and render-only slabs with the terrain, and check a point on the old footprint so the removed surface cannot remain visible.
 - **Check HUD overlay anchors at narrow widths.** Test the toolbar with a real mobile viewport. Setting both top and bottom on an absolute toolbar can stretch it over the map.
 - **Give visible trim distinct faces.** Leave a break in the plinth at each door and let a coping replace the top of a wall instead of drawing both at the same height.
+- **Mount first-person weapons to the rendered camera.** Apply handling animation in camera space. The camera already includes local look and aim recoil.
 - **Measure what the player sees.** "Visible", "straight" and "touching" need a test from the player's eye. Triggers judged visible in renders were hidden on nine of eighteen guns.
+- **Check thrown equipment after release.** The trajectory of the palm can pass a world-space check while the empty hand falls below the first-person frame. Test the drawn palm during follow-through.
+- **Measure both sides of an animation transition.** Refresh Babylon world matrices and track the posed hand and prop on adjacent frames across action phases.
+- **Measure boots against the tread under the sole.** Check heel and toe at a riser, and check left and right boot spacing through a strafe reversal.
+- **Release held utility on the projectile's display clock.** Use the projectile timestamp and the same render time in both camera views so held and flying props never overlap.
+- **Keep the last preparation pose until the cast starts.** The current snapshot can report a throw before the interpolated display clock reaches it.
+- **Pan gunshots from mono buffers.** A stereo panner can sum the original channels at hard pan. Verify left and right peak levels with the decoded recordings.
+- **Break the code to test the test.** A contact test passed with the hand moved 16 cm, because it measured the point the code aims at. Measure the drawn geometry, and confirm each new test fails on a deliberate break.
+- **Nothing is built during play.** Meshes made while a match runs are the main cause of lag. Sculpt through `sculptParts`, prepare ahead in stages, and keep hidden meshes away from Babylon.
+- **Measure lag on a quiet machine with a used browser profile.** A simulation thread was proposed from step times taken while Docker was starving the machine; on a quiet one 0.1% of steps are slow, not 2%.
+- **A symptom is not a cause.** A draw clock stuck after rounds was reported as a knife re-drawn every tick, because the code looked that way. Count the calls before naming a cause.
 - **Test with what the caller passes.** AUTO's third person passed its test without a preview, which the broadcast always sends, and never ran in the app.
 - **Check both faces of interactive cards.** Hide the front face while showing the profile, and verify the return button with an actual pointer click. A visually hidden front-face selection button can intercept clicks through a 3D transform.
+- **Remove unused code and files.** When replacing or refactoring a subsystem, delete obsolete code paths, unused fields, and unreferenced files (verify repo-wide with `git grep` before deleting) instead of leaving dead fallbacks around.
+- **Record a baseline for each prompt.** Capture a reproducible pre-change baseline (relevant audit metrics and test counts) before editing code, compare before vs. after during verification, and record it in the handoff record.
+- **Run checks on a stable source snapshot.** If an in-flight edit leaves a suite loading mixed versions, rerun the affected files against the final source.
+- **Verify cold-start peaks before disabling container swap.** Setting `memswap_limit == mem_limit` at `1024m` caused Vite 8's cold dependency bundler in `frontend-dev` to OOM-loop until given `1536m` + `NODE_OPTIONS=--max-old-space-size=1024`; always test a cold HTTP load after tightening container memory/swap limits.
+- **Scale continuous action utilities to the softmax temperature and feed lawful uncertainty into gun readiness.** `scoreTacticalActions()` uses `temperature = 0.42`, so leaving an unfavorable action like `save` around `-0.5..-1.5` causes accidental mid-round rolls; keep low-EV options near `-3.5..-4.0`, and include influence-map uncertainty + choke proximity in knife-vs-gun readiness so players draw rifles before uncleared chokes.
+- **Transfer only an active spray.** A nonzero recoil index can still be recovering after a trigger release. Check for a live firing string before carrying the pattern to a new target.
+- **Measure cadence in seeded matches.** A close-range spray fixture can pass while the same policy makes whole matches play like tap fire. Track the mix of taps, short bursts and longer sprays.
+- **Give grounded traversal tests a physical lock.** Use landing recovery to keep a walking comparison grounded. An old bot decision timer can stop controlling the test when the decision policy changes.
+- **Round progression tests need a complete round.** Allow for the buy, regulation, planted-device and post-round clocks before asserting a new round or its worker record.
+- **Renew retained aim caches.** When rescoring keeps the same angle, refresh the recheck interval without resampling aim error. An expired cache can otherwise repeat every sightline query on every tick.
+- **Keep the shot's peek before resolving fire.** Damage and kills can replace or clear the active peek while resolving a shot. Attribute the prefire to the peek that produced it.
+- **Mark a reached tactical goal before rescoring the shortlist.** The plays still under consideration can change on arrival. A completed angle still counts as checked.
+- **No hardcoding — give AI lawful information and let bots choose.** Never script situational behavioral gates (for movement, fights, peeks, angle holds, or utility). Keep hard constraints strictly for physics and game rules, and let continuous scores over lawful information, weapons, cover, timing, and player tendencies drive every choice.
+- **Retain a scored route in the shortlist.** Apply commitment in every selection path, and decay it with failed physical progress.
+- **Retain a scored route in the shortlist.** Apply commitment in every selection path, and decay it with failed physical progress.
+- **Verify opposing traffic after scoring contact choices.** Symmetric local utilities need seeded variation; test the one-person market gap with physical bodies.
+- **Count route commitment once.** Apply retention in the selector; do not also reward the same commitment in destination base scores.
+- **Keep team response goals separate from territory tasks.** Score both destinations and verify the responders physically move. A recorded rotation can otherwise leave the old territory goal in control.
+- **Distinguish fresh device calls from forecasts.** Preserve the confirmed C4 call on a fresh sighting. Use uncertain language for a lost carrier or estimated crossing.
+- **Let dedicated vault traversal own its clearance.** Generic railing clearance must not bypass sill collision when combat interrupts a window-drop traversal.
+- **Count drawable GLB geometry, not its empty root.** Model-loading checks must distinguish the loader root from meshes with vertices.
+- **Run Web asset tests from EsportsClash.Web.** Their public asset paths and compiler version depend on the Web working directory.
+- **Own the frame clock in loading-stage tests.** Hold frame callbacks and assert that no body is created until its callback completes; counting requests alone cannot verify staging.
+- **Edit large files sequentially or atomically.** Never issue parallel `edit_file` calls against the same large source file (such as `fpsLiveSimulation.ts`); concurrent write races can truncate trailing lines. Apply multi-region edits sequentially or through one atomic script, then verify line count and `tsc -b`.
+- **Replace `aimFocus` on source transitions and keep moving trade pre-aim unprojected.** In `preAim()`, renewing `focus.until` across a `"route"` → `"hold"` transition traps stationary bots staring at their arrival feet; only renew in-place when `focus.source === source && !changed`, and project wall-blocked contacts to visible corners for stationary holds/sound checks without pinning moving trade-swingers onto the near door frame.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
+
+## Rotations after losing sight of an opponent (2026-12-02)
+
+Read [the record](docs/agent-handoff.md#rotations-after-losing-sight-of-an-opponent-2-december-2026) before changing crossing forecasts, their CT response and coverage assignments, or T pivots informed by observed rotations. Keep the working-tree baseline and compare both the controlled 3v1 plant attempt and the seeded match audit.
+
+## Holding-angle quality fix & temporary Spillway disable (2026-12-02)
+
+Read [the record](docs/fps-hold-angle-quality-and-spillway-disable-20261202.md) before changing `ENABLED_LIVE_MAP_IDS` / `listLiveMaps()` (`fpsLiveMapRegistry.ts`), `FPS_OFFICIAL_LIVE_MAPS` (`fpsOfficialLiveMatch.ts`), `OnlineService::FPS_LIVE_MAPS`, `resolveVisibleContactAim()` / `pickOpenCorridorPoint()` / `preAim()` (`fpsLiveSimulation.ts`), or T/post-plant `selectComplementaryWatchPoint()` wiring.
+
+- **Spillway temporarily disabled.** `ENABLED_LIVE_MAP_IDS = ['fontessa']` hides Spillway from UI pickers, official match allocation (`OnlineService::FPS_LIVE_MAPS`, `FPS_OFFICIAL_LIVE_MAPS`, `server.py`), automatic learning (`coordinator.mjs`), and `score-cs2-realism.mjs` defaults while preserving Spillway map definitions for types/historical replays; `fpsSpillway.test.mjs` (9) and `fpsSpillwayVisualAi.test.mjs` (1) are skipped.
+- **Holding-angle fixes (`fpsLiveSimulation.ts`).** Fixed `preAim()` `"route"` → `"hold"` infinite renewal deadlock (`59.9%/74.0% → 0.0%` holding in route focus), projected stationary wall-blocked contacts and heard flank sounds onto visible nav-path emergence corners while keeping active moving trade swings pre-aimed on the killer, expanded side/phase-aware visible hold angles with `-0.88` smoke penalty, open-side `preparedError` sign bias (exact `|preparedError|` preserved), and visible 16-ray open-corridor fallback, and routed T pre-plant, post-plant, `Play time`, and defense-perch `watchPoint` selection onto visible lanes.
+- **Verified (Fontessa).** Holding-angle audit (`seed=101`, 6 rounds): CT `wall<2.5m` `11.8% → 2.5%`, `focusThruWall` `19.5% → 1.7%`, `watchThruWall` `34.8% → 2.3%`, `staringNothing` `16.2% → 7.5%`; T `wall<2.5m` `23.2% → 4.0%`, `focusThruWall` `14.7% → 4.5%`, `watchThruWall` `28.7% → 7.2%`, `staringNothing` `31.9% → 16.8%`. 16-round `score-cs2-realism.mjs` scored **`90.8/100 (S)`** (`7-Pillar: 89.5`), 8-round `audit-live-polish.mjs` hit `50%` T win, `16.8%` clustering, `0` stuck, `0` team kills, `0%` team flash, `0.87 ms` step p50. Break-tested `fpsHoldAngleQuality20261202.test.mjs` (`5/5`), `tsc -b`, `dist-worker/fps-engine.mjs` (`node --check`), root `npm run build`, and `npm run check:game` (`908/948`, `10` Spillway skipped, `30` pre-existing failures) pass.
+
+## Realism scoring upgrade, utility, smarter AI, macro & traffic polish (2026-12-02)
+
+Read [the record](docs/fps-realism-scoring-ai-traffic-polish-20261202.md) before changing `fpsCs2Scoring.ts` (8-pillar optional metrics), `scripts/score-cs2-realism.mjs`, `LIVE_HE_RULES` / `fireDamagePerSecond` / `fire.radius` splash spread, `predictUtilityLanding()` / `findUtilityCornerSplash()`, `prepareFlashTeam()`, `scoreLiveTeamCoverage()` trade ring, `evaluateRetakeVsSaveEV()` `evenOrUpBonus`, `evaluateRetakeCohesion()`, `learnedContactMotion()` proactive 1-tick pass, or `chooseDefensePosition()` `hold:smart:X:Z` retention.
+
+- **Honest 8-pillar reality scoring (`fpsCs2Scoring.ts`, `scripts/score-cs2-realism.mjs`).** Added optional `utilityThrownPerRound`, `blockedMovePct`, `goalReversalsPerRound` (direction reversals `forwardDot < 0.25` + `<= 2.2 s` churn), and 8th pillar `tactical` (`sameLaneClusteringPct`, `quietTripleRatePct`, `meanMapSpreadZones`, `tacticalOptionDiversity`, `forecastAnticipationPct`, `macroVarietyCount`) with 100% 7-pillar backward compatibility and zero benchmark relaxation.
+- **Utility, trading, macro & traffic polish (`fpsLiveSimulation.ts`, `fpsLiveGrenades.ts`, `fpsUtilityBrain.ts`, `fpsLiveEconomy.ts`, `fpsSpatialAwareness.ts`, `fpsLiveTacticalMind.ts`, `fpsLiveSidePriorities.ts`, `fpsLiveTrafficLearning.ts`).** Fixed CS2 HE armor (`0.62`), unmitigated `40 DPS` fire with initial splash pool, `heFuse + 0.42` arc cap, `5.6 m` doorway splash, `29–30 m` HE/molly reach, physics-based friendly HE damage guard, `0%` team-flash `prepareFlashTeam()` timing, `5.5–11.5 m` trade-ring coverage, sightline/22 m direct-sight trade fixes, `evenOrUpBonus` retake EV (`0%` even/up saves), `26 m` retake cohesion with last-rotator guard, `14 m` carrier escort range, and proactive 1-tick (`0.03 s`) traffic passing with lateral corridor clearance.
+- **Verified.** 16-round `score-cs2-realism.mjs` (`seeds=101,202`, `rounds=8`) reached **`91.2/100`** (Upgraded 8-Pillar, up from `87.2`) and **`90.4/100`** (Legacy 7-Pillar, up from `87.1`) — Fontessa **`93.2/100 (S)`** (`7-Pillar: 92.8`), Spillway **`89.1/100 (S)`** (`7-Pillar: 87.9`), `1.00 / 1.02` avg HLTV rating, `0` stuck, `0` team kills, `0%` team flash, `0%` even/up saves; Spillway 8-round clustering dropped `32.4% → 19.0%` (`0.77 / 0.68 ms` step p50). Break-tested `fpsRealismPolish20261202.test.mjs` (`6/6`), `122/122` focused FPS tests, `tsc -b`, `dist-worker/fps-engine.mjs` (`node --check`), and root `npm run build` pass; `npm run check:game` passed `912/941` (up from `910/941`).
+
+## Rigged CT/T models only (2026-12-02)
+
+Read [the record](docs/fps-rig-only-models-20261202.md) before changing operative creation/loading. The owner removed procedural body fallbacks. Wait for both GLBs and stage all ten body instances before starting the broadcast clock; surface load errors; keep the invisible handling anchors and shared first-person geometry. This supersedes older fallback instructions.
+
+## Decisive routes and teammate traffic (2026-12-02)
+
+Read [the record](docs/fps-decisive-traffic-20261202.md) before changing contact option scoring, route retention/congestion or interrupted window-drop clearance. Keep seeded traffic variation, count commitment once, and preserve the original human/bot vault checks. Final realism is 87.1 combined; 49 focused tests and a separate 21-test strict replay/vault selection pass. Full-suite limitations and mixed waiting/clustering metrics are in the record.
+
+## Live tactical forecasts and team spacing (2026-12-02)
+
+Read [the record](docs/fps-live-tactical-mind-20261202.md) before changing `fpsLiveTacticalMind.ts`, the team forecast, CT territory hold scoring, T approach selection, or the recorded spatial audit. Forecasts use public eliminations, delivered observations, same-level clears, and time-expanded routes. Forecast confidence adjusts team calls, pre-aim, and utility scores. The whole-team spacing score keeps existing trade partners useful and keeps live territory routes available while another goal wins.
+
+- **Seeded 8-round audit.** Fontessa clustering fell from 44.0% to 16.2%, quiet CT triples from 40 to 12, and CT goal callouts rose from 2.59 to 3.16 per sample. Spillway clustering rose from 25.5% to 32.4% as T clustering increased. Quiet CT triples fell from 5 to 0 and CT goal callouts rose from 2.20 to 3.12. Live step p50 was 0.91 ms on Fontessa and 0.94 ms on Spillway.
+- **16-round CS2 scorecard.** Combined 87.5 → 84.9. Fontessa 88.5 → 88.8 (S) and Spillway 86.5 → 81.1 (A). CT retakes arrived in smaller groups more often on both maps.
+- **Focused checks.** Six break-tested tactical regressions cover quiet three-player spacing, whole-squad route variety, route projection through corners, delayed and lawful knowledge, crossfire, and low-HP cover. The isolated emergence suite passed 7/7 at 1.707 ms/tick.
+- **Full verification.** `npm run check:game` passed 901/918 and reproduced the same 17 failures against the original sources. TypeScript, both builds, the worker syntax check, and both live previews passed.
+
+## Fight quality, CS2 spray recoil, non-proximity freedom, utility & mouse sensitivity (2026-12-02)
+
+Read [the record](docs/fps-fight-quality-recoil-and-freedom-20261202.md) before changing `livePredictedSprayPull` / `stepLiveManualAim({ spraying })`, `evaluateTradeResponse` / `evaluateContactUtilityChoice` / `evaluateFollowVsSpread`, `liveWeaponRangeFit`, `LIVE_UTILITY_RULES.flashRadius` (`26 m`), `FLASH_USEFUL_RANGE` (`18.5 m`), or `deriveBotMouseSensitivity` (`LIVE_BASE_MOUSE_EDPI = 880`).
+
+- **CS2 physical recoil & zero mid-spray crosshair tracking (`fpsLiveGunplay.ts`, `fpsLiveSimulation.ts`, `fpsLiveActorTypes.ts`).** Bullets physically depart along `crosshair + liveSprayOffset(weapon, sprayIndex, crouch)` with CS2 `liveViewPunchScale` camera punch. Active sprays disable smooth-pursuit crosshair tracking (`spraying: true`, anchored `sprayAnchor`) so bots manually pull down & counter-weave via `livePredictedSprayPull()` / `sampleLiveSprayBias()` according to individual skill, pressure, sensitivity, and cadence freedom (`liveAimZone` commits active sprays to center-of-mass `'body'`).
+- **Non-proximity dynamic play & fight quality (`fpsLiveSidePriorities.ts`, `fpsLiveWeapons.ts`, `fpsLiveBrain.ts`, `fpsLiveOpportunities.ts`, `fpsLiveMovement.ts`, `fpsLiveSimulation.ts`).** Replaced hardcoded proximity gates (`useUtility` `< 10 m` flash, `supportFlasher` `< 16–20 m` bubbles, `< 12–22 m` Euclidean trade/double-swing/bait-switch circles, `< 14 m` low-HP ally tether, `< 16 m` follow conga-lines) with continuous evaluators grounded in real sightlines, walking ETA, `liveWeaponRangeFit`, throw reach, and tendencies. Added walking-path cover reset (`<= 6.4 m` + `1.4 s` cooldown) and checked quiet-angle decay (`watchedQuietSeconds` + `uncheckedUncertainty`).
+- **Tactical utility, wider flashes & mouse sensitivity (`fpsLiveGrenades.ts`, `fpsLiveSimHelpers.ts`, `fpsUtilityBrain.ts`, `fpsLiveLineups.ts`, `fpsLiveAim.ts`, `fpsDetailedExecution.ts`).** Added non-hardcoded `move_close_smoke`, `tight_angle_molly`, and intel-grounded `chip_damage_he`; expanded flash coverage to `26 m` radius / `18.5 m` useful range with synchronized `-0.62 s` radio turn-aways; wired per-bot CS2 eDPI (`560–1520`) across flicks, micro-precision, pursuit pans, and corner clears.
+- **Verified.** Post-final-edit `tsc -b`, `dist-worker/fps-engine.mjs` (`node --check`), architecture/design checks, and root `npm run build` pass; break-tested `fpsFightQualityUtilAndSens20261202.test.mjs` (`9/9`) + `fpsLiveGunplay` (`20/20`) + `fpsLiveUtilityDecisions` + `fpsHumanAiDecisions20261122` (`29/29` combined) pass; `score-cs2-realism.mjs` (`seeds=101,202`, `rounds=8`) reached **`87.5/100`** combined — **both maps S-tier** (Fontessa `88.5/100 (S)`, Spillway `86.5/100 (S)`, `1.00` avg HLTV rating on both); 8-round audits cut long whiff duels `7 -> 4` (Fontessa) & `19 -> 8` (Spillway), quiet-site holding `2.4%` & `21.1% -> 2.6%`, `0` stuck, `0` team kills, `0.96 / 0.74 ms` step p50.
+
+## Real-CS2 match scoring, HLTV player rating & gate-free polish (2026-12-02)
+
+Read [the record](docs/fps-cs2-scoring-and-polish-20261202.md) before changing `fpsCs2Scoring.ts`, `scripts/score-cs2-realism.mjs`, CS2 `LiveImpact` fields (`kastRounds`, `multiKillRounds`, `clutchesWon`, `utilityDamage`, `enemiesBlinded`, `savedLostRounds`), `evaluateProRound()` CS2 rating integration, or the `FpsLiveBroadcast.tsx` impact table.
+
+- **Real-CS2 scoring (`fpsCs2Scoring.ts`, `scripts/score-cs2-realism.mjs`, `fpsLiveImpact.ts`, `fpsLiveProEvaluator.ts`, `FpsLiveBroadcast.tsx`).** Added HLTV 2.1/3.0-calibrated `computeCs2PlayerRating()` (1.00 = Tier-1 pro average with anti-save-farming survival discount), 7-pillar `scoreCs2MatchRealism()` grounded in PARIVISION vs. FlyQuest (`de_inferno`, 30 rounds) + Tier-1 LAN benchmarks, wired real KAST/ADR/utilityDamage/blinds/clutches into `LiveImpact` and `evaluateProRound()`, and surfaced **CS2 Rating**, **KAST**, **ADR**, and **Util Dmg** in the lazy collapsible `FpsLiveBroadcast.tsx` impact table.
+- **Gate-free polish (`fpsLiveSimulation.ts`).** Removed the `< 45 m` cap on visible targets in `inImmediateFight()`, extended `precisionOpening` first-shot braking to pistols/SMGs, added lateral-offset `allyBlockingShot()` lane clearing and exposed-home `p.peek` release, weighted `recon_flash`/`entry_pop_flash`/execute flashes by lawful intel/habit evidence with `LIVE_UTILITY_RULES.flashRadius` ally safety, unified post-plant `sameCtSite` CT trade swings and lane-range double-swings, widened HE throw reach to `24–24.5 m`, and anchored defuser `retakeWaitUntil` to entering the `< 22 m` staging perimeter.
+- **Verified.** Post-final-edit `tsc -b`, `dist-worker/fps-engine.mjs` (`node --check`), and root `npm run build` pass; `149/149` pass across 16 FPS suites (including break-tested `fpsCs2Scoring20261202.test.mjs` `6/6`); `score-cs2-realism.mjs` (`seeds=101,202`, `rounds=8`) improved combined realism `79.5 -> 83.7/100` (Fontessa `82.5 -> 88.4/100 (S)`, Post-Plant `98.8`, Cohesion `92.0`, Gunplay `100.0`; Spillway `76.5 -> 78.9/100 (A)`).
+
+## Gate-free side priorities: freedom & lawful information (2026-12-01)
+
+Read [the record](docs/fps-side-priorities-20261201.md) before changing `fpsLiveSidePriorities.ts`, `evaluateLiveTacticalOpportunities`, `evaluateLiveExecuteOpportunity`, `evaluateLiveFlankOpportunity`, `evaluateEmptySpaceExpansion`, `evaluateRetakeCohesion`, `shouldCreep`, `chooseEquipment`, `useInformationUtility`, `usePostPlantUtility`, or `recordProSideGoalOutcome`.
+
+- **Owner decision.** Do not add situational behavioral gates (`if 2v4 then save`, `if sniper never expand`, `if >28m pull knife`, `legal: false` tactical bans); keep only physical/game-rule invariants (walls, ammo, unreachable nav routes, bomb clock impossibility, ally-flash safety, lane de-duplication) and express all tactical priorities as continuous utilities driven by lawful info + player attributes/DNA/personality + team plan.
+- **Unified scoring (`fpsLiveSidePriorities.ts`, `fpsLiveOpportunities.ts`, `fpsLiveExecuteOpportunity.ts`, `fpsLiveFlankOpportunity.ts`, `fpsLiveTerritory.ts`, `fpsSpatialAwareness.ts`, `fpsLiveBrain.ts`, `fpsLiveSimulation.ts`, `fpsLiveProEvaluator.ts`).** Converted all 9 behavioral gate families to continuous evaluators (`evaluateSidePhaseBrief`, Lanchester-law `evaluateRetakeVsSaveEV`, `evaluateActionSaveValue`, `evaluateCarrierAdvanceDecision`, `evaluateSiteCoverageTradeoff`, `evaluateMovementUrgency`, `evaluateCombatCoverTradeoff`, `evaluateEntryWaitTradeoff`, `evaluatePostPlantPosture`, and `selectBestUtilityCandidate`), cleared stale pre-plant tasks cleanly in `completePlant()`, and wired side-goal outcomes into `fpsLiveProEvaluator.ts`.
+- **Verified.** Post-final-edit `tsc -b`, `dist-worker/fps-engine.mjs` (`node --check`), and root `npm run build` pass; `143/143` tests pass across 15 FPS suites (including break-tested `fpsSidePriorities20261201.test.mjs` `8/8`); Fontessa (`50.0%` T win, `58.3%` post-plant T win, `21.1%/10.9%` T/CT traded, `92.3%` far-retake sprint, `0%` team-flash, `0` stuck, `0.77 ms` step p50) and Spillway (`43.8%` T win, `62.5%` post-plant T win, `0` man-down CT defuses, `24.1%` T traded, `92.4%` far-retake sprint, `0%` team-flash, `0` stuck, `0.63 ms` step p50).
+
+## Container & queue resource optimization (2026-12-01)
+
+Read [the record](docs/container-resource-optimization-20261201.md) before changing Docker Compose limits/healthchecks, `avatar-queue-worker`, `server.py`'s lazy Vite launcher, `PollOnlineMatch` polling intervals, job `$uniqueFor` windows, or `routes/console.php` scheduler cadences.
+
+- **Containers (`compose.evolution.yaml`, `compose.evolution.dev.yaml`, `compose.colab-router.yaml`, `infrastructure/online/server.py`).** Applied `match-worker` dev limits (`ONLINE_MAX_MATCHES=1`, `cpus: 1`, `mem_limit: 768m`, `memswap_limit: 768m`, frozen image preserved via `--no-build`), switched `avatar-queue-worker` from `queue:listen` to persistent `queue:work`, raised `worker` `--max-jobs` to `2000`, relaxed interpreter-spawning healthchecks to `15–30 s` with `start_interval: 3s`, lowered `runner` `mem_reservation` (`1536m` → `256m`), capped `frontend-dev` at `1536m` no-swap + `NODE_OPTIONS=--max-old-space-size=1024`, and made `server.py` start Vite lazily only for legacy MOBA `browser-worker.mjs`.
+- **Queue storm & scheduler (`EsportsClash.Api/app/Jobs/*.php`, `EsportsClash.Api/routes/console.php`).** Raised `$uniqueFor` to `600–900 s` on recurring unique jobs, slowed `PollOnlineMatch` (`60 s` queued/held, `20 s` live-3D running), spaced `everyMinute()` recovery/maintenance schedules to `2–5 min`, and purged `58,873` duplicate rows from PostgreSQL `jobs` (`59,933` → `51`).
+- **Verified.** `match-worker` dropped from `173–394%` CPU / `2.99 GiB` / `217 GB` swap reads to `97.6%` (1-CPU cap) / `372 MiB` / `0` swap; `dockerDevLoad20261201.test.mjs` (`3/3`), Python worker tests (`15/15`), `FpsLiveEngineTest` (`7/7`), `OnlineTest` (`24/24` with `FPS_SIMULATION_VERSION=4`), `npm run build`, and live `http://localhost:8088/` + `http://localhost:8089/up` (`200 OK`) all pass.
+
+## Crosshair settings in Hexafrags Settings & unified HUD (2026-11-30)
+
+Read [the record](docs/fps-crosshair-settings-20261130.md) before changing `FpsCrosshair`, `fpsCrosshairSettings.ts`, `SettingsPage.tsx` Crosshair controls, or first-person reticle rendering.
+
+- **Global Crosshair Settings (`fpsCrosshairSettings.ts`, `SettingsPage.tsx`).** `hexatrick:fps-crosshair` stores `followRecoil` (default `false`), `dynamic` (default `false`), color, length, thickness, gap, center dot, outline, and opacity with live `'hexatrick:fps-crosshair-change'` / `storage` syncing and a **Crosshair** panel + live preview inside Hexafrags Settings.
+- **Unified reticle & cleanup (`FpsCrosshair.tsx`, `FpsLiveBroadcast.tsx`, `FpsHumanControl.tsx`).** Both 1P spectating (`!controlledId`) and human play render `<FpsCrosshair />` directly from Hexafrags Settings while keeping sniper/scout scopes suppressed and reload/draw opacity dimming intact. Removed duplicate `hudOptions.followRecoil` UI/field and `.human-hud__crosshair` CSS.
+- **Verified.** `npx tsc -b`, `npm run build`, and `17/17` tests (`fpsCrosshairSettings.test.mjs`, `fpsBombFreedomAndSpray20261130.test.mjs`, `fpsLiveHumanControl.test.mjs`) pass.
+
+## Late-bomb freedom, 30 m C4 explosion & CS2 spray realism (2026-11-30)
+
+Read [the record](docs/fps-bomb-freedom-explosion-cs2-spray-20261130.md) before changing `LIVE_C4_RULES`, `updateBombEscape()`, `lateBombFree`, `LiveC4ExplosionEffect`, CS2 viewpunch/crosshair Follow Recoil, or bullet-hole decals.
+
+- **Late-bomb freedom & C4 scale (`fpsLiveBomb.ts`, `fpsLivePlanning.ts`, `fpsLiveSimulation.ts`).** `LIVE_C4_RULES` uses `radius: 30`, `safeDistance: 32`, `maxDamage: 540`, with `Math.pow(1 - range / 30, 1.35)` attenuation; `updateBombEscape()` clears `p.bombEscape` once past `safeDistance` instead of freezing bots at `'Holding outside blast'`. Attackers keep defending site until `<= 4.8 s` when `retakeActivityNearBomb` (`< 34 m`) or a defuse is active, and actors outside `safeDistance` freely hunt exit frags, scavenge weapons/kits, or reposition (`planLiveBombEscape` capped to 6 candidates; `lateBombFree` capped to 5).
+- **0-light C4 explosion & audio (`fpsFireRendering.ts`, `fpsLiveViewer.ts`, `fpsBroadcastAudio.ts`).** `LiveC4ExplosionEffect` (`kind: 'c4'`, `endsAt: time + 4.4`) renders fireball mushroom plume, flash core, dual shockwave rings, and crater in `<= 3` meshes with **0 scene lights** and `LIVE_GROUND_ALPHA_INDEX`; paired with viewer camera shake, HUD blast flash, and layered `playBombExplode()` audio.
+- **CS2 spray, crosshair & cleanup (`fpsLiveGunplay.ts`, `fpsLiveHumanControl.ts`, `fpsViewmodelPose.ts`, `FpsLiveBroadcast.tsx`, `fpsLiveWeapons.ts`).** Added `0.85x` crouch recoil tightening, `liveSprayDelta` / `liveViewPunchScale` camera kick, synchronized viewmodel kick (`--- Shots ---`), 4-pip dynamic Follow-Recoil crosshair (`spreadEstimate`), 64-cap wall bullet-hole decals/sparks, and removed unused `liveWeaponRecoilKick` / `advanceLiveRecoil`.
+- **Verified.** Post-final-edit builds (`tsc -b`, `dist-worker/fps-engine.mjs`, `npm run build`) pass; `35/35` pass in `src/fpsBombFreedomAndSpray20261130.test.mjs` + `fpsBridgeBombAndBuy` + `fpsProDemoCalibration20261129` + `fpsFreeMovementPlaybookComms20261130`; Fontessa audits (`seeds=101,202`, `rounds=8`: `43.8%` T win, `25.0%` T traded, `0%` team flash, `20%` flash achieved, `0` stuck, `9.8%` T still, `1.86 ms` step p50 with external node load).
 
 ## Free movement, vaultable railings, ideal playbook rewards, pro evaluator & team comms (2026-11-30)
 
@@ -30,11 +153,35 @@ Read [the record](docs/fps-free-movement-playbook-comms-evaluator-20261130.md) b
 - **Playbooks, Pro Evaluator & Comms (`fpsLivePlaybookExecution.ts`, `fpsLiveProEvaluator.ts`, `fpsLiveComms.ts`, `FpsLiveBroadcast.tsx`).** IGL playbooks remain soft blueprints (`chooseFpsPlay` priors + `priorBonus`) rewarded on execution fidelity while preserving strict `version: 1` `loadFpsTeamPlaybook` serialization. `fpsLiveProEvaluator.ts` reviews per-player crosshair placement, counter-strafing, isolation, trades, utility, and objectives, nudging `mentalState.setback` without forcing scripted rules. `fpsLiveComms.ts` drives 3-stage freeze huddles, cooldown-gated mid-round proposals/flash requests (`flashPopSpot` + `exposure === 0` + `< 2.6 m` self-flash guard), and post-round reviews (`5` items `< 20 s` per team in HUD).
 - **Verified.** `npx tsc -b`, `dist-worker/fps-engine.mjs`, and `npm run build` pass; `328/331` pass across `31` targeted FPS/Fontessa/human-control/playbook test files (only `3` pre-existing calibration-mismatch assertions fail in `fpsLiveCombatDecisions.test.mjs:72`, `fpsRoleInteraction20261117.test.mjs:103`, and `fpsLiveTactics.test.mjs:432`); Fontessa serial audits (`31.3%` T win, `0%` team flash, `1` stuck `0.1 s`, `10.8%` T still, `1.15 ms` step p50, `19.7%/11.1%` T/CT traded).
 
+## Lag, gun bodies, the carried device and the post-round clock (2026-12-01)
+
+Read [the record](docs/fps-lag-and-open-items-20261201.md) before changing sculpting, weapon caches or prewarming, `skipHiddenMeshes`, HUD rendering, gun bodies, the device's hold, post-round clocks or the match worker's concurrency.
+
+- **Cause.** Weapons sculpted during play (120-230 ms each), hidden meshes readied every frame (1,584 growing to 2,735), HUD re-renders, and a match worker running 12 matches in a 2-CPU container.
+- **Measured** (production builds, alternated). Fontessa 68 to 97 fps, stalled time 4.7 to 0.8 s in 30 s. Spillway 98 to 119 fps, 2.3 to 0.3 s. Worst task 309 to 83 ms.
+- **Keep these rules.** A `sculptParts` key names everything `make` reads. Baked arrays are never written to. HUD pieces compare what they show (`scoreboardShows`, `BROADCAST_CARD_FIELDS`).
+- **Post-round.** `weaponReady` and reloads always count down. The worker bundle is rebuilt; `STALLED` stays for recorded matches.
+- **Worker.** `worker_capacity.py` sets the default number of matches from the container's limits, from the next image rebuild.
+- **Docker shares the machine with the game.** `match-worker` runs one match on one processor without swap (same frozen image), and Vite polls only what the app loads, every 2 s. Keep both (`dockerDevLoad20261201.test.mjs`).
+- **Dropped.** A simulation thread: quiet, 0.1-0.2% of steps exceed 16 ms. A geometry-index speed-up with identical results: it saved about 1% of a frame.
+- **Open.** The worker's limit was not yet run in Docker; it needs the command in the record.
+
+## CS2-style first-person view and weapon switching (2026-11-30)
+
+Read [the record](docs/fps-viewmodel-framing-and-switching-20261130.md) before changing first-person framing, reloads, throws, the bolt, pump or slide, or weapon switching.
+
+- **Owner decisions.** Guns are held as in the owner's CS2 screenshots. Long guns may hide their trigger below the screen; handguns show it. Switching animations are first person only.
+- **`fpsViewmodelPose.ts`** holds `FRAMING` and `poseViewmodel`, the only code that moves the first-person arms and weapon. **`fpsViewmodelSwitch.ts`** holds the put-away, every draw and their clock.
+- **Clock.** Draws follow the simulation's `weaponReady` and end in the frame the weapon can be used. Never lengthen one past it.
+- **Nothing unseen.** Cuts, rewinds and new rounds play no put-away; dropped, planted and thrown items are not put away.
+- **Moving parts** (`moving`) exist in first person only. Carried weapons stay within four draws.
+- **Open.** None; the open items were done on 2026-12-01 (section above). Frame times: no measurable change.
+
 ## Straight arms and visible triggers, fire, smoke in every view, AUTO's third person (2026-11-30)
 
 Read [the record](docs/fps-hands-fire-smoke-auto-20261130.md) before changing first-person arms, grips, triggers, magazines or bob, fire, molotov and incendiary visuals, smoke rendering, or AUTO's choice of view.
 
-- **Owner decisions.** Straight arms, no watch, a visible trigger on every gun, a small bob, realistic fire, AUTO using third person.
+- **Owner decisions.** Straight arms, no watch, a visible trigger (now handguns only; see the section above), a small bob, realistic fire, AUTO using third person.
 - **Hands.** `solveViewmodelHand` places a hand by where its fingers point and its palm faces; the forearm follows, so never place an elbow. Wrists bend at most 25°. `weaponHandling` is the one source for grips and triggers. `buildWeaponMagazine` makes the magazine the gun wears and the hand carries. Carried weapons stay within four draws.
 - **Fire (`fpsFireRendering.ts`).** Two draws a fire, driven by the match clock. It adds no scene light, because Spillway is at the light limit. Flames are drawn exactly where the simulation burns.
 - **Smoke.** Lobes and optical depth stay those of the bots' sight tests. Cameras come from `bindVolumeCamera`; `LiveVolumeDepth` ends smoke softly at surfaces (0.6–1.0 ms, only while smoke is in view). Marks, water and glass draw before smoke (`LIVE_GROUND_ALPHA_INDEX`), a depth-only core hides effects behind it, and `clearNear` lets a trailing camera see its player.
@@ -350,7 +497,7 @@ Read [the record](docs/fps-official-live-engine-20261118.md) before changing mat
   - The match becomes `running` at kickoff and settles only at `kickoff + broadcastSeconds`.
   - `/online/matches/{id}/live-replay[/{chunk}]` serves only whole chunks that have aired, and hides the match length until it ends.
 - **Workers.**
-  - `ONLINE_MAX_MATCHES` matches at a time per worker, with a local queue (`202 queued`).
+  - `ONLINE_MAX_MATCHES` matches at a time per worker (default: what the container's limits allow), with a local queue (`202 queued`).
   - Each match process has a heap cap (`ONLINE_MATCH_HEAP_MB`) and loads the prebuilt engine bundle (`scripts/build-worker-engine.mjs`).
   - `ONLINE_WORKER_URLS` routes matches by id across machines.
   - `/health` reports capacity, and each match logs its CPU seconds and peak memory.

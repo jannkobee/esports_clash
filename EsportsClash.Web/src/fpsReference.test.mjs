@@ -21,7 +21,7 @@ test('current FPS reference covers actual personalities, equipment, roles and ma
   assert.ok(fpsReferenceEntries('liveSimulation').length>=5);
   assert.ok(fpsReferenceEntries('roles').length===FPS_T_POSITIONS.length+FPS_CT_POSITIONS.length);
   for(const section of Object.keys(FPS_REFERENCE_SECTIONS))for(const item of fpsReferenceEntries(section))assert.ok(item.name&&item.summary&&item.id);
-  assert.ok(searchFpsReference('Spillway').some(r=>r.href==='#hexapedia/maps/spillway'));
+  assert.ok(searchFpsReference('Fontessa').some(r=>r.href==='#hexapedia/maps/fontessa'));
   assert.ok(searchFpsReference('Influence').some(r=>r.href.startsWith('#hexapedia/liveSimulation/')));
   assert.ok(searchFpsReference('Death-Callout').some(r=>r.href.startsWith('#hexapedia/liveSimulation/')));
 });

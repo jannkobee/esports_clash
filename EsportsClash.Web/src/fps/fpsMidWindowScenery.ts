@@ -63,9 +63,6 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,ex
       box(`mid-window-ct-street-plinth-${x}`,x,.16,z+.13,.15,.32,.085,'#b5a388');
     }
     box('mid-window-ct-street-top',(minX+maxX)/2,topY+.085,z+.125,maxX-minX+.3,.17,.09,'#ddcbae');
-    box('mid-window-cubby-stone-sill',4.55,.035,27.69,1.41,.07,.22,'#c6b69b');
-    box('mid-window-cubby-plinth',4.92,.16,26.78,.89,.32,.07,'#ae9a80');
-    box('mid-window-cubby-street-cornice',4.55,2.47,27.82,1.9,.095,.095,'#d0bea0');
     const rail=FONTESSA_STAIR_RAIL;
     box('mid-window-vault-coping',rail.x,rail.topY-rail.copingDepth/2,(rail.minZ+rail.maxZ)/2,.17,rail.copingDepth,rail.maxZ-rail.minZ,'#c6ab8a');
   }else for(const x of [1.2,4.5]){

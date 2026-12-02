@@ -12,7 +12,7 @@ class MaintainEvolutionArtifacts implements ShouldQueue, ShouldBeUniqueUntilProc
     use Queueable;
     public int $tries = 3;
     public int $timeout = 25;
-    public int $uniqueFor = 90;
+    public int $uniqueFor = 600;
     public function backoff(): array { return [30, 60]; }
     public function handle(): void
     {

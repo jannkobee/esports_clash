@@ -4,6 +4,8 @@ The owner sent three first-person screenshots (knife, carbine, machine pistol) a
 
 Display only. Simulation, hitboxes, aim, ballistics, smoke and fire rules, sound and the 22-bone skeleton are unchanged.
 
+**Superseded the same day:** the view, reload and throw poses below were replaced by [the CS2-style view](fps-viewmodel-framing-and-switching-20261130.md). The owner accepted long guns hiding their trigger. Hands, triggers, magazines, fire, smoke and AUTO stand.
+
 ## What was wrong
 
 | Symptom | Cause |

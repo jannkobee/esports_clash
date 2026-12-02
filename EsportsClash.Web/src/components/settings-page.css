@@ -40,3 +40,46 @@
 .settings-diagnostics[open] > summary svg { transform: none; }
 .settings-diagnostics > summary:hover { color: var(--cm-text); }
 .settings-diagnostics > p { margin: 8px 0 12px; font-size: 12px; color: var(--cm-text-subtle); }
+
+/* Crosshair */
+.settings-crosshair__header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-crosshair__title { display: inline-flex; align-items: center; gap: 8px; margin: 0; font: inherit; }
+.settings-crosshair { display: grid; gap: 14px; }
+.settings-crosshair__preview-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.settings-crosshair__preview {
+  position: relative;
+  width: 170px;
+  height: 112px;
+  border-radius: var(--hx-radius-md);
+  border: 1px solid var(--cm-border);
+  background: linear-gradient(180deg, #64748b 0 54%, #475569 54% 100%);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.settings-crosshair__preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-crosshair__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cm-border);
+}
+.settings-crosshair__colors { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.settings-crosshair__control-label { font-size: 12px; font-weight: 600; color: var(--cm-text); }
+.settings-crosshair__swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-crosshair__swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid rgba(15, 23, 42, .45);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.settings-crosshair__swatch.is-selected {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 2px var(--cm-bg-panel), 0 0 0 4px var(--cm-text);
+}
+.settings-crosshair__slider { display: grid; gap: 4px; font-size: 12px; color: var(--cm-text-muted); }
+.settings-crosshair__slider > span { display: flex; justify-content: space-between; gap: 8px; }
+.settings-crosshair__slider b { font-weight: 600; color: var(--cm-text); }
+.settings-crosshair__slider input { width: 100%; accent-color: var(--hx-positive); }

@@ -25,6 +25,7 @@ export interface LiveInformationOrder {
   lifecycle?:LiveCallLifecycle;
   responders:string[];until:number;strength:number;reason:string;readyAt?:number;
   issuedAt?:number;callerId?:string;point?:FpsPoint;
+  crossing?:{watch:FpsPoint;guardId?:string;coverId?:string};
   executePhase?:'regroup'|'utility'|'breach';phaseAt?:number;smokesSent?:number;flashSent?:boolean;flashesSent?:number;flashPhaseAt?:number;breachAt?:number;
   smokeLineupOrder?:string[];smokeLineupDone?:string[];
   quickEntry?:boolean;

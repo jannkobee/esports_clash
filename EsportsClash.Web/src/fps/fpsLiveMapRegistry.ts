@@ -12,6 +12,12 @@ export const LIVE_MAP_RUNTIMES: Readonly<Record<LiveMapId, LiveMapRuntime>> = Ob
   spillway: SPILLWAY_MAP_RUNTIME,
 });
 
+export const ENABLED_LIVE_MAP_IDS: readonly LiveMapId[] = Object.freeze(['fontessa']);
+
+export function isLiveMapEnabled(mapId: LiveMapId): boolean {
+  return ENABLED_LIVE_MAP_IDS.includes(mapId);
+}
+
 export function getLiveMapDefinition(mapId: LiveMapId = 'fontessa'): LiveMapDefinition {
   return LIVE_MAP_DEFINITIONS[mapId] ?? FONTESSA_MAP_DEFINITION;
 }
@@ -22,5 +28,5 @@ export function getLiveMapRuntime(mapId: LiveMapId = 'fontessa', exhibition = fa
 }
 
 export function listLiveMaps(): readonly LiveMapDefinition[] {
-  return [FONTESSA_MAP_DEFINITION, SPILLWAY_MAP_DEFINITION];
+  return ENABLED_LIVE_MAP_IDS.map(id => LIVE_MAP_DEFINITIONS[id]);
 }

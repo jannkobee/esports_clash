@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class OnlineService
 {
     /** Live 3D maps for official matches (mirrors officialLiveMapForSeed in the web engine). */
-    public const FPS_LIVE_MAPS = ['fontessa', 'spillway'];
+    public const FPS_LIVE_MAPS = ['fontessa'];
     public const FPS_MAP_NAMES = ['fontessa' => 'Fontessa', 'spillway' => 'Spillway'];
 
     public function activeCatalog(): OnlineCatalog

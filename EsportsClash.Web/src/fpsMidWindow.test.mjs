@@ -16,7 +16,7 @@ function isolatedActor(){
   const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity),p=sim.actors[0];
   for(const a of sim.actors)a.hp=a===p?100:0;
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0});
-  Object.assign(p,{x:6,z:28,jump:false,jumpY:0,jumpVy:0,crouch:false,vx:0,vz:0,speed:0,objectiveUrgent:true,nextJump:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
+  Object.assign(p,{x:6,z:28,jump:false,jumpY:0,jumpVy:0,crouch:false,vx:0,vz:0,speed:0,objectiveUrgent:true,landRecoveryUntil:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
   return {sim,p};
 }
 

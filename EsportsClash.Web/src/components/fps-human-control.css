@@ -25,13 +25,6 @@
 }
 
 .human-hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
-.human-hud__crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); }
-.human-hud__crosshair::before, .human-hud__crosshair::after {
-  content: ''; position: absolute; background: #7CFC9A; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
-}
-.human-hud__crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
-.human-hud__crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
-.human-hud__crosshair.is-busy { opacity: .45; }
 .human-hud__scope {
   position: absolute; inset: 0;
   background: radial-gradient(circle at center, transparent 0 34vmin, rgba(0, 0, 0, .96) 34.3vmin);

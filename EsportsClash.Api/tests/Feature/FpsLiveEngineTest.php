@@ -46,7 +46,7 @@ class FpsLiveEngineTest extends TestCase
         [$match] = $this->allocate();
         $this->assertSame(5, $match->plan['fps']['simulation_version']);
         $this->assertContains($match->plan['fps']['map_id'], OnlineService::FPS_LIVE_MAPS);
-        $this->assertSame(OnlineService::FPS_LIVE_MAPS[$match->plan['seed'] % 2], $match->plan['fps']['map_id']);
+        $this->assertSame(OnlineService::FPS_LIVE_MAPS[$match->plan['seed'] % count(OnlineService::FPS_LIVE_MAPS)], $match->plan['fps']['map_id']);
         $this->assertTrue($match->usesLiveEngine());
     }
 

@@ -122,14 +122,23 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
  }
  // Carry at most four grenades, at most two flashes and one of each other type.
  for(const p of [...ordered].sort((a,b)=>Number(b.role==='support')-Number(a.role==='support')||((b.tendencies?.utilityInvestment??50)-(a.tendencies?.utilityInvestment??50)))){
-  const support=p.role==='support'||p.role==='caller';
+  const support=p.role==='support';
+  const caller=p.role==='caller';
   const sniperRole=p.weapon==='sniper'||p.weapon==='scout'||p.preferSniper||p.role==='sniper';
-  const wanted:LiveUtilityItem[]=mode==='eco'?[]:mode==='pistol'?(support?['smoke','flash','flash']:['flash']):support?['smoke','flash','flash','incendiary']:sniperRole&&mode==='full'?['smoke','flash']:enemyRead?.awpLikely?['smoke','flash','flash','incendiary']:enemyRead?.antiEcoWindow?['flash','he','incendiary','smoke']:['smoke','flash','he','incendiary'];
+  const wanted:LiveUtilityItem[]=mode==='eco'?[]
+    :mode==='pistol'?((support||caller)?['smoke','flash','flash']:['flash'])
+    :support?['smoke','flash','flash','incendiary']
+    :caller?['smoke','he','flash','incendiary']
+    :sniperRole&&mode==='full'?['smoke','flash','he']
+    :enemyRead?.awpLikely?['smoke','flash','he','incendiary']
+    :enemyRead?.antiEcoWindow?['he','incendiary','flash','smoke']
+    :!p.attacking?['smoke','he','incendiary','flash']
+    :['smoke','flash','he','incendiary'];
   const bought:Record<LiveUtilityItem,number>={flash:0,smoke:0,incendiary:0,he:0};
   for(const kind of wanted)if(canCarryLiveUtility(p,kind)&&pay(p,LIVE_UTILITY_COST[kind])){p[kind]++;bought[kind]++;}
   if(!p.attacking&&!p.kit&&mode!=='eco'&&mode!=='pistol'&&players.filter(a=>a.kit).length<2&&pay(p,400))p.kit=true;
   // Round purchase limits: two of each non-flash, four flashes, including carried purchases.
-  if(mode==='full'&&support)for(const kind of ['smoke','flash','flash','he','incendiary','he'] as LiveUtilityItem[]){
+  if(mode==='full'&&(support||caller))for(const kind of ['smoke','flash','flash','he','incendiary','he'] as LiveUtilityItem[]){
    if(bought[kind]<(kind==='flash'?4:2)&&p.cash>=1200+LIVE_UTILITY_COST[kind]&&pay(p,LIVE_UTILITY_COST[kind])){p.utilityStock!.push(kind);bought[kind]++;}
   }
  }

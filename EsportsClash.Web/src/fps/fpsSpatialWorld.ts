@@ -47,13 +47,14 @@ export class FpsFixedStepClock {
     if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new RangeError('Invalid fixed step');
     this.stepSeconds=stepSeconds;
   }
-  advance(seconds: number, tick: (seconds: number) => void, maxSteps = 300, canContinue?:()=>boolean): number {
+  /** `tick` returns false for a step it could not complete yet; that step's time stays pending. */
+  advance(seconds: number, tick: (seconds: number) => unknown, maxSteps = 300, canContinue?:()=>boolean): number {
     if (!Number.isFinite(seconds) || seconds < 0 || !Number.isInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid clock advance');
     this.accumulated += seconds;
     let steps = 0;
     while (this.accumulated + 1e-10 >= this.stepSeconds && steps < maxSteps) {
       if(steps>0&&canContinue&&!canContinue())break;
-      tick(this.stepSeconds);
+      if(tick(this.stepSeconds)===false)break;
       this.accumulated = Math.max(0, this.accumulated - this.stepSeconds);
       steps++;
     }

@@ -30,7 +30,7 @@ function fixture() {
   return { engine, scene, material };
 }
 
-test('Spillway AI sightlines match opaque scenery in the 3D broadcast map', () => {
+test('Spillway AI sightlines match opaque scenery in the 3D broadcast map', { skip: 'Spillway temporarily disabled' }, () => {
   const f = fixture();
   try {
     buildLiveSky(f.scene, SPILLWAY_MAP_RUNTIME.definition.atmosphere.sky);

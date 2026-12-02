@@ -59,7 +59,9 @@ services:
       COLAB_CLI: colab
     healthcheck:
       test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/health')"]
-      interval: 5s
+      interval: 30s
+      start_period: 10s
+      start_interval: 3s
       timeout: 3s
       retries: 20
 
@@ -92,7 +94,7 @@ services:
   worker:
     <<: *dev-api
     # Persistent PHP avoids reloading the framework for every small job. Restart on code changes.
-    command: [php, artisan, 'queue:work', '--queue=default,world', '--sleep=5', '--timeout=30', '--tries=10', '--max-time=3600', '--max-jobs=250', '--memory=192']
+    command: [php, artisan, 'queue:work', '--queue=default,world', '--sleep=5', '--timeout=30', '--tries=10', '--max-time=3600', '--max-jobs=2000', '--memory=192']
 
   scheduler:
     <<: *dev-api
@@ -102,7 +104,8 @@ services:
 
   avatar-queue-worker:
     <<: *dev-api
-    command: [php, artisan, 'queue:listen', redis, '--queue=avatars', '--sleep=3', '--timeout=120', '--tries=4']
+    # Persistent PHP avoids booting Laravel every 3s while idle; restart after avatar-job code edits.
+    command: [php, artisan, 'queue:work', redis, '--queue=avatars', '--sleep=5', '--timeout=120', '--tries=4', '--max-time=3600', '--max-jobs=100', '--memory=160']
 
   frontend-dev:
     image: teamfight-evolution-frontend-dev:local
@@ -112,6 +115,7 @@ services:
     environment:
       DOCKER_DEV: '1'
       VITE_API_URL: /backend/api/v1
+      NODE_OPTIONS: '--max-old-space-size=1024'
     volumes:
       - ./EsportsClash.Web/src:/workspace/EsportsClash.Web/src:ro
       - ./EsportsClash.Web/public:/workspace/EsportsClash.Web/public:ro
@@ -126,11 +130,14 @@ services:
       - ./EsportsClash.Api/config:/workspace/EsportsClash.Api/config:ro
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:5173/@vite/client').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 5s
+      interval: 30s
+      start_period: 15s
+      start_interval: 3s
       timeout: 3s
       retries: 30
     restart: unless-stopped
-    mem_limit: 1024m
+    mem_limit: 1536m
+    memswap_limit: 1536m
     cpus: 1
 
   rooms:
@@ -143,12 +150,17 @@ services:
       - ./EsportsClash.Web:/workspace/EsportsClash.Web:ro
     restart: unless-stopped
     mem_limit: 256m
-    cpus: 1
+    memswap_limit: 256m
+    cpus: 0.5
 
   match-worker:
     image: teamfight-online-worker:fps-live-v5-20261120
-    mem_limit: 3g
-    memswap_limit: 4g
+    # One match at a time on one processor, and no swap: this is also the machine the game is played on.
+    environment:
+      ONLINE_MAX_MATCHES: '1'
+    cpus: 1
+    mem_limit: 768m
+    memswap_limit: 768m
     build:
       context: .
       dockerfile: infrastructure/online/Dockerfile.identities

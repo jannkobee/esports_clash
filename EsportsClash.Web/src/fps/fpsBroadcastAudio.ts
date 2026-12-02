@@ -50,6 +50,21 @@ type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof Au
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+interface GunshotSample {
+  weapon: LiveWeapon;
+  file: string;
+  start: number;
+  duration: number;
+  gain: number;
+}
+
+// Start just ahead of each transient. End the AK slice before the next shot in the recording.
+const GUNSHOT_SAMPLES: readonly GunshotSample[] = [
+  { weapon: 'ak47', file: 'ak.mp3', start: .035, duration: .105, gain: .85 },
+  { weapon: 'm4a1_s', file: 'm4.mp3', start: .031, duration: .32, gain: .54 },
+  { weapon: 'deagle', file: 'deagle.mp3', start: .017, duration: .48, gain: .74 },
+];
+
 function createSoftClipCurve(): Float32Array<ArrayBuffer> {
   const samples = 1024;
   const buffer = new ArrayBuffer(samples * 4);
@@ -189,6 +204,7 @@ export class FpsBroadcastAudio {
   private recentSliceIndices: number[] = [];
   private lastFootstepAt = -1;
   private explosionBuffer?: AudioBuffer;
+  private gunshotSamples = new Map<LiveWeapon, GunshotSample & { buffer: AudioBuffer }>();
   private sampleLoadStarted = false;
   private enabled = true;
   private activeVoices = 0;
@@ -244,6 +260,9 @@ export class FpsBroadcastAudio {
     if (context?.state === 'suspended') void context.resume().catch(() => undefined);
   }
 
+  /** Builds the sound graph while the map loads; left to the first sound, it stalls the match by an eighth of a second. */
+  prepare(): void { if (this.enabled) this.getContext(); }
+
   dispose(): void {
     const context = this.context;
     this.context = undefined;
@@ -259,6 +278,7 @@ export class FpsBroadcastAudio {
     this.recentSliceIndices = [];
     this.lastFootstepAt = -1;
     this.explosionBuffer = undefined;
+    this.gunshotSamples.clear();
     this.sampleLoadStarted = false;
     this.activeVoices = 0;
     if (context && context.state !== 'closed') void context.close().catch(() => undefined);
@@ -269,7 +289,7 @@ export class FpsBroadcastAudio {
     const context = this.getContext();
     if (!context || context.state !== 'running') return;
     const spatial = cue.kind === 'bombExplode'
-      ? { ...this.spatial(cue.x, cue.z, listener), gain: clamp(1 - Math.hypot(cue.x - listener.x, cue.z - listener.z) / 145, .24, 1) }
+      ? { ...this.spatial(cue.x, cue.z, listener), gain: clamp(1 - Math.hypot(cue.x - listener.x, cue.z - listener.z) / 145, .32, 1) }
       : this.spatial(cue.x, cue.z, listener);
     if ((cue.kind === 'footstep' && spatial.range > (cue.stance === 'crouch' ? 11 : cue.stance === 'run' ? 30 : 22))
       || (cue.kind === 'bombTick' && spatial.range > 24)
@@ -382,18 +402,33 @@ export class FpsBroadcastAudio {
         return undefined;
       }
     };
-    const [footsteps, explosion] = await Promise.all([
-      decode('/audio/footsteps.mp3'),
-      decode('/audio/bomb-explode.mp3'),
+    await Promise.all([
+      decode('/audio/footsteps.mp3').then(buffer => {
+        if (this.context !== context || !buffer) return;
+        this.footstepsBuffer = buffer;
+        this.footstepSlices = extractFootstepSlices(buffer);
+      }),
+      decode('/audio/bomb-explode.mp3').then(buffer => {
+        if (this.context === context && buffer) this.explosionBuffer = buffer;
+      }),
+      ...GUNSHOT_SAMPLES.map(async sample => {
+        const recording = await decode(`/audio/${sample.file}`);
+        if (this.context !== context || !recording || recording.duration < sample.start + sample.duration) return;
+        let buffer = recording;
+        if (recording.numberOfChannels > 1) {
+          // A positional shot is a point source. Mono also avoids summing stereo peaks at hard pan.
+          buffer = context.createBuffer(1, recording.length, recording.sampleRate);
+          const mono = buffer.getChannelData(0);
+          for (let channel = 0; channel < recording.numberOfChannels; channel++) {
+            const track = recording.getChannelData(channel);
+            for (let sampleIndex = 0; sampleIndex < track.length; sampleIndex++) {
+              mono[sampleIndex] += track[sampleIndex] / recording.numberOfChannels;
+            }
+          }
+        }
+        this.gunshotSamples.set(sample.weapon, { ...sample, buffer });
+      }),
     ]);
-    if (this.context !== context) return;
-    if (footsteps) {
-      this.footstepsBuffer = footsteps;
-      this.footstepSlices = extractFootstepSlices(footsteps);
-    }
-    if (explosion) {
-      this.explosionBuffer = explosion;
-    }
   }
 
   private playBufferSlice(
@@ -409,6 +444,7 @@ export class FpsBroadcastAudio {
     filterFreq = 3600,
     reflectWeight = .14,
     highpassFreq?: number,
+    fadeIn = .012,
   ): void {
     const src = context.createBufferSource();
     src.buffer = buffer;
@@ -417,7 +453,7 @@ export class FpsBroadcastAudio {
     const realDuration = safeDuration / Math.max(.25, playbackRate);
     const env = context.createGain();
     env.gain.setValueAtTime(.0001, startAt);
-    env.gain.linearRampToValueAtTime(Math.max(.0002, level), startAt + Math.min(.012, realDuration * .15));
+    env.gain.linearRampToValueAtTime(Math.max(.0002, level), startAt + Math.min(fadeIn, realDuration * .15));
     env.gain.setValueAtTime(Math.max(.0002, level), startAt + Math.max(.015, realDuration * .72));
     env.gain.exponentialRampToValueAtTime(.0001, startAt + realDuration);
     let tail: AudioNode = src;
@@ -533,6 +569,12 @@ export class FpsBroadcastAudio {
   private playGunshot(context: AudioContext, weapon: LiveWeapon, distanceGain: number, pan: number, range: number): void {
     const now = context.currentTime;
     const distanceMute = clamp(1 - range / 90, .42, 1);
+    const sample = this.gunshotSamples.get(weapon);
+    if (sample) {
+      this.playBufferSlice(context, sample.buffer, now, sample.start, sample.duration, pan, sample.gain * distanceGain,
+        1, 'lowpass', 16000 * distanceMute * distanceMute, .18, undefined, .003);
+      return;
+    }
 
     if (weapon === 'usp_s' || weapon === 'm4a1_s') {
       const m4 = weapon === 'm4a1_s';
@@ -856,13 +898,17 @@ export class FpsBroadcastAudio {
 
   private playBombExplode(context: AudioContext, distanceGain: number, pan: number): void {
     const now = context.currentTime;
+    // Supersonic initial transient crack + deep shockwave + massive rubble roar
+    this.playNoiseBurst(context, now, .085, pan, .95 * distanceGain, 'highpass', 1800, 420, .7, false, .42);
+    this.playTone(context, 'triangle', now, 2.2, 72, 16, 1.05 * distanceGain, pan, .62);
+    this.playTone(context, 'sine', now + .02, 1.85, 48, 18, .72 * distanceGain, pan, .38);
+    this.playNoiseBurst(context, now + .04, 2.25, pan, 1.0 * distanceGain, 'lowpass', 1250, 140, .62, true, .78);
+    this.playNoiseBurst(context, now + .28, 1.45, pan, .46 * distanceGain, 'bandpass', 520, 180, .78, true, .45);
     if (this.explosionBuffer) {
-      this.playBufferSlice(context, this.explosionBuffer, now, 0, this.explosionBuffer.duration, pan, 1.15 * distanceGain, .96, undefined, 8000, .55);
-      this.playTone(context, 'triangle', now, .85, 55, 20, .42 * distanceGain, pan, .32);
-      return;
+      this.playBufferSlice(context, this.explosionBuffer, now, 0, this.explosionBuffer.duration, pan, 1.35 * distanceGain, .94, undefined, 8000, .65);
+    } else {
+      this.playNoiseBurst(context, now, 1.45, pan, .85 * distanceGain, 'bandpass', 950, 220, .7, true, .55);
     }
-    this.playTone(context, 'triangle', now, .95, 58, 18, .95 * distanceGain, pan, .6);
-    this.playNoiseBurst(context, now, 1.2, pan, 1.1 * distanceGain, 'lowpass', 1600, 180, .6, true, .75);
   }
 
   private playFireIgnite(context: AudioContext, distanceGain: number, pan: number): void {

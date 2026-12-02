@@ -1,5 +1,7 @@
 # Planted-foot walking and first-person detail (2026-11-30)
 
+**Updated 2026-12-02:** the owner removed the procedural CT/T fallback bodies. See [rigged models only](fps-rig-only-models-20261202.md). Body instances are staged before broadcast readiness; shared handling anchors, first-person geometry and the rigged assets remain. The fallback behavior described below is historical.
+
 The owner sent two first-person screenshots (a handgun and a knife) and asked for more first-person detail and better walking animations. The plan was approved with one change: **a stronger bob**.
 
 Display only. Simulation, hitboxes, aim, ballistics, movement speed, sound and the 22-bone skeleton are unchanged.

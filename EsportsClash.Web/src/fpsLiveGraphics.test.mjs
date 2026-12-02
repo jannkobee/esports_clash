@@ -164,24 +164,13 @@ test('festoon cables attach to their anchors and sag below the endpoint chord',(
   }
 });
 
-test('detailed faction kits keep their animated parents, finite geometry and bounded mesh count',()=>{
+test('operative handling anchors retain independently toggled equipment without a fallback body',()=>{
   const f=fixture(),materials=new Map();
   const material=hex=>{if(!materials.has(hex))materials.set(hex,new StandardMaterial(hex,f.scene));return materials.get(hex);};
-  try{
-    for(const force of ['ct','t']){
-      const view=createTacticalOperativeMesh(force,force,f.scene,material),children=view.root.getChildMeshes();
-      const kit=children.filter(mesh=>mesh.name.includes(`-${force}-kit-`));
-      assert.ok(kit.length>8);assert.ok(children.length<75);
-      for(const mesh of kit){
-        assert.ok([view.spine,view.headPivot,view.leftArmPivot,view.rightArmPivot,view.leftElbowPivot,view.rightElbowPivot,view.leftLegPivot,view.rightLegPivot,view.leftKneePivot,view.rightKneePivot].includes(mesh.parent));
-        assert.equal(mesh.isPickable,false);assert.equal(mesh.receiveShadows,true);
-        assert.ok(mesh.getVerticesData('position').every(Number.isFinite));
-      }
-      const headPart=kit.find(mesh=>mesh.parent===view.headPivot);headPart.computeWorldMatrix(true);
-      const before=headPart.getBoundingInfo().boundingBox.centerWorld.clone();
-      view.root.position.y=1.8;view.headPivot.position.y-=.37;headPart.computeWorldMatrix(true);
-      const after=headPart.getBoundingInfo().boundingBox.centerWorld;
-      assert.ok(Math.abs(after.y-before.y-1.43)<1e-5,'Equipment follows elevation and the existing crouch pivot once');
-    }
-  }finally{f.dispose();}
+  try{for(const force of ['ct','t']){
+    const op=createTacticalOperativeMesh(force,force,f.scene,material);
+    assert.equal(op.root.getChildMeshes().length,5);
+    for(const {mesh} of op.utilityCarry){assert.equal(mesh.parent,op.spine);assert.equal(mesh.isEnabled(),false);assert.ok(mesh.getVerticesData('position').every(Number.isFinite));}
+    assert.equal(op.magazine.parent,op.root);assert.equal(op.magazine.isEnabled(),false);
+  }}finally{f.dispose();}
 });

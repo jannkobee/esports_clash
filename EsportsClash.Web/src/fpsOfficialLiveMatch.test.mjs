@@ -93,8 +93,8 @@ test('the official map comes from the seed and only live maps are accepted',()=>
 
 test('an official live match settles as a valid MR15 report with lawful, aggregated behaviour',{timeout:400_000},()=>{
   const teamLearning={blue:{recordExperience:true,opponentId:'club:2'},red:{recordExperience:true,opponentId:'club:1'}};
-  const report=simulateOfficialLiveMatch(cards.slice(0,5),cards.slice(5),8128,'spillway',identity,{teamLearning});
-  assert.equal(report.simulationVersion,5);assert.equal(report.engine,'live-3d');assert.equal(report.mapId,'spillway');
+  const report=simulateOfficialLiveMatch(cards.slice(0,5),cards.slice(5),8128,'fontessa',identity,{teamLearning});
+  assert.equal(report.simulationVersion,5);assert.equal(report.engine,'live-3d');assert.equal(report.mapId,'fontessa');
   assert.ok(report.finalScore[report.winner]>=16);
   const score={blue:0,red:0};
   report.roundResults.forEach((r,i)=>{assert.equal(r.roundNumber,i+1);assert.ok(['attackers_eliminated','defenders_eliminated','device_exploded','device_defused','time_expired'].includes(r.reason));

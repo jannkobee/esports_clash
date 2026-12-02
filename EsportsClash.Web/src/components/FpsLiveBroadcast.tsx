@@ -25,12 +25,14 @@ import { readFpsMovementLearning, saveFpsMovementRound } from '../fps/fpsLiveMov
 import { domRectToBabylonViewport } from '../fps/fpsBroadcastDirector';
 import type { BombPlantPipState, LiveCameraMode } from '../fps/fpsLiveViewer';
 import { liveImpactRate } from '../fps/fpsLiveImpact';
+import { computeCs2PlayerRating } from '../fps/fpsCs2Scoring';
 import type { FpsSkillProfile } from '../fps/fpsSkillProfile';
 import {request, isCloudPersistenceConfigured} from '../cloudPersistence';
 import {pediaHref, type PediaDirectory} from '../hexapedia';
 import type {CSSProperties} from 'react';
 import {FPS_ABILITY_LABELS} from '../fps/fpsSkillProfile';
 import {FpsIncomingFire} from './FpsIncomingFire';
+import {FpsCrosshair} from './FpsCrosshair';
 import {FpsHumanHud,FpsHumanPlayMenu} from './FpsHumanControl';
 import {attachHumanInput,createHumanInputState,humanCommandFrom,readHumanSensitivity,requestHumanPointerLock,saveHumanSensitivity,HUMAN_MOUSE_BASE,type HumanInputState} from './fpsHumanInput';
 import {FpsWeaponIcon as WeaponSilhouette} from './FpsWeaponIcon';
@@ -72,6 +74,10 @@ interface Props {
   replay?: FpsLiveReplaySource;
   onExit: () => void;
 }
+/** How long a frame works on the simulation before the rest of the step waits for the next one. */
+const SIMULATION_FRAME_MS = 4;
+/** How far behind schedule a step may be before the picture waits for it. */
+const SIMULATION_LATE_SECONDS = .1;
 /** A live simulation, or a recorded official broadcast with the same frame surface. */
 type LiveFrameSource = Pick<FpsLiveSimulation,'step'|'snapshot'|'drainAudioCues'>&{learningDiagnostics():ReturnType<FpsLiveSimulation['learningDiagnostics']>|undefined};
 
@@ -187,6 +193,48 @@ const BroadcastPlayerCard = memo(function BroadcastPlayerCard({ p, slotLabel, fo
     </button>
   );
 }, sameBroadcastCard);
+
+// The HUD updates ten times a second. Everything below takes plain values, so it renders only when what it shows changes.
+const RadarPlayer = memo(function RadarPlayer({ x, y, yaw, scale, slot, attacking, alive, observed, upper }: { x: number; y: number; yaw: number; scale: number; slot: string; attacking: boolean; alive: boolean; observed: boolean; upper: boolean }) {
+  if (!alive) {
+    return (
+      <text x={x} y={y + 0.9 * scale} fill={attacking ? '#fca5a5' : '#93c5fd'} fillOpacity=".55" fontSize={2.3 * scale} fontWeight="900" textAnchor="middle">×</text>
+    );
+  }
+  const coneLen = 4.6 * scale;
+  const halfFov = 0.82; // 47 degree half-angle
+  const lx = x + Math.sin(yaw - halfFov) * coneLen, ly = y - Math.cos(yaw - halfFov) * coneLen;
+  const rx = x + Math.sin(yaw + halfFov) * coneLen, ry = y - Math.cos(yaw + halfFov) * coneLen;
+  const teamColor = attacking ? '#ef4444' : '#38bdf8';
+  return (
+    <g>
+      <polygon points={`${x},${y} ${lx},${ly} ${rx},${ry}`} fill={teamColor} fillOpacity={observed ? '.34' : '.2'} />
+      {upper && <circle cx={x} cy={y} r={2.65 * scale} fill="none" stroke="#facc15" strokeWidth={0.45 * scale} strokeDasharray={`${0.9 * scale} ${0.6 * scale}`} />}
+      <circle cx={x} cy={y} r={(observed ? 2.45 : 1.75) * scale} fill={teamColor} stroke={observed ? '#facc15' : '#060c13'} strokeWidth={(observed ? .75 : .45) * scale} />
+      <line x1={x} y1={y} x2={x + Math.sin(yaw) * 3.5 * scale} y2={y - Math.cos(yaw) * 3.5 * scale} stroke="#ffffff" strokeWidth={0.45 * scale} />
+      <text x={x} y={y + 0.8 * scale} fill="#ffffff" fontSize={2.2 * scale} fontWeight="900" textAnchor="middle">{slot}</text>
+    </g>
+  );
+});
+
+const CalloutItem = memo(function CalloutItem({ team, name, reply, message, age, mapId }: { team: 'blue' | 'red'; name: string; reply?: string; message: string; age: number; mapId: LiveMapId }) {
+  const sender = <span className="broadcast-callout-feed__sender">{name}</span>, time = <time className="broadcast-callout-feed__age">{age}s</time>;
+  return (
+    <div className={`broadcast-callout-feed__item broadcast-callout-feed__item--${team}`}>
+      {team === 'blue' ? sender : time}
+      <span className="broadcast-callout-feed__msg">{reply ? `↳ @${reply} ` : ''}{fpsBroadcastText(message, mapId)}</span>
+      {team === 'blue' ? time : sender}
+    </div>
+  );
+});
+const CalloutHead = memo(function CalloutHead({ title, plan, mapId }: { title: string; plan: string; mapId: LiveMapId }) {
+  return (
+    <div className="broadcast-callout-feed__head">
+      <span className="broadcast-callout-feed__team">{title}</span>
+      <span className="broadcast-callout-feed__plan">{fpsBroadcastText(plan, mapId)}</span>
+    </div>
+  );
+});
 
 type ArmorySideFilter = 'auto' | 'all' | 'ct' | 't';
 
@@ -533,19 +581,7 @@ function BroadcastCenterFocusCard({
   );
 }
 
-function BroadcastScoreboard({
-  frame,
-  blueSideTitle,
-  blueSideRole,
-  isBlueDefending,
-  redSideTitle,
-  redSideRole,
-  isRedDefending,
-  clutchLabel,
-  bluePct,
-  redPct,
-  paused,
-}: {
+interface BroadcastScoreboardProps {
   frame: LiveSnapshot;
   blueSideTitle: string;
   blueSideRole: string;
@@ -557,9 +593,28 @@ function BroadcastScoreboard({
   bluePct: number;
   redPct: number;
   paused: boolean;
-}) {
+}
+const defuseHeard = (frame: LiveSnapshot) => frame.bomb.status === 'planted' && Boolean(frame.bomb.defusing || (frame.bomb.defuseStartedAt !== undefined && frame.time - frame.bomb.defuseStartedAt <= 1.2));
+/** Every part of a snapshot the scoreboard shows. Add to it when the scoreboard shows more. */
+const scoreboardShows = (f: LiveSnapshot) => `${f.phase}|${f.round}|${f.score.blue}|${f.score.red}|${f.bomb.status}|${clock(f.remaining)}|${Math.ceil(f.remaining)}|${defuseHeard(f)}|${f.players.map(p => `${p.id}${p.attacking}${p.hp > 0}`).join()}`;
+const sameScoreboard = (a: BroadcastScoreboardProps, b: BroadcastScoreboardProps) =>
+  (Object.keys(b) as (keyof BroadcastScoreboardProps)[]).every(key => key === 'frame' || a[key] === b[key]) && scoreboardShows(a.frame) === scoreboardShows(b.frame);
+
+const BroadcastScoreboard = memo(function BroadcastScoreboard({
+  frame,
+  blueSideTitle,
+  blueSideRole,
+  isBlueDefending,
+  redSideTitle,
+  redSideRole,
+  isRedDefending,
+  clutchLabel,
+  bluePct,
+  redPct,
+  paused,
+}: BroadcastScoreboardProps) {
   const isPlanted = frame.bomb.status === 'planted';
-  const defuseSoundAlert = isPlanted && Boolean(frame.bomb.defusing || (frame.bomb.defuseStartedAt !== undefined && frame.time - frame.bomb.defuseStartedAt <= 1.2));
+  const defuseSoundAlert = defuseHeard(frame);
   return (
     <div className="broadcast-scoreboard" aria-label="Match score">
       {/* Blue Team Block */}
@@ -634,7 +689,7 @@ function BroadcastScoreboard({
       </div>
     </div>
   );
-}
+}, sameScoreboard);
 
 interface BroadcastHudOptions {
   scoreboard: boolean;
@@ -919,7 +974,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       }
     };
     document.addEventListener('visibilitychange', visibility);
-    import('../fps/fpsLiveViewer').then(({ FpsLiveViewer }) => {
+    import('../fps/fpsLiveViewer').then(async ({ FpsLiveViewer }) => {
       if (disposed || !canvas.current) return;
       viewer = new FpsLiveViewer(canvas.current, () => {
         controls.current.paused = true;
@@ -927,10 +982,13 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         setError('The 3D graphics context was lost. Restart the exhibition to reconnect.');
       });
       viewer.setMap(current.mapId ?? mapId, !replay);
+      audioRef.current?.prepare();
       viewer.setCutawayRoofs(controls.current.cutawayRoofs);
       viewer.setDebugOverlays(controls.current.debugOverlays);
       viewer.setOverview(controls.current.overviewCam);
       viewerRef.current = viewer;
+      await viewer.prepareOperatives(current.players);
+      if(disposed)return;
       setReady(true);
       last = undefined;
       const loop = (now: number) => {
@@ -940,20 +998,23 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           const elapsed = last === undefined ? 0 : Math.max(0, now - last) / 1000;
           last = last === undefined ? now : Math.max(last, now);
           if (!controls.current.paused && (!document.hidden || docPipOpen)) {
-            const workStarted=performance.now();
+            const workStarted=performance.now(),inTime=()=>performance.now()-workStarted<SIMULATION_FRAME_MS;
             fixed.advance(elapsed,()=>{
               if(latest.phase==='finished')return;
-              pushHumanCommand();
-              simulation.step();latest=simulation.snapshot();history.push(latest);
+              // A command belongs to a whole step; a slow step continues in the next frame.
+              if(!live?.midStep)pushHumanCommand();
+              if(live){if(!live.advance(inTime))return false;}else simulation.step();
+              latest=simulation.snapshot();history.push(latest);
               const cues=simulation.drainAudioCues();
               if(cues.length)audioQueue.push({at:latest.time,cues});
-            },4,()=>performance.now()-workStarted<5);
+            },4,inTime);
             // Playing: one step behind (interpolating the last two steps). Leaving: ease back to the broadcast
             // delay at half speed rather than freezing the picture for 0.9 s.
             const targetDelay=controls.current.controlled?LIVE_FPS_STEP:.9;
             broadcastDelay=targetDelay<broadcastDelay?targetDelay:Math.min(targetDelay,broadcastDelay+elapsed*.5);
             playbackTime=latest.phase==='finished'?Math.min(latest.time,playbackTime+elapsed)
-              :Math.max(history[0].time,latest.time-broadcastDelay+Math.min(LIVE_FPS_STEP,fixed.pendingSeconds));
+              // The picture runs on from what is already simulated while a slow step is being completed.
+              :Math.max(history[0].time,latest.time-broadcastDelay+Math.min(broadcastDelay,SIMULATION_LATE_SECONDS,fixed.pendingSeconds));
           }
           while(history.length>1&&history[1].time<=playbackTime)history.shift();
           previous=history[0];current=history[1]??previous;
@@ -1406,6 +1467,125 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     );
   }, [activeMapId, mapRuntime, hudOptions.cutawayRoofs]);
 
+  const finished = frame.phase === 'finished';
+  const toolbarButtons = useMemo(() => (
+        <>
+          <button type="button" className={controlledId || playMenuOpen ? 'is-active' : undefined} aria-expanded={playMenuOpen}
+            disabled={!ready || !!error || finished}
+            onClick={() => { setPlayMenuOpen(v => !v); setHudMenuOpen(false); setBuyMenuOpen(false); }}
+            title={playable ? 'Play any player yourself; the bot takes over when you leave' : 'Recorded broadcasts cannot be played'}>
+            {controlledId ? 'Playing' : 'Play'}
+          </button>
+          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>setOverviewCam(value=>!value)} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
+            Overview
+          </button>
+          <button type="button" className={mode==='free' ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>{setOverviewCam(false);setMode(value=>value==='free'?'director':'free');}} title="Toggle Free Camera">
+            {mode === 'free' ? 'Auto cam' : 'Free cam'}
+          </button>
+          <button type="button" className={paused ? 'is-paused' : undefined} disabled={!ready || !!error || finished} onClick={togglePause} title="Pause or resume (Space)" aria-pressed={paused}>
+            {paused ? '▶ Resume' : '⏸ Pause'}
+          </button>
+          <button
+            type="button"
+            className={buyMenuOpen ? 'is-active' : undefined}
+            aria-expanded={buyMenuOpen}
+            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); setPlayMenuOpen(false); }}
+            title="Show purchasable weapons & items (B)"
+          >
+            Buy List <kbd className="broadcast-toolbar-kbd">B</kbd>
+          </button>
+          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); setPlayMenuOpen(false); }} title="Show or hide HUD elements and match options">
+            Options
+          </button>
+          <button type="button" className={fullscreen ? 'is-active' : undefined} onClick={toggleFullscreen} title="Toggle Fullscreen (F)">
+            {fullscreen ? 'Exit FS' : 'Full'}
+          </button>
+          <button type="button" className="broadcast-stage-controls__exit" onClick={onExit} title="Exit match">
+            Exit
+          </button>
+        </>
+  ), [controlledId, playMenuOpen, ready, error, finished, playable, overviewCam, mode, paused, togglePause, buyMenuOpen, hudMenuOpen, fullscreen, toggleFullscreen, onExit]);
+
+  // Closed, it never changes; open, its rows follow the match.
+  const impactTable = useMemo(() => (
+      <details className="live-fps__impact" onToggle={event => setImpactOpen(event.currentTarget.open)}>
+        <summary>Player impact beyond kills</summary>
+        <p>Measured actions from this exhibition, paired with an HLTV 2.1/3.0-calibrated CS2 rating (1.00 = Tier-1 pro average) from KAST, ADR, survival, and impact.</p>
+        <div className="live-fps__impact-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Player / role</th>
+                <th>CS2 Rating</th>
+                <th>KAST</th>
+                <th>ADR</th>
+                <th>Util Dmg</th>
+                <th>Headshots</th>
+                <th>Opening wins / attempts</th>
+                <th>Trades</th>
+                <th>Deaths traded</th>
+                <th>Flash assists</th>
+                <th>First-shot hits</th>
+                <th>Time to damage</th>
+                <th>Unused utility on death</th>
+                <th>Survival</th>
+                <th>Plants / defuses</th>
+              </tr>
+            </thead>
+            <tbody>
+              {impactOpen && frame.players.map(p => {
+                const m = p.impact;
+                const completedRounds = Math.max(1, m.roundsCompleted || frame.round);
+                const kastRounds = m.kastRounds ?? 0;
+                const utilDmg = m.utilityDamage ?? 0;
+                const cs2 = computeCs2PlayerRating({
+                  rounds: completedRounds,
+                  kills: p.kills,
+                  deaths: p.deaths,
+                  assists: p.assists ?? 0,
+                  damage: m.damage,
+                  kastRounds,
+                  openingKills: m.openingKills,
+                  tradeKills: m.tradeKills,
+                  tradedDeaths: m.tradedDeaths,
+                  multiKillRounds: m.multiKillRounds ?? 0,
+                  clutchesWon: m.clutchesWon ?? 0,
+                  flashAssists: m.flashAssists,
+                  utilityDamage: utilDmg,
+                  plants: m.plants,
+                  defuses: m.defuses,
+                  savedLostRounds: m.savedLostRounds ?? 0,
+                });
+                return (
+                  <tr key={p.id}>
+                    <th>
+                      <span className={`live-fps__${p.attacking?'red':'blue'}`}>{p.name}</span>
+                      <small title={p.naturalIdentity}>{p.position?FPS_POSITION_LABELS[p.position]:p.role}</small>
+                    </th>
+                    <td><b>{m.roundsCompleted > 0 ? cs2.rating.toFixed(2) : '—'}</b> <small>{m.roundsCompleted > 0 ? cs2.grade : ''}</small></td>
+                    <td>{m.roundsCompleted > 0 ? liveImpactRate(kastRounds, m.roundsCompleted) : '—'} <small>{kastRounds}/{m.roundsCompleted}</small></td>
+                    <td><b>{m.roundsCompleted > 0 ? Math.round(cs2.adr) : Math.round(m.damage)}</b> <small>{Math.round(m.damage)} total</small></td>
+                    <td>{Math.round(utilDmg)} <small>{m.enemiesBlinded ?? 0} flashed</small></td>
+                    <td><b>{m.headshots}</b> <small>({liveImpactRate(m.headshots, m.hits)} HS)</small></td>
+                    <td>{m.openingKills} / {m.openingAttempts}</td>
+                    <td>{m.tradeKills}</td>
+                    <td>{liveImpactRate(m.tradedDeaths, p.deaths)} <small>({m.tradedDeaths}/{p.deaths})</small></td>
+                    <td>{m.flashAssists}</td>
+                    <td>{liveImpactRate(m.firstShotHits, m.firstShots)} <small>({m.firstShotHits}/{m.firstShots})</small></td>
+                    <td>{m.timeToDamageSamples ? `${Math.round(m.timeToDamageMs / m.timeToDamageSamples)} ms` : '—'}<small>{m.timeToDamageSamples} samples</small></td>
+                    <td>{m.unusedUtilityOnDeath}</td>
+                    <td>{liveImpactRate(m.roundsSurvived, m.roundsCompleted)}<small>{m.roundsCompleted} completed rounds</small></td>
+                    <td>{m.plants} / {m.defuses}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p>CS2 Rating is anchored at 1.00 for Tier-1 pro averages using KAST (kill, assist, survival, or traded within 3 s), ADR, impact, and anti-save-farming survival. Opening attempts count players firing before the first elimination. Headshots show total direct headshot impacts and headshot-to-hit ratio. First-shot samples start on target acquisition; damage time starts at detection. Trade counters use a 1.5-second refrag window. Flash assists require an ally's active blind. Utility damage covers HE grenades and fire.</p>
+      </details>
+  ), [impactOpen, impactOpen ? frame : undefined]);
+
   return (
     <section
       className={`live-fps ${fullscreen ? 'is-fullscreen' : ''}`}
@@ -1445,39 +1625,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
         {/* In-Game Top-Right Broadcast Options & Controls */}
         <div className="broadcast-stage-controls" role="toolbar" aria-label="In-game broadcast options">
-          <button type="button" className={controlledId || playMenuOpen ? 'is-active' : undefined} aria-expanded={playMenuOpen}
-            disabled={!ready || !!error || frame.phase === 'finished'}
-            onClick={() => { setPlayMenuOpen(v => !v); setHudMenuOpen(false); setBuyMenuOpen(false); }}
-            title={playable ? 'Play any player yourself; the bot takes over when you leave' : 'Recorded broadcasts cannot be played'}>
-            {controlledId ? 'Playing' : 'Play'}
-          </button>
-          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>setOverviewCam(value=>!value)} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
-            Overview
-          </button>
-          <button type="button" className={mode==='free' ? 'is-active' : undefined} disabled={!ready||!!error||!!controlledId} onClick={()=>{setOverviewCam(false);setMode(value=>value==='free'?'director':'free');}} title="Toggle Free Camera">
-            {mode === 'free' ? 'Auto cam' : 'Free cam'}
-          </button>
-          <button type="button" className={paused ? 'is-paused' : undefined} disabled={!ready || !!error || frame.phase === 'finished'} onClick={togglePause} title="Pause or resume (Space)" aria-pressed={paused}>
-            {paused ? '▶ Resume' : '⏸ Pause'}
-          </button>
-          <button
-            type="button"
-            className={buyMenuOpen ? 'is-active' : undefined}
-            aria-expanded={buyMenuOpen}
-            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); setPlayMenuOpen(false); }}
-            title="Show purchasable weapons & items (B)"
-          >
-            Buy List <kbd className="broadcast-toolbar-kbd">B</kbd>
-          </button>
-          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); setPlayMenuOpen(false); }} title="Show or hide HUD elements and match options">
-            Options
-          </button>
-          <button type="button" className={fullscreen ? 'is-active' : undefined} onClick={toggleFullscreen} title="Toggle Fullscreen (F)">
-            {fullscreen ? 'Exit FS' : 'Full'}
-          </button>
-          <button type="button" className="broadcast-stage-controls__exit" onClick={onExit} title="Exit match">
-            Exit
-          </button>
+          {toolbarButtons}
           {playMenuOpen && (
             <FpsHumanPlayMenu frame={frame} controlledId={controlledId} available={playable} sensitivity={sensitivity}
               onSensitivity={changeSensitivity} onPlay={takeControl} onRelease={() => { releaseControl(); setPlayMenuOpen(false); }}
@@ -1604,32 +1752,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
               ))}
 
               {/* Players with strict eye-level vision cones & slot numbers */}
-              {frame.players.map((p, idx) => {
-                const px = rx(p.x), pz = ry(p.z);
-                if (p.hp <= 0) {
-                  return (
-                    <text key={p.id} x={px} y={pz + 0.9 * rScale} fill={p.attacking ? '#fca5a5' : '#93c5fd'} fillOpacity=".55" fontSize={2.3 * rScale} fontWeight="900" textAnchor="middle">×</text>
-                  );
-                }
-                const coneLen = 4.6 * rScale;
-                const halfFov = 0.82; // 47 degree half-angle
-                const leftAngle = p.yaw - halfFov, rightAngle = p.yaw + halfFov;
-                const lx = px + Math.sin(leftAngle) * coneLen, lz = pz - Math.cos(leftAngle) * coneLen;
-                const rxCone = px + Math.sin(rightAngle) * coneLen, rzCone = pz - Math.cos(rightAngle) * coneLen;
-                const teamColor = p.attacking ? '#ef4444' : '#38bdf8';
-                const slotNum = String((idx + 1) % 10);
-                const isObs = p.id === followed;
-                const onUpper = p.level === 'upper';
-                return (
-                  <g key={p.id}>
-                    <polygon points={`${px},${pz} ${lx},${lz} ${rxCone},${rzCone}`} fill={teamColor} fillOpacity={isObs ? '.34' : '.2'} />
-                    {onUpper && <circle cx={px} cy={pz} r={2.65 * rScale} fill="none" stroke="#facc15" strokeWidth={0.45 * rScale} strokeDasharray={`${0.9 * rScale} ${0.6 * rScale}`} />}
-                    <circle cx={px} cy={pz} r={(isObs ? 2.45 : 1.75) * rScale} fill={teamColor} stroke={isObs ? '#facc15' : '#060c13'} strokeWidth={(isObs ? .75 : .45) * rScale} />
-                    <line x1={px} y1={pz} x2={px + Math.sin(p.yaw) * 3.5 * rScale} y2={pz - Math.cos(p.yaw) * 3.5 * rScale} stroke="#ffffff" strokeWidth={0.45 * rScale} />
-                    <text x={px} y={pz + 0.8 * rScale} fill="#ffffff" fontSize={2.2 * rScale} fontWeight="900" textAnchor="middle">{slotNum}</text>
-                  </g>
-                );
-              })}
+              {frame.players.map((p, idx) => (
+                <RadarPlayer key={p.id} x={Math.round(rx(p.x) * 100) / 100} y={Math.round(ry(p.z) * 100) / 100} yaw={Math.round(p.yaw * 100) / 100} scale={rScale}
+                  slot={String((idx + 1) % 10)} attacking={p.attacking} alive={p.hp > 0} observed={p.id === followed} upper={p.level === 'upper'} />
+              ))}
 
               {/* Bomb indicator */}
               {(frame.bomb.status === 'planted' || frame.bomb.status === 'dropped') && (
@@ -1656,18 +1782,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         {/* In-Game Left Team Callouts (CT / BLUE) */}
         {hudOptions.callouts && (
           <aside className="broadcast-callout-feed broadcast-callout-feed--blue" aria-label="CT Force in-game callouts">
-            <div className="broadcast-callout-feed__head">
-              <span className="broadcast-callout-feed__team">CT / BLUE COMMS</span>
-              <span className="broadcast-callout-feed__plan">{fpsBroadcastText(frame.teams[ctTeam].information, activeMapId)}</span>
-            </div>
+            <CalloutHead title="CT / BLUE COMMS" plan={frame.teams[ctTeam].information} mapId={activeMapId} />
             <div className="broadcast-callout-feed__list">
-              {blueReports.map(r => (
-                <div key={r.id} className="broadcast-callout-feed__item broadcast-callout-feed__item--blue">
-                  <span className="broadcast-callout-feed__sender">{r.name}</span>
-                  <span className="broadcast-callout-feed__msg">{r.replyToName ? `↳ @${r.replyToName} ` : ''}{fpsBroadcastText(r.message, activeMapId)}</span>
-                  <time className="broadcast-callout-feed__age">{Math.max(0, Math.floor(frame.time - r.at))}s</time>
-                </div>
-              ))}
+              {blueReports.map(r => <CalloutItem key={r.id} team="blue" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} mapId={activeMapId} />)}
             </div>
           </aside>
         )}
@@ -1714,11 +1831,26 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         )}
 
         {effectiveCamera==='first'&&observed.hp>0&&<FpsIncomingFire frame={frame} player={observed}/>}
-        {/* In-Eye Crosshair & Flashbang Blind */}
+        {/* In-Eye Crosshair, C4 Detonation Flash & Flashbang Blind */}
+        {(() => {
+          const c4 = (frame.blasts ?? []).find(b => b.kind === 'c4');
+          const age = c4 ? frame.time - c4.startedAt : -1;
+          if (!c4 || age < 0 || age > 0.7) return null;
+          const dist = Math.hypot(c4.x - observed.x, c4.z - observed.z);
+          const peak = Math.max(0.24, Math.min(0.62, 0.68 - dist * 0.008));
+          const opacity = peak * Math.pow(1 - age / 0.7, 1.6);
+          return opacity > 0.01 ? <div className="live-fps__blast-flash" style={{ opacity }} aria-hidden="true" /> : null;
+        })()}
         {scopeKind && <div className={`live-fps__scope live-fps__scope--${scopeKind}`} aria-label={`${LIVE_WEAPONS[scopeKind].name} scope`}>
           <span className="live-fps__scope-lens"><span className="live-fps__scope-reticle" /></span>
         </div>}
-        {effectiveCamera === 'first' && !scopeKind && !['sniper','scout'].includes(observed.equipped) && <div className="live-fps__crosshair" aria-hidden="true" />}
+        {effectiveCamera === 'first' && !controlledId && !scopeKind && !['sniper','scout'].includes(observed.equipped) && (
+          <FpsCrosshair
+            spreadEstimate={observed.spreadEstimate}
+            recoilYaw={observed.recoilYaw}
+            recoilPitch={observed.recoilPitch}
+          />
+        )}
         {observed.blinded > .2 && effectiveCamera === 'first' && (
           <div className="live-fps__flash" style={{ opacity: Math.min(.85, observed.blinded / 3) }} aria-hidden="true" />
         )}
@@ -1769,18 +1901,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
           {hudOptions.callouts && (
             <aside className="broadcast-callout-feed broadcast-callout-feed--red" aria-label="T Force in-game callouts">
-              <div className="broadcast-callout-feed__head">
-                <span className="broadcast-callout-feed__team">T / RED COMMS</span>
-                <span className="broadcast-callout-feed__plan">{fpsBroadcastText(frame.teams[tTeam].information, activeMapId)}</span>
-              </div>
+              <CalloutHead title="T / RED COMMS" plan={frame.teams[tTeam].information} mapId={activeMapId} />
               <div className="broadcast-callout-feed__list">
-                {redReports.map(r => (
-                  <div key={r.id} className="broadcast-callout-feed__item broadcast-callout-feed__item--red">
-                    <time className="broadcast-callout-feed__age">{Math.max(0, Math.floor(frame.time - r.at))}s</time>
-                    <span className="broadcast-callout-feed__msg">{r.replyToName ? `↳ @${r.replyToName} ` : ''}{fpsBroadcastText(r.message, activeMapId)}</span>
-                    <span className="broadcast-callout-feed__sender">{r.name}</span>
-                  </div>
-                ))}
+                {redReports.map(r => <CalloutItem key={r.id} team="red" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} mapId={activeMapId} />)}
               </div>
             </aside>
           )}
@@ -1848,55 +1971,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       />
 
       {/* Deep Match Impact Summary Table */}
-      <details className="live-fps__impact" onToggle={event => setImpactOpen(event.currentTarget.open)}>
-        <summary>Player impact beyond kills</summary>
-        <p>Measured actions from this exhibition. Compare players in their assigned roles and round context; these figures are not an overall player rating.</p>
-        <div className="live-fps__impact-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Player / role</th>
-                <th>Damage</th>
-                <th>Headshots</th>
-                <th>Opening wins / attempts</th>
-                <th>Trades</th>
-                <th>Deaths traded</th>
-                <th>Flash assists</th>
-                <th>First-shot hits</th>
-                <th>Time to damage</th>
-                <th>Unused utility on death</th>
-                <th>Survival</th>
-                <th>Plants / defuses</th>
-              </tr>
-            </thead>
-            <tbody>
-              {impactOpen && frame.players.map(p => {
-                const m = p.impact;
-                return (
-                  <tr key={p.id}>
-                    <th>
-                      <span className={`live-fps__${p.attacking?'red':'blue'}`}>{p.name}</span>
-                      <small title={p.naturalIdentity}>{p.position?FPS_POSITION_LABELS[p.position]:p.role}</small>
-                    </th>
-                    <td>{Math.round(m.damage)}</td>
-                    <td><b>{m.headshots}</b> <small>({liveImpactRate(m.headshots, m.hits)} HS)</small></td>
-                    <td>{m.openingKills} / {m.openingAttempts}</td>
-                    <td>{m.tradeKills}</td>
-                    <td>{liveImpactRate(m.tradedDeaths, p.deaths)} <small>({m.tradedDeaths}/{p.deaths})</small></td>
-                    <td>{m.flashAssists}</td>
-                    <td>{liveImpactRate(m.firstShotHits, m.firstShots)} <small>({m.firstShotHits}/{m.firstShots})</small></td>
-                    <td>{m.timeToDamageSamples ? `${Math.round(m.timeToDamageMs / m.timeToDamageSamples)} ms` : '—'}<small>{m.timeToDamageSamples} samples</small></td>
-                    <td>{m.unusedUtilityOnDeath}</td>
-                    <td>{liveImpactRate(m.roundsSurvived, m.roundsCompleted)}<small>{m.roundsCompleted} completed rounds</small></td>
-                    <td>{m.plants} / {m.defuses}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p>Opening attempts count players firing before the first elimination. Headshots show total direct headshot impacts and headshot-to-hit ratio. First-shot samples start on target acquisition; damage time starts at detection. Trades use a 1.5-second window. Flash assists require an ally's active blind. Utility counts cover flashes, smokes, fire and HE grenades. Survival uses completed rounds.</p>
-      </details>
+      {impactTable}
 
       <footer className="live-fps__footer">
         <span>{presentation.name} presentation · {mapRuntime.definition.broadcast.displayName} · {mapRuntime.definition.broadcast.subtitle} · Local exhibition</span>

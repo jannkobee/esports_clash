@@ -77,23 +77,41 @@ export function canBuyLiveWeapon(weapon:LiveWeapon,attacking:boolean):boolean {
   return side===undefined||side==='both'||side===(attacking?'t':'ct');
 }
 
-/** A bounded per-weapon spray pattern in radians for the local exhibition. */
-export function liveWeaponRecoilKick(weapon: LiveWeapon, shot: number): { yaw: number; pitch: number } {
-  const family=LIVE_WEAPONS[weapon].category,index=Math.max(0,Math.floor(shot)-1);
-  if(family==='pistol'||family==='sniper'||family==='shotgun')return {yaw:(index%2?1:-1)*.0015,pitch:weapon==='deagle'?.032:weapon==='cz75'?.019:weapon==='fiveseven'||weapon==='tec9'||weapon==='p250'?.015:family==='sniper'?.035:family==='shotgun'?.027:.013};
-  // Successive deltas of a continuous rising-then-lateral spray; no alternating idle yaw scan.
-  const pitch=[.018,.038,.059,.081,.103,.124,.141,.155,.166,.175,.182,.188,.193,.197,.2,.203,.206,.208,.21,.212];
-  const yaw=[0,-.001,-.003,-.006,-.004,.002,.011,.021,.031,.038,.039,.031,.019,.005,-.008,-.016,-.017,-.01,.002,.014];
-  const at=Math.min(index,pitch.length-1),previous=at-1;
-  const scale=weapon==='m4a1_s'?.76:family==='smg'?.62:family==='heavy'?.85:1;
-  return {pitch:(index>=pitch.length?.0015:pitch[at]-(previous<0?0:pitch[previous]))*scale,
-    yaw:(index>=yaw.length?Math.sin(index*.36)*.003:yaw[at]-(previous<0?0:yaw[previous]))*scale};
-}
-
-export function advanceLiveRecoil(recoil: number, control: number, dt: number,age=Infinity): number {
-  const compensation=(.012+Math.max(0,Math.min(1,control))*.15)*Math.max(0,dt);
-  const residual=Math.max(0,Math.abs(recoil)-compensation);
-  // Fixed weapon settling after trigger release; individual skill controls active compensation.
-  const settle=age>.18?Math.exp(-10*Math.max(0,dt)):1;
-  return Math.sign(recoil)*residual*settle;
+/**
+ * Continuous 0..1 physical fit of a weapon at `range` metres, derived from its ballistic profile.
+ * Used by both duel evaluation and tactical utility scoring (e.g., closing range with smoke when out-ranged).
+ */
+export function liveWeaponRangeFit(weapon:LiveWeapon,range:number):number {
+  const d=Math.max(0,range);
+  const stats=LIVE_WEAPONS[weapon];
+  const cat=stats.category??'pistol';
+  if(cat==='sniper'){
+    if(d<6)return 0.62+0.04*d;
+    return Math.max(0.78,Math.min(1,0.88+Math.min(12,d-6)*0.01));
+  }
+  if(cat==='rifle'){
+    if(d<=28)return 0.98;
+    return Math.max(0.72,0.98-(d-28)*0.0085);
+  }
+  if(cat==='heavy'){
+    if(d<=20)return 0.94;
+    return Math.max(0.45,0.94-(d-20)*0.018);
+  }
+  if(cat==='shotgun'){
+    if(d<=8.5)return 1;
+    return Math.max(0.06,Math.exp(-(d-8.5)/8.5));
+  }
+  if(cat==='smg'){
+    if(d<=14)return 1;
+    return Math.max(0.10,Math.exp(-(d-14)/18.5));
+  }
+  if(weapon==='deagle'){
+    if(d<=24)return 0.96;
+    return Math.max(0.42,0.96-(d-24)*0.02);
+  }
+  // Standard & eco pistols: crisp up to ~15-18m, dropping steeply past 26-40m against rifles.
+  const sweetSpot=weapon==='usp_s'||weapon==='fiveseven'||weapon==='p250'||weapon==='tec9'?16.5:13.5;
+  const decay=weapon==='cz75'?14.5:weapon==='glock'||weapon==='pistol'?17.5:21.5;
+  if(d<=sweetSpot)return 0.95;
+  return Math.max(0.10,0.95*Math.exp(-(d-sweetSpot)/decay));
 }

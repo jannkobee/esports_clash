@@ -2,8 +2,8 @@ import type { LiveSolid } from './fpsLiveMapTypes.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 
-/** A flash pop farther than this from an eye blinds for under ~0.8 s even when looked at (see the duration falloff). */
-export const FLASH_USEFUL_RANGE = 9.5;
+/** Effective tactical flash pop range (m) where a facing opponent suffers a strong >=1.1s blind across sites/corridors. */
+export const FLASH_USEFUL_RANGE = 18.5;
 export const LIVE_MAX_DROP_THROW_DIST = 4.8;
 export const LIVE_INTERACT_PICKUP_DIST = 2.35;
 

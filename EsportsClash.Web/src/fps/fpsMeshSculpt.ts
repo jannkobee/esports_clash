@@ -169,54 +169,114 @@ export class Sculpt {
     return this;
   }
 
-  /** One mesh. Vertex colours are written only when something is tinted, so plain parts still batch. */
-  build(name: string, scene: Scene, material?: StandardMaterial): Mesh {
+  /** Welds, creases and faces every piece outward. The costly half of a build, and the same for every copy of a part. */
+  bake(): BakedSculpt {
     const tinted = this.pieces.some((piece) => piece.c.some((c) => c !== WHITE && (c[0] !== 1 || c[1] !== 1 || c[2] !== 1)));
     const positions: number[] = [], normals: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = [];
-    for (const piece of this.pieces) {
-      const { p } = piece;
-      let tris = piece.tris.filter(([a, b, c]) => vLen(vCross(vSub(p[b], p[a]), vSub(p[c], p[a]))) > 1e-12);
-      if (!tris.length) continue;
-      const centre = vScale(p.reduce((s, q) => vAdd(s, q), [0, 0, 0] as Vec), 1 / p.length);
-      const volume = tris.reduce((s, [a, b, c]) => s + vDot(vSub(p[a], centre), vCross(vSub(p[b], centre), vSub(p[c], centre))), 0);
-      if (volume < 0) tris = tris.map(([a, b, c]) => [a, c, b]);
-      const weld = new Map<string, number>();
-      const at = p.map((q) => {
-        const key = `${Math.round(q[0] * 4e4)},${Math.round(q[1] * 4e4)},${Math.round(q[2] * 4e4)}`;
-        let i = weld.get(key);
-        if (i === undefined) { i = weld.size; weld.set(key, i); }
-        return i;
-      });
-      const face = tris.map(([a, b, c]) => vCross(vSub(p[b], p[a]), vSub(p[c], p[a]))), unit = face.map(vNorm);
+    for (const { p, c, tris: all, crease } of this.pieces) {
+      // Corners of the triangles that have any area, with the normal each would have.
+      const corner: number[] = [], face: number[] = [];
+      for (const [i, j, k] of all) {
+        const a = p[i], b = p[j], d = p[k];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+        const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+        if (Math.hypot(x, y, z) > 1e-12) { corner.push(i, j, k); face.push(x, y, z); }
+      }
+      const count = corner.length / 3;
+      if (!count) continue;
+      let cx = 0, cy = 0, cz = 0;
+      for (const q of p) { cx += q[0]; cy += q[1]; cz += q[2]; }
+      const share = 1 / p.length;
+      cx *= share; cy *= share; cz *= share;
+      let volume = 0;
+      for (let t = 0; t < corner.length; t += 3) {
+        const a = p[corner[t]], b = p[corner[t + 1]], d = p[corner[t + 2]];
+        const bx = b[0] - cx, by = b[1] - cy, bz = b[2] - cz, dx = d[0] - cx, dy = d[1] - cy, dz = d[2] - cz;
+        volume += (a[0] - cx) * (by * dz - bz * dy) + (a[1] - cy) * (bz * dx - bx * dz) + (a[2] - cz) * (bx * dy - by * dx);
+      }
+      if (volume < 0) for (let t = 0; t < corner.length; t += 3) {
+        const swap = corner[t + 1]; corner[t + 1] = corner[t + 2]; corner[t + 2] = swap;
+        face[t] = -face[t]; face[t + 1] = -face[t + 1]; face[t + 2] = -face[t + 2];
+      }
+      const weld = new Map<number | string, number>(), at = new Int32Array(p.length);
+      for (let i = 0; i < p.length; i++) {
+        const x = Math.round(p[i][0] * 4e4), y = Math.round(p[i][1] * 4e4), z = Math.round(p[i][2] * 4e4);
+        // Seventeen bits an axis: every part within 1.6 m of its own origin.
+        const near = x > -65536 && x < 65536 && y > -65536 && y < 65536 && z > -65536 && z < 65536;
+        const key = near ? ((x + 65536) * 131072 + (y + 65536)) * 131072 + (z + 65536) : `${x},${y},${z}`;
+        let w = weld.get(key);
+        if (w === undefined) { w = weld.size; weld.set(key, w); }
+        at[i] = w;
+      }
+      const unit = new Float64Array(face.length);
+      for (let f = 0; f < face.length; f += 3) {
+        const l = Math.hypot(face[f], face[f + 1], face[f + 2]);
+        if (l > 1e-9) { unit[f] = face[f] / l; unit[f + 1] = face[f + 1] / l; unit[f + 2] = face[f + 2] / l; } else unit[f + 1] = 1;
+      }
       const around: number[][] = Array.from({ length: weld.size }, () => []);
-      tris.forEach((t, f) => t.forEach((v) => around[at[v]].push(f)));
-      const limit = Math.cos((piece.crease * Math.PI) / 180), out = new Map<string, number>();
-      const emit = (v: number, f: number): number => {
-        let n: Vec = [0, 0, 0];
-        for (const g of around[at[v]]) if (vDot(unit[f], unit[g]) >= limit) n = vAdd(n, face[g]);
-        n = vNorm(n);
-        const c = piece.c[v];
-        const key = `${at[v]}|${n.map((k) => Math.round(k * 40)).join()}|${c.map((k) => Math.round(k * 250)).join()}`;
-        let i = out.get(key);
-        if (i === undefined) {
-          i = positions.length / 3;
-          out.set(key, i);
-          positions.push(...p[v]); normals.push(...n); colors.push(c[0], c[1], c[2], 1); uvs.push(p[v][0] * 4, p[v][2] * 4);
+      for (let t = 0; t < corner.length; t++) around[at[corner[t]]].push((t / 3 | 0) * 3);
+      const limit = Math.cos((crease * Math.PI) / 180);
+      // Vertices already made at each welded point: index, then rounded normal and tint.
+      const made: number[][] = Array.from({ length: weld.size }, () => []);
+      for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) {
+        // Babylon draws the reverse of the right-handed winding these pieces are built with.
+        const v = corner[t * 3 + (k === 0 ? 0 : 3 - k)], f = t * 3, w = at[v];
+        let nx = 0, ny = 0, nz = 0;
+        for (const g of around[w]) if (unit[f] * unit[g] + unit[f + 1] * unit[g + 1] + unit[f + 2] * unit[g + 2] >= limit) { nx += face[g]; ny += face[g + 1]; nz += face[g + 2]; }
+        const l = Math.hypot(nx, ny, nz);
+        if (l > 1e-9) { nx /= l; ny /= l; nz /= l; } else { nx = 0; ny = 1; nz = 0; }
+        const tint = c[v], slots = made[w];
+        const a = Math.round(nx * 40), b = Math.round(ny * 40), d = Math.round(nz * 40), r = Math.round(tint[0] * 250), g = Math.round(tint[1] * 250), u = Math.round(tint[2] * 250);
+        let index = -1;
+        for (let s = 0; s < slots.length; s += 7) if (slots[s + 1] === a && slots[s + 2] === b && slots[s + 3] === d && slots[s + 4] === r && slots[s + 5] === g && slots[s + 6] === u) { index = slots[s]; break; }
+        if (index < 0) {
+          index = positions.length / 3;
+          slots.push(index, a, b, d, r, g, u);
+          positions.push(p[v][0], p[v][1], p[v][2]); normals.push(nx, ny, nz); colors.push(tint[0], tint[1], tint[2], 1); uvs.push(p[v][0] * 4, p[v][2] * 4);
         }
-        return i;
-      };
-      // Babylon draws the reverse of the right-handed winding these pieces are built with.
-      tris.forEach(([a, b, c], f) => indices.push(emit(a, f), emit(c, f), emit(b, f)));
+        indices.push(index);
+      }
     }
-    const mesh = new Mesh(name, scene);
-    const data = new VertexData();
-    data.positions = positions; data.normals = normals; if (tinted) data.colors = colors; data.uvs = uvs; data.indices = indices;
-    data.applyToMesh(mesh);
-    if (material) mesh.material = material;
-    mesh.isPickable = false;
-    mesh.hasVertexAlpha = false;
-    return mesh;
+    return { positions: new Float32Array(positions), normals: new Float32Array(normals), colors: tinted ? new Float32Array(colors) : undefined, uvs: new Float32Array(uvs), indices: new Uint32Array(indices) };
   }
+
+  /** One mesh. Vertex colours are written only when something is tinted, so plain parts still batch. */
+  build(name: string, scene: Scene, material?: StandardMaterial): Mesh {
+    return buildBaked(this.bake(), name, scene, material);
+  }
+}
+
+/** Vertex data of a finished part. Shared by every copy, so it is never written to. */
+export interface BakedSculpt { readonly positions: Float32Array; readonly normals: Float32Array; readonly colors?: Float32Array; readonly uvs: Float32Array; readonly indices: Uint32Array }
+export function buildBaked(baked: BakedSculpt, name: string, scene: Scene, material?: StandardMaterial): Mesh {
+  const mesh = new Mesh(name, scene), data = new VertexData();
+  // Merging and baking transforms write into a mesh's arrays, so each copy has its own.
+  data.positions = baked.positions.slice(); data.normals = baked.normals.slice(); data.uvs = baked.uvs.slice(); data.indices = Array.from(baked.indices);
+  if (baked.colors) data.colors = baked.colors.slice();
+  data.applyToMesh(mesh);
+  if (material) mesh.material = material;
+  mesh.isPickable = false;
+  mesh.hasVertexAlpha = false;
+  return mesh;
+}
+
+/** A finished part, what it is made of and where it sits. */
+export interface SculptedPart { readonly name: string; readonly baked: BakedSculpt; readonly hex: string; readonly at: Vec }
+const PARTS = new Map<string, readonly SculptedPart[]>(), MOST_PARTS = 192;
+/**
+ * The parts of one thing, sculpted the first time they are asked for and kept: ten players carrying the same rifle share
+ * one sculpting. `key` must name everything `make` reads. The least recently used are let go.
+ */
+export function sculptParts(key: string, make: (put: (name: string, sculpt: Sculpt, hex: string, at?: Vec) => void) => void): readonly SculptedPart[] {
+  let parts = PARTS.get(key);
+  if (!parts) {
+    const made: SculptedPart[] = [];
+    make((name, sculpt, hex, at = [0, 0, 0]) => { made.push({ name, baked: sculpt.bake(), hex, at }); });
+    parts = made;
+  } else PARTS.delete(key);
+  PARTS.set(key, parts);
+  if (PARTS.size > MOST_PARTS) PARTS.delete(PARTS.keys().next().value!);
+  return parts;
 }
 
 /** Triangulates a simple counter-clockwise outline (concave allowed). */

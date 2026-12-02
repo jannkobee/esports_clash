@@ -16,7 +16,7 @@ class PollOnlineMatch implements ShouldQueue, ShouldBeUniqueUntilProcessing
     use Queueable;
     public int $tries = 10;
     public int $timeout = 25;
-    public int $uniqueFor = 60;
+    public int $uniqueFor = 900;
     public function __construct(public string $matchId) {}
     public function uniqueId(): string { return $this->matchId; }
     public function middleware(): array { return [(new WithoutOverlapping('online:'.$this->matchId))->releaseAfter(10)->expireAfter(40)]; }
@@ -32,13 +32,13 @@ class PollOnlineMatch implements ShouldQueue, ShouldBeUniqueUntilProcessing
         $started = $http->post($url, ['plan' => $match->plan, 'plan_hash' => $match->plan_hash]);
         if ($started->status() === 409) { self::dispatch($match->id)->delay(now()->addSeconds(10)); return; }
         // Queued on the worker (all slots busy): it starts the match itself; check back less often.
-        if (($started->json('status') ?? null) === 'queued') { self::dispatch($match->id)->delay(now()->addSeconds(30)); return; }
+        if (($started->json('status') ?? null) === 'queued') { self::dispatch($match->id)->delay(now()->addSeconds(60)); return; }
         $started->throw();
         $state = $http->get($url)->throw()->json();
         $live = $match->usesLiveEngine();
         // One game at a time per tournament stream: record the on-air time, or wait while the previous game airs.
         if ($live && $match->on_air_at === null && $match->resolveOnAir() === null && $match->awaitsOnAir()) {
-            self::dispatch($match->id)->delay(now()->addSeconds(30));
+            self::dispatch($match->id)->delay(now()->addSeconds(60));
             return;
         }
         if (in_array($state['status'], ['running', 'completed'], true) && isset($state['started_at'])
@@ -74,7 +74,7 @@ class PollOnlineMatch implements ShouldQueue, ShouldBeUniqueUntilProcessing
                 OnlineMatch::whereKey($match->id)->whereIn('status', ['allocated', 'running'])
                     ->update(['status' => 'running', 'sequence' => $state['sequence'] ?? 0]);
             }
-            self::dispatch($match->id)->delay(now()->addSeconds(5));
+            self::dispatch($match->id)->delay(now()->addSeconds($live ? 20 : 5));
         }
     }
 }

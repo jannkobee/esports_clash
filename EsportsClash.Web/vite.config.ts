@@ -30,7 +30,9 @@ export default defineConfig({
       allowedHosts: ['web'],
       cors: { origin: ['http://localhost:8089', 'http://127.0.0.1:8089'] },
       hmr: { clientPort: 8088 },
-      watch: { usePolling: true, interval: 500 },
+      // Docker cannot see edits across the Windows file share, so it polls, and each look costs the host CPU the
+      // game needs. Every two seconds, and only at files the app loads.
+      watch: { usePolling: true, interval: 2000, binaryInterval: 10000, ignored: ['**/*.test.mjs', '**/public/flags/**', '**/public/base-inspector/**'] },
     } : {}),
   },
   plugins: [

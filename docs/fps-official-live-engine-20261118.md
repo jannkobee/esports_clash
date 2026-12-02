@@ -32,7 +32,7 @@ Nothing is committed or deployed.
    - `FpsOfficialBroadcast` builds a `FpsLiveReplaySource` and hands it to the existing `FpsLiveBroadcast` through its new `replay` prop. The replay source offers the same `step`, `snapshot`, `drainAudioCues` and `learningDiagnostics` methods as the simulation, and interpolates bodies and grenades to 30 Hz. Live viewers join about 20 s behind the live edge and re-read the header every 10 s.
    - `OnlineNormalView` uses this for version-5 matches. Exhibitions still simulate in the browser.
 8. **Workers.**
-   - **Concurrency.** `server.py` runs up to `ONLINE_MAX_MATCHES` matches at once (default: the machine's cores).
+   - **Concurrency.** `server.py` runs up to `ONLINE_MAX_MATCHES` matches at once (default: what the container's CPU and memory limits allow; the development stack sets 1; see [2026-12-01](fps-lag-and-open-items-20261201.md)).
    - **Queue.** When all slots are full, an allocation waits in a local FIFO and a dispatcher thread starts it (`202 queued`), so Laravel polls every 30 s instead of retrying every 10 s.
    - **Health.** `/health` reports `max_matches`, `running`, `queued` and `replays` (replay bytes on disk, replays retained, the last sweep's removals, free disk space and the retention settings).
    - **Engine bundle.** The image builds one engine module (`scripts/build-worker-engine.mjs`, entry `src/fps/fpsWorkerEngine.ts`). A match process loads in 0.65 s instead of 4.0 s, with an identical result hash.

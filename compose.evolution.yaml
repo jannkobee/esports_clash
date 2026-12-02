@@ -79,11 +79,14 @@ services:
     volumes: [avatar-queue-data:/data]
     healthcheck:
       test: [CMD, redis-cli, ping]
-      interval: 5s
+      interval: 15s
+      start_period: 10s
+      start_interval: 3s
       timeout: 3s
       retries: 20
     restart: unless-stopped
     mem_limit: 128m
+    memswap_limit: 128m
     cpus: 0.25
 
   database:
@@ -95,11 +98,14 @@ services:
     volumes: [evolution-database:/var/lib/postgresql/data]
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U teamfight -d teamfight"]
-      interval: 5s
+      interval: 15s
+      start_period: 10s
+      start_interval: 3s
       timeout: 3s
       retries: 20
     restart: unless-stopped
     mem_limit: 256m
+    memswap_limit: 256m
     cpus: 0.5
 
   init:
@@ -116,13 +122,15 @@ services:
       init: {condition: service_completed_successfully}
     healthcheck:
       test: [CMD, php, -r, "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
-      interval: 10s
+      interval: 30s
+      start_period: 15s
+      start_interval: 3s
       timeout: 5s
       retries: 10
 
   worker:
     <<: *api
-    command: [php, artisan, "queue:work", "--queue=default,world", "--sleep=5", "--timeout=30", "--tries=10", "--max-time=3600", "--max-jobs=250", "--memory=192"]
+    command: [php, artisan, "queue:work", "--queue=default,world", "--sleep=5", "--timeout=30", "--tries=10", "--max-time=3600", "--max-jobs=2000", "--memory=192"]
     depends_on:
       init: {condition: service_completed_successfully}
       runner: {condition: service_healthy}
@@ -156,12 +164,15 @@ services:
     volumes: [evolution-artifacts:/data]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
-      interval: 10s
+      interval: 30s
+      start_period: 15s
+      start_interval: 3s
       timeout: 5s
       retries: 20
     restart: unless-stopped
     mem_limit: 3g
-    mem_reservation: 1536m
+    memswap_limit: 3g
+    mem_reservation: 256m
     cpus: 2
     shm_size: 256m
     stop_grace_period: 30s
@@ -176,6 +187,7 @@ services:
       api: {condition: service_healthy}
     restart: unless-stopped
     mem_limit: 128m
+    memswap_limit: 128m
     cpus: 0.5
 
   history-worker:
@@ -187,11 +199,14 @@ services:
     volumes: [online-matches:/online-data]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/health', timeout=3)"]
-      interval: 10s
+      interval: 30s
+      start_period: 10s
+      start_interval: 3s
       timeout: 5s
       retries: 15
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: 512m
+    memswap_limit: 512m
     cpus: 1
 
   match-worker:
@@ -206,11 +221,14 @@ services:
     volumes: [online-matches:/online-data]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health', timeout=3)"]
-      interval: 10s
+      interval: 30s
+      start_period: 10s
+      start_interval: 3s
       timeout: 5s
       retries: 15
     restart: unless-stopped
     mem_limit: 1536m
+    memswap_limit: 1536m
     cpus: 2
     shm_size: 256m
 
@@ -235,12 +253,15 @@ services:
       - ./.local-tools/trellis2/data/output:/trellis-sources:ro
     restart: unless-stopped
     mem_limit: 1280m
+    memswap_limit: 1280m
     cpus: 1
     shm_size: 256m
     stop_grace_period: 30s
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8094/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 15s
+      interval: 30s
+      start_period: 15s
+      start_interval: 3s
       timeout: 5s
       retries: 20
 

@@ -17,6 +17,7 @@ import '@babylonjs/loaders/glTF/index.js';
 import type { OperativeForce } from './fpsOperativeDesign.ts';
 import type { LiveRagdoll, LiveRagdollPose, RagJoint } from './fpsLiveRagdoll.ts';
 import { createOperativeFeet, GAIT_LEG, operativeAnkle, operativePelvisDrop, stepOperativeFeet, type OperativeFeetState } from './fpsOperativeGait.ts';
+import { utilityOverhandMotion, type UtilityPinPull, type UtilityThrowMotion, type utilityThrowArc } from './fpsOperativeMotion.ts';
 
 /**
  * Runtime loader, asset cache, layered skeletal animation blender, weapon-socket attachment,
@@ -180,6 +181,7 @@ export interface RiggedOperativeInstance {
   scratchHipPos: Vector3;
   flinchClock: number;
   wasFlinching: boolean;
+  throwWindup?: number;
   ragdollActive: boolean;
   /** World-planted feet and how strongly they drive the legs (0 in the air, 1 on the ground). */
   feet: OperativeFeetState;
@@ -221,7 +223,10 @@ export interface RiggedOperativeAnimationInput {
   inUtilityPrep: boolean;
   prepPhase?: 'equip' | 'pin' | 'ready';
   isThrowing: boolean;
-  throwPhase?: number;
+  throwMotion?: UtilityThrowMotion;
+  throwArc?: ReturnType<typeof utilityThrowArc>;
+  pinPull?: UtilityPinPull;
+  pinAnchor?: Readonly<Vector3>;
   planting: boolean;
   defusing: boolean;
   shotKick: number;
@@ -239,6 +244,7 @@ export interface RiggedOperativeAnimationInput {
     yaw: number;
     floorY: number;
     teleported?: boolean;
+    stairs?: boolean;
     floorAt?: (x: number, z: number) => number;
   };
   /** Upper-body yaw relative to the planted feet (Babylon LH radians, positive turns right). */
@@ -250,6 +256,7 @@ export interface RiggedOperativeAnimationInput {
   leftGripTarget?: readonly [number, number, number];
   rightHold?: OperativeHandHold;
   leftHold?: OperativeHandHold;
+  leftMagazineGrip?: number;
   /** Optional third-person weapon node to align cleanly with RightWeaponSocket during skeletal motion. */
   gunNode?: TransformNode;
   /** Weapon-local right-hand grip anchor for exact socket seating. */
@@ -293,6 +300,7 @@ const HAND_Y = new Vector3();
 const HAND_Z = new Vector3();
 const HAND_PALM = new Vector3();
 const HAND_Q = new Quaternion();
+const HAND_MAGAZINE_Q = new Quaternion();
 const HAND_REL = new Quaternion();
 const HAND_TWIST = new Quaternion();
 const TWIST_Q = new Quaternion();
@@ -309,6 +317,8 @@ export const OPERATIVE_PALM_POINT: Record<OperativeHandHold, readonly [number, n
 };
 /** Seats a held grenade in the closed palm (weapon-local, from the weapon socket). */
 const HELD_GRENADE_OFFSET: readonly [number, number, number] = [-.027, -.016, -.028];
+const PIN_WRIST_TARGET = new Vector3(), PIN_PALM_OFFSET = new Vector3();
+const THROW_WRIST_TARGET = new Vector3();
 
 function eulerYXZToQuatRef(rx: number, ry: number, rz: number, out: Quaternion): Quaternion {
   const cx = Math.cos(rx * 0.5), sx = Math.sin(rx * 0.5);
@@ -431,6 +441,7 @@ export class OperativeRigLibrary {
   private readonly containers = new Map<OperativeForce, AssetContainer>();
   private readonly loading = new Map<OperativeForce, Promise<AssetContainer | undefined>>();
   private disposed = false;
+  private readonly errors = new Map<OperativeForce, Error>();
   /** Light limit of each material before any operative was loaded. */
   private readonly lightLimits = new WeakMap<Material, number>();
 
@@ -454,6 +465,17 @@ export class OperativeRigLibrary {
     }
   }
 
+  /** Resolves only when both body assets are available; missing assets must not produce invisible players. */
+  async prepare():Promise<void> {
+    await Promise.all((['ct','t'] as const).map(async force=>{
+      if(this.isReady(force))return;
+      if(this.errors.has(force))throw this.errors.get(force)!;
+      let loading=this.loading.get(force);
+      if(!loading){loading=this.loadFromUrl(force,OPERATIVE_MODEL_URLS[force]);this.loading.set(force,loading);}
+      if(!await loading)throw this.errors.get(force)??new Error(`The ${force.toUpperCase()} 3D model could not load.`);
+    }));
+  }
+
   private async loadFromUrl(force: OperativeForce, url: string): Promise<AssetContainer | undefined> {
     try {
       this.rememberLightLimits();
@@ -465,8 +487,8 @@ export class OperativeRigLibrary {
       this.prepareContainer(container);
       this.containers.set(force, container);
       return container;
-    } catch {
-      // Gracefully keep procedural fallback active if offline or asset is unavailable.
+    } catch (cause) {
+      this.errors.set(force,new Error(`The ${force.toUpperCase()} 3D model could not load. Restart the exhibition to retry.`,{cause}));
       return undefined;
     } finally {
       this.loading.delete(force);
@@ -881,6 +903,7 @@ function holdWithHand(
   torsoTwist: number,
   weight: number,
   handWeight: number,
+  magazineGrip = 0,
 ): void {
   if (weight <= 0.001) return;
   const shoulder = side === 'left' ? BONE_INDEX.LeftShoulder : BONE_INDEX.RightShoulder;
@@ -891,6 +914,12 @@ function holdWithHand(
     weaponHandRotationRef(side, hold, gun, torsoTwist, HAND_Q);
     const palm = OPERATIVE_PALM_POINT[hold];
     HAND_PALM.set(side === 'left' ? -palm[0] : palm[0], palm[1], palm[2]);
+    if (magazineGrip > 0) {
+      const [inward, down, thumb] = OPERATIVE_PALM_POINT.magazine;
+      HAND_PALM.set(mix(HAND_PALM.x, -inward, magazineGrip), mix(HAND_PALM.y, down, magazineGrip), mix(HAND_PALM.z, thumb, magazineGrip));
+      weaponHandRotationRef(side, 'magazine', gun, torsoTwist, HAND_MAGAZINE_Q);
+      slerpHemisphereRef(HAND_Q, HAND_MAGAZINE_Q, magazineGrip, HAND_Q);
+    }
     rotateVecByQuatRef(HAND_PALM, HAND_Q, HAND_X);
     IK_TARGET.subtractInPlace(HAND_X);
   }
@@ -924,7 +953,8 @@ function plantRiggedLegs(rig: RiggedOperativeInstance, at: NonNullable<RiggedOpe
   const hipL = rig.scratchWorldPos[BONE_INDEX.LeftUpLeg], hipR = rig.scratchWorldPos[BONE_INDEX.RightUpLeg];
   const drop = operativePelvisDrop([hipL, hipR], LEG_TARGETS);
   // The pelvis follows at a bounded speed; a leg that cannot reach for a frame simply stays straight.
-  feet.drop += clamp((drop - feet.drop) * (1 - Math.exp(-dt * (drop > feet.drop ? 26 : 10))), -0.55 * dt, 0.95 * dt);
+  feet.drop += clamp((drop - feet.drop) * (1 - Math.exp(-dt * (drop > feet.drop ? 26 : 10))),
+    -mix(.55, 1.6, feet.stair) * dt, mix(.95, 2.8, feet.stair) * dt);
   if (feet.drop > 1e-4) {
     rig.scratchHipPos.y -= feet.drop * weight;
     // Sinking the pelvis moves every joint by the same amount.
@@ -1003,7 +1033,7 @@ export function applyRiggedOperativeAnimation(
   if (grounded) {
     const at = input.footing!;
     stepOperativeFeet(rig.feet, {
-      x: at.x, z: at.z, floorY: at.floorY, feetYaw: at.yaw, time: input.currentTime, teleported: at.teleported, floorAt: at.floorAt,
+      x: at.x, z: at.z, floorY: at.floorY, feetYaw: at.yaw, time: input.currentTime, teleported: at.teleported, floorAt: at.floorAt, stairs: at.stairs,
       crouch: input.planting || input.defusing ? Math.max(0.9, input.crouchPose) : input.crouchPose,
     });
   } else if (rig.legWeight < 0.5) rig.feet.initialized = false;
@@ -1138,17 +1168,45 @@ export function applyRiggedOperativeAnimation(
     }
   };
 
+  const pin = input.pinPull;
+  const pullingPin = (pin?.reach ?? 0) > .001;
+  const showingThrow = !input.planting && !input.defusing && (input.inUtilityPrep || input.isThrowing || pullingPin);
+  const overhand = showingThrow && input.throwArc === 'overhand' && input.throwMotion ? utilityOverhandMotion(input.throwMotion) : undefined;
+  if (!showingThrow) rig.throwWindup = undefined;
+
   if (input.planting) {
     applyActionClip('PlantBomb', ((input.currentTime / 3.2) % 1 + 1) % 1, 1.0, false);
   } else if (input.defusing) {
     applyActionClip('DefuseBomb', ((input.currentTime / 2.4) % 1 + 1) % 1, 1.0, false);
-  } else if (input.inUtilityPrep || input.isThrowing) {
-    const throwU = input.isThrowing && input.throwPhase !== undefined
-      ? 0.46 + 0.54 * clamp01(input.throwPhase)
-      : input.prepPhase === 'equip'
-        ? 0.14
-        : 0.44;
-    applyActionClip('ThrowGrenade', throwU, 1.0, true);
+  } else if (showingThrow) {
+    const equipping = input.prepPhase === 'equip' && !input.isThrowing;
+    const { cast = 0, recovery = 0 } = input.throwMotion ?? {};
+    const previous = input.footing?.teleported ? 1 : rig.throwWindup ?? (input.isThrowing ? cast : 1);
+    rig.throwWindup = equipping ? 0 : clamp01(previous + dt / .31 + cast * dt * 10);
+    const windup = rig.throwWindup;
+    const weight = windup * windup * (3 - 2 * windup);
+    // The snapshot can advance from equip to windup in one frame. Blend the two skinned poses.
+    if (windup < 1) applyActionClip('ThrowGrenade', .14, 1, true);
+    if (input.throwArc === 'underhand' || input.throwArc === 'medium') {
+      const under = input.throwArc === 'underhand';
+      const reach = cast * Math.pow(1 - recovery, 1.30);
+      const settle = weight * (1 - recovery * .70);
+      const arm = (bone: OperativeBoneName, pitch: number, yaw: number, roll: number) => {
+        eulerYXZToQuatRef(pitch, yaw, roll, SCRATCH_Q1);
+        const rotation = rig.scratchRots[BONE_INDEX[bone]];
+        slerpHemisphereRef(rotation, SCRATCH_Q1, settle, rotation);
+      };
+      arm('Chest', under ? .16 - reach * .18 : .02, -.16 + reach * .34, 0);
+      arm('RightUpperArm', under ? .16 - reach * 1.08 : -.48 - reach * .39, .10 - reach * .28, under ? -.13 : -.48 + reach * .28);
+      arm('RightForearm', under ? -.40 - reach * .48 : -1.25 + reach * .63, -.10, 0);
+      arm('LeftUpperArm', -.58 - reach * .14, -.39, .10);
+      arm('LeftForearm', -1.00, .06, 0);
+    } else {
+      // Keep the clip in the cocked part of the windup until the arm drives forward.
+      const throwU = .43 + .05 * (overhand?.coil ?? 0) + .15 * (overhand?.drive ?? 0) + .57 * recovery;
+      applyActionClip('ThrowGrenade', throwU, weight, true);
+    }
+    if (pullingPin && pin) applyActionClip('ThrowGrenade', .14, pin.reach, true);
   } else if (input.isReloading) {
     const rw = Math.min(1, Math.sin(clamp01(input.reloadProgress) * Math.PI) * 2.2);
     applyActionClip('Reload', input.reloadProgress, rw, true);
@@ -1180,6 +1238,16 @@ export function applyRiggedOperativeAnimation(
 
   addEuler('Spine1', (-aimPitch * 0.22 - kickPitch * 0.35) * pitchScale, 0, 0);
   addEuler('Chest', (-aimPitch * 0.30 - kickPitch * 0.45) * pitchScale, 0, input.boltCycling * 0.06);
+  if (overhand) {
+    const { coil, drive, follow } = overhand;
+    addEuler('Spine1', .07 * follow, -.07 * coil + .08 * drive + .14 * follow, 0);
+    addEuler('Chest', .12 * follow, -.08 * coil + .10 * drive + .16 * follow, -.09 * follow);
+    addEuler('RightShoulder', -.06 * coil + .08 * drive, -.09 * coil + .13 * drive, -.09 * coil);
+  }
+  if (showingThrow && pullingPin && pin) {
+    addEuler('Chest', .05 * pin.brace, -.05 * pin.kick, .04 * pin.brace);
+    addEuler('RightForearm', -.10 * pin.brace + .09 * pin.kick, 0, -.10 * pin.kick);
+  }
   addEuler('Neck', (-aimPitch * 0.18) * pitchScale, 0, 0);
   addEuler(
     'Head',
@@ -1198,7 +1266,7 @@ export function applyRiggedOperativeAnimation(
   if (input.footing) plantRiggedLegs(rig, input.footing, dt);
 
   // --- Layer 4: Weapon-Aiming 2-Bone Arm IK + Weapon Socket Sync ---
-  const freeAction = !input.inUtilityPrep && !input.isThrowing;
+  const freeAction = !showingThrow;
   const holdBlend = 1 - Math.exp(-dt * 20);
   const rightHold = input.rightHold ?? 'grip';
   const leftHold = input.leftHold ?? 'support';
@@ -1216,7 +1284,34 @@ export function applyRiggedOperativeAnimation(
     holdWithHand(rig, 'right', input.rightGripTarget, rightHold, input.gunRotation, twist, rig.rightHoldWeight, rig.rightHandWeight);
   }
   if (input.leftGripTarget && rig.leftHoldWeight > 0.001) {
-    holdWithHand(rig, 'left', input.leftGripTarget, leftHold, input.gunRotation, twist, rig.leftHoldWeight, rig.leftHandWeight);
+    holdWithHand(rig, 'left', input.leftGripTarget, leftHold, input.gunRotation, twist, rig.leftHoldWeight, rig.leftHandWeight, input.leftMagazineGrip);
+  }
+  const anchor = input.pinAnchor;
+  if (showingThrow && pullingPin && pin && anchor) {
+    const separation = Math.max(pin.brace, pin.kick);
+    aimToRootRef(-.020 * pin.kick, .020 * pin.brace, -.14 * pin.brace - .12 * pin.kick, twist, THROW_WRIST_TARGET);
+    THROW_WRIST_TARGET.addInPlace(rig.scratchWorldPos[BONE_INDEX.RightHand]);
+    solveRiggedArmIK(rig, 'right', THROW_WRIST_TARGET, separation, twist);
+    const socket = BONE_INDEX.RightWeaponSocket;
+    computeRigFK(rig, BONE_INDEX.RightShoulder, socket);
+    // Match the weapon's mirrored socket basis so the skinned hand follows the drawn ring.
+    PIN_WRIST_TARGET.set(
+      -(HELD_GRENADE_OFFSET[0] + anchor.x),
+      HELD_GRENADE_OFFSET[1] + anchor.y,
+      HELD_GRENADE_OFFSET[2] + anchor.z,
+    );
+    rotateVecByQuatRef(PIN_WRIST_TARGET, rig.scratchWorldRots[socket], PIN_WRIST_TARGET).addInPlace(rig.scratchWorldPos[socket]);
+    const [inward, down, thumb] = OPERATIVE_PALM_POINT.magazine;
+    PIN_PALM_OFFSET.set(-inward, down, thumb);
+    rotateVecByQuatRef(PIN_PALM_OFFSET, rig.scratchWorldRots[BONE_INDEX.LeftHand], PIN_PALM_OFFSET);
+    PIN_WRIST_TARGET.subtractInPlace(PIN_PALM_OFFSET);
+    solveRiggedArmIK(rig, 'left', PIN_WRIST_TARGET, pin.reach, twist);
+  }
+  if (overhand) {
+    const { drive, follow } = overhand;
+    aimToRootRef(-.05 - .31 * follow, .24 - .50 * follow, .38 - .15 * follow, twist, THROW_WRIST_TARGET);
+    THROW_WRIST_TARGET.addInPlace(rig.scratchWorldPos[BONE_INDEX.RightUpperArm]);
+    solveRiggedArmIK(rig, 'right', THROW_WRIST_TARGET, Math.max(drive, follow), twist);
   }
 
   // Write final local transforms to the 22 Babylon TransformNodes
@@ -1228,7 +1323,7 @@ export function applyRiggedOperativeAnimation(
   }
 
   // Keep RightWeaponSocket world matrix fresh and attach thrown grenade / weapon offset during active throws
-  if (input.gunNode && (input.inUtilityPrep || input.isThrowing)) {
+  if (input.gunNode && showingThrow) {
     syncWeaponNodeToRightSocket(rig, input.gunNode, HELD_GRENADE_OFFSET);
   }
 }
@@ -1282,7 +1377,7 @@ const CARRY_SOCKETS: Record<'smoke' | 'flash' | 'he' | 'incendiary', { x: number
   incendiary: { x: 0.1759, y: 0.950, z: 0.0353, yaw: 1.32 },
 };
 
-/** Moves the inventory-driven grenade meshes from the hidden fallback body onto the rigged torso. */
+/** Mounts the inventory-driven grenade meshes on the rigged torso. */
 export function attachCarriedUtilityToRig(
   rig: RiggedOperativeInstance,
   carry: readonly { kind: 'smoke' | 'flash' | 'he' | 'incendiary'; mesh: Mesh }[] | undefined,
@@ -1340,6 +1435,7 @@ export function captureRiggedOperativeRagdollPose(
 /** Restores `rig.root` after a borrowed rig finishes serving as a ragdoll corpse. */
 export function resetRiggedOperativeTransform(rig: RiggedOperativeInstance): void {
   rig.ragdollActive = false;
+  rig.throwWindup = undefined;
   rig.feet.initialized = false;
   rig.root.position.set(0, 0, 0);
   rig.bones.Hips.position.copyFrom(rig.bindLocalPos[BONE_INDEX.Hips]);

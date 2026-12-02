@@ -177,29 +177,7 @@ test('Track 2: faster personal utility cooldown (3.6s live / 2.4s post-plant) an
   assert.ok(Math.abs((caller.utilityAt - sim.time) - 2.4) < 0.05, `post-plant cooldown should be 2.4s (got ${caller.utilityAt - sim.time})`);
 });
 
-test('Track 3: pro rifle burst cadence (3-round mid / 2-round long / 5-11 sustain) and calmer vertical aim pitch noise', () => {
-  const sim = makeSim('fontessa', 14);
-  resetActors(sim);
-  const shooter = sim.actors[5];
-  const target = sim.actors[0];
-  Object.assign(shooter, {
-    hp: 100, attacking: true, weapon: 'ak47', equipped: 'ak47', ammo: 30,
-    x: -24, z: -26, stillSince: sim.time - 2,
-    tendencies: { ...shooter.tendencies, burstPreference: 0.95, sprayCommitment: 0.05 },
-  });
-  Object.assign(target, { hp: 100, attacking: false, x: -24, z: -2 }); // 24 m mid-range (burstPreference => burst cadence)
-
-  // 2 shots should keep burst alive (burst === 2), 3rd shot resets burst with ~0.19s delay
-  sim.fire(shooter, target);
-  assert.equal(shooter.burst, 1);
-  sim.time = shooter.nextShot + 0.001;
-  sim.fire(shooter, target);
-  assert.equal(shooter.burst, 2, 'mid-range burst (24 m) should hold for a 3rd bullet before resetting');
-  sim.time = shooter.nextShot + 0.001;
-  sim.fire(shooter, target);
-  assert.equal(shooter.burst, 0, '3rd mid-range burst shot must reset burst counter');
-
-  // Verify smooth convergence of micro-adjustment vertical error with balanced RNG
+test('Track 3: vertical aim pitch noise settles through manual micro-adjustments', () => {
   let state = 1234567;
   const rng = () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;

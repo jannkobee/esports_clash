@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class ProcessCompetitionEdition implements ShouldQueue,ShouldBeUniqueUntilProcessing
 {
     use Queueable;
-    public int $tries=5; public int $timeout=25; public int $uniqueFor=120;
+    public int $tries=5; public int $timeout=25; public int $uniqueFor=900;
     public function __construct(public int $editionId) {}
     public function uniqueId(): string { return (string)$this->editionId; }
     public function middleware(): array { return [(new WithoutOverlapping('competition:'.$this->editionId))->releaseAfter(10)->expireAfter(40)]; }

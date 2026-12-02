@@ -82,8 +82,8 @@ export class FpsLiveMovementLearner {
   private actionCounts=Object.fromEntries(actions.map(action=>[action,0])) as Record<FpsMovementAction,number>;
   constructor(options:FpsMovementOptions={}) {this.options=options;this.model=loadFpsMovementModel(options.model)??createFpsMovementModel();this.initial=loadFpsMovementModel(this.model)!;}
 
-  chooseTraffic(context:FpsTrafficContext,candidates:readonly FpsTrafficAction[],random:()=>number):FpsTrafficAction {
-    return chooseFpsTrafficAction(this.model.traffic??createFpsTrafficModel(),context,candidates,random,this.options.mode!=='frozen');
+  chooseTraffic(context:FpsTrafficContext,candidates:readonly FpsTrafficAction[],random:()=>number,values:Partial<Record<FpsTrafficAction,number>>={}):FpsTrafficAction {
+    return chooseFpsTrafficAction(this.model.traffic??createFpsTrafficModel(),context,candidates,random,this.options.mode!=='frozen',values);
   }
   recordTraffic(sample:FpsTrafficSample):void {
     if(!validFpsTrafficSample(sample))throw Error('Invalid FPS traffic sample');

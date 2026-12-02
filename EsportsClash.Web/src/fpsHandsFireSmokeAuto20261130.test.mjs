@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color3, Constants, FreeCamera, Mesh, MeshBuilder, NullEngine, PointLight, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, Viewport } from '@babylonjs/core';
-import { applyOperativeAnimation, create3DWeaponMesh, createTacticalOperativeMesh, createViewmodelMesh, VIEWMODEL_LENS } from './fps/fpsLiveViewer.ts';
+import { applyOperativeAnimation, create3DWeaponMesh, createTacticalOperativeMesh, createViewmodelMesh, FIRST_PERSON_HOLD, VIEWMODEL_LENS } from './fps/fpsLiveViewer.ts';
 import { MAX_WRIST_BEND, solveViewmodelHand } from './fps/fpsViewmodelArms.ts';
 import { weaponHandling } from './fps/fpsWeaponDetail.ts';
 import { compactLiveRig, LiveTintMaterials } from './fps/fpsLiveRenderOptimization.ts';
@@ -93,14 +93,15 @@ test('Arms 4: the trigger finger is on the trigger of every firearm', () => {
   }
 });
 
-test('Arms 5: the trigger of every firearm is on screen and in plain sight', () => {
+// The owner asked for CS2's view (2026-11-30): a long gun's trigger and firing hand are below the screen, as they are there.
+test('Arms 5: the trigger of every handgun is on screen and in plain sight', () => {
   const f = fixture();
   try {
     const lens = Math.tan(1.12 / 2);
-    for (const weapon of FIREARMS) {
+    for (const weapon of FIREARMS.slice(0, 8)) {
       const vm = createViewmodelMesh(weapon, 'blue', `t-${weapon}`, f.scene, f.getMat, false);
       // Where the viewer puts it: the eye is the origin, looking along +z.
-      vm.position.set(.22, -.18, .42);
+      vm.position.set(...FIRST_PERSON_HOLD);
       vm.computeWorldMatrix(true);
       for (const n of vm.getDescendants()) n.computeWorldMatrix(true);
       const handling = weaponHandling(weapon), gun = vm.metadata.weaponRoot.computeWorldMatrix(true), tris = [];
@@ -135,6 +136,40 @@ test('Arms 5: the trigger of every firearm is on screen and in plain sight', () 
       assert.ok(at.x / at.z / lens / (16 / 9) < 0.6, `${weapon} trigger is clear of the right edge`);
     }
     assert.ok(VIEWMODEL_LENS > 1.1 && VIEWMODEL_LENS < 1.35);
+  } finally { f.dispose(); }
+});
+
+test('first-person weapon cant and muzzle position stay consistent with the rendered camera', () => {
+  const f = fixture();
+  try {
+    const camera = new FreeCamera('player-eye', Vector3.Zero(), f.scene);
+    camera.fov = 1.12;
+    const halfHeight = Math.tan(camera.fov * .5);
+    for (const weapon of FIREARMS) {
+      const vm = createViewmodelMesh(weapon, 'red', `pose-${weapon}`, f.scene, f.getMat, true, undefined, camera);
+      vm.position.set(...FIRST_PERSON_HOLD);
+      camera.position.set(0, 0, 0);
+      camera.setTarget(new Vector3(0, 0, 1));
+      const { muzzle, weaponRoot } = vm.metadata;
+      const inView = () => Vector3.TransformCoordinates(muzzle.computeWorldMatrix(true).getTranslation(), camera.getViewMatrix(true));
+      const rest = inView();
+      const screenX = rest.x / rest.z / (halfHeight * 16 / 9), screenY = rest.y / rest.z / halfHeight;
+      assert.ok(screenX > 0 && screenX < .32 && screenY > -.45 && screenY < 0,
+        `${weapon} is held just right and below the crosshair: ${screenX}, ${screenY}`);
+      const up = Vector3.TransformNormal(Vector3.Up(), weaponRoot.getWorldMatrix());
+      assert.ok(Math.abs(Math.atan2(up.x, up.y)) < .24, `${weapon} is excessively canted`);
+      camera.position.set(8, 2.4, -4);
+      camera.setTarget(new Vector3(1, 6.6, -2));
+      assert.ok(Vector3.Distance(rest, inView()) < 1e-5, `${weapon} drifts across the viewport when aiming`);
+
+      // A handling pose still changes the flash/socket in the same local frame.
+      vm.rotation.set(-.14, .045, -.2);
+      const handling = inView();
+      assert.ok(Vector3.Distance(rest, handling) > .02, `${weapon} loses its handling animation`);
+      camera.setTarget(new Vector3(11, .7, -9));
+      assert.ok(Vector3.Distance(handling, inView()) < 1e-5, `${weapon} handling drifts on a camera cut`);
+      vm.dispose();
+    }
   } finally { f.dispose(); }
 });
 

@@ -1,0 +1,67 @@
+.live-fps__crosshair {
+  --xh-gap: 3.5px;
+  --xh-x: 0px;
+  --xh-y: 0px;
+  --xh-len: 5px;
+  --xh-thick: 2px;
+  --xh-color: #4ade80;
+  --xh-opacity: 1;
+  --xh-outline: 0 0 0 1px rgba(0, 0, 0, .82);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: var(--xh-opacity);
+  transform: translate(calc(-50% + var(--xh-x)), calc(-50% + var(--xh-y)));
+  pointer-events: none;
+  z-index: 6;
+}
+
+.live-fps__crosshair--preview {
+  z-index: 1;
+}
+
+.live-fps__crosshair-pip {
+  position: absolute;
+  background: var(--xh-color);
+  box-shadow: var(--xh-outline);
+}
+
+.live-fps__crosshair-pip--top {
+  left: calc(var(--xh-thick) * -0.5);
+  bottom: var(--xh-gap);
+  width: var(--xh-thick);
+  height: var(--xh-len);
+}
+
+.live-fps__crosshair-pip--bottom {
+  left: calc(var(--xh-thick) * -0.5);
+  top: var(--xh-gap);
+  width: var(--xh-thick);
+  height: var(--xh-len);
+}
+
+.live-fps__crosshair-pip--left {
+  top: calc(var(--xh-thick) * -0.5);
+  right: var(--xh-gap);
+  width: var(--xh-len);
+  height: var(--xh-thick);
+}
+
+.live-fps__crosshair-pip--right {
+  top: calc(var(--xh-thick) * -0.5);
+  left: var(--xh-gap);
+  width: var(--xh-len);
+  height: var(--xh-thick);
+}
+
+.live-fps__crosshair-dot {
+  position: absolute;
+  left: calc(var(--xh-thick) * -0.5);
+  top: calc(var(--xh-thick) * -0.5);
+  width: var(--xh-thick);
+  height: var(--xh-thick);
+  background: var(--xh-color);
+  box-shadow: var(--xh-outline);
+}

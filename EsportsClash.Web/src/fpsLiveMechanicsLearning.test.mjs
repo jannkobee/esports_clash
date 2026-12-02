@@ -6,9 +6,9 @@ import {FPS_LEARNING_STORAGE_KEY} from './fps/fpsLiveLearningStorage.ts';
 
 test('rifle cadence learns from combat outcomes and commits only at round completion',()=>{
   const learner=new FpsLiveMechanicsLearner(),context='far:steady:loaded';
-  const action=learner.choose('actor','enemy','blue',context,()=>.99);
+  const action=learner.choose('actor','enemy','blue',context,()=>.99,0);
   assert.equal(action,'burst');
-  assert.equal(learner.choose('actor','enemy','blue',context,()=>0),action,'an engagement keeps its selected cadence');
+  assert.equal(learner.choose('actor','enemy','blue',context,()=>0,0),action,'unchanged conditions do not reroll exploration');
   learner.recordDamage('actor','enemy',30);learner.recordKill('actor','enemy');
   assert.equal(learner.stats().updates,0,'live feedback remains pending until a round completes');
   const round=learner.completeRound('blue','round-1');
@@ -26,4 +26,19 @@ test('combat checkpoints validate and persist separately from route reports',()=
   saveFpsMechanicsRound(round,storage);
   assert.equal(readFpsMechanicsLearning(storage).rounds,1);
   assert.notEqual(FPS_MECHANICS_STORAGE_KEY,FPS_LEARNING_STORAGE_KEY);
+});
+
+test('learned cadence tips close decisions and credits each trigger choice with its own outcome', () => {
+  const context = 'far:steady:loaded';
+  const model = createFpsMechanicsModel();
+  model.values[context] = {burst: -.5, sustain: .5};
+  const learner = new FpsLiveMechanicsLearner({model});
+  const decide = score => learner.choose('actor', 'enemy', 'blue', context, () => .99, score);
+  assert.equal(decide(-.05), 'sustain', 'experience can tip an otherwise close choice');
+  learner.recordDamage('actor', 'enemy', 30);
+  assert.equal(decide(-.2), 'burst', 'worse shot quality can change the choice during the same duel');
+  learner.recordIncoming('actor', 'enemy', 30);
+  const {samples} = learner.completeRound('blue', 'cadence-choices');
+  assert.deepEqual(samples.map(sample => sample.action), ['sustain', 'burst']);
+  assert.ok(samples[0].reward > 0 && samples[1].reward < 0);
 });

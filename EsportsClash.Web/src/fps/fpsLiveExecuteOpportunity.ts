@@ -32,34 +32,29 @@ export interface LiveExecuteOpportunity {
   maxFlashes:number;
 }
 
-/** Execution choices use communicated team state and local evidence, never hidden defenders. */
+/** Execution choices use communicated team state and local evidence, never hidden defenders.
+ * All styles stay open and compete by continuous score; only physical readiness limits instant breach. */
 export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):LiveExecuteOpportunity {
-  // No style commits the entry while the device is still far behind it.
   const canCommit=c.entryReady&&c.entryNear&&(c.supportCount>0||c.allies===1)&&c.carrierReady!==false
     &&Number.isFinite(c.carrierSeconds)&&c.carrierSeconds+5<c.remaining;
-  const urgency=Math.max(0,1-(c.remaining-c.carrierSeconds-5)/25);
+  const urgency=Number.isFinite(c.carrierSeconds)?Math.max(0,Math.min(1.5,1-(c.remaining-c.carrierSeconds-5)/25)):0;
   const support=Math.min(2,c.supportCount);
   const preference=(style:LiveExecuteStyle)=>c.prior===style?(style==='fast'?.9:.35):0;
-  const options:{style:LiveExecuteStyle;score:number;allowed:boolean;reason:string}[]=[
-    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+Math.min(2,c.smokeCount)*.2,
-      allowed:true,reason:'Establish cover and clear credible defender holds before committing'},
-    // "Quiet" is true for nearly every entry before first contact, so it cannot outweigh smokes in hand:
-    // a dry take is for an entry without grenades or one already covered, not the default.
-    {style:'contact',score:.4+support*.25+(c.quiet?.7:0)+(c.utilityCount===0?1:0)-Math.min(2,c.smokeCount)*.15-c.pressure*1.8,
-      allowed:canCommit&&c.quiet&&c.knownDefenders===0&&c.pressure<.3,
+  const notReadyPenalty=canCommit?0:3.8;
+  const options:{style:LiveExecuteStyle;score:number;reason:string}[]=[
+    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+Math.min(2,c.smokeCount)*.2+(canCommit?0:1.2),
+      reason:'Establish cover and clear credible defender holds before committing'},
+    {style:'contact',score:.4+support*.25+(c.quiet?.75:-.95)+(c.utilityCount===0?1.15:0)-Math.min(2,c.smokeCount)*.25-c.knownDefenders*.75-c.pressure*1.8-notReadyPenalty,
       reason:'A supported quiet entry is in position with no current evidence demanding utility'},
-    {style:'fast',score:.5+c.aggression*.6+Math.max(0,c.advantage)*.6+urgency*1.5+support*.4-c.pressure*.35,
-      allowed:canCommit&&(c.advantage>0||urgency>.35||c.prior==='fast'),
+    {style:'fast',score:.5+c.aggression*.65+Math.max(0,c.advantage)*.65+(c.advantage<=0&&urgency<=.35&&c.prior!=='fast'?-.85:0)+urgency*1.5+support*.4-c.pressure*.35-notReadyPenalty,
       reason:'A ready entry pair can exploit the numbers or clock before the defense resets'},
     {style:'partial',score:.5+Math.min(2,c.coverCount)*.65+(c.utilityCount===0?1:0)
-        +Math.min(1,c.utilityAge/5)*.5+urgency-c.pressure*.25,
-      allowed:canCommit&&(c.coverCount>0||c.utilityCount===0||c.utilityAge>3&&c.smokeCount===0),
+        +Math.min(1,c.utilityAge/5)*.55+(c.coverCount===0&&c.utilityCount>0&&!(c.utilityAge>3&&c.smokeCount===0)?-.95:0)+urgency-c.pressure*.25-notReadyPenalty,
       reason:'Use the cover already established and the equipment still available'},
-    {style:'staged',score:.6+support*.25+(c.knownDefenders<=1?.5:0)+c.aggression*.3-c.pressure*.2,
-      allowed:canCommit&&c.grouped<c.allies&&c.grouped>=2&&c.knownDefenders<=c.grouped,
+    {style:'staged',score:.6+support*.25+(c.knownDefenders<=1?.55:-.6)+(c.grouped<c.allies&&c.grouped>=2?.35:-1.05)+c.aggression*.4-c.pressure*.2-notReadyPenalty,
       reason:'A supported front pair can clear the first section while the remaining players close'},
   ];
-  const chosen=options.filter(option=>option.allowed)
+  const chosen=options
     .sort((a,b)=>(b.score+preference(b.style))-(a.score+preference(a.style)))[0];
   const immediate=chosen.style==='contact'||chosen.style==='staged'
     ||((chosen.style==='partial'||chosen.style==='fast')&&(c.utilityCount===0||(c.utilityAge>=2.2&&c.coverCount>0)));

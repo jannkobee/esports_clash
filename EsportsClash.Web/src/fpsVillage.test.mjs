@@ -4,7 +4,7 @@ import {NullEngine,Scene,Vector3} from '@babylonjs/core';
 import {LIVE_FPS_MAP,LIVE_BOOST_SPOTS,liveWalkable} from './fps/fpsLiveMap.ts';
 import {liveVillageAsset} from './fps/fpsVillageDesign.ts';
 import {computeOverviewCameraPose} from './fps/fpsBroadcastDirector.ts';
-import {advanceLiveRecoil,liveWeaponRecoilKick} from './fps/fpsLiveWeapons.ts';
+import {liveRecoilResidual,liveSprayOffset,recoverLiveSpray} from './fps/fpsLiveGunplay.ts';
 import {liveSmokeDepth,liveSmokeOccludes,liveSmokeCloudLobes} from './fps/fpsLiveBrain.ts';
 import {createLiveSmokeRenderVolume,updateLiveSmokeRenderVolume} from './fps/fpsSmokeRendering.ts';
 import {SIGNAL_CIRCUIT,fpsBroadcastPresentation,fpsBroadcastText} from './fps/fpsBroadcastPresentation.ts';
@@ -34,18 +34,22 @@ test('bird view fits all map corners and rooftop height on landscape and portrai
 });
 
 test('spray climbs continuously within fixed limits, compensation remains individual, release settles',()=>{
+  const steady=()=>.5;
   for(const weapon of ['ak47','m4a1_s','mp9','mac10']){
-    let pitch=0,yaw=0,low=0,high=0;
-    for(let shot=1;shot<=30;shot++){
-      const kick=liveWeaponRecoilKick(weapon,shot);pitch+=kick.pitch;yaw+=kick.yaw;
-      assert.ok(Math.abs(kick.yaw)<.016);assert.ok(pitch>=0&&pitch<.25&&Math.abs(yaw)<.08);
-      low=advanceLiveRecoil(low,0,.1,.1)+kick.pitch;high=advanceLiveRecoil(high,1,.1,.1)+kick.pitch;
+    let low=0,high=0,prevPitch=0;
+    for(let shot=0;shot<30;shot++){
+      const offset=liveSprayOffset(weapon,shot);
+      assert.ok(offset.pitch>=prevPitch-.0001&&offset.pitch<.25&&Math.abs(offset.yaw)<.08);
+      prevPitch=offset.pitch;
+      low=Math.max(low,Math.abs(liveRecoilResidual(weapon,shot,0,.7,steady).pitch));
+      high=Math.max(high,Math.abs(liveRecoilResidual(weapon,shot,1,.7,steady).pitch));
     }
     assert.ok(low>high+.015);
-    for(let i=0;i<30;i++)low=advanceLiveRecoil(low,0,1/30,.2+i/30);
-    assert.ok(low<.0001);
+    let idx=18;
+    for(let i=0;i<60;i++)idx=recoverLiveSpray(idx,weapon,.3+i/30,1/30);
+    assert.equal(idx,0);
   }
-  assert.ok(liveWeaponRecoilKick('ak47',1).pitch>liveWeaponRecoilKick('m4a1_s',1).pitch);
+  assert.ok(liveSprayOffset('ak47',5).pitch>liveSprayOffset('m4a1_s',5).pitch);
 });
 
 test('smoke uses optical path length rather than tangent hits, clears on expiry and fits renderer bounds',()=>{

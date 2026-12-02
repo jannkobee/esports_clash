@@ -1,4 +1,4 @@
-import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose,type RagJoint} from './fpsLiveRagdoll.ts';
+import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose} from './fpsLiveRagdoll.ts';
 import { Engine, Scene, FreeCamera,
   Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
 import { FONTESSA_EXHIBITION_RUNTIME_ID, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
@@ -16,22 +16,25 @@ import { liveVillageAsset } from './fpsVillageDesign.ts';
 import { createLiveSmokeRenderVolume, disposeLiveSmokeRenderVolume, prewarmLiveSmoke, updateLiveSmokeRenderVolume, type LiveSmokeRenderVolume } from './fpsSmokeRendering.ts';
 import { LiveVolumeDepth } from './fpsVolumeDepth.ts';
 import { LIVE_KNIFE, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
-import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
+import { LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { liveSprayDelta } from './fpsLiveGunplay.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import { liveSmokeCloudLobes } from './fpsLiveBrain.ts';
 import { stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind } from './fpsLiveGrenades.ts';
-import {batchStaticLiveGeometry,compactLiveRig,interpolateLivePlayer,LiveRenderCache,LiveTintMaterials} from './fpsLiveRenderOptimization.ts';
-import {buildVariantOperativeDetails,resolveOperativeStyle,resolveOperativeVariantIndex,type OperativeStyleProfile} from './fpsOperativeDesign.ts';
-import {createCapsuleLimb,createOperativeBoot,createOperativeGarment,createOperativeHand,createOperativeScarf,createOperativeTorso,createRoundedOperativeBlock,createRoundedOperativeBox,createRoundedOperativeCylinder,createViewmodelCuff,createViewmodelFingerCluster,createViewmodelForearm,shapeOperativeCloth,OPERATIVE_BUILD,OPERATIVE_HEAD_PROFILE} from './fpsOperativeGeometry.ts';
+import {batchStaticLiveGeometry,compactLiveRig,interpolateLivePlayer,LiveRenderCache,LiveTintMaterials,skipHiddenMeshes} from './fpsLiveRenderOptimization.ts';
+import {resolveOperativeStyle,resolveOperativeVariantIndex,type OperativeStyleProfile} from './fpsOperativeDesign.ts';
+import {createRoundedOperativeCylinder,OPERATIVE_BUILD} from './fpsOperativeGeometry.ts';
 const SHOULDER_X=OPERATIVE_BUILD.shoulderX;
 import { LIVE_UTILITY_RULES } from './fpsLiveGrenades.ts';
-import { LiveFireEffects, LIVE_GROUND_ALPHA_INDEX, type LiveTorchState } from './fpsFireRendering.ts';
-import { buildIncendiary, buildLighter, buildMolotov } from './fpsIncendiaryDetail.ts';
+import { LiveC4ExplosionEffect, LiveFireEffects, LIVE_GROUND_ALPHA_INDEX, type LiveTorchState } from './fpsFireRendering.ts';
+import { buildIncendiary, buildLighter, buildMolotov, GRENADE_RING_HOME } from './fpsIncendiaryDetail.ts';
 import { buildViewmodelArm, type ViewmodelArmOptions, type ViewmodelHold } from './fpsViewmodelArms.ts';
+import { applyWeaponRecoilMechanics, KNIFE_TURN, LIVE_PISTOLS, PIN_ARM_REST, poseUtilityRing, poseViewmodel, FIRST_PERSON_HOLD, VIEWMODEL_LENS, viewmodelPose, type ViewmodelReloadFamily, type WeaponViewMetadata } from './fpsViewmodelPose.ts';
+import { createViewmodelSwitch, stepViewmodelSwitch } from './fpsViewmodelSwitch.ts';
 import type {Vec} from './fpsMeshSculpt.ts';
-import {addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, buildWeaponMagazine, weaponHandling } from './fpsWeaponDetail.ts';
-import {createViewmodelMotion,liveViewmodelKick,OPERATIVE_SEGMENT_PROFILES,operativeDrawPose,operativeGaitPose,orientOperativeBone,sculptOperativeSegment,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,type LiveViewmodelKick,type OperativeLowerBodyState,type OperativeSegmentProfile,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
-import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OperativeRigLibrary,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
+import {addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, ACTION_TRAVEL, buildReceiver, buildWeaponMagazine, SCULPTED_RECEIVERS, weaponHandling } from './fpsWeaponDetail.ts';
+import {createViewmodelMotion,liveViewmodelKick,operativeDrawPose,operativeGaitPose,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
+import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
 
 /**
  * How far along its hand-toss flight a dropped item is (0 = leaving the hand, 1 = on the floor). Uses the
@@ -89,6 +92,9 @@ export interface LiveRenderResult {
 const blue='#4bc5ef',red='#ed8d68';
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const ease01=(value:number)=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
+const [magazineInward, magazineDown, magazineThumb] = OPERATIVE_PALM_POINT.magazine;
+const leftMagazinePalm = new Vector3(-magazineInward, magazineDown, magazineThumb);
+const reloadMagazineWorld = new Vector3();
 
 export interface OperativeView {
   root: TransformNode;
@@ -101,14 +107,16 @@ export interface OperativeView {
   rightLegPivot: TransformNode;
   leftKneePivot: TransformNode;
   rightKneePivot: TransformNode;
-  torso: Mesh;
-  leftLeg: Mesh;
-  rightLeg: Mesh;
-  leftArm: Mesh;
-  rightArm: Mesh;
-  head: Mesh;
+  torso: TransformNode;
+  leftLeg: TransformNode;
+  rightLeg: TransformNode;
+  leftArm: TransformNode;
+  rightArm: TransformNode;
+  head: TransformNode;
   magazine: Mesh;
   crouchPose: number;
+  stairY?: number;
+  utilityPinAt?: number;
   stridePhase: number;
   lastX:number;
   lastZ:number;
@@ -131,10 +139,8 @@ export interface OperativeView {
   utilityCarry?: {kind:'smoke'|'flash'|'he'|'incendiary';mesh:Mesh}[];
   lastHp?: number;
   poseMemory?:{nodes:TransformNode[];rotations:Float32Array;initialized:boolean};
-  /** Attached glTF 2.0 22-bone skinned character rig (upgrades the synchronous procedural fallback once loaded). */
+  /** The only visible operative body: the glTF 2.0 skinned rig. */
   rigged?: RiggedOperativeInstance;
-  /** Procedural fallback meshes disabled when `rigged` is attached. */
-  fallbackMeshes?: Mesh[];
 }
 
 export interface ActorView {
@@ -145,7 +151,8 @@ export interface ActorView {
   muzzleFlash?:Mesh;
   weaponViews?:LiveRenderCache<LiveEquippedWeapon,{root:TransformNode;flash?:Mesh}>;
   /** Floor height under a foot at (x, z) for a player standing at height y (stairs and ramps). */
-  floorAt?:(x:number,z:number,y:number)=>number;
+  floorAt?:(x:number,z:number,y:number,level?:LivePlayer['level'])=>number;
+  stairsAt?:(point:LivePlayer)=>boolean;
 }
 
 const isPistolEquipped = (weapon: LiveEquippedWeapon): boolean =>
@@ -413,7 +420,7 @@ export function updateOperativeUtilityCarry(rig: OperativeView, player: Pick<Liv
   }
 }
 
-export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number): void {
+export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number, releaseAt?: number): void {
   updateOperativeUtilityCarry(view.operative, player);
   if (player.hp <= 0) return;
   const rig=view.operative;
@@ -439,7 +446,8 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   // jumpY is world elevation, including floors, stairs and platforms.
   const airborne = Boolean(player.jump || jumpY - groundY > .08);
   const wasAirborne = view.operative.wasAirborne ?? false;
-  const derivedVel = (jumpY - (view.operative.prevJumpY ?? jumpY)) / sampleDt;
+  const previousY = view.operative.prevJumpY ?? jumpY;
+  const derivedVel = (jumpY - previousY) / sampleDt;
   const airVel = player.jumpVy !== undefined && Math.abs(player.jumpVy) > 1e-4 ? player.jumpVy : derivedVel;
   if (airborne) {
     view.operative.lastAirVel = airVel;
@@ -473,14 +481,20 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   const isUnderhand = activeThrowStyle === 'underhand';
   const isMediumThrow = activeThrowStyle === 'medium';
   const isJumpThrow = activeThrowStyle === 'jump' || activeThrowStyle === 'crouch-jump' || activeThrowStyle === 'walk-jump' || activeThrowStyle === 'run-jump';
-  const throwElapsed = player.throwAt === undefined ? -1 : currentTime - player.throwAt;
-  const throwPhase = throwElapsed < 0 || throwElapsed > .65 ? undefined : throwElapsed / .65;
+  const throwMotion = !player.utilityPrep && (!player.throwKind || player.throwKind === player.equipped)
+    ? utilityThrowMotion(currentTime, player.throwAt, player.throwKind, releaseAt)
+    : undefined;
+  if (throwMotion?.released && player.throwKind === player.equipped) view.gunNode?.setEnabled(false);
+  const throwPhase = throwMotion?.phase;
   const throwLift = throwPhase === undefined ? 0 : throwPhase < .3 ? ease01(throwPhase / .3) : 1 - ease01((throwPhase - .3) / .7);
   const throwRelease = throwPhase === undefined || throwPhase < .3 ? 0 : 1 - ease01((throwPhase - .3) / .2);
   const throwFollow = throwPhase === undefined || throwPhase < .3 ? 0 : ease01(Math.min(1, (throwPhase - .3) / .35)) * (1 - ease01(Math.max(0, (throwPhase - .65) / .35)));
   const isThrowing = throwPhase !== undefined;
   const prepPhase = player.utilityPrep?.phase;
   const inUtilityPrep = Boolean(prepPhase);
+  rig.utilityPinAt = prepPhase === 'pin' ? rig.utilityPinAt ?? currentTime : undefined;
+  const { pullRing, ringHome } = (view.gunNode?.metadata as WeaponViewMetadata | undefined) ?? {};
+  const pinPull = pullRing ? utilityPinPull(player, currentTime, rig.utilityPinAt ?? currentTime) : undefined;
 
   const weaponStats = LIVE_WEAPONS[player.weapon];
   const isReloading = player.reload > 0;
@@ -493,15 +507,19 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   const shellFrac = shellCycle > 0 ? shellCycle - Math.floor(shellCycle) : 0;
   const stripPhase = isReloading && !isTubeShotgun && reloadProgress < .22 ? Math.sin((reloadProgress / .22) * Math.PI) : 0;
   const pouchReach = isReloading && !isTubeShotgun && reloadProgress >= .18 && reloadProgress < .54 ? Math.sin(((reloadProgress - .18) / .36) * Math.PI) : 0;
-  const insertPhase = isReloading && !isTubeShotgun && reloadProgress >= .50 && reloadProgress < .76 ? ease01((reloadProgress - .50) / .26) : 0;
+  const insertPhase = isReloading && !isTubeShotgun
+    ? ease01((reloadProgress - .54) / .24) * (1 - ease01((reloadProgress - .78) / .22))
+    : 0;
   const magSlap = isReloading && !isTubeShotgun && reloadProgress >= .70 && reloadProgress < .80 ? Math.sin(((reloadProgress - .70) / .10) * Math.PI) : 0;
   const rackPhase = isReloading && reloadProgress >= .78 ? Math.sin(((reloadProgress - .78) / .22) * Math.PI) : 0;
 
   const sinceShot = currentTime - player.lastShot;
   const tpKick = Object.hasOwn(LIVE_WEAPONS, player.equipped) ? liveViewmodelKick(player.equipped) : undefined;
   const hasRecentShot = sinceShot >= 0 && sinceShot < .28;
-  const recoilImpulse = tpKick && hasRecentShot ? Math.sin(Math.min(1, sinceShot / .04) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .02) * tpKick.decay) : 0;
-  const shotBurstSign = (Math.round(player.lastShot * 17) & 1) ? 1 : -1;
+  const tpStanceScale = player.crouch ? .85 : 1;
+  const recoilImpulse = tpKick && hasRecentShot ? Math.sin(Math.min(1, sinceShot / .04) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .02) * tpKick.decay) * tpStanceScale : 0;
+  const tpDelta = Object.hasOwn(LIVE_WEAPONS, player.equipped) ? liveSprayDelta(player.equipped as LiveWeapon, Math.max(1, Math.round(player.sprayIndex ?? 1)), !!player.crouch) : { pitch: 0, yaw: 0 };
+  const shotBurstSign = Math.abs(tpDelta.yaw) > .0004 ? Math.sign(tpDelta.yaw) : ((Math.round(player.lastShot * 17) & 1) ? 1 : -1);
   const shotKick = recoilImpulse * (tpKick ? tpKick.pitch * 12 : .8);
 
   const isBoltWeapon = player.equipped === 'sniper' || player.equipped === 'scout';
@@ -535,6 +553,13 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   view.operative.lastX = player.x;
   view.operative.lastZ = player.z;
   view.operative.hasMotion = true;
+  const onStairs = !!view.stairsAt?.(player);
+  const stairY = rig.stairY;
+  const drawY = !airborne && !teleported && hadMotion && (onStairs || stairY !== undefined)
+    ? jumpY + Math.max(-.18, Math.min(.18, (stairY ?? previousY) - jumpY)) * Math.exp(-sampleDt * 17)
+    : jumpY;
+  rig.stairY = !airborne && (onStairs || Math.abs(drawY - jumpY) > .002) ? drawY : undefined;
+  if (rig.stairY !== undefined || stairY !== undefined) rig.root.position.y = drawY;
 
   // CS2-style upper/lower body separation: pelvis/legs face feetYaw while upper body & weapon stay on player.yaw.
   const lowerState = rig.lowerBody ?? (rig.lowerBody = { initialized: false, feetYaw: player.yaw, turnStepPhase: 0, turnStepDir: 0, turnStepWeight: 0 });
@@ -564,7 +589,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     rig.stridePhase += travel * mix(4.4, 3.5, crouchPose);
   }
   motion.amount = mix(motion.amount, airborne ? 0 : Math.min(1, player.speed / strideSpeed), motionBlend);
-  motion.run = mix(motion.run, Math.max(0, Math.min(1, (player.speed - 1.6) / 1.2)) * (1 - crouchPose), motionBlend);
+  motion.run = mix(motion.run, ease01((player.speed - 1.7) / 2.1) * (1 - crouchPose), motionBlend);
   const walkAmount = motion.amount;
   const cycle = Math.sin(view.operative.stridePhase) * walkAmount * (1 - crouchPose * .45);
   const lateralStep = motion.lateral * walkAmount;
@@ -677,13 +702,14 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     const holdBreatheZ = breatheCos * .005 * swayDamp;
     const holdBreatheY = breathe * .0022 * swayDamp;
     // Stride-coupled micro-roll only (never bounces gun height vertically while walking).
-    const strideRoll = Math.sin(view.operative.stridePhase) * .011 * walkAmount * (1 - crouchPose * .5) * swayDamp;
-    gunRight = profile.rightOffset + scopedAds * (profile.pistol ? 0 : -.025) + (draw?.out ?? 0);
+    const strideRoll = Math.sin(view.operative.stridePhase) * .008 * walkAmount * (1 - crouchPose * .5) * swayDamp;
+    const crouchBrace = view.operative.rigged && Object.hasOwn(LIVE_WEAPONS, player.equipped) ? crouchPose : 0;
+    gunRight = profile.rightOffset + crouchBrace * (profile.pistol ? -.008 : -.014) + scopedAds * (profile.pistol ? 0 : -.025) + (draw?.out ?? 0);
     const shouldered = view.operative.rigged && !profile.pistol && player.equipped !== 'knife' && player.equipped !== 'bomb'
-      ? (profile.shoulder ?? 0) + .085 * crouchPose
+      ? (profile.shoulder ?? 0) + .062 * crouchPose
       : 0;
     gunFwd = profile.fwd + shouldered + fwdKick + pitchFwdAdj - (draw?.back ?? 0);
-    localGunY = (1.05 - .35 * crouchPose) - .065 * landSquash + profile.yOffset + pitchLift - reloadWeight * .09 + magSlap * .02 - (heavyGrip ? .02 : 0) - (draw?.drop ?? 0) + holdBreatheY;
+    localGunY = (1.05 - .35 * crouchPose) - .065 * landSquash + profile.yOffset + pitchLift - reloadWeight * .09 + magSlap * .02 - (heavyGrip ? .02 : 0) - (draw?.drop ?? 0) + holdBreatheY + crouchBrace * .012;
     gunYawOffset = profile.yawOffset + (draw?.yaw ?? 0);
     gunRotX += (draw?.tilt ?? 0) + holdBreatheX;
     gunRotZ = player.equipped === 'knife'
@@ -691,18 +717,14 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       : reloadWeight * .34 + pouchReach * .16 - magSlap * .18 + rackPhase * .08 + boltCycling * .38 + (draw?.cant ?? 0) + (tpKick ? recoilImpulse * tpKick.roll * .65 * shotBurstSign : 0) + holdBreatheZ + strideRoll;
   }
 
-  const gunY = localGunY + jumpY;
+  const gunY = localGunY + drawY;
   if (view.gunNode) {
     view.gunNode.position.set(player.x + forwardX * gunFwd + rightX * gunRight, gunY, player.z + forwardZ * gunFwd + rightZ * gunRight);
     view.gunNode.rotation.y = player.yaw + gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? recoilImpulse * tpKick.yawKick * .6 * shotBurstSign : 0);
     view.gunNode.rotation.x = gunRotX;
     view.gunNode.rotation.z = gunRotZ;
     if (tpKick) applyWeaponRecoilMechanics(view.gunNode, tpKick, sinceShot);
-    if (!planting && !defusing && (prepPhase === 'pin' || prepPhase === 'ready')) {
-      for (const mesh of view.gunNode.getChildMeshes()) {
-        if (mesh.name.endsWith('-grenade-pull-ring')) mesh.position.x = -.025 - Math.min(.1, (player.utilityPrep!.releaseAt - currentTime) * .08);
-      }
-    }
+    if (pullRing && ringHome) poseUtilityRing(pullRing, ringHome, pinPull, isThrowing);
   }
 
   // Upper-body animation state machine with 2-bone weapon-socket IK
@@ -717,6 +739,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   let rigRightTarget: readonly [number, number, number] = onDrawnGun(profile.rightHand);
   let rigLeftTarget: readonly [number, number, number] = onDrawnGun(leftGripAnchor);
   let rigLeftHold: OperativeHandHold = profile.leftHold ?? (profile.pistol ? 'pistol' : 'support');
+  let leftMagazineGrip = 0;
   let rigRightHold: OperativeHandHold = 'grip';
   const rigHandDrop = -.37 * crouchPose;
   // Fresh magazines come from the chest pouches, which lean forward with a crouched torso.
@@ -827,8 +850,6 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       rigLeftHold = 'magazine';
     } else if (!isTubeShotgun && reloadProgress < .20) {
       solveArmToTarget(-shoulderX, shoulderY, [magWorld[0], magWorld[1] - stripPhase * .10, magWorld[2]], view.operative.leftArmPivot, view.operative.leftElbowPivot);
-      rigLeftTarget = [magWorld[0], magWorld[1] - stripPhase * .10, magWorld[2]];
-      rigLeftHold = 'magazine';
     } else if (!isTubeShotgun && reloadProgress < .54) {
       const fetchTarget: readonly [number, number, number] = [
         mix(magWorld[0], pouchTarget[0], pouchReach),
@@ -836,8 +857,6 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
         mix(magWorld[2], pouchTarget[2], pouchReach),
       ];
       solveArmToTarget(-shoulderX, shoulderY, fetchTarget, view.operative.leftArmPivot, view.operative.leftElbowPivot);
-      rigLeftTarget = [mix(fetchTarget[0], rigPouch[0], pouchReach), mix(fetchTarget[1], rigPouch[1], pouchReach), mix(fetchTarget[2], rigPouch[2], pouchReach)];
-      rigLeftHold = 'magazine';
     } else if (!isTubeShotgun && reloadProgress < .78) {
       const seatBlend = Math.min(1, (reloadProgress - .54) / .20);
       const seatTarget: readonly [number, number, number] = [
@@ -846,16 +865,32 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
         mix(pouchTarget[2], magWorld[2], seatBlend),
       ];
       solveArmToTarget(-shoulderX, shoulderY, seatTarget, view.operative.leftArmPivot, view.operative.leftElbowPivot);
-      rigLeftTarget = [mix(rigPouch[0], magWorld[0], seatBlend), mix(rigPouch[1], magWorld[1] + magSlap * .045, seatBlend), mix(rigPouch[2], magWorld[2], seatBlend)];
-      rigLeftHold = 'magazine';
     } else {
       view.operative.leftArmPivot.rotation.set(-1.02 + rackPhase * .22 + pitchArm * .65, .20, -.20 * rackPhase);
       view.operative.leftElbowPivot.rotation.x = -1.38 + rackPhase * .34;
       // Work the action: the wrist rides beside the receiver and pulls straight back.
-      rigLeftTarget = profile.pistol
-        ? onDrawnGun([-.045, .02, .05 - .06 * rackPhase])
+      if (isTubeShotgun) {
+        rigLeftTarget = onDrawnGun([-.075, .015, .07 - .10 * rackPhase]);
+        rigLeftHold = 'free';
+      }
+    }
+
+    if (!isTubeShotgun && view.operative.rigged) {
+      const well = onDrawnGun(magSocket);
+      const clear = onDrawnGun([magSocket[0], magSocket[1] - .13, magSocket[2]]);
+      const rack = profile.pistol ? onDrawnGun([-.045, .02, .05 - .06 * rackPhase])
         : onDrawnGun([-.075, .015, .07 - .10 * rackPhase]);
-      rigLeftHold = 'free';
+      const approach = (from: Vec, to: Vec, start: number, end: number): Vec => {
+        const t = ease01((reloadProgress - start) / (end - start));
+        return [mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2], to[2], t)];
+      };
+      leftMagazineGrip = ease01(reloadProgress / .10) * (1 - ease01((reloadProgress - .78) / .10));
+      if (reloadProgress < .10) rigLeftTarget = approach(rigLeftTarget, well, 0, .10);
+      else if (reloadProgress < .25) rigLeftTarget = approach(well, clear, .10, .25);
+      else if (reloadProgress < .54) rigLeftTarget = approach(clear, rigPouch, .25, .54);
+      else if (reloadProgress < .78) rigLeftTarget = approach(rigPouch, well, .54, .78);
+      else if (reloadProgress < .88) rigLeftTarget = approach(well, rack, .78, .88);
+      else rigLeftTarget = approach(rack, rigLeftTarget, .88, 1);
     }
   } else if (boltCycling > 0) {
     const boltAnchor = profile.boltHandle ?? [profile.rightHand[0] + .03, profile.rightHand[1] + .09, profile.rightHand[2] + .06];
@@ -916,16 +951,15 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   // The gun's own magazine is the one that left.
   (view.gunNode?.metadata as WeaponViewMetadata | undefined)?.magazine?.setEnabled(!magazineOut);
   if (magazineOut) {
-    // Magazine is parented to operative.root; anchor to the weapon's true magWell rotated from aim frame into feetYaw root.
-    const magBase = rotateGunAnchorToRoot(profile.magWell ?? profile.leftHand, gunRight, localGunY, gunFwd, gunRotX, gunYawOffset, gunRotZ);
-    const magLocalX = mix(magBase[0], -.12, pouchReach * .75);
-    const magLocalZ = mix(magBase[2], .08, pouchReach * .75);
-    const magY = reloadProgress < .50
-      ? magBase[1] - .06 - Math.sin(((reloadProgress - .10) / .40) * Math.PI) * .16
-      : magBase[1] - .20 * (1 - insertPhase) + magSlap * .035;
-    view.operative.magazine.position.set(magLocalX * ct + magLocalZ * st, magY, -magLocalX * st + magLocalZ * ct);
-    // The skinned hand carries the magazine itself.
-    if (view.operative.rigged) view.operative.magazine.position.set(rigLeftTarget[0] * ct + rigLeftTarget[2] * st, rigLeftTarget[1], -rigLeftTarget[0] * st + rigLeftTarget[2] * ct);
+    if (!view.operative.rigged) {
+      const magBase = rotateGunAnchorToRoot(profile.magWell ?? profile.leftHand, gunRight, localGunY, gunFwd, gunRotX, gunYawOffset, gunRotZ);
+      const magLocalX = mix(magBase[0], -.12, pouchReach * .75);
+      const magLocalZ = mix(magBase[2], .08, pouchReach * .75);
+      const magY = reloadProgress < .50
+        ? magBase[1] - .06 - Math.sin(((reloadProgress - .10) / .40) * Math.PI) * .16
+        : magBase[1] - .20 * (1 - insertPhase) + magSlap * .035;
+      view.operative.magazine.position.set(magLocalX * ct + magLocalZ * st, magY, -magLocalX * st + magLocalZ * ct);
+    }
     view.operative.magazine.rotation.set(.28 + reloadWeight * .58 - insertPhase * .22, gunYawOffset + twist, gunRotZ * .5 - pouchReach * .35);
   }
   if(memory.initialized){
@@ -973,7 +1007,10 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       inUtilityPrep,
       prepPhase,
       isThrowing,
-      throwPhase,
+      throwMotion,
+      throwArc: utilityThrowArc(activeThrowStyle),
+      pinPull,
+      pinAnchor: pullRing?.position,
       planting,
       defusing,
       shotKick,
@@ -985,8 +1022,8 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       currentTime,
       elapsed: sampleDt,
       footing: {
-        x: player.x, y: jumpY, z: player.z, yaw: feetYaw, floorY: groundY, teleported: teleported || !hadMotion,
-        floorAt: view.floorAt ? (x, z) => view.floorAt!(x, z, groundY) : undefined,
+        x: player.x, y: drawY, z: player.z, yaw: feetYaw, floorY: groundY, teleported: teleported || !hadMotion, stairs: onStairs,
+        floorAt: view.floorAt ? (x, z) => view.floorAt!(x, z, groundY, player.level) : undefined,
       },
       torsoTwist: twist,
       gunRotation: { pitch: gunRotX, yaw: gunYawDrawn, roll: gunRotZ },
@@ -994,13 +1031,18 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       leftGripTarget: rigLeftTarget,
       rightHold: rigRightHold,
       leftHold: rigLeftHold,
+      leftMagazineGrip,
       gunNode: view.gunNode,
       rightHandAnchor: profile.rightHand,
     });
+    if (magazineOut) {
+      const hand = view.operative.rigged.bones.LeftHand.computeWorldMatrix(true);
+      Vector3.TransformCoordinatesToRef(leftMagazinePalm, hand, reloadMagazineWorld);
+      view.operative.magazine.setAbsolutePosition(reloadMagazineWorld);
+    }
   }
 }
 
-const RAGDOLL_SCRATCH={a:new Vector3(),b:new Vector3(),c:new Vector3(),d:new Vector3(),forward:new Vector3(),axes:{x:new Vector3(),y:new Vector3(),z:new Vector3()}};
 /** Body-local joint positions (feet at y = 0, facing +z) of a live operative's current pose. */
 export function captureOperativeRagdollPose(o:OperativeView):LiveRagdollPose {
   if(o.rigged)return captureRiggedOperativeRagdollPose(o.rigged,o.root,o.torsoTwist??0);
@@ -1021,220 +1063,10 @@ export function captureOperativeRagdollPose(o:OperativeView):LiveRagdollPose {
 interface SmokeView { root:TransformNode; lobes:Mesh[]; material:StandardMaterial|LiveSmokeRenderVolume['material'];volume?:LiveSmokeRenderVolume }
 interface BloodView { splats:Mesh[] }
 interface BlastView {sphere:Mesh;ring:Mesh;sphereMaterial:StandardMaterial;ringMaterial:StandardMaterial}
-type ViewmodelReloadFamily = 'rifle_ak' | 'rifle_stanag' | 'sniper' | 'smg' | 'shotgun_tube' | 'shotgun_mag' | 'lmg' | 'pistol' | 'other';
-interface ViewmodelReloadParts { arm:TransformNode; wrist:TransformNode; magazine:Mesh; leftArmMeshes:Mesh[]; family:ViewmodelReloadFamily; magHome:readonly [number,number,number] }
-interface WeaponViewMetadata {weaponRoot?:TransformNode;magazine?:Mesh;utilityKind?:string;force?:'t'|'ct';/** Where a lit rag or burning fuse sits. */flame?:TransformNode;pinArm?:{node:TransformNode;lighter?:TransformNode;ring?:Mesh};muzzle?:TransformNode;slide?:Mesh;slideHomeZ?:number;reloadParts?:ViewmodelReloadParts;name?:string}
 interface TracerView {world:LinesMesh;firstPerson?:LinesMesh;actorId:string}
 
-/** Drive pistol slide blowback on firing and cleanly return to rest between shots. */
-function applyWeaponRecoilMechanics(node: TransformNode | undefined, kick: LiveViewmodelKick, sinceShot: number): void {
-  const meta = node?.metadata as WeaponViewMetadata | undefined;
-  if (!meta?.slide || meta.slideHomeZ === undefined) return;
-  const travel = kick.slideTravel;
-  const blowback = travel > 0 && sinceShot >= 0 && sinceShot < .13
-    ? Math.sin(Math.min(1, sinceShot / .028) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .025) * 32)
-    : 0;
-  meta.slide.position.z = meta.slideHomeZ - travel * blowback;
-}
-
-/** Equipment detailing attaches to the articulated human pivots while keeping natural proportions. */
-function finishOperativeKit(
-  force: 'ct' | 't',
-  id: string,
-  scene: Scene,
-  view: OperativeView,
-  getMat: (hex: string) => StandardMaterial,
-  style: OperativeStyleProfile,
-): OperativeView {
-  const groups=new Map<string,{parent:TransformNode;meshes:Mesh[]}>();
-  const part=(name:string,parent:TransformNode,x:number,y:number,z:number,w:number,h:number,d:number,color:string,shape:'box'|'sphere'|'cylinder'|'scarf'='box',rotX=0,rotY=0,rotZ=0,topScale=1):Mesh=>{
-    const fullName=`${id}-${force}-kit-${name}`;
-    let mesh:Mesh;
-    // Small fittings (eyes, buttons, lenses, straps) read the same with fewer facets at broadcast distance.
-    const small=Math.max(w,h,d)<.06,tiny=Math.max(w,h,d)<.035,large=Math.max(w,h,d)>.15;
-    if(shape==='scarf'){
-      mesh=createOperativeScarf(fullName,scene);
-      mesh.scaling.set(w,h,d);
-    }else if(shape==='sphere'){
-      mesh=MeshBuilder.CreateSphere(fullName,{diameter:1,segments:small?4:8},scene);
-      mesh.scaling.set(w,h,d);
-    }else if(shape==='cylinder'){
-      // Collars, bands, cups and rims roll over at the edge like fabric and moulded plastic.
-      mesh=tiny?MeshBuilder.CreateCylinder(fullName,{height:1,diameterTop:topScale,diameterBottom:1,tessellation:8},scene):createRoundedOperativeCylinder(fullName,scene,topScale,small);
-      mesh.scaling.set(w,h,d);
-    }else{
-      // Pouches, plates and straps have sewn, rounded edges rather than brick corners.
-      mesh=tiny?MeshBuilder.CreateBox(fullName,{width:1,height:1,depth:1},scene):createRoundedOperativeBox(fullName,scene,small,large);
-      mesh.scaling.set(w,h,d);
-    }
-    mesh.position.set(x,y,z);
-    if(rotX||rotY||rotZ)mesh.rotation.set(rotX,rotY,rotZ);
-    mesh.parent=parent;mesh.material=getMat(color);
-    const key=`${parent.uniqueId}:${mesh.material.uniqueId}`,group=groups.get(key)??{parent,meshes:[]};
-    group.meshes.push(mesh);groups.set(key,group);
-    return mesh;
-  };
-  const {spine,headPivot,leftArmPivot,rightArmPivot,leftElbowPivot,rightElbowPivot,leftLegPivot,rightLegPivot,leftKneePivot,rightKneePivot}=view;
-  const {fabric,trousers:pants,rig,pouch:pouchColor,hardware,trim:darkTrim,skin}=style;
-  const isSuited=style.headgear==='syndicate-suit';
-  const hasBackpack=style.headgear==='anarchist-hoodie';
-  const garment=createOperativeGarment(`${id}-outerwear`,scene,force==='ct'?'carrier':isSuited?'suit':'jacket');
-  garment.parent=spine;
-  garment.material=getMat(force==='ct'?rig:fabric);
-
-  // Natural human neck, sternocleidomastoid tendons, clavicles, trapezius collar, and tapered pelvic/hip joint
-  // A real neck is about as wide as the jaw; under a balaclava or hood it is covered by the same fabric.
-  const neckCovered=style.headgear==='fast-nvg'||style.headgear==='gign-shield'||style.headgear==='swat-cap';
-  const neckColor=neckCovered?style.eyePatchColor:skin;
-  part('neck-column',spine,0,.35,.004,.122,.15,.116,neckColor,'cylinder',0,0,0,.9);
-  for(const side of [-1,1]){
-    // Sternocleidomastoid V-muscles running from behind the ear down to the sternal notch
-    part(`neck-scm-${side}`,spine,side*.028,.335,.028,.034,.11,.036,neckColor,'cylinder',.24,0,side*-.22,.85);
-    // Collarbone/clavicle ridge + posterior scapular swell beneath the uniform fabric
-    part(`clavicle-${side}`,spine,side*.082,.268,.062,.105,.028,.044,fabric,'cylinder',-.12,side*-.26,side*-.16,.88);
-    part(`scapula-pad-${side}`,spine,side*.076,.175,-.084,.108,.145,.042,fabric,'sphere',.08,0,side*.12);
-    part(`hip-glute-${side}`,spine,side*.074,-.285,-.038,.125,.12,.145,pants,'sphere',.08,0,0);
-  }
-  // Trapezius rises from the shoulders into the neck, so the neck shows only a short column under the jaw.
-  part('trapezius',spine,0,.276,0,.33,.115,.197,fabric,'cylinder',0,0,0,.48);
-  for(const side of [-1,1]){
-    part(`standing-collar-${side}`,spine,side*.055,.328,-.009,.043,.071,.119,fabric,'box',-.19,side*.27,side*.24);
-  }
-  part('collar-seam',spine,0,.335,.006,.142,.045,.134,isSuited?style.secondaryAccent:rig,'cylinder',0,0,0,.92);
-  part('pelvis',spine,0,-.265,0,.305,.155,.205,pants,'cylinder',0,0,0,.92);
-  part('waist-belt',spine,0,-.21,0,.315,.038,.212,darkTrim,'cylinder',0,0,0,.98);
-  part('belt-buckle',spine,0,-.21,.108,.048,.038,.014,hardware,'box');
-
-  // Slim fitted hip holster (+ holstered sidearm + thigh strap), rear dump pouch & tourniquet, side utility pocket
-  part('hip-holster',spine,.158,-.25,-.005,.036,.105,.08,darkTrim,'box',0,0,-.06);
-  part('holster-pistol-grip',spine,.164,-.19,-.012,.028,.055,.038,darkTrim,'box',.35,0,-.1);
-  part('holster-pistol-slide',spine,.164,-.21,.012,.026,.048,.075,hardware,'box',.18,0,-.06);
-  part('holster-thigh-shroud',rightLegPivot,.09,-.13,-.004,.026,.125,.088,darkTrim,'box',0,0,-.04);
-  part('holster-leg-strap',rightLegPivot,0,-.135,0,.174,.026,.182,darkTrim,'cylinder',0,0,0,1);
-  part('side-medpouch',spine,-.158,-.245,-.01,.036,.085,.075,pouchColor,'box',0,0,.05);
-  part('belt-dump-pouch',spine,-.075,-.245,-.118,.115,.11,.045,pouchColor,'box',.08,0,0);
-  part('belt-tourniquet',spine,.085,-.22,.112,.042,.072,.032,darkTrim,'box');
-  part('belt-tourniquet-tab',spine,.085,-.185,.124,.024,.026,.016,'#dc2626','box');
-
-  if(!isSuited){
-    // Fitted tactical chest carrier front/back, combat knife, utility canisters, PRC radio & hydration pack.
-    // CT wear a plate carrier (full plates, side cummerbund, raised shoulder straps); T wear a lighter open
-    // chest rig high on the sternum with an X-harness across the back.
-    const ctCarrier=force==='ct';
-    part('rig-chest-panel',spine,0,ctCarrier?.105:.135,ctCarrier?.1:.098,ctCarrier?.27:.25,ctCarrier?.25:.17,ctCarrier?.04:.03,rig,'box');
-    part('rig-back-panel',spine,0,.105,-.098,ctCarrier?.26:.2,ctCarrier?.25:.15,ctCarrier?.036:.02,rig,'box');
-    if(ctCarrier){
-      // The carrier wraps the whole chest over the shirt: plates front and back joined by the side cummerbund.
-      part('ct-plate-front-crown',spine,0,.235,.104,.17,.035,.034,rig,'box',-.12,0,0);
-      part('ct-plate-back-crown',spine,0,.235,-.104,.17,.035,.03,rig,'box',.12,0,0);
-      part('ct-carrier-drag-handle',spine,0,.255,-.122,.07,.022,.022,darkTrim,'box');
-      for(const side of [-1,1]){
-        part(`carrier-shoulder-binding-${side}`,spine,side*.094,.242,-.012,.049,.043,.21,rig,'box',.04,0,-side*.12);
-        for(let row=0;row<3;row++){
-          part(`carrier-webbing-${side}-${row}`,spine,side*.089,.055+.046*row,.12,.083,.015,.012,pouchColor,'box',0,side*.20);
-        }
-      }
-      for(const side of [-1,1]){
-        part(`ct-cummerbund-${side}`,spine,side*.15,.03,0,.032,.17,.2,rig,'box',0,0,side*.06);
-        part(`ct-cummerbund-pouch-${side}`,spine,side*.172,.03,.035,.03,.1,.06,pouchColor,'box',0,0,side*.06);
-        part(`ct-thigh-harness-${side}`,side<0?leftLegPivot:rightLegPivot,0,-.095,.006,.162,.024,.172,rig,'cylinder',0,0,side*-.12,1);
-        part(`ct-thigh-drop-${side}`,side<0?leftLegPivot:rightLegPivot,side*.076,-.05,.042,.026,.12,.022,rig,'box',0,0,side*.24);
-      }
-      part('ct-chest-mic',spine,.086,.162,.118,.032,.042,.022,darkTrim,'box',0,0,-.12);
-      part('ct-shoulder-flag',rightArmPivot,.054,-.075,0,.012,.05,.072,style.secondaryAccent,'box',0,0,.05);
-    }else{
-      for(const side of [-1,1]){
-        part(`t-harness-strap-${side}`,spine,0,.1,-.115,.03,.34,.012,rig,'box',0,0,side*.62);
-        part(`t-rig-shoulder-strap-${side}`,spine,side*.085,.215,.06,.03,.16,.012,rig,'box',-.55,0,0);
-      }
-      part('t-rig-side-pouch',spine,-.15,.07,.03,.03,.09,.07,pouchColor,'box',0,0,-.06);
-    }
-    if(ctCarrier){
-      part('hydration-pack',spine,0,.095,-.13,.175,.23,.052,pouchColor,'cylinder',0,0,0,.86);
-    }else if(!hasBackpack){
-      // A soft canvas bag sits low over the rear hip, suspended from the opposite shoulder.
-      part('canvas-bag',spine,-.096,-.14,-.107,.182,.157,.087,pouchColor,'box',.08,.36,-.13);
-      part('canvas-bag-flap',spine,-.104,-.107,-.146,.172,.087,.022,rig,'box',.12,.36,-.13);
-      part('bag-strap-back',spine,.012,.075,-.117,.034,.405,.014,rig,'box',0,-.08,-.52);
-      part('bag-strap-front',spine,.014,.07,.123,.034,.385,.012,rig,'box',0,.08,-.52);
-    }
-    part('chest-knife-sheath',spine,-.098,.135,.118,.026,.115,.022,darkTrim,'box',0,0,.22);
-    part('chest-knife-pommel',spine,-.112,.192,.12,.03,.04,.024,hardware,'box',0,0,.22);
-    for(const side of [-1,1]){
-      part(`rig-shoulder-pad-${side}`,spine,side*.12,.225,0,.065,.045,.175,rig,'box',.05,0,-side*.14);
-      part(`rig-strap-buckle-${side}`,spine,side*.11,.20,.105,.042,.024,.016,hardware,'box');
-      part(`thigh-cargo-pouch-${side}`,side<0?leftLegPivot:rightLegPivot,side*.1,-.20,.005,.038,.135,.11,pouchColor,'box',0,0,-side*.04);
-      part(`thigh-cargo-flap-${side}`,side<0?leftLegPivot:rightLegPivot,side*.104,-.14,.005,.036,.028,.108,rig,'box',0,0,-side*.04);
-      part(`knee-pad-shell-${side}`,side<0?leftKneePivot:rightKneePivot,0,.0,.07,.104,.118,.036,darkTrim,'box',-.06,0,0);
-      part(`knee-pad-strap-${side}`,side<0?leftKneePivot:rightKneePivot,0,.005,0,.138,.024,.142,rig,'cylinder');
-    }
-    for(let i=0;i<3;i++){
-      const x=(i-1)*.074;
-      part(`mag-pouch-${i}`,spine,x,-.01,.118,.064,.108,.038,pouchColor,'box');
-      part(`mag-flap-${i}`,spine,x,.028,.125,.066,.042,.032,rig,'box',-.12,0,0);
-      part(`mag-pull-${i}`,spine,x,.048,.128,.046,.016,.014,darkTrim,'box');
-    }
-  }
-  part('prc-radio-body',spine,-.125,.09,-.115,.052,.115,.04,darkTrim,'box');
-  part('prc-whip-antenna',spine,-.135,.235,-.12,.01,.18,.01,hardware,'cylinder');
-
-  buildVariantOperativeDetails(
-    style,
-    {
-      spine,
-      headPivot,
-      leftArmPivot,
-      rightArmPivot,
-      leftElbowPivot,
-      rightElbowPivot,
-      leftLegPivot,
-      rightLegPivot,
-      leftKneePivot,
-      rightKneePivot,
-    },
-    part,
-  );
-
-  // Grenades on the rig follow the real inventory, so an empty pouch never shows a smoke. Kept out of
-  // the merged batches (the `-kit-` name skips the merge loop) so each can be shown or hidden per frame.
-  const carry=(kind:'smoke'|'flash'|'he'|'incendiary',x:number,y:number,z:number,width:number,height:number,color:string)=>{
-    const mesh=createRoundedOperativeCylinder(`${id}-${force}-kit-carry-${kind}`,scene,kind==='he'?.78:1,true);
-    mesh.scaling.set(width,height,width);mesh.position.set(x,y,z);mesh.parent=spine;mesh.material=getMat(color);
-    mesh.isPickable=false;mesh.receiveShadows=true;mesh.setEnabled(false);
-    return {kind,mesh};
-  };
-  const chestZ=isSuited?.112:.124,carryY=isSuited?-.17:.015;
-  view.utilityCarry=[
-    carry('smoke',.102,carryY,chestZ,.044,.095,'#607d67'),
-    carry('flash',-.105,carryY,chestZ-.002,.038,.085,'#a6aca8'),
-    carry('he',.15,carryY-.03,chestZ-.03,.046,.058,'#4b5a3c'),
-    carry('incendiary',-.152,carryY-.025,chestZ-.03,.04,.082,force==='t'?'#635e31':'#a6462f'),
-  ];
-
-  // Batch rigid fittings on each animated pivot; keep articulated limbs and the reload prop separate.
-  for(const mesh of view.root.getChildMeshes()){
-    if(!(mesh instanceof Mesh)||mesh===view.magazine||mesh.name.includes(`-${force}-kit-`)
-      ||/(-torso|-head|-arm-[lr]|-leg-[lr]|-shin-[lr]|-boot-[lr]|-forearm-[lr])$/.test(mesh.name))continue;
-    const parent=mesh.parent as TransformNode,mat=mesh.material;
-    if(!parent||!mat)continue;
-    const key=`${parent.uniqueId}:${mat.uniqueId}`,group=groups.get(key)??{parent,meshes:[]};
-    group.meshes.push(mesh);groups.set(key,group);
-  }
-  for(const {parent,meshes} of groups.values()) {
-    for(const mesh of meshes)mesh.parent=null;
-    const merged=Mesh.MergeMeshes(meshes,true,true);
-    if(merged){merged.parent=parent;merged.isPickable=false;merged.receiveShadows=true;}
-  }
-  return view;
-}
-
-export function createTacticalOperativeMesh(
-  force: 'ct' | 't',
-  id: string,
-  scene: Scene,
-  getMat: (hex: string) => StandardMaterial,
-  variantHint?: number,
-): OperativeView {
+/** Invisible handling anchors; CT/T body geometry comes exclusively from the rigged GLB assets. */
+export function createTacticalOperativeMesh(force:'ct'|'t',id:string,scene:Scene,getMat:(hex:string)=>StandardMaterial,variantHint?:number):OperativeView {
   const variantIndex = resolveOperativeVariantIndex(force, id, variantHint);
   const style = resolveOperativeStyle(force, id, variantIndex);
   const root = new TransformNode(`operative-${id}`, scene);
@@ -1252,161 +1084,25 @@ export function createTacticalOperativeMesh(
   const leftElbowPivot=new TransformNode(`${id}-elbow-l-pivot`,scene);leftElbowPivot.parent=leftArmPivot;leftElbowPivot.position.y=-.25;
   const rightElbowPivot=new TransformNode(`${id}-elbow-r-pivot`,scene);rightElbowPivot.parent=rightArmPivot;rightElbowPivot.position.y=-.25;
 
-  // Tapered anatomical human limb segment, sculpted with mirrored medial/lateral muscle profiles.
-  // Rounded ends, so elbows, knees, hips and shoulders read as joints instead of cut tubes.
-  const taperedLimb=(name:string,topW:number,botW:number,h:number,dRatio=.96,profile?:OperativeSegmentProfile,side=1)=>{
-    const mesh=createCapsuleLimb(name,scene,topW,botW,h);
-    if(profile)sculptOperativeSegment(mesh,profile,side);
-    if(profile!==OPERATIVE_SEGMENT_PROFILES.forearm||!style.sleeveRolled){
-      const fullness = style.headgear === 'syndicate-suit' ? .09 : force === 'ct' ? .12 : .18;
-      shapeOperativeCloth(mesh,h,side,fullness);
-    }
-    mesh.scaling.z=dRatio;return mesh;
+
+  const anchor=(name:string,parent:TransformNode)=>{const node=new TransformNode(`${id}-${name}`,scene);node.parent=parent;return node;};
+  const torso=anchor('torso',spine),head=anchor('head',headPivot);
+  const leftArm=anchor('arm-l',leftArmPivot),rightArm=anchor('arm-r',rightArmPivot);
+  const leftLeg=anchor('leg-l',leftLegPivot),rightLeg=anchor('leg-r',rightLegPivot);
+  const magazine=MeshBuilder.CreateBox(`${id}-reload-magazine`,{width:.062,height:.165,depth:.048},scene);
+  magazine.material=getMat('#2b3138');magazine.parent=root;magazine.isPickable=false;magazine.setEnabled(false);
+  const carry=(kind:'smoke'|'flash'|'he'|'incendiary',width:number,height:number,color:string)=>{
+    const mesh=createRoundedOperativeCylinder(`${id}-${force}-kit-carry-${kind}`,scene,kind==='he'?.78:1,true);
+    mesh.scaling.set(width,height,width);mesh.parent=spine;mesh.material=getMat(color);
+    mesh.isPickable=false;mesh.receiveShadows=true;mesh.setEnabled(false);return {kind,mesh};
   };
-  const add = (m: Mesh, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-    const name=m.name;
-    const parent=name.includes('glove-l')||name.includes('bare-l')?leftElbowPivot:name.includes('glove-r')||name.includes('bare-r')?rightElbowPivot:name.includes('head')||name.includes('helmet')||name.includes('goggles')||name.includes('faceslit')||name.includes('shades')||name.includes('beanie')?headPivot
-      :name.includes('arm-l')?leftArmPivot
-      :name.includes('arm-r')?rightArmPivot
-      :name.includes('leg-l')||name.includes('pocket-l')?leftLegPivot
-      :name.includes('leg-r')||name.includes('pocket-r')?rightLegPivot
-      :spine;
-    m.parent = parent;
-    const nested=parent===leftElbowPivot||parent===rightElbowPivot;
-    const offset=nested?new Vector3((parent.parent as TransformNode).position.x,(parent.parent as TransformNode).position.y+parent.position.y,0):parent.position;
-    m.position.set(x-offset.x,y-offset.y,z-offset.z);
-    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
-    m.isPickable = false;
-    m.receiveShadows = true;
-    return m;
-  };
-  const addKneePart = (m:Mesh,pivot:TransformNode,x:number,y:number,z:number) => {
-    m.parent=pivot;m.position.set(x,y,z);m.isPickable=false;m.receiveShadows=true;return m;
-  };
-
-  const uniform = getMat(style.fabric);
-  const trouserMat = getMat(style.trousers);
-  const bootMat = getMat(style.boot);
-  const gloveMat = getMat(style.glove);
-  const skinMat = getMat(style.skin);
-  const forearmMat = style.sleeveRolled ? skinMat : uniform;
-  const fullBalaclava = style.headgear === 'fast-nvg' || style.headgear === 'gign-shield' || style.headgear === 'swat-cap';
-
-  // V-taper human ribcage & waist
-  // Lathed torso: sloped trapezius/shoulder line into the neck and a rounded pelvis end (no flat cylinder caps).
-  const torso = createOperativeTorso(`${id}-torso`, scene, .49, .35, .275);
-  sculptOperativeSegment(torso, OPERATIVE_SEGMENT_PROFILES.torso);
-  torso.scaling.z = .59;
-  torso.material = uniform;
-  add(torso, 0, 1.07, 0);
-
-  // Proportional sculpted human cranium & face
-  const head = MeshBuilder.CreateSphere(`${id}-head`, { diameter: .215, segments: 22, updatable: true }, scene);
-  sculptOperativeSegment(head, OPERATIVE_HEAD_PROFILE);
-  head.scaling.set(.88 * (style.face?.headScaleX ?? 1), 1.03 * (style.face?.headScaleY ?? 1), .95);
-  head.material = fullBalaclava ? getMat(style.eyePatchColor) : skinMat;
-  add(head, 0, 1.545, 0);
-
-  // Muscular mirrored asymmetric thighs & calves
-  const leftLeg = taperedLimb(`${id}-leg-l`, .176, .13, .38, 1.04, OPERATIVE_SEGMENT_PROFILES.thigh, -1);
-  leftLeg.material = trouserMat;
-  add(leftLeg, -.105, .55, 0);
-
-  const rightLeg = taperedLimb(`${id}-leg-r`, .176, .13, .38, 1.04, OPERATIVE_SEGMENT_PROFILES.thigh, 1);
-  rightLeg.material = trouserMat;
-  add(rightLeg, .105, .55, 0);
-
-  const leftShin = taperedLimb(`${id}-shin-l`, .13, .102, .35, 1.04, OPERATIVE_SEGMENT_PROFILES.shin, -1);
-  leftShin.material = trouserMat;
-  addKneePart(leftShin, leftKneePivot, 0, -.175, 0);
-
-  const rightShin = taperedLimb(`${id}-shin-r`, .13, .102, .35, 1.04, OPERATIVE_SEGMENT_PROFILES.shin, 1);
-  rightShin.material = trouserMat;
-  addKneePart(rightShin, rightKneePivot, 0, -.175, 0);
-
-  // Contoured anatomical 3D combat boots
-  const bootL = createOperativeBoot(`${id}-boot-l`, scene, .108, .1, .25, -1);
-  bootL.material = bootMat;
-  addKneePart(bootL, leftKneePivot, 0, -.35, .042);
-
-  const bootR = createOperativeBoot(`${id}-boot-r`, scene, .108, .1, .25, 1);
-  bootR.material = bootMat;
-  addKneePart(bootR, rightKneePivot, 0, -.35, .042);
-
-  // Tapered upper arms & forearms
-  const leftArm = taperedLimb(`${id}-arm-l`, .124, .098, .27, 1.02, OPERATIVE_SEGMENT_PROFILES.upperArm, -1);
-  leftArm.material = uniform;
-  add(leftArm, -SHOULDER_X, 1.165, 0);
-
-  const rightArm = taperedLimb(`${id}-arm-r`, .124, .098, .27, 1.02, OPERATIVE_SEGMENT_PROFILES.upperArm, 1);
-  rightArm.material = uniform;
-  add(rightArm, SHOULDER_X, 1.165, 0);
-
-  for (const [side, pivot] of [[-1, leftElbowPivot], [1, rightElbowPivot]] as const) {
-    const forearm = taperedLimb(`${id}-forearm-${side < 0 ? 'l' : 'r'}`, .098, .072, .25, 1, OPERATIVE_SEGMENT_PROFILES.forearm, side);
-    forearm.parent = pivot;
-    forearm.position.y = -.12;
-    forearm.material = forearmMat;
-    forearm.isPickable = false;
-    forearm.receiveShadows = true;
-  }
-
-  // Tactically articulated 3D metacarpal hands/gloves at wrist (palm center aligns with IK lowerLen = 0.24)
-  const gloveL = createOperativeHand(`${id}-glove-l`, scene, .07, .08, .036, -1);
-  gloveL.material = gloveMat;
-  add(gloveL, -SHOULDER_X, .80, 0);
-
-  const gloveR = createOperativeHand(`${id}-glove-r`, scene, .07, .08, .036, 1);
-  gloveR.material = gloveMat;
-  add(gloveR, SHOULDER_X, .80, 0);
-
-  const magazine = MeshBuilder.CreateBox(`${id}-reload-magazine`, { width: .062, height: .165, depth: .048 }, scene);
-  magazine.material = bootMat;
-  magazine.parent = root;
-  magazine.isPickable = false;
-  magazine.setEnabled(false);
-
-  return finishOperativeKit(
-    force,
-    id,
-    scene,
-    {
-      root,
-      spine,
-      headPivot,
-      leftArmPivot,
-      rightArmPivot,
-      leftElbowPivot,
-      rightElbowPivot,
-      leftLegPivot,
-      rightLegPivot,
-      leftKneePivot,
-      rightKneePivot,
-      torso,
-      leftLeg,
-      rightLeg,
-      leftArm,
-      rightArm,
-      head,
-      magazine,
-      crouchPose: 0,
-      stridePhase: id.length * .7,
-      lastX: 0,
-      lastZ: 0,
-      hasMotion: false,
-      variantIndex,
-      variantStyle: style,
-      landSquash: 0,
-      wasAirborne: false,
-      prevJumpY: 0,
-      flinch: 0,
-    },
-    getMat,
-    style,
-  );
+  return {root,spine,headPivot,leftArmPivot,rightArmPivot,leftElbowPivot,rightElbowPivot,leftLegPivot,rightLegPivot,leftKneePivot,rightKneePivot,
+    torso,head,leftArm,rightArm,leftLeg,rightLeg,magazine,crouchPose:0,stridePhase:id.length*.7,lastX:0,lastZ:0,hasMotion:false,
+    variantIndex,variantStyle:style,landSquash:0,wasAirborne:false,prevJumpY:0,flinch:0,
+    utilityCarry:[carry('smoke',.044,.095,'#607d67'),carry('flash',.038,.085,'#a6aca8'),carry('he',.046,.058,'#4b5a3c'),carry('incendiary',.04,.082,force==='t'?'#635e31':'#a6462f')]};
 }
 
-export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene: Scene, getMat: (hex: string) => StandardMaterial, attacking=false): TransformNode {
+export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene: Scene, getMat: (hex: string) => StandardMaterial, attacking=false, moving=false): TransformNode {
   const root = new TransformNode(`weapon-${id}`, scene);
   const darkMetal = getMat('#262b31');
   const gunmetal = getMat('#2d3238');
@@ -1429,12 +1125,14 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
     buildDetailedKnife({ id, scene, getMat, add }, attacking);
     root.metadata={name:LIVE_KNIFE.name};
   } else if (weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon==='he') {
+    const ringHome = GRENADE_RING_HOME[weapon];
     const cylinder=(name:string,height:number,diameter:number,y:number,color:string)=>{
       const part=MeshBuilder.CreateCylinder(`${id}-${name}`,{height,diameter,tessellation:16},scene);part.material=getMat(color);add(part,0,y,0);return part;
     };
-    let flame:TransformNode|undefined;
+    let flame:TransformNode|undefined, pullRing:Mesh|undefined;
     if(weapon==='incendiary'){
       flame=(attacking?buildMolotov:buildIncendiary)({id,scene,root,getMat,add});
+      pullRing=root.getChildren().find((node):node is Mesh=>node instanceof Mesh&&node.name.endsWith('-grenade-pull-ring'));
     }else if(weapon==='he'){
       const shell=MeshBuilder.CreateSphere(`${id}-he-segmented-shell`,{diameter:.086,segments:12},scene);shell.material=olive;shell.scaling.y=1.23;add(shell,0,-.005,0);
       for(let rib=0;rib<4;rib++){
@@ -1454,9 +1152,10 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
     if(weapon!=='incendiary'){
       cylinder('grenade-fuse',.025,.032,weapon==='flash'?.11:.09,'#40494a');
       const lever=MeshBuilder.CreateBox(`${id}-grenade-spoon`,{width:.015,height:.105,depth:.026},scene);lever.material=silver;add(lever,.032,.038,0,0,0,-.17);
-      const ring=MeshBuilder.CreateTorus(`${id}-grenade-pull-ring`,{diameter:.032,thickness:.004,tessellation:12},scene);ring.material=silver;add(ring,-.025,.1,0,Math.PI/2);
+      pullRing=MeshBuilder.CreateTorus(`${id}-grenade-pull-ring`,{diameter:.032,thickness:.004,tessellation:12},scene);pullRing.material=silver;
+      add(pullRing, ringHome[0], ringHome[1], ringHome[2], Math.PI / 2);
     }
-    root.metadata={utilityKind:weapon,force:attacking?'t':'ct',flame} satisfies WeaponViewMetadata;
+    root.metadata={utilityKind:weapon,force:attacking?'t':'ct',flame,pullRing,ringHome:pullRing?ringHome:undefined} satisfies WeaponViewMetadata;
   } else if(weapon==='bomb'){
     const block=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>{const m=MeshBuilder.CreateBox(`${id}-c4-${name}`,{width:w,height:h,depth:d},scene);m.material=getMat(color);add(m,x,y,z);return m;};
     block('backplate',0,0,0,.3,.24,.065,'#283434');
@@ -1535,27 +1234,17 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
     const stock = boxPart('stock', 0.044, 0.112, 0.20, stockShape(0.112, 0.20, 0.52));
     stock.material = wood; add(stock, 0, -0.002, -0.24);
   } else if (weapon === 'mp9') {
-    const rec = boxPart('rec', 0.046, 0.068, 0.28);
-    rec.material = darkMetal; add(rec, 0, 0.025, 0.04);
-    const foregrip = boxPart('fgrip', 0.034, 0.10, 0.040);
-    foregrip.material = darkMetal; add(foregrip, 0, -0.05, 0.14);
     const barrel = MeshBuilder.CreateCylinder(`${id}-barrel`, { height: 0.08, diameter: 0.026 }, scene);
     barrel.material = silver; add(barrel, 0, 0.035, 0.20, Math.PI / 2, 0, 0);
   } else if (weapon === 'mac10') {
-    const rec = boxPart('rec', 0.048, 0.072, 0.26);
-    rec.material = gunmetal; add(rec, 0, 0.025, 0.02);
     const barrel = MeshBuilder.CreateCylinder(`${id}-barrel`, { height: 0.08, diameter: 0.024 }, scene);
     barrel.material = silver; add(barrel, 0, 0.03, 0.18, Math.PI / 2, 0, 0);
   } else if (weapon === 'mag7') {
-    const rec = boxPart('rec', 0.052, 0.090, 0.34);
-    rec.material = darkMetal; add(rec, 0, 0.03, 0.04);
     const barrel = MeshBuilder.CreateCylinder(`${id}-barrel`, { height: 0.14, diameter: 0.032 }, scene);
     barrel.material = silver; add(barrel, 0, 0.045, 0.26, Math.PI / 2, 0, 0);
     const pump = MeshBuilder.CreateCylinder(`${id}-pump`, { height: 0.10, diameter: 0.042 }, scene);
     pump.material = gunmetal; add(pump, 0, 0.015, 0.22, Math.PI / 2, 0, 0);
   } else if (weapon === 'nova') {
-    const rec = boxPart('rec', 0.050, 0.082, 0.38);
-    rec.material = darkMetal; add(rec, 0, 0.03, 0);
     const barrel = MeshBuilder.CreateCylinder(`${id}-barrel`, { height: 0.35, diameter: 0.028 }, scene);
     barrel.material = silver; add(barrel, 0, 0.042, 0.36, Math.PI / 2, 0, 0);
     const pump = MeshBuilder.CreateCylinder(`${id}-pump`, { height: 0.14, diameter: 0.044 }, scene);
@@ -1642,6 +1331,7 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
   }
 
   if(weapon==='budget_ct'||weapon==='budget_t'){for(const mesh of root.getChildMeshes()){if(mesh.name.endsWith('-silencer'))mesh.scaling.y=.35;if(mesh.name.endsWith('-stock'))mesh.scaling.x=1.25;if(mesh.name.includes('guard'))mesh.material=getMat(weapon==='budget_ct'?'#777e72':'#596850');}}
+  if(SCULPTED_RECEIVERS.has(weapon))add(buildReceiver({id,scene,getMat},weapon),0,0,0);
   if(Object.hasOwn(LIVE_WEAPONS,weapon)) {
     const family=LIVE_WEAPONS[weapon as keyof typeof LIVE_WEAPONS].category;
     const isAkFamily=weapon==='ak47'||weapon==='rifle'||weapon==='budget_t';
@@ -1656,8 +1346,8 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
     for(const part of barrels)part.computeWorldMatrix(true);
     barrels.sort((a,b)=>b.getBoundingInfo().boundingBox.maximumWorld.z-a.getBoundingInfo().boundingBox.maximumWorld.z);
     const barrel=barrels[0],tip=barrel?.getBoundingInfo().boundingBox;
-    if(!modelled)addLongGunDetail({id,scene,getMat,add},weapon,tip&&{y:barrel.position.y,z:tip.maximumWorld.z,radius:Math.min(tip.maximumWorld.x-tip.minimumWorld.x,tip.maximumWorld.y-tip.minimumWorld.y)*.31});
-    if(!modelled)detail('ejection-port',.028,.042,pistol?.015:.035,.004,.022,pistol?.055:.08,'#151c20');
+    if(!modelled)addLongGunDetail({id,scene,getMat,add},weapon,tip&&{y:barrel.position.y,z:tip.maximumWorld.z,radius:Math.min(tip.maximumWorld.x-tip.minimumWorld.x,tip.maximumWorld.y-tip.minimumWorld.y)*.31},moving);
+    if(!modelled&&!SCULPTED_RECEIVERS.has(weapon))detail('ejection-port',.028,.042,pistol?.015:.035,.004,.022,pistol?.055:.08,'#151c20');
     if(pistol&&!modelled){
       for(const side of [-1,1]){
         for(let i=0;i<6;i++)detail(`slide-serration-${side}-${i}`,side*.022,.04,-.055+i*.012,.0025,.03,.0035,'#78858a');
@@ -1693,32 +1383,23 @@ export function create3DWeaponMesh(weapon: LiveEquippedWeapon, id: string, scene
     if(slide instanceof Mesh){root.metadata={...root.metadata,slide,slideHomeZ:slide.position.z} satisfies WeaponViewMetadata;}
     const magazine=root.getChildMeshes().find(mesh=>mesh.name===`${id}-mag`);
     if(magazine instanceof Mesh)root.metadata={...root.metadata,magazine} satisfies WeaponViewMetadata;
+    const travel=ACTION_TRAVEL[weapon];
+    if(moving&&travel!==undefined){
+      const parts=root.getChildMeshes().filter((m):m is Mesh=>m instanceof Mesh&&(m.name===`${id}-action`||m.name===`${id}-pump`||m.name===`${id}-bolt-knob`)).map(mesh=>({mesh,home:mesh.position.z}));
+      root.metadata={...root.metadata,action:{parts,travel}} satisfies WeaponViewMetadata;
+    }
   }
   return root;
 }
 
-const LIVE_PISTOLS: ReadonlySet<string> = new Set(['pistol', 'usp_s', 'glock', 'deagle', 'p250', 'fiveseven', 'tec9', 'cz75']);
-/**
- * The scene's view is 64 degrees tall and stretches whatever sits near a corner of the screen. Widening the arms and
- * weapon across the view by this much, without lengthening them, shows them as a 55 degree view would.
- */
-export const VIEWMODEL_LENS = 1.2;
-const KNIFE_TURN: Vec = [-.96, -.91, 0];
-/** Where the free hand waits while a grenade is held. */
-const PIN_ARM_REST: Vec = [-.125, -.130, .010];
-/** How each weapon is held up to the eye: an offset from the hip position and a turn (pitch, yaw, roll). */
-function viewmodelPose(weapon: LiveEquippedWeapon): { at: Vec; turn: Vec } {
-  if (LIVE_PISTOLS.has(weapon)) return { at: [-.012, .062, .135], turn: [-.04, -.20, -.38] };
-  if (weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10') return { at: [-.010, .050, .090], turn: [-.03, -.11, -.34] };
-  if (weapon === 'sniper' || weapon === 'scout') return { at: [-.004, .042, .090], turn: [-.03, -.10, -.30] };
-  if (weapon === 'negev') return { at: [.000, .040, .080], turn: [-.03, -.11, -.30] };
-  if (weapon === 'knife') return { at: [-.030, .015, .080], turn: [0, 0, 0] };
-  if (weapon === 'bomb') return { at: [0, 0, .060], turn: [0, 0, 0] };
-  if (weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon === 'he') return { at: [-.020, .020, .110], turn: [0, 0, 0] };
-  return { at: [-.012, .042, .080], turn: [-.03, -.11, -.32] };
-}
+export { FIRST_PERSON_HOLD, VIEWMODEL_LENS };
 
-export function createViewmodelMesh(
+export function createViewmodelMesh(...args: Parameters<typeof viewmodelStages>): TransformNode {
+  const stages = viewmodelStages(...args);
+  for (let stage = stages.next(); ; stage = stages.next()) if (stage.done) return stage.value;
+}
+/** Builds a viewmodel a piece at a time, so one that is not needed yet can be spread over several frames. */
+function* viewmodelStages(
   weapon: LiveEquippedWeapon,
   team: FpsTeamId,
   id: string,
@@ -1726,11 +1407,13 @@ export function createViewmodelMesh(
   getMat: (hex: string) => StandardMaterial,
   attacking?: boolean,
   variantStyle?: OperativeStyleProfile,
-): TransformNode {
+  camera?: FreeCamera,
+): Generator<TransformNode, TransformNode> {
   const root = new TransformNode(`viewmodel-${id}`, scene);
+  if (camera) root.parent = camera;
 
   // 1. Weapon model
-  const gun = create3DWeaponMesh(weapon, `${id}-gun`, scene, getMat,attacking??team==='red');
+  const gun = create3DWeaponMesh(weapon, `${id}-gun`, scene, getMat,attacking??team==='red',true);
   // The root is placed and swayed by the camera. The lens undoes the wide view's stretch at the screen's corner, and the
   // pose is how this weapon is held up: raised, turned onto the crosshair and canted so its near side shows.
   const view = viewmodelPose(weapon);
@@ -1739,6 +1422,7 @@ export function createViewmodelMesh(
   const pose = new TransformNode(`${id}-pose`, scene); pose.parent = lens; pose.rotation.set(...view.turn);
   gun.parent = pose;
   gun.position.set(0, 0, 0);
+  yield root;
 
   // 2. Operative hands & arms materials matching active CT/T specialist variant
   const isCT = attacking===undefined?team==='blue':!attacking;
@@ -1750,8 +1434,14 @@ export function createViewmodelMesh(
   const isSniperWeapon = weapon === 'sniper' || weapon === 'scout';
   const isGrenade = weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon==='he';
   const profile = WEAPON_GRIP_PROFILES[weapon] ?? DEFAULT_GRIP_PROFILE, handling = weaponHandling(weapon);
-  const arm = (side: 'r' | 'l', hold: ViewmodelHold, target: Vec, more: Partial<ViewmodelArmOptions> = {}) =>
-    buildViewmodelArm({ id, scene, getMat, style, side, hold, target, parent: pose, ...more });
+  // Each arm hangs from its own node, so a hand can leave the weapon to work its bolt, pump or magazine.
+  const firing = new TransformNode(`${id}-firing-arm`, scene), support = new TransformNode(`${id}-support-arm`, scene);
+  firing.parent = pose; support.parent = pose;
+  let supportAt: Vec = [0, 0, 0];
+  const arm = (side: 'r' | 'l', hold: ViewmodelHold, target: Vec, more: Partial<ViewmodelArmOptions> = {}) => {
+    if (side === 'l') supportAt = target;
+    return buildViewmodelArm({ id, scene, getMat, style, side, hold, target, parent: side === 'r' ? firing : support, ...more });
+  };
   let leftArmMeshes: Mesh[];
   let pinArm: WeaponViewMetadata['pinArm'];
   if (isGrenade) {
@@ -1766,8 +1456,9 @@ export function createViewmodelMesh(
       leftArmMeshes = arm('l', 'lighter', at, { parent: node });
       pinArm = { node, lighter: flame };
     } else {
-      leftArmMeshes = arm('l', 'magazine', [-.040, .088, .004], { parent: node, palmTo: [-.80, -.30, -.50], fingers: [-.46, .30, .83], forearm: [.56, -.50, -.66] });
-      pinArm = { node, ring: gun.getChildMeshes().find((m): m is Mesh => m instanceof Mesh && m.name.endsWith('-grenade-pull-ring')) };
+      const [side, height, depth] = GRENADE_RING_HOME[weapon];
+      leftArmMeshes = arm('l', 'magazine', [side - .014, height - .010, depth + .004], { parent: node, palmTo: [-.80, -.16, -.56], fingers: [-.41, .16, .90], forearm: [.56, -.50, -.66] });
+      pinArm = { node, ring: (gun.metadata as WeaponViewMetadata | undefined)?.pullRing };
     }
     node.position.set(...PIN_ARM_REST);
   } else if (weapon === 'knife') {
@@ -1783,8 +1474,8 @@ export function createViewmodelMesh(
   } else {
     arm('r', 'grip', profile.rightHand, { handling });
     // Palm against the underside of whatever this weapon is held by: [height, distance forward].
-    const under: Partial<Record<LiveEquippedWeapon, readonly [number, number]>> = { ak47: [-.004, .20], rifle: [-.004, .20], budget_t: [-.004, .20], m4a1_s: [.010, .20], budget_ct: [.010, .20], sniper: [-.011, .16], scout: [-.011, .16], nova: [-.007, .26], mag7: [-.006, .21], negev: [.014, .23], smg: [-.011, .15], mac10: [-.011, .09] };
-    const upright: Partial<Record<LiveEquippedWeapon, Vec>> = { tec9: [0, -.062, .086], cz75: [0, -.046, .111], mp9: [0, -.058, .14] };
+    const under: Partial<Record<LiveEquippedWeapon, readonly [number, number]>> = { ak47: [-.004, .265], rifle: [-.004, .265], budget_t: [-.004, .265], m4a1_s: [.010, .245], budget_ct: [.010, .245], sniper: [-.011, .235], scout: [-.011, .205], nova: [-.007, .285], mag7: [-.006, .225], negev: [.014, .30], smg: [-.011, .20] };
+    const upright: Partial<Record<LiveEquippedWeapon, Vec>> = { tec9: [0, -.062, .086], cz75: [0, -.046, .111], mp9: [0, -.058, .14], mac10: [0, -.030, .150] };
     const front = upright[weapon];
     if (front) leftArmMeshes = arm('l', 'foregrip', front);
     else if (profile.pistol && handling) {
@@ -1805,6 +1496,7 @@ export function createViewmodelMesh(
     : 'other';
   const magHome = WEAPON_GRIP_PROFILES[weapon]?.magWell ?? (isPistolWeapon ? [0, -.06, -.025] : [0, -.065, .06]);
 
+  yield root;
   const reloadArm = new TransformNode(`${id}-reload-arm`, scene); reloadArm.parent = pose; reloadArm.setEnabled(false);
   const reloadWrist = new TransformNode(`${id}-reload-wrist`, scene); reloadWrist.parent = reloadArm; reloadWrist.position.set(0, 0, .005);
   buildViewmodelArm({ id: `${id}-reload`, scene, getMat, style, side: 'l', hold: 'magazine', target: [.030, .030, .030], parent: reloadWrist, reach: .66 });
@@ -1820,10 +1512,11 @@ export function createViewmodelMesh(
   }
   reloadMagazine.parent = pose; reloadMagazine.isPickable = false; reloadMagazine.setEnabled(false);
   const gunMeta = gun.metadata as WeaponViewMetadata | undefined;
-  root.metadata = { weaponRoot: gun, pinArm, flame: gunMeta?.flame, magazine: gunMeta?.magazine, muzzle: gunMeta?.muzzle, slide: gunMeta?.slide, slideHomeZ: gunMeta?.slideHomeZ,
+  root.metadata = { weaponRoot: gun, pinArm, ringHome: gunMeta?.ringHome, arms: { firing, support, gripAt: profile.rightHand, supportAt }, action: gunMeta?.action, flame: gunMeta?.flame, magazine: gunMeta?.magazine, muzzle: gunMeta?.muzzle, slide: gunMeta?.slide, slideHomeZ: gunMeta?.slideHomeZ,
     reloadParts: { arm: reloadArm, wrist: reloadWrist, magazine: reloadMagazine, leftArmMeshes, family: reloadFamily, magHome } } satisfies WeaponViewMetadata;
 
   for (const mesh of root.getChildMeshes()) mesh.renderingGroupId = 1;
+  yield root;
   return root;
 }
 
@@ -1896,7 +1589,12 @@ export class FpsLiveViewer {
   private smokes=new Map<number,SmokeView>();
   private lastScopeZoom=.28;
   private readonly fireFx:LiveFireEffects;
+  private readonly c4Explosion:LiveC4ExplosionEffect;
   private readonly volumeDepth:LiveVolumeDepth;
+  private activeC4Blast?:{id:number;x:number;z:number;startedAt:number;radius:number};
+  private impactMarks:{mesh:Mesh;material:StandardMaterial}[]=[];
+  private impactSparks:{mesh:Mesh;material:StandardMaterial;born:number;until:number}[]=[];
+  private impactRound=0;
   private fireRound=0;
   private fpPinAt=0;
   private fpPinKey='';
@@ -1916,12 +1614,15 @@ export class FpsLiveViewer {
   private fpGunTeam?:FpsTeamId;
   private fpGunAttacking?:boolean;
   private fpGunVariant=-1;
+  private fpSwitch=createViewmodelSwitch();private fpRaise=0;
   private fpMotion=createViewmodelMotion();private fpMotionId='';private fpMotionTime=0;
   private currentEyeY=1.6;
   private localView?:{id:string;yaw:number;pitch:number};
   private fpMuzzleFlash?:Mesh;
-  private fpWeaponViews=new LiveRenderCache<string,{root:TransformNode;flash?:Mesh}>(48,value=>{value.flash?.material?.dispose();value.root.dispose();});
+  private fpWeaponViews=new LiveRenderCache<string,{root:TransformNode;flash?:Mesh}>(72,value=>{value.flash?.material?.dispose();value.root.dispose();});
   private prewarmedSig='';
+  private prewarming?:{key:string;stages:Generator<TransformNode,TransformNode>};
+
   private readonly scratchVecA=new Vector3();
   private readonly scratchVecB=new Vector3();
   private readonly scratchVecC=new Vector3();
@@ -1944,11 +1645,6 @@ export class FpsLiveViewer {
   private skyLight!:HemisphericLight;
   private sunLight!:DirectionalLight;
   private deviceClock?:DynamicTexture;private deviceSecond=-1;
-  private explosionSphere?:Mesh;
-  private explosionRing?:Mesh;
-  private explosionMaterials?:StandardMaterial[];
-  private explosionRound=0;
-  private explosionStartedAt=0;
   private defuseWaveOuter?:Mesh;
   private defuseWaveInner?:Mesh;
   private defuseWaveMaterials?:StandardMaterial[];
@@ -1970,6 +1666,7 @@ export class FpsLiveViewer {
   private readonly fullViewport=new Viewport(0,0,1,1);
   private mainHiddenIds=new Set<string>();
   private mainFpEnabled=false;
+  private mainScoped=false;
   private mainMuzzleEnabled=false;
   private mainFollowedId='';
   private directorKey='';
@@ -1985,6 +1682,7 @@ export class FpsLiveViewer {
     this.operativeRigs.preload();
     this.surfaces=new LiveSurfaceLibrary(this.scene);
     this.fireFx=new LiveFireEffects(this.scene);
+    this.c4Explosion=new LiveC4ExplosionEffect(this.scene,this.fireFx.sharedNoise);
     this.volumeDepth=new LiveVolumeDepth(this.scene);
     prewarmLiveSmoke(this.scene,this.volumeDepth);
     this.camera=new FreeCamera('broadcast-camera',new Vector3(0,72,-63),this.scene);
@@ -1997,6 +1695,7 @@ export class FpsLiveViewer {
       // Render near CSS-pixel resolution instead of supersampling the whole 3D scene on retina screens.
       this.engine.setHardwareScalingLevel(Math.max(1,window.devicePixelRatio||1));
       this.scene.skipPointerMovePicking=true;
+      skipHiddenMeshes(this.scene);
       this.scene.clearColor=new Color4(.74,.81,.82,1);
       this.scene.fogMode=Scene.FOGMODE_EXP2;this.scene.fogDensity=.0032;this.scene.fogColor=new Color3(.74,.81,.82);
       this.scene.imageProcessingConfiguration.contrast=1.08;this.scene.imageProcessingConfiguration.exposure=1.02;
@@ -2035,7 +1734,7 @@ export class FpsLiveViewer {
             const v=this.actors.get(id);
             if(v){v.operative.root.setEnabled(false);v.gunNode?.setEnabled(false);}
           }
-          this.fpGunRoot?.setEnabled(this.mainFpEnabled);
+          this.fpGunRoot?.setEnabled(this.mainFpEnabled&&!this.mainScoped);
           this.fpMuzzleFlash?.setEnabled(this.mainMuzzleEnabled);
         }
         this.setTracerCamera(cam!==this.pipCamera&&this.mainFpEnabled);
@@ -2084,7 +1783,13 @@ export class FpsLiveViewer {
   }
   /** Fires, their scorch, lit rags and fuses, and players the fire is burning. */
   private updateFire(previous:LiveSnapshot,current:LiveSnapshot,alpha:number,renderTime:number,elapsed:number,players:readonly LivePlayer[]):void {
-    if(this.fireRound!==current.round){this.fireRound=current.round;this.fireFx.clear();}
+    if(this.fireRound!==current.round){
+      this.fireRound=current.round;
+      this.fireFx.clear();
+      this.c4Explosion.clear();
+      this.activeC4Blast=undefined;
+      this.clearImpactMarks();
+    }
     const terrain=this.mapRuntime.terrain,same=previous.round===current.round;
     const fires=(current.fires??[]).map(fire=>{
       const before=same?previous.fires?.find(f=>f.id===fire.id):undefined;
@@ -2466,35 +2171,36 @@ export class FpsLiveViewer {
     if(Number.isFinite(left+right+bottom+top)){light.orthoLeft=left;light.orthoRight=right;light.orthoBottom=bottom;light.orthoTop=top;}
     else light.orthoLeft=Number.MAX_VALUE;
   }
-  /**
-   * One draw call per pivot and material look instead of one per fitting (about 46 to 25 per operative).
-   * The reload magazine and the inventory-driven grenade pouches stay separate because they toggle on their own.
-   * Limbs and kit merge separately so only the limbs and boots cast the shadow, as before: thin straps and
-   * pouches would draw dashed, shimmering lines in the map-wide shadow map. Returns those shadow casters.
-   */
-  private compactOperative(operative:OperativeView):Mesh[] {
-    const limb=(mesh:Mesh)=>/-torso$|-head$|-arm-[lr]$|-leg-[lr]$|-shin-[lr]$|-forearm-[lr]$|-boot-[lr]$/.test(mesh.name);
-    const own=(mesh:Mesh)=>mesh===operative.magazine||mesh.name.includes('-kit-carry-');
-    return compactLiveRig(operative.root,this.rigTints,own,mesh=>limb(mesh)?'limb':'kit')
-      .filter(mesh=>(mesh.metadata?.liveRigClass??(limb(mesh)?'limb':'kit'))==='limb');
+  /** Load both visible bodies before the broadcast starts its simulation clock. */
+  async prepareOperatives(players:readonly LivePlayer[]=[]):Promise<void> {
+    await this.operativeRigs.prepare();
+    let ctSlot=0,tSlot=0;
+    for(const player of players){
+      // Stage one body per loading frame; no procedural body is displayed between attachments.
+      if(typeof requestAnimationFrame==='function')await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+      if(this.disposed)return;
+      const variant=player.attacking?tSlot++:ctSlot++;
+      const view=this.createActorView(player,variant);
+      view.operative.root.setEnabled(false);
+      this.actors.set(player.id,view);
+    }
   }
-  /**
-   * Upgrades an operative view from its synchronous procedural fallback to the cached 22-bone skinned glTF `.glb`
-   * once loaded, swapping shadow casters to the rigged body/headgear (only 4 draw calls and 2 shadow casters).
-   */
+  private createActorView(player:LivePlayer,variantHint?:number):ActorView {
+    const force=player.attacking?'t':'ct';
+    const operative=createTacticalOperativeMesh(force,player.id,this.scene,hex=>this.material(hex),variantHint);
+    if(!this.attachRiggedModelIfReady(operative,force,player.id))throw new Error(`The ${force.toUpperCase()} 3D model is not ready.`);
+    const terrain = this.mapRuntime.terrain;
+    return {operative, force, stairsAt: player => terrain.onStairs(player), floorAt: (x, z, y, level) => {
+      const point = { x, z, level };
+      return terrain.onStairs(point) ? terrain.groundHeight(point) : terrain.floorAt(point, y);
+    }};
+  }
+  /** Attach the loaded skinned body and its two shadow casters to the handling anchors. */
   private attachRiggedModelIfReady(operative:OperativeView,force:'ct'|'t',id:string):boolean {
     if(operative.rigged)return true;
     if(!this.operativeRigs?.isReady(force))return false;
     const rigged=this.operativeRigs.instantiate(force,id);
     if(!rigged)return false;
-    const carryMeshes=new Set((operative.utilityCarry??[]).map(c=>c.mesh));
-    const fallback:Mesh[]=[];
-    for(const mesh of operative.root.getChildMeshes(false)){
-      if(!(mesh instanceof Mesh)||mesh===operative.magazine||carryMeshes.has(mesh))continue;
-      this.shadows?.removeShadowCaster(mesh);
-      mesh.setEnabled(false);
-      fallback.push(mesh);
-    }
     rigged.root.parent=operative.root;
     rigged.root.position.set(0,0,0);
     for(const caster of rigged.shadowCasters)this.shadows?.addShadowCaster(caster);
@@ -2502,7 +2208,6 @@ export class FpsLiveViewer {
     operative.magazine.material=this.material('#2b3138');
     operative.magazine.scaling.set(.55,.92,1.05);
     operative.rigged=rigged;
-    operative.fallbackMeshes=fallback;
     return true;
   }
   private disposeOperativeView(operative:OperativeView):void {
@@ -2599,6 +2304,12 @@ export class FpsLiveViewer {
   resizeNow() {
     if(!this.disposed)this.engine.resize();
   }
+  private clearImpactMarks():void {
+    for(const item of this.impactMarks){item.mesh.dispose();item.material.dispose();}
+    this.impactMarks=[];
+    for(const s of this.impactSparks){s.mesh.dispose();s.material.dispose();}
+    this.impactSparks=[];
+  }
   private createMuzzleFlash(name:string,socket:TransformNode):Mesh {
     const core=MeshBuilder.CreateSphere(`${name}-core`,{diameter:.095,segments:6},this.scene);
     const finA=MeshBuilder.CreateCylinder(`${name}-fin-a`,{height:.18,diameterTop:.004,diameterBottom:.07,tessellation:6},this.scene);
@@ -2617,12 +2328,6 @@ export class FpsLiveViewer {
     flash.position.set(0,0,.045);flash.scaling.set(.7,.7,1.45);flash.setEnabled(false);
     return flash;
   }
-  private muzzlePosition(root:TransformNode|undefined):Vector3|undefined {
-    const muzzle=(root?.metadata as WeaponViewMetadata|undefined)?.muzzle;
-    if(!root||!muzzle||muzzle.isDisposed())return undefined;
-    root.computeWorldMatrix(true);muzzle.computeWorldMatrix(true);
-    return muzzle.getAbsolutePosition().clone();
-  }
   private setTracerCamera(firstPerson:boolean) {
     for(const tracer of this.tracers.values()){
       const showFirst=firstPerson&&tracer.actorId===this.mainFollowedId&&!!tracer.firstPerson;
@@ -2630,19 +2335,59 @@ export class FpsLiveViewer {
     }
   }
   private updateShotTracers(current:LiveSnapshot) {
-    const shots=current.shots.filter(shot=>current.time>=shot.time&&current.time-shot.time<.1),ids=new Set(shots.map(shot=>shot.id));
+    this.impactMarks??=[];
+    this.impactSparks??=[];
+    if(current.round!==undefined&&this.impactRound!==current.round){
+      this.impactRound=current.round;
+      this.clearImpactMarks();
+    }
+    const shots=current.shots.filter(shot=>current.time>=shot.time&&current.time-shot.time<.095),ids=new Set(shots.map(shot=>shot.id));
     for(const [id,tracer] of this.tracers)if(!ids.has(id)){
       tracer.world.dispose();tracer.firstPerson?.dispose();this.tracers.delete(id);
+    }
+    for(let i=this.impactSparks.length-1;i>=0;i--){
+      const s=this.impactSparks[i];
+      if(current.time>=s.until||current.time<s.born){s.mesh.dispose();s.material.dispose();this.impactSparks.splice(i,1);continue;}
+      const k=1-(current.time-s.born)/Math.max(.01,s.until-s.born);
+      s.mesh.scaling.setAll(.65+k*.9);
+      s.material.alpha=.85*k;
     }
     for(const shot of shots){
       // Tracers use the same recorded origin and impact point as hit resolution.
       const origin=new Vector3(shot.from.x,shot.fromY,shot.from.z);
       const endpoint=new Vector3(shot.to.x,shot.toY,shot.to.z);
+      const sniperShot=shot.weapon==='sniper'||shot.weapon==='scout';
+      const colorHex=sniperShot?'#fffbe6':'#ffdf80';
       let tracer=this.tracers.get(shot.id);
       if(!tracer){
         const world=MeshBuilder.CreateLines(`shot-${shot.id}`,{points:[origin,endpoint],updatable:true},this.scene);
-        world.color=Color3.FromHexString(shot.team===current.attackTeam?'#ff9b9b':'#99d9ff');world.isPickable=false;
+        world.color=Color3.FromHexString(colorHex);world.isPickable=false;
         tracer={world,actorId:shot.actorId};this.tracers.set(shot.id,tracer);
+        if(!shot.targetId){
+          const dx=shot.to.x-shot.from.x,dy=shot.toY-shot.fromY,dz=shot.to.z-shot.from.z,hitDist=Math.hypot(dx,dy,dz);
+          if(hitDist>.35&&hitDist<64.5){
+            const bx=shot.to.x-(dx/hitDist)*.025,by=shot.toY-(dy/hitDist)*.025,bz=shot.to.z-(dz/hitDist)*.025;
+            if(this.impactMarks.length>=64){const old=this.impactMarks.shift()!;old.mesh.dispose();old.material.dispose();}
+            const hole=MeshBuilder.CreateDisc(`bullet-hole-${shot.id}`,{radius:.042,tessellation:8},this.scene);
+            hole.position.set(bx,by,bz);
+            if(Math.abs(dy/hitDist)>.72)hole.rotation.x=Math.PI/2;
+            else hole.rotation.y=Math.atan2(-dx,-dz);
+            const hMat=new StandardMaterial(`bullet-hole-mat-${shot.id}`,this.scene);
+            hMat.diffuseColor=Color3.FromHexString('#1e1c1a');hMat.emissiveColor=Color3.FromHexString('#090908');
+            hMat.disableLighting=true;hMat.disableDepthWrite=true;hMat.zOffset=-2;hMat.alpha=.82;hMat.backFaceCulling=false;
+            hole.material=hMat;hole.isPickable=false;hole.alphaIndex=LIVE_GROUND_ALPHA_INDEX;
+            this.impactMarks.push({mesh:hole,material:hMat});
+            if(this.impactSparks.length<12){
+              const spark=MeshBuilder.CreateSphere(`bullet-spark-${shot.id}`,{diameter:.09,segments:4},this.scene);
+              spark.position.set(bx,by,bz);
+              const sMat=new StandardMaterial(`bullet-spark-mat-${shot.id}`,this.scene);
+              sMat.diffuseColor=Color3.FromHexString('#ffd075');sMat.emissiveColor=new Color3(1,.62,.15);
+              sMat.disableLighting=true;sMat.disableDepthWrite=true;sMat.alpha=.85;
+              spark.material=sMat;spark.isPickable=false;
+              this.impactSparks.push({mesh:spark,material:sMat,born:shot.time,until:shot.time+.16});
+            }
+          }
+        }
       }else MeshBuilder.CreateLines(`shot-${shot.id}`,{points:[origin,endpoint],instance:tracer.world});
       const firstOrigin=this.mainFpEnabled&&shot.actorId===this.mainFollowedId?origin:undefined;
       if(firstOrigin){
@@ -2766,7 +2511,8 @@ export class FpsLiveViewer {
     }
   }
   private resetOperativeMotion(o:OperativeView,resetStride=false):void {
-    o.hasMotion=false;o.crouchPose=0;o.landSquash=0;o.wasAirborne=false;o.prevJumpY=0;o.lastAirVel=0;o.flinch=0;o.flinchDir=undefined;o.lastHp=undefined;
+    o.hasMotion=false;o.crouchPose=0;o.stairY=undefined;o.landSquash=0;o.wasAirborne=false;o.prevJumpY=0;o.lastAirVel=0;o.flinch=0;o.flinchDir=undefined;o.lastHp=undefined;
+    o.utilityPinAt=undefined;
     o.locomotion=undefined;o.feetYaw=undefined;o.torsoTwist=0;o.lowerBody=undefined;o.inertia=undefined;
     if(resetStride)o.stridePhase=0;
     if(o.poseMemory)o.poseMemory.initialized=false;
@@ -2796,8 +2542,7 @@ export class FpsLiveViewer {
         if(!operative){
           const cForce=corpse.attacking?'t':'ct';
           operative=createTacticalOperativeMesh(cForce,`body-${corpse.id}`,this.scene,hex=>this.material(hex),variantHint);
-          this.compactOperative(operative);
-          this.attachRiggedModelIfReady(operative,cForce,`body-${corpse.id}`);
+          if(!this.attachRiggedModelIfReady(operative,cForce,`body-${corpse.id}`))throw new Error(`The ${cForce.toUpperCase()} corpse model is not ready.`);
         }
         // Start the fall from the pose the player died in (borrowed live rig) instead of a rest pose.
         const pose=existing&&existing.root.isEnabled()?captureOperativeRagdollPose(existing):undefined;
@@ -2807,19 +2552,7 @@ export class FpsLiveViewer {
       }
       if(view.rag.age>4)continue;
       stepLiveRagdoll(view.rag,delta);const p=view.rag.points,o=view.operative;
-      if(o.rigged){
-        applyRagdollToRiggedOperative(o.rigged,view.rag);
-        continue;
-      }
-      // Every bone shares the torso's facing as its twist reference, so the face, kit and feet stay oriented
-      // with the body instead of spinning around near-vertical bones.
-      const v=RAGDOLL_SCRATCH,at=(j:RagJoint,out:Vector3)=>out.set(p[j].x,p[j].y,p[j].z);
-      at('rs',v.a).subtractInPlace(at('ls',v.b));at('chest',v.c).subtractInPlace(at('pelvis',v.d));
-      Vector3.CrossToRef(v.a,v.c,v.forward);if(v.forward.lengthSquared()<1e-8)v.forward.set(0,0,1);
-      const bone=(pivot:TransformNode,a:RagJoint,b:RagJoint)=>orientOperativeBone(pivot,at(a,v.a),at(b,v.b),v.forward,v.axes);
-      bone(o.spine,'chest','pelvis');o.spine.position.set((p.chest.x+p.pelvis.x)/2,(p.chest.y+p.pelvis.y)/2,(p.chest.z+p.pelvis.z)/2);
-      bone(o.headPivot,'head','chest');
-      bone(o.leftArmPivot,'ls','le');bone(o.leftElbowPivot,'le','lh');bone(o.rightArmPivot,'rs','re');bone(o.rightElbowPivot,'re','rh');bone(o.leftLegPivot,'lhp','lk');bone(o.leftKneePivot,'lk','lf');bone(o.rightLegPivot,'rhp','rk');bone(o.rightKneePivot,'rk','rf');
+      if(o.rigged)applyRagdollToRiggedOperative(o.rigged,view.rag);
     }
   }
   private updateBloodMarks(current:LiveSnapshot) {
@@ -2859,7 +2592,14 @@ export class FpsLiveViewer {
       for(const view of this.actors.values())this.resetOperativeMotion(view.operative,true);
     }
     this.surfaces.update(renderTime);for(const tex of this.waterFlows)tex.uOffset=renderTime*.035;
-    const players=current.players.map(p=>interpolateLivePlayer(previous.round===current.round?previous.players.find(a=>a.id===p.id):undefined,p,alpha));
+    const players=current.players.map(p=>{
+      const before=previous.round===current.round?previous.players.find(a=>a.id===p.id):undefined;
+      const displayed=interpolateLivePlayer(before,p,alpha);
+      if (before?.utilityPrep && !displayed.utilityPrep && p.throwKind===before.utilityPrep.kind && renderTime<(p.throwAt??-Infinity)) {
+        displayed.utilityPrep=before.utilityPrep;
+      }
+      return displayed;
+    });
     const playerVariants=new Map<string,number>();
     let ctSlot=0,tSlot=0;
     for(const p of players){
@@ -2873,6 +2613,12 @@ export class FpsLiveViewer {
     const effectiveMode=decision.effectiveMode;
     this.effectiveMode=effectiveMode;
     this.updateCorpses({...current,time:renderTime},playerVariants);
+    const releaseOf = (player: LivePlayer) => {
+      const started = player.throwAt;
+      if (started === undefined || !player.throwKind) return undefined;
+      return current.grenades.find(grenade => grenade.actorId === player.id && grenade.kind === player.throwKind
+        && grenade.releaseAt >= started && grenade.releaseAt <= started + .25)?.releaseAt;
+    };
     for(const player of players) {
       let view=this.actors.get(player.id);
       if(player.hp<=0){
@@ -2886,38 +2632,34 @@ export class FpsLiveViewer {
           this.disposeOperativeView(view.operative);
           if(view.weaponViews)view.weaponViews.clear();else view.gunNode?.dispose();
         }
-        const operative=createTacticalOperativeMesh(force,player.id,this.scene,hex=>this.material(hex),variantHint);
-        // The whole compacted body (limbs, boots and the kit merged onto them) casts the grounded silhouette
-        // until the 22-bone skinned glTF rig attaches (which replaces it with 4 skinned meshes / 2 shadow casters).
-        for(const mesh of this.compactOperative(operative))this.shadows.addShadowCaster(mesh);
-        this.attachRiggedModelIfReady(operative,force,player.id);
-        view={operative,force,floorAt:(x,z,y)=>this.mapRuntime.terrain.floorAt({x,z},y)};
+        view=this.createActorView(player,variantHint);
         this.actors.set(player.id,view);
-      } else if (!view.operative.rigged) {
-        this.attachRiggedModelIfReady(view.operative,force,player.id);
       }
       if(!view.gunNode || view.gunWeapon!==player.equipped) {
         view.gunNode?.setEnabled(false);view.muzzleFlash?.setEnabled(false);
-        const cache=view.weaponViews??(view.weaponViews=new LiveRenderCache(4,value=>{value.flash?.material?.dispose();value.root.dispose();}));
-        const weapon=cache.get(player.equipped,()=>{
-          const root=this.compactEquipment(create3DWeaponMesh(player.equipped,`proxy-gun-${player.id}-${player.equipped}`,this.scene,hex=>this.material(hex),player.attacking));
-          const muzzle=(root.metadata as WeaponViewMetadata|undefined)?.muzzle;
-          return {root,flash:muzzle?this.createMuzzleFlash(`muzzle-${player.id}-${player.equipped}`,muzzle):undefined};
-        });
+        const weapon=this.worldWeapon(view,player,player.equipped);
         view.gunNode=weapon.root;view.muzzleFlash=weapon.flash;
         view.gunWeapon=player.equipped;
       }
       const alivePlayer=player.hp>0;
       view.operative.root.setEnabled(alivePlayer);
-      view.gunNode.setEnabled(alivePlayer&&!(player.throwAt!==undefined&&player.throwKind===player.equipped&&current.time>=player.throwAt+.2));
-      view.muzzleFlash?.setEnabled(alivePlayer&&renderTime>=player.lastShot&&renderTime-player.lastShot<.07);
+      const releaseAt = releaseOf(player);
+      view.gunNode.setEnabled(alivePlayer);
+      const tpFlash=alivePlayer&&renderTime>=player.lastShot&&renderTime-player.lastShot<.07;
+      if(tpFlash&&view.muzzleFlash){
+        const flicker=Math.sin(player.lastShot*913.7);
+        const fScale=.82+((flicker*.5+.5)*.48);
+        view.muzzleFlash.rotation.z=flicker*Math.PI;
+        view.muzzleFlash.scaling.set(.7*fScale,.7*fScale,1.45*fScale);
+      }
+      view.muzzleFlash?.setEnabled(tpFlash);
 
       const jumpY = player.jumpY ?? 0;
       view.operative.root.position.set(player.x,jumpY,player.z);
       view.operative.root.rotation.y=player.yaw;
 
       if (alivePlayer) {
-        applyOperativeAnimation(view, player, renderTime, elapsed);
+        applyOperativeAnimation(view, player, renderTime, elapsed, releaseAt);
       } else updateOperativeUtilityCarry(view.operative, player);
     }
     for(const [id,mesh] of this.utilityDrops)if(!current.droppedUtility?.some(w=>w.id===id)){mesh.dispose();this.utilityDrops.delete(id);}
@@ -2976,8 +2718,22 @@ export class FpsLiveViewer {
     }
     this.updateFire(previous,current,alpha,renderTime,elapsed,players);
     const liveBlasts:LiveBlast[]=current.blasts??[];
-    for(const [id,view] of this.blasts)if(!liveBlasts.some(blast=>blast.id===id)){view.sphere.dispose();view.ring.dispose();view.sphereMaterial.dispose();view.ringMaterial.dispose();this.blasts.delete(id);}
-    for(const blast of liveBlasts){
+    const heBlasts=liveBlasts.filter(blast=>blast.kind!=='c4');
+    const c4Blast=liveBlasts.find(blast=>blast.kind==='c4');
+    if(c4Blast&&renderTime>=c4Blast.startedAt)this.activeC4Blast={id:c4Blast.id,x:c4Blast.x,z:c4Blast.z,startedAt:c4Blast.startedAt,radius:c4Blast.radius};
+    else if(current.bomb.status!=='exploded')this.activeC4Blast=undefined;
+    this.c4Explosion.update(
+      c4Blast,
+      renderTime,
+      (x,z,near)=>{
+        const y=this.mapRuntime.terrain.floorAt({x,z},near+.6),b=this.mapRuntime.definition.bounds;
+        if(Math.abs(y-near)>1.8||x<b.clampMinX-.5||x>b.clampMaxX+.5||z<b.clampMinZ-.5||z>b.clampMaxZ+.5)return undefined;
+        return this.mapRuntime.collisionSolidsAt({x,z}).some(w=>x>w.minX&&x<w.maxX&&z>w.minZ&&z<w.maxZ&&(w.baseY??0)<y+.25&&w.height>y+.12)?undefined:y;
+      },
+      (x,z)=>this.mapRuntime.terrain.groundHeight(c4Blast??{x,z}),
+    );
+    for(const [id,view] of this.blasts)if(!heBlasts.some(blast=>blast.id===id)){view.sphere.dispose();view.ring.dispose();view.sphereMaterial.dispose();view.ringMaterial.dispose();this.blasts.delete(id);}
+    for(const blast of heBlasts){
       let view=this.blasts.get(blast.id);
       if(!view){
         const sphere=MeshBuilder.CreateSphere(`he-blast-${blast.id}`,{diameter:1,segments:10},this.scene);
@@ -2996,7 +2752,7 @@ export class FpsLiveViewer {
     for(const grenade of current.grenades) {
       const prevGrenade=previous.round===current.round?previous.grenades.find(g=>g.id===grenade.id):undefined;
       let mesh=this.grenades.get(grenade.id);
-      if(!mesh){mesh=this.compactEquipment(create3DWeaponMesh(grenade.kind,`grenade-${grenade.id}`,this.scene,hex=>this.material(hex),grenade.team===current.attackTeam));mesh.scaling.setAll(1.35);this.grenades.set(grenade.id,mesh);}
+      if(!mesh){mesh=this.compactEquipment(create3DWeaponMesh(grenade.kind,`grenade-${grenade.id}`,this.scene,hex=>this.material(hex),grenade.team===current.attackTeam));mesh.scaling.setAll(1.35);(mesh.metadata as WeaponViewMetadata | undefined)?.pullRing?.setEnabled(false);this.grenades.set(grenade.id,mesh);}
       mesh.setEnabled(renderTime>=grenade.releaseAt);
       const flight=Math.max(0,renderTime-grenade.releaseAt);
       mesh.rotation.set(flight*7,flight*3,flight*2);
@@ -3048,21 +2804,6 @@ export class FpsLiveViewer {
       this.defuseWaveOuter.setEnabled(false);
       this.defuseWaveInner.setEnabled(false);
     }
-    if(current.bomb.status==='exploded'&&this.explosionRound!==current.round){
-      this.explosionRound=current.round;this.explosionStartedAt=current.time;
-      this.explosionSphere=MeshBuilder.CreateSphere('bomb-explosion-flash',{diameter:1,segments:10},this.scene);this.explosionSphere.position.set(current.bomb.x,this.mapRuntime.terrain.groundHeight(current.bomb)+.8,current.bomb.z);
-      this.explosionRing=MeshBuilder.CreateTorus('bomb-explosion-ring',{diameter:1,thickness:.18,tessellation:24},this.scene);this.explosionRing.position.set(current.bomb.x,this.mapRuntime.terrain.groundHeight(current.bomb)+.1,current.bomb.z);
-      const flashMaterial=new StandardMaterial('bomb-explosion-flash-material',this.scene);flashMaterial.emissiveColor=new Color3(1,.48,.06);flashMaterial.diffuseColor=new Color3(1,.64,.14);flashMaterial.alpha=.9;flashMaterial.disableLighting=true;flashMaterial.disableDepthWrite=true;
-      const ringMaterial=new StandardMaterial('bomb-explosion-ring-material',this.scene);ringMaterial.emissiveColor=new Color3(1,.18,.015);ringMaterial.diffuseColor=new Color3(1,.3,.025);ringMaterial.alpha=.88;ringMaterial.disableLighting=true;ringMaterial.disableDepthWrite=true;ringMaterial.zOffset=-1;
-      this.explosionSphere.material=flashMaterial;this.explosionRing.material=ringMaterial;this.explosionMaterials=[flashMaterial,ringMaterial];
-    }
-    if(this.explosionSphere&&this.explosionRing&&this.explosionMaterials){
-      const age=Math.max(0,renderTime-this.explosionStartedAt);const life=Math.max(0,1-age/1.25);
-      this.explosionSphere.setEnabled(life>0);this.explosionRing.setEnabled(life>0);
-      const flashScale=.5+age*3.2;this.explosionSphere.scaling.set(flashScale,flashScale*.72,flashScale);
-      this.explosionRing.scaling.set(1+age*9,1,1+age*9);
-      this.explosionMaterials[0].alpha=.9*life;this.explosionMaterials[1].alpha=.88*life;
-    }
     const sniper=followed.equipped==='sniper'||followed.equipped==='scout';
     // Hold the magnification through the shot frame so the kill is seen through the optic.
     const throughOptic=followed.scopeState==='scoped'||(followed.scopeState==='cycling'&&current.time-followed.lastShot<.16);
@@ -3094,6 +2835,22 @@ export class FpsLiveViewer {
       Vector3.LerpToRef(this.cameraTarget,this.scratchVecB,blend,this.cameraTarget);
       this.camera.setTarget(this.cameraTarget);
     } else this.followCamera(followed,effectiveMode==='first',blend,renderTime,zoom,mode==='director'&&current.phase==='freeze');
+    if(this.activeC4Blast&&effectiveMode!=='free'){
+      const age=renderTime-this.activeC4Blast.startedAt;
+      if(age>=0&&age<2.4){
+        const camPos=this.camera.position;
+        const dist=Math.hypot(camPos.x-this.activeC4Blast.x,camPos.z-this.activeC4Blast.z);
+        const amp=Math.max(.22,1-dist/65)*Math.exp(-age*1.9)*(this.overviewEnabled||effectiveMode==='cinematic'?.18:.28);
+        const sx=Math.sin(age*53.1)*.55+Math.sin(age*89.7)*.45;
+        const sy=Math.cos(age*61.3)*.6+Math.sin(age*97.2)*.4;
+        const sz=Math.sin(age*43.7+1.1)*.5+Math.cos(age*77.4)*.5;
+        this.camera.position.addInPlaceFromFloats(sx*amp*.32,sy*amp*.38,sz*amp*.32);
+        if(!this.overviewEnabled&&effectiveMode!=='cinematic'){
+          this.cameraTarget.addInPlaceFromFloats(sx*amp*.85,sy*amp*.95,sz*amp*.85);
+          this.camera.setTarget(this.cameraTarget);
+        }
+      }
+    }
     this.previousCamera=cameraKey;this.previousRound=current.round;
 
     this.mainHiddenIds.clear();
@@ -3113,199 +2870,59 @@ export class FpsLiveViewer {
     this.mainFpEnabled=effectiveMode==='first' && !this.overviewEnabled && followed.hp>0;
     this.mainFollowedId=followed.id;
     this.mainMuzzleEnabled=false;
+    // Through the optic there is only the optic.
+    this.mainScoped=zoom!==false;
     if(this.mainFpEnabled) {
       const followedOp=this.actors.get(followed.id)?.operative;
       const fpForce=followed.attacking?'t':'ct';
       const variantIdx=followedOp?.variantIndex??playerVariants.get(followed.id)??resolveOperativeVariantIndex(fpForce,followed.id);
       const variantStyle=followedOp?.variantStyle??resolveOperativeStyle(fpForce,followed.id,variantIdx);
-      if(!this.fpGunRoot || this.fpGunWeapon!==followed.equipped || this.fpGunTeam!==followed.team || this.fpGunAttacking!==followed.attacking || this.fpGunVariant!==variantIdx) {
+      // The weapon being put away is shown until it is out of sight; then the one in use comes up.
+      const joining=this.fpMotionId!==followed.id,held=stepViewmodelSwitch(this.fpSwitch,followed,renderTime,joining);
+      if(!this.fpGunRoot || this.fpGunWeapon!==held.show || this.fpGunTeam!==followed.team || this.fpGunAttacking!==followed.attacking || this.fpGunVariant!==variantIdx) {
         this.fpMuzzleFlash?.setEnabled(false);this.fpGunRoot?.setEnabled(false);
-        const weapon=this.fpWeaponViews.get(`${followed.attacking}:${followed.team}:${followed.equipped}:${variantIdx}`,()=>{
-          const root=createViewmodelMesh(followed.equipped,followed.team,'viewmodel-gun',this.scene,hex=>this.material(hex),followed.attacking,variantStyle);
-          const muzzle=(root.metadata as WeaponViewMetadata|undefined)?.muzzle;
-          return {root,flash:muzzle?this.createMuzzleFlash('fp-muzzle-flash',muzzle):undefined};
-        });
+        const weapon=this.heldWeapon(followed,held.show,variantIdx,variantStyle);
         this.fpGunRoot=weapon.root;this.fpMuzzleFlash=weapon.flash;
-        this.fpGunWeapon=followed.equipped;
+        this.fpGunWeapon=held.show;
         this.fpGunTeam=followed.team;
         this.fpGunAttacking=followed.attacking;
         this.fpGunVariant=variantIdx;
       }
       this.fpGunRoot.setEnabled(true);
-      (this.fpGunRoot.metadata as WeaponViewMetadata|undefined)?.weaponRoot?.setEnabled(!(followed.throwAt!==undefined&&followed.throwKind===followed.equipped&&renderTime>=followed.throwAt+.2));
-      const firing=Object.hasOwn(LIVE_WEAPONS,followed.equipped)&&renderTime>=followed.lastShot&&renderTime-followed.lastShot<.08;
-      const swing=followed.equipped==='knife'?Math.sin(Math.min(1,Math.max(0,(renderTime-followed.lastSwing)/.35))*Math.PI):0;
-      const throwElapsed=followed.throwAt===undefined?-1:renderTime-followed.throwAt;
-      const throwPhase=throwElapsed<0||throwElapsed>.65?undefined:throwElapsed/.65;
-      const throwLift=throwPhase===undefined?0:throwPhase<.3?ease01(throwPhase/.3):1-ease01((throwPhase-.3)/.7);
-      const throwRelease=throwPhase===undefined||throwPhase<.3?0:1-ease01((throwPhase-.3)/.2);
-      const draw=followed.utilityPrep?.phase==='pin'||followed.utilityPrep?.phase==='ready'?0:Math.min(1,followed.weaponReady/.45);
-      const plant=followed.equipped==='bomb'?Math.min(1,followed.channel/3.2):0,pin=followed.utilityPrep?.phase==='pin'||followed.utilityPrep?.phase==='ready'?1:0;
-      const fpStyle=followed.utilityPrep?.throwStyle??followed.throwStyle;
-      const fpUnderhand=fpStyle==='underhand';
-      const fpMedium=fpStyle==='medium';
-      const reloadProgress=followed.reload>0?1-Math.max(0,Math.min(1,followed.reload/(followed.reloadDuration||LIVE_WEAPONS[followed.weapon].reload))):0;
-      const reload=followed.reload>0?Math.sin(reloadProgress*Math.PI):0;
-      const reloadParts=(this.fpGunRoot.metadata as {reloadParts?:ViewmodelReloadParts}|undefined)?.reloadParts;
-      const isShellReload=reloadParts?.family==='shotgun_tube';
-      const fpInsert=followed.reload>0&&!isShellReload&&reloadProgress>=.52?ease01((reloadProgress-.52)/.19):0;
-      const fpSlap=followed.reload>0&&!isShellReload&&reloadProgress>=.72&&reloadProgress<.82?Math.sin(((reloadProgress-.72)/.10)*Math.PI):0;
-      const fpRack=followed.reload>0&&reloadProgress>=.81&&reloadProgress<.97?Math.sin(((reloadProgress-.81)/.16)*Math.PI):0;
-      let fpReloadRoll=-reload*.20;
-      let fpReloadPitch=-reload*.14;
-      let fpReloadLift=0;
-      let fpReloadPull=0;
-      if(reloadParts){
-        const inReloadMotion=followed.reload>0&&reloadProgress>.04&&reloadProgress<.97;
-        for(const mesh of reloadParts.leftArmMeshes)mesh.setEnabled(!inReloadMotion);
-        // The gun's own magazine is out from the moment it drops until its replacement is slapped home.
-        (this.fpGunRoot.metadata as WeaponViewMetadata).magazine?.setEnabled(!(inReloadMotion&&!isShellReload&&reloadProgress>.08&&reloadProgress<.76));
-        reloadParts.arm.setEnabled(inReloadMotion);
-        const [mhX,mhY,mhZ]=reloadParts.magHome;
-        if(inReloadMotion&&isShellReload){
-          const inFeed=reloadProgress>=.10&&reloadProgress<.81;
-          const shellFrac=inFeed?(((reloadProgress-.10)/.71)*3)%1:0;
-          const feedBlend=inFeed?Math.sin(Math.min(1,shellFrac/.82)*Math.PI):0;
-          const pushPulse=inFeed&&shellFrac>=.40&&shellFrac<.74?Math.sin(((shellFrac-.40)/.34)*Math.PI):0;
-          reloadParts.magazine.setEnabled(inFeed&&shellFrac<.76);
-          reloadParts.magazine.position.set(mix(-.20,mhX-.02,feedBlend),mix(-.26,mhY+.02*pushPulse,feedBlend),mix(-.04,mhZ-.03,feedBlend));
-          reloadParts.magazine.rotation.set(mix(.35,Math.PI/2,feedBlend),0,mix(-.4,0,feedBlend));
-          if(fpRack>0){
-            reloadParts.arm.position.set(mhX-.04,mhY+.01,mhZ+.14-.10*fpRack);
-            reloadParts.arm.rotation.set(-.22,.16,0);
-            reloadParts.wrist.rotation.set(-.15*fpRack,0,.15);
-          }else{
-            reloadParts.arm.position.set(mix(-.22,mhX-.05,feedBlend),mix(-.26,mhY-.03+pushPulse*.035,feedBlend),mix(-.06,mhZ-.06,feedBlend));
-            reloadParts.arm.rotation.set(-.32*feedBlend,.24*feedBlend,0);
-            reloadParts.wrist.rotation.set(.32*pushPulse,.15*feedBlend,.25);
-          }
-          fpReloadRoll=-reload*.24-pushPulse*.03+.08*fpRack;
-          fpReloadPitch=-reload*.10-.04*pushPulse+.10*fpRack;
-          fpReloadLift=-.02*pushPulse;
-          fpReloadPull=.04*fpRack;
-        }else if(inReloadMotion){
-          const pouchPos:readonly [number,number,number]=[-.25,-.26,-.08];
-          const unseat=reloadProgress<.22?ease01((reloadProgress-.04)/.18):1;
-          const toPouch=reloadProgress>=.20&&reloadProgress<.54?Math.sin(((reloadProgress-.20)/.34)*Math.PI):0;
-          const seat=fpInsert;
-          const magVisible=followed.reload>0&&reloadProgress>.08&&reloadProgress<.76&&(reloadProgress<.28||reloadProgress>.38);
-          reloadParts.magazine.setEnabled(magVisible);
-          const isAk=reloadParts.family==='rifle_ak';
-          if(reloadProgress<.52){
-            const dropRatio=ease01(Math.max(0,(reloadProgress-.08)/.42));
-            const curX=mix(mhX,pouchPos[0],Math.max(0,(dropRatio-.35)/.65));
-            const curY=mhY-.34*dropRatio;
-            const curZ=mix(mhZ,pouchPos[2],Math.max(0,(dropRatio-.35)/.65))+(isAk?.03*unseat:0);
-            reloadParts.magazine.position.set(curX,curY,curZ);
-            reloadParts.magazine.rotation.set((isAk?.42:.18)*dropRatio,.05*dropRatio,-.18*toPouch);
-          }else{
-            const rise=fpInsert;
-            reloadParts.magazine.position.set(mix(pouchPos[0],mhX,rise),mix(pouchPos[1]+.02,mhY,rise)+fpSlap*.010,mix(pouchPos[2],mhZ,rise));
-            reloadParts.magazine.rotation.set((isAk?.46*(1-rise):.22*(1-rise)),0,-.22*(1-rise));
-          }
-          if(fpRack>0){
-            const akOrSniper=reloadParts.family==='rifle_ak'||reloadParts.family==='sniper';
-            // Over the top for a handle on the far side: the forearm comes in level, above the receiver.
-            const pistolRack=reloadParts.family==='pistol';
-            const rackStart:[number,number,number]=akOrSniper?[mhX-.010,.034,mhZ-.020]:pistolRack?[-.034,.020,.010]:[-.036,.032,mhZ-.12];
-            reloadParts.arm.position.set(rackStart[0],rackStart[1],rackStart[2]-.095*fpRack);
-            reloadParts.arm.rotation.set(-.05,.10,-.62);
-            reloadParts.wrist.rotation.set(-.14*fpRack,0,0);
-          }else{
-            let handX:number,handY:number,handZ:number;
-            if(reloadProgress<.22){
-              handX=mix(-.12,mhX-.03,unseat);handY=mix(-.18,mhY-.06,unseat);handZ=mix(.14,mhZ-.03,unseat);
-            }else if(reloadProgress<.54){
-              handX=mix(mhX-.03,pouchPos[0],toPouch);handY=mix(mhY-.08,pouchPos[1],toPouch);handZ=mix(mhZ-.03,pouchPos[2],toPouch);
-            }else if(reloadProgress<.81){
-              handX=mix(pouchPos[0],mhX-.03,seat);handY=mix(pouchPos[1],mhY-.07+fpSlap*.045,seat);handZ=mix(pouchPos[2],mhZ-.03,seat);
-            }else{
-              const ret=ease01((reloadProgress-.94)/.04);
-              handX=mix(mhX-.03,-.10,ret);handY=mix(mhY-.06,-.16,ret);handZ=mix(mhZ-.02,.14,ret);
-            }
-            reloadParts.arm.position.set(handX,handY,handZ);
-            reloadParts.arm.rotation.set(-.34*unseat-.24*toPouch+.14*fpSlap,.22*unseat,.18*toPouch-.24*fpSlap);
-            reloadParts.wrist.rotation.set(fpSlap*.42+.20*(1-seat),-.14*toPouch,.15*fpSlap);
-          }
-          // Muzzle up, gun canted over: the magazine well turns to face the shooter and stays in view.
-          fpReloadRoll=-reload*.20-toPouch*.06-fpSlap*.06+.10*fpRack;
-          fpReloadPitch=-reload*.16-toPouch*.04-fpSlap*.05+.10*fpRack;
-          fpReloadLift=-fpSlap*.028;
-          fpReloadPull=fpRack*.055;
-        }else{
-          reloadParts.magazine.setEnabled(false);
-        }
-      }
-      // Viewmodel kick follows the recoil the shooter failed to cancel (snapshot recoilPitch/recoilYaw, the
-      // spray-pattern residual) plus a per-shot impulse/torque/chatter sized from the weapon's class.
-      const sinceShot=renderTime-followed.lastShot;
-      const firearm=Object.hasOwn(LIVE_WEAPONS,followed.equipped),shotKick=firearm?liveViewmodelKick(followed.equipped):undefined;
-      const pulse=shotKick&&sinceShot>=0?Math.sin(Math.min(1,sinceShot/.035)*Math.PI*.5)*Math.exp(-Math.max(0,sinceShot-.02)*shotKick.decay):0;
-      const sprayPulse=shotKick&&sinceShot>=0&&sinceShot<.22?Math.exp(-sinceShot*16):0;
-      const burstSign=(Math.round(followed.lastShot*17)&1)?1:-1;
-      const residualPitch=Math.max(0,followed.recoilPitch??0),residualYaw=followed.recoilYaw??0;
-      const kick=shotKick?shotKick.push*pulse+Math.min(.03,residualPitch*.35):0;
-      const kickPitch=shotKick?shotKick.pitch*pulse+residualPitch*.6:0;
-      const kickYaw=shotKick?shotKick.yawKick*pulse*burstSign+Math.sin(renderTime*48)*shotKick.chatter*sprayPulse*.6:0;
-      const kickRoll=shotKick?shotKick.roll*pulse*burstSign+Math.cos(renderTime*42)*shotKick.chatter*sprayPulse:0;
-      const kickRise=shotKick?kickPitch*.12+Math.sin(renderTime*55)*shotKick.chatter*sprayPulse*.18:0;
-      const fpBolt=(followed.equipped==='sniper'||followed.equipped==='scout')&&(followed.scopeState==='cycling'||(sinceShot>=.16&&sinceShot<.92))
-        ?(followed.scopeState==='cycling'?.65:Math.sin(((sinceShot-.16)/.76)*Math.PI)):0;
-      const fpPump=(followed.equipped==='nova'||followed.equipped==='mag7')&&sinceShot>=.14&&sinceShot<.62
-        ?Math.sin(((sinceShot-.14)/.48)*Math.PI):0;
-
-      const fwd=this.cameraTarget.subtract(this.camera.position).normalize();
-      const right=Vector3.Cross(Vector3.Up(),fwd).normalize();
-      const up=Vector3.Cross(fwd,right).normalize();
-
-      const pinArm=(this.fpGunRoot.metadata as WeaponViewMetadata|undefined)?.pinArm;
-      if(pinArm) {
-        // The free hand comes up to the ring or the rag, does its work, and drops away.
-        const key=`${followed.id}:${followed.equipped}:${followed.utilityPrep?.phase==='pin'||followed.utilityPrep?.phase==='ready'}`;
-        if(this.fpPinKey!==key){this.fpPinKey=key;this.fpPinAt=followed.utilityPrep?.phase==='pin'?renderTime:renderTime-9;}
-        const age=renderTime-this.fpPinAt,reach=age<0?0:age<.16?ease01(age/.16):age<.36?1:Math.max(0,1-ease01((age-.36)/.22));
-        const [rx,ry,rz]=PIN_ARM_REST,pulling=pinArm.ring!==undefined&&age<8,pull=pulling?ease01((age-.22)/.14):0;
-        pinArm.node.position.set(rx*(1-reach)-.05*pull*reach,ry*(1-reach)+.012*pull*reach,rz*(1-reach)-.03*pull*reach);
-        if(pinArm.ring) {
-          const gone=followed.utilityPrep?.phase==='ready'||(pulling&&age>.42);
-          pinArm.ring.setEnabled(!gone);
-          pinArm.ring.position.set(-.025-.05*pull,.1+.012*pull,-.03*pull);
-        }
-      }
-      const underhandOffset=fpUnderhand?(pin*.09+throwLift*.14-throwRelease*.14):0;
-      const overhandLift=!fpUnderhand&&!fpMedium?(pin*.04+throwLift*.06):0;
+      const firing=!held.switching&&Object.hasOwn(LIVE_WEAPONS,followed.equipped)&&renderTime>=followed.lastShot&&renderTime-followed.lastShot<.08;
+      const pinKey=`${followed.id}:${followed.equipped}:${followed.utilityPrep?.phase==='pin'||followed.utilityPrep?.phase==='ready'}`;
+      if(this.fpPinKey!==pinKey){this.fpPinKey=pinKey;this.fpPinAt=followed.utilityPrep?.phase==='pin'?renderTime:renderTime-9;}
       // Footstep bob, turn lag, strafe lean and landing dip. The camera and the crosshair do not move with it.
       if(this.fpMotionId!==followed.id){this.fpMotionId=followed.id;this.fpMotion=createViewmodelMotion();}
-      const fpSway=stepViewmodelMotion(this.fpMotion,{dt:Math.max(0,Math.min(.1,renderTime-this.fpMotionTime)),time:renderTime,x:followed.x,z:followed.z,yaw:followed.yaw,pitch:followed.pitch??0,
+      const look=this.localView?.id===followed.id?this.localView:followed;
+      const sway=stepViewmodelMotion(this.fpMotion,{dt:Math.max(0,Math.min(.1,renderTime-this.fpMotionTime)),time:renderTime,x:followed.x,z:followed.z,yaw:look.yaw,pitch:look.pitch??0,
         speed:followed.speed,jumpY:followed.jumpY??0,groundY:followed.groundY??followed.jumpY??0,crouch:!!followed.crouch,
         scoped:followed.scopeState==='scoped'||followed.scopeState==='raising'?Math.max(0,Math.min(1,followed.scopeLevel??1)):0,
         stridePhase:followedOp?.rigged?.feet.initialized?followedOp.rigged.feet.phase:undefined,
-        sinceShot,busy:followed.reload>0||!!followed.utilityPrep||(followed.equipped==='bomb'&&followed.channel>0)});
+        sinceShot:renderTime-followed.lastShot,busy:held.switching||followed.reload>0||!!followed.utilityPrep||(followed.equipped==='bomb'&&followed.channel>0)});
+      // The device is raised while it is being armed, and lowered again if that is given up.
+      const arming=followed.equipped==='bomb'&&followed.channel>0?1:0;
+      this.fpRaise=joining?arming:mix(this.fpRaise,arming,1-Math.exp(-Math.max(0,Math.min(.1,renderTime-this.fpMotionTime))*9));
       this.fpMotionTime=renderTime;
-      const vp=this.camera.position
-        .add(right.scale(.22+fpSway.right-swing*.2-(fpMedium?throwLift*.08-throwRelease*.12:0)))
-        .subtract(up.scale(.18-fpSway.up+draw*.25-reload*.012+fpReloadLift+underhandOffset-overhandLift+fpPump*.03-kickRise))
-        .add(fwd.scale(.42+fpSway.forward-kick+swing*.18-fpReloadPull-fpPump*.05));
-
-      this.fpGunRoot.position.copyFrom(vp);
-      // The camera already carries the full residual (bullets go where the view points); the weapon follows
-      // it fully and leads it slightly so a spray visibly climbs and swings with the pattern.
-      this.fpGunRoot.rotation.y=followed.yaw+fpSway.yaw+residualYaw*1.25+kickYaw-(fpMedium?throwLift*.25-throwRelease*.4:0);
-      const throwPitchOffset=fpUnderhand?(pin*.22+throwLift*.36-throwRelease*.64):fpMedium?(pin*.06-throwRelease*.35):(-pin*.16-throwLift*.34+throwRelease*.74);
-      this.fpGunRoot.rotation.x=fpSway.pitch-(followed.pitch??0)-(followed.recoilPitch??0)-kickPitch+draw*.5+fpReloadPitch+fpSlap*.08+plant*.3+throwPitchOffset;
-      this.fpGunRoot.rotation.z=swing*1.1+fpReloadRoll+fpBolt*.48-residualYaw*.8+kickRoll+fpSway.roll+(fpUnderhand?(throwLift*.14-throwRelease*.24):(-throwLift*.22+throwRelease*.36));
-      if(shotKick)applyWeaponRecoilMechanics(this.fpGunRoot,shotKick,sinceShot);
+      poseViewmodel(this.fpGunRoot,{player:followed,time:renderTime,view:held,sway,pinAt:followedOp?.utilityPinAt??this.fpPinAt,raise:this.fpRaise,
+        crouchPose:followedOp?.crouchPose, releaseAt:releaseOf(followed)});
 
       const muzzle=(this.fpGunRoot.metadata as WeaponViewMetadata|undefined)?.muzzle;
       if(!this.fpMuzzleFlash&&muzzle)this.fpMuzzleFlash=this.createMuzzleFlash('fp-muzzle-flash',muzzle);
       this.mainMuzzleEnabled=firing&&!!this.fpMuzzleFlash;
+      if(this.mainMuzzleEnabled&&this.fpMuzzleFlash){
+        const flicker=Math.sin(followed.lastShot*913.7);
+        const fScale=.82+((flicker*.5+.5)*.48);
+        this.fpMuzzleFlash.rotation.z=flicker*Math.PI;
+        this.fpMuzzleFlash.scaling.set(.7*fScale,.7*fScale,1.45*fScale);
+      }
       this.fpMuzzleFlash?.setEnabled(this.mainMuzzleEnabled);
     } else {
       this.fpMotionId='';
       this.fpGunRoot?.setEnabled(false);
       this.fpMuzzleFlash?.setEnabled(false);
     }
-    this.prewarmNextViewmodel(players,playerVariants,current.round);
+    this.prewarmWeapons(players,playerVariants,current.round,followed);
     // Resolve both views after their weapon poses, recoil and camera transforms.
     this.updateShotTracers({...current,time:renderTime});
     if (showLineups && !this.cleanEnvironment) {
@@ -3320,6 +2937,7 @@ export class FpsLiveViewer {
       if (skyDome) skyDome.setEnabled(!this.overviewEnabled && this.camera.position.y <= 24);
     }
     this.fireFx.setVisible(!this.cleanEnvironment);
+    this.c4Explosion.setVisible(!this.cleanEnvironment);
     if (this.cleanEnvironment) {
       for (const v of this.actors.values()) {
         v.operative.root.setEnabled(false);
@@ -3332,6 +2950,8 @@ export class FpsLiveViewer {
       for (const g of this.grenades.values()) g.setEnabled(false);
       for (const s of this.smokes.values()) s.root.setEnabled(false);
       for (const b of this.bloodMeshes.values()) for (const sp of b.splats) sp.setEnabled(false);
+      for (const m of this.impactMarks) m.mesh.setEnabled(false);
+      for (const sp of this.impactSparks) sp.mesh.setEnabled(false);
       this.device.setEnabled(false);
       this.fpGunRoot?.setEnabled(false);
       this.fpMuzzleFlash?.setEnabled(false);
@@ -3376,7 +2996,7 @@ export class FpsLiveViewer {
     return decision;
   }
   private followCamera(player:LivePlayer,first:boolean,blend:number,_time:number,zoom:number|false,freezeShowcase=false) {
-    const jumpOffset=player.jumpY??0;
+    const jumpOffset=this.actors.get(player.id)?.operative.stairY??player.jumpY??0;
     const b=this.mapRuntime.definition.bounds;
     const clampedX=Math.max(b.clampMinX,Math.min(b.clampMaxX,player.x));
     const clampedZ=Math.max(b.clampMinZ,Math.min(b.clampMaxZ,player.z));
@@ -3406,29 +3026,70 @@ export class FpsLiveViewer {
     Vector3.LerpToRef(this.cameraTarget,this.scratchVecC,Math.min(1,trackBlend*1.2),this.cameraTarget);
     this.camera.setTarget(this.cameraTarget);
   }
-  /** Incrementally build at most one uncached FP viewmodel per frame to prevent POV switch hitches. */
-  private prewarmNextViewmodel(players:readonly LivePlayer[],playerVariants:Map<string,number>,round:number):void {
-    const sig=`${round}:${players.map(p=>`${p.id}:${p.equipped}:${p.primaryWeapon ?? ''}:${p.secondaryWeapon ?? ''}`).join('|')}`;
+  /** The weapon a player is seen to carry. */
+  private worldWeapon(view:ActorView,player:LivePlayer,item:LiveEquippedWeapon):{root:TransformNode;flash?:Mesh} {
+    // Room for everything a player can carry at once, so changing weapons never rebuilds one.
+    const cache=view.weaponViews??(view.weaponViews=new LiveRenderCache(9,value=>{value.flash?.material?.dispose();value.root.dispose();}));
+    return cache.get(item,()=>{
+      const root=this.compactEquipment(create3DWeaponMesh(item,`proxy-gun-${player.id}-${item}`,this.scene,hex=>this.material(hex),player.attacking));
+      const muzzle=(root.metadata as WeaponViewMetadata|undefined)?.muzzle;
+      return {root,flash:muzzle?this.createMuzzleFlash(`muzzle-${player.id}-${item}`,muzzle):undefined};
+    });
+  }
+  private heldKey(player:LivePlayer,item:LiveEquippedWeapon,variant:number):string {return `${player.attacking}:${player.team}:${item}:${variant}`;}
+  /** The arms and weapon as that player sees them, finished on the spot if they were being prepared. */
+  private heldWeapon(player:LivePlayer,item:LiveEquippedWeapon,variant:number,style:OperativeStyleProfile):{root:TransformNode;flash?:Mesh} {
+    const key=this.heldKey(player,item,variant);
+    return this.fpWeaponViews.get(key,()=>{
+      const stages=this.prewarming?.key===key?this.prewarming.stages
+        :viewmodelStages(item,player.team,'viewmodel-gun',this.scene,hex=>this.material(hex),player.attacking,style,this.camera);
+      if(this.prewarming?.key===key)this.prewarming=undefined;
+      let stage=stages.next();while(!stage.done)stage=stages.next();
+      return this.finishHeld(stage.value);
+    });
+  }
+  private finishHeld(root:TransformNode):{root:TransformNode;flash?:Mesh} {
+    const muzzle=(root.metadata as WeaponViewMetadata|undefined)?.muzzle;
+    const flash=muzzle?this.createMuzzleFlash('fp-muzzle-flash',muzzle):undefined;
+    flash?.setEnabled(false);
+    return {root,flash};
+  }
+  /** Prepares what players may soon hold, one small stage a frame, so neither a switch nor a cut has to wait for it. */
+  private prewarmWeapons(players:readonly LivePlayer[],playerVariants:Map<string,number>,round:number,followed:LivePlayer):void {
+    if(this.prewarming){
+      const {key,stages}=this.prewarming,stage=stages.next();
+      if(!stage.done){
+        stage.value.setEnabled(false);
+        // Readied while hidden, so the frame that shows it does not have to.
+        for(const mesh of stage.value.getChildMeshes())mesh.isReady();
+        return;
+      }
+      this.prewarming=undefined;
+      this.fpWeaponViews.get(key,()=>this.finishHeld(stage.value));
+      return;
+    }
+    const carried=(p:LivePlayer):LiveEquippedWeapon[]=>(['flash','smoke','he','incendiary'] as const).filter(kind=>p[kind]>0);
+    const sig=`${round}:${followed.id}:${players.map(p=>`${p.id}:${p.equipped}:${p.primaryWeapon ?? ''}:${p.secondaryWeapon ?? ''}`).join('|')}`;
     if(this.prewarmedSig===sig)return;
-    for(const player of players){
-      const force=player.attacking?'t':'ct';
-      const op=this.actors.get(player.id)?.operative;
+    for(const player of [followed,...players]){
+      if(player.hp<=0)continue;
+      const force=player.attacking?'t':'ct',view=this.actors.get(player.id),op=view?.operative;
       const variantIdx=op?.variantIndex??playerVariants.get(player.id)??resolveOperativeVariantIndex(force,player.id);
       const variantStyle=op?.variantStyle??resolveOperativeStyle(force,player.id,variantIdx);
-      const candidates:LiveEquippedWeapon[]=[player.equipped,'knife'];
-      if(player.primaryWeapon)candidates.push(player.primaryWeapon);
-      if(player.secondaryWeapon)candidates.push(player.secondaryWeapon);
-      for(const eq of candidates){
-        const key=`${player.attacking}:${player.team}:${eq}:${variantIdx}`;
+      const items:LiveEquippedWeapon[]=[player.equipped,'knife'];
+      if(player.primaryWeapon)items.push(player.primaryWeapon);
+      if(player.secondaryWeapon)items.push(player.secondaryWeapon);
+      if(player===followed)items.push(...carried(player));
+      for(const item of items){
+        if(view&&!view.weaponViews?.has(item)){
+          const weapon=this.worldWeapon(view,player,item);
+          weapon.root.setEnabled(false);weapon.flash?.setEnabled(false);
+          for(const mesh of weapon.root.getChildMeshes())mesh.isReady();
+          return;
+        }
+        const key=this.heldKey(player,item,variantIdx);
         if(!this.fpWeaponViews.has(key)){
-          this.fpWeaponViews.get(key,()=>{
-            const root=createViewmodelMesh(eq,player.team,'viewmodel-gun',this.scene,hex=>this.material(hex),player.attacking,variantStyle);
-            root.setEnabled(false);
-            const muzzle=(root.metadata as WeaponViewMetadata|undefined)?.muzzle;
-            const flash=muzzle?this.createMuzzleFlash('fp-muzzle-flash',muzzle):undefined;
-            flash?.setEnabled(false);
-            return {root,flash};
-          });
+          this.prewarming={key,stages:viewmodelStages(item,player.team,'viewmodel-gun',this.scene,hex=>this.material(hex),player.attacking,variantStyle,this.camera)};
           return;
         }
       }
@@ -3440,7 +3101,7 @@ export class FpsLiveViewer {
     this.clearMapEnvironment();
     this.shadows.dispose();
     this.freeControls.dispose();
-    this.fpWeaponViews.clear();
+    this.prewarming=undefined;this.fpWeaponViews.clear();
     for(const item of this.droppedMeshes.values()){item.root.dispose();item.ring.dispose();}
     this.droppedMeshes.clear();
     for(const view of this.corpseViews.values())if(!view.borrowed)this.disposeOperativeView(view.operative);this.corpseViews.clear();
@@ -3455,7 +3116,7 @@ export class FpsLiveViewer {
       if(view.weaponViews)view.weaponViews.clear();else view.gunNode?.dispose();
     }
     this.operativeRigs?.dispose();
-    this.fireFx?.dispose();this.volumeDepth?.dispose();
+    this.fireFx?.dispose();this.c4Explosion?.dispose();this.clearImpactMarks();this.volumeDepth?.dispose();
     this.scene.dispose();this.engine.dispose();
   }
 }

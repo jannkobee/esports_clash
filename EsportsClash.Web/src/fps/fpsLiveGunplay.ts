@@ -1,5 +1,6 @@
 import type { LiveWeapon } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
+import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
 
 /**
  * Counter-Strike-style gunplay for the live exhibition.
@@ -24,6 +25,7 @@ export interface LiveAimSkills {
   /** Size of the final error and how fine the corrections are. */ precision: number;
   /** Time between corrective adjustments. */ reactions: number;
   /** Steadiness under pressure. */ composure: number;
+  /** Normalized bot mouse sensitivity factor (`edpi / 880`, default 1.0). */ mouseSensitivity?: number;
 }
 
 export interface LiveManualAim {
@@ -58,6 +60,13 @@ export interface LiveManualAimOptions {
    * finer (and a little slower, as scoped sensitivity is lower); the ballistic flick itself is unchanged.
    */
   scoped?: boolean;
+  /** Normalized bot mouse sensitivity factor (`edpi / 880`, defaults to `skills.mouseSensitivity ?? 1`). */
+  mouseSensitivity?: number;
+  /**
+   * Active automatic/repeating spray string: eliminates crosshair target tracking (no smooth pursuit or
+   * ocular reflex following) so the bot must manually pull down and steer against the weapon's recoil.
+   */
+  spraying?: boolean;
 }
 
 /**
@@ -70,22 +79,27 @@ export function stepLiveManualAim(
 ): LiveManualAimStep {
   const flick = clamp01(skills.flick), tracking = clamp01(skills.tracking), precision = clamp01(skills.precision);
   const reactions = clamp01(skills.reactions), composure = clamp01(skills.composure);
+  const sens = mouseSensitivityFromFactor(options.mouseSensitivity ?? skills.mouseSensitivity ?? 1);
   const stepDt = Math.max(0, Math.min(.1, now - (aim.lastStepAt ?? now)));
   aim.lastStepAt = now;
   const dYaw = wrap(desiredYaw - aim.lastDesiredYaw), dPitch = desiredPitch - aim.lastDesiredPitch;
   // Before the first visual adjustment finishes, a holding crosshair stays dead still so an enemy
   // crossing the angle walks cleanly into the pre-placed reticle instead of being magnetically chased.
-  // After reaction, smooth pursuit combines a light ocular reflex with discrete-sampled hand velocity.
+  // During an active spray, crosshair target tracking is eliminated completely so bots must manually
+  // pull down and steer the recoil pattern rather than gliding along a strafing enemy.
   let handYaw = 0, handPitch = 0;
-  if (aim.adjustments > 0) {
+  if (options.spraying) {
+    aim.velYaw = (aim.velYaw ?? 0) * .25;
+    aim.velPitch = (aim.velPitch ?? 0) * .25;
+  } else if (aim.adjustments > 0) {
     // When a strafing target reverses direction, shed stale pan velocity so the hand doesn't keep overshooting.
     if (dYaw * (aim.velYaw ?? 0) < -1e-5) aim.velYaw = (aim.velYaw ?? 0) * .35;
     if (dPitch * (aim.velPitch ?? 0) < -1e-5) aim.velPitch = (aim.velPitch ?? 0) * .35;
     const follow = .04 + tracking * .1;
-    const maxTrackStep = .018 + tracking * .024;
+    const maxTrackStep = (.018 + tracking * .024) * sens.trackPanScale;
     const reflexYaw = Math.abs(dYaw) <= maxTrackStep ? dYaw * follow : Math.sign(dYaw) * maxTrackStep * follow;
     const reflexPitch = Math.abs(dPitch) <= maxTrackStep ? dPitch * follow : Math.sign(dPitch) * maxTrackStep * follow;
-    const maxPan = 1.6 * stepDt;
+    const maxPan = 1.6 * sens.trackPanScale * stepDt;
     handYaw = reflexYaw + clamp((aim.velYaw ?? 0) * stepDt, -maxPan, maxPan);
     handPitch = reflexPitch + clamp((aim.velPitch ?? 0) * stepDt, -maxPan, maxPan);
   }
@@ -99,47 +113,65 @@ export function stepLiveManualAim(
   aim.errPitch = aim.fromPitch + (aim.toPitch - aim.fromPitch) * eased + aim.lagPitch;
 
   if (now >= aim.moveEnd && now >= aim.nextAdjustAt) {
-    const senseDt = now - (aim.prevSensedAt ?? now);
-    if (senseDt > 1e-4) {
-      const obsVelYaw = wrap(desiredYaw - (aim.prevSensedYaw ?? desiredYaw)) / senseDt;
-      const obsVelPitch = (desiredPitch - (aim.prevSensedPitch ?? desiredPitch)) / senseDt;
-      const alpha = .35 + tracking * .45;
-      if (Math.hypot(obsVelYaw, obsVelPitch) > 1e-4) {
-        const trackGain = .24 + tracking * .58;
-        const trackNoise = (.04 + (1 - tracking) * .22) * (1 + pressure * (1 - composure) * .6);
-        const nextVelYaw = clamp(obsVelYaw * trackGain + gauss(random) * Math.abs(obsVelYaw) * trackNoise, -1.6, 1.6);
-        const nextVelPitch = clamp(obsVelPitch * trackGain + gauss(random) * Math.abs(obsVelPitch) * trackNoise, -1.1, 1.1);
-        aim.velYaw = (aim.velYaw ?? 0) * (1 - alpha) + nextVelYaw * alpha;
-        aim.velPitch = (aim.velPitch ?? 0) * (1 - alpha) + nextVelPitch * alpha;
-        aim.adjustments = Math.max(aim.adjustments, 1);
-      } else {
-        aim.velYaw = (aim.velYaw ?? 0) * (1 - alpha);
-        aim.velPitch = (aim.velPitch ?? 0) * (1 - alpha);
+    if (!options.spraying) {
+      const senseDt = now - (aim.prevSensedAt ?? now);
+      if (senseDt > 1e-4) {
+        const obsVelYaw = wrap(desiredYaw - (aim.prevSensedYaw ?? desiredYaw)) / senseDt;
+        const obsVelPitch = (desiredPitch - (aim.prevSensedPitch ?? desiredPitch)) / senseDt;
+        const alpha = .35 + tracking * .45;
+        if (Math.hypot(obsVelYaw, obsVelPitch) > 1e-4) {
+          const trackGain = .24 + tracking * .58;
+          const trackNoise = (.04 + (1 - tracking) * .22) * (1 + pressure * (1 - composure) * .6) * sens.microNoiseScale;
+          const panLimitYaw = 1.6 * sens.trackPanScale;
+          const panLimitPitch = 1.1 * sens.trackPanScale;
+          const nextVelYaw = clamp(obsVelYaw * trackGain + gauss(random) * Math.abs(obsVelYaw) * trackNoise, -panLimitYaw, panLimitYaw);
+          const nextVelPitch = clamp(obsVelPitch * trackGain + gauss(random) * Math.abs(obsVelPitch) * trackNoise, -panLimitPitch, panLimitPitch);
+          aim.velYaw = (aim.velYaw ?? 0) * (1 - alpha) + nextVelYaw * alpha;
+          aim.velPitch = (aim.velPitch ?? 0) * (1 - alpha) + nextVelPitch * alpha;
+          aim.adjustments = Math.max(aim.adjustments, 1);
+        } else {
+          aim.velYaw = (aim.velYaw ?? 0) * (1 - alpha);
+          aim.velPitch = (aim.velPitch ?? 0) * (1 - alpha);
+        }
       }
+      aim.prevSensedYaw = desiredYaw;
+      aim.prevSensedPitch = desiredPitch;
+      aim.prevSensedAt = now;
+    } else {
+      aim.velYaw = 0;
+      aim.velPitch = 0;
     }
-    aim.prevSensedYaw = desiredYaw;
-    aim.prevSensedPitch = desiredPitch;
-    aim.prevSensedAt = now;
     const size = Math.hypot(aim.errYaw, aim.errPitch);
-    const deadband = .0012 + (1 - precision) * .0045;
+    const deadband = (.0012 + (1 - precision) * .0045) * sens.microNoiseScale * (options.spraying ? 1.35 : 1);
     if (size > deadband) {
       const ballistic = size > .12;
       const skill = ballistic ? flick : precision;
       // Gain near 1 removes the error; above 1 overshoots, below 1 falls short.
-      const gain = (ballistic ? .94 + flick * .05 : .88 + precision * .1) + gauss(random) * ((ballistic ? .11 : .07) * (1 - skill) + .025);
+      // Higher sensitivity turns faster on large flicks with slightly looser fine-correction variance;
+      // lower sensitivity steadies micro-corrections at the cost of slower wide swipes.
+      const gainNoiseScale = ballistic ? sens.turnScale : sens.microNoiseScale;
+      const sprayGainBias = options.spraying ? .90 + precision * .08 : (ballistic ? .94 + flick * .05 : .88 + precision * .1);
+      const gain = sprayGainBias + gauss(random) * (((ballistic ? .11 : options.spraying ? .095 : .07) * (1 - skill) + .025) * gainNoiseScale);
       // Signal-dependent noise: bigger, faster movements land less precisely; pressure adds shake.
       const shake = 1 + pressure * (1 - composure) * .8;
       const optic = options.scoped && !ballistic ? .55 : 1;
-      const sd = (size * (.035 + .1 * (1 - skill)) + .0007 + (1 - precision) * .0035) * shake * optic;
+      const sensPrecisionScale = ballistic ? 1 : sens.microNoiseScale;
+      const sprayJitter = options.spraying ? 1.15 + (1 - precision) * .25 : 1;
+      const sd = (size * (.035 + .1 * (1 - skill)) + .0007 + (1 - precision) * .0035) * shake * optic * sensPrecisionScale * sprayJitter;
       aim.fromYaw = aim.errYaw; aim.fromPitch = aim.errPitch;
       aim.toYaw = aim.errYaw * (1 - gain) + gauss(random) * sd;
-      aim.toPitch = aim.errPitch * (1 - gain) + gauss(random) * sd * (ballistic ? .75 : .60);
+      aim.toPitch = aim.errPitch * (1 - gain) + gauss(random) * sd * (ballistic ? .75 : options.spraying ? .85 : .60);
       aim.lagYaw = 0; aim.lagPitch = 0;
       aim.moveStart = now;
-      aim.moveEnd = now + .04 + size * (.32 - flick * .16) + (options.scoped && !ballistic ? .025 : 0);
+      const swipeScale = ballistic ? 1 / sens.turnScale : options.spraying ? 1 / Math.sqrt(sens.turnScale) : 1;
+      const moveBase = options.spraying ? .014 : .04;
+      const moveSlope = options.spraying ? (.16 - flick * .08) : (.32 - flick * .16);
+      aim.moveEnd = now + moveBase + size * moveSlope * swipeScale + (options.scoped && !ballistic ? .025 : 0);
       aim.adjustments++;
     }
-    aim.nextAdjustAt = Math.max(aim.moveEnd, now) + .03 + (1 - reactions) * .07 + random() * .035;
+    aim.nextAdjustAt = Math.max(aim.moveEnd, now) + (options.spraying
+      ? .006 + (1 - precision) * .018 + random() * .010
+      : .03 + (1 - reactions) * .07 + random() * .035);
   }
   return {yaw: wrap(desiredYaw + aim.errYaw), pitch: desiredPitch + aim.errPitch, errYaw: aim.errYaw, errPitch: aim.errPitch, error: Math.hypot(aim.errYaw, aim.errPitch)};
 }
@@ -181,7 +213,7 @@ export function liveAimZone(input: {weapon: LiveWeapon; distance: number; precis
   // while average shooters (<=0.55) or sustained sprays drop cleanly to chest/body.
   const reachMult = sniper ? .45 + .55 * p : p <= .6 ? Math.max(0, p * 1.1 - .05) : .61 + Math.pow((p - .6) / .4, 1.15) * .99;
   let reach = base * reachMult;
-  if (input.spraying && !sniper) reach *= .52;
+  if (input.spraying && !sniper) return input.distance <= 5.5 && p > .65 ? 'neck' : 'body';
   reach *= 1 - .32 * clamp01((input.targetSpeed ?? 0) / 2.5);
   reach *= 1 - .22 * clamp01(input.pressure ?? 0);
   if (input.distance <= reach) return 'head';
@@ -268,20 +300,38 @@ const KICK: Partial<Record<LiveWeapon, [number, number, number]>> = {
 };
 
 /** Where shot `index` (0 = first shot) of an uninterrupted spray goes, before the shooter compensates. */
-export function liveSprayOffset(weapon: LiveWeapon, index: number): {pitch: number; yaw: number} {
+export function liveSprayOffset(weapon: LiveWeapon, index: number, crouch = false): {pitch: number; yaw: number} {
   const i = Math.max(0, index);
   // No spray for bolt-action rifles: the kick is visual only and is gone by the time the bolt has cycled.
   if (liveBoltAction(weapon)) return {pitch: 0, yaw: 0};
+  const crouchScale = crouch ? .85 : 1;
   const entry = SPRAY_PATTERNS[weapon];
   if (entry) {
     const { pattern, scale } = entry;
     const at = Math.min(Math.floor(i), pattern.length - 1), next = Math.min(at + 1, pattern.length - 1), f = i - Math.floor(i);
     const [p0, y0] = pattern[at], [p1, y1] = pattern[next];
-    return {pitch: (p0 + (p1 - p0) * f) * scale, yaw: (y0 + (y1 - y0) * f) * scale};
+    return {pitch: (p0 + (p1 - p0) * f) * scale * crouchScale, yaw: (y0 + (y1 - y0) * f) * scale * crouchScale};
   }
   const kick = KICK[weapon] ?? [.015, .004, 8];
   // Fixed alternating drift so repeated follow-ups land the same way every time.
-  return {pitch: kick[0] * Math.min(i, 4) * (1 - Math.min(i, 4) * .06), yaw: kick[1] * Math.sin(Math.floor(i) * 1.7) * Math.min(i, 3)};
+  return {pitch: kick[0] * Math.min(i, 4) * (1 - Math.min(i, 4) * .06) * crouchScale, yaw: kick[1] * Math.sin(Math.floor(i) * 1.7) * Math.min(i, 3) * crouchScale};
+}
+
+/** Per-shot step delta from `index - 1` to `index`, used to drive CS2-style camera & viewmodel punch. */
+export function liveSprayDelta(weapon: LiveWeapon, index: number, crouch = false): {pitch: number; yaw: number} {
+  if (index <= 0 || liveBoltAction(weapon)) return {pitch: 0, yaw: 0};
+  const prev = liveSprayOffset(weapon, Math.max(0, index - 1), crouch);
+  const curr = liveSprayOffset(weapon, index, crouch);
+  return {pitch: curr.pitch - prev.pitch, yaw: curr.yaw - prev.yaw};
+}
+
+/** CS2 view-punch scaling factor relative to true bullet recoil climb. */
+export function liveViewPunchScale(weapon: LiveWeapon): number {
+  if (liveBoltAction(weapon)) return 0;
+  const cat = LIVE_WEAPONS[weapon].category;
+  if (cat === 'rifle') return .52;
+  if (cat === 'smg' || cat === 'heavy') return .48;
+  return .64;
 }
 
 /** How fast an idle trigger resets the spray (pattern shots per second), and after how long. */
@@ -295,14 +345,70 @@ export function recoverLiveSpray(index: number, weapon: LiveWeapon, sinceShot: n
   return sinceShot < r.delay ? index : Math.max(0, index - r.rate * dt);
 }
 
+function liveSprayCompensation(weapon: LiveWeapon, index: number, control: number): number {
+  return weapon === 'negev' && index >= 8 ? .30 + control * .66 : .12 + control * .8;
+}
+
+export interface LiveSprayBias {
+  pitchScale: number;
+  yawScale: number;
+  yawLag: number;
+}
+
+/**
+ * Sample a per-spray human recoil-pull calibration bias once at spray onset. Consistent, high-control
+ * shooters stay close to the true weapon pattern; inconsistent or lower-control shooters can systematically
+ * under-pull, over-pull, or lag horizontal pattern reversals throughout that spray.
+ */
+export function sampleLiveSprayBias(recoilControl: number, consistency: number, random: () => number): LiveSprayBias {
+  const control = clamp01(recoilControl), steady = clamp01(consistency);
+  const spread = (1 - steady) * .16 + (1 - control) * .10;
+  return {
+    pitchScale: clamp(1 + gauss(random) * spread, .72, 1.18),
+    yawScale: clamp(1 + gauss(random) * (spread * 1.25), .62, 1.24),
+    yawLag: clamp((.25 + (1 - control) * 1.05) + Math.abs(gauss(random)) * (1 - steady) * .55, 0, 2.4),
+  };
+}
+
+/**
+ * How far down (pitch) and counter-sideways (yaw) a shooter manually aims their crosshair to predict
+ * and compensate the weapon's next bullet in a spray. Because bullets physically fire along
+ * `crosshair + liveSprayOffset(weapon, sprayIndex, crouch)`, any gap between the weapon's true offset
+ * and the shooter's manual pull-down sends the bullet off target — just like Counter-Strike.
+ */
+export function livePredictedSprayPull(
+  weapon: LiveWeapon,
+  sprayIndex: number,
+  recoilControl: number,
+  consistency: number,
+  pressure: number,
+  crouch = false,
+  bias?: LiveSprayBias,
+): { pitch: number; yaw: number } {
+  if (sprayIndex <= .1 || liveBoltAction(weapon)) return { pitch: 0, yaw: 0 };
+  const control = clamp01(recoilControl), steady = clamp01(consistency), p = clamp01(pressure);
+  const offset = liveSprayOffset(weapon, sprayIndex, crouch);
+  const negevBeam = weapon === 'negev' && sprayIndex >= 8;
+  const pitchBase = negevBeam ? (.48 + control * .48) : (.36 + control * .60);
+  const pitchComp = clamp(pitchBase * (1 - p * .14 * (1.15 - steady * .45)) * (bias?.pitchScale ?? 1), .14, 1.08);
+  const lag = negevBeam ? 0 : (bias?.yawLag ?? (1 - control) * 1.15);
+  const yawSample = liveSprayOffset(weapon, Math.max(0, sprayIndex - lag), crouch).yaw;
+  const yawBase = negevBeam ? (.46 + control * .48) : (.22 + control * .72);
+  const yawComp = clamp(yawBase * (1 - p * .18 * (1.15 - steady * .45)) * (bias?.yawScale ?? 1), .08, 1.06);
+  return {
+    pitch: offset.pitch * pitchComp,
+    yaw: yawSample * yawComp,
+  };
+}
+
 /**
  * The part of the pattern the shooter fails to cancel. Compensation is learned pull-down of the known
  * pattern, imperfect by skill, with per-shot variation; it never sees the bullet before it is fired.
  */
-export function liveRecoilResidual(weapon: LiveWeapon, index: number, recoilControl: number, consistency: number, random: () => number): {pitch: number; yaw: number} {
-  const offset = liveSprayOffset(weapon, index), control = clamp01(recoilControl);
+export function liveRecoilResidual(weapon: LiveWeapon, index: number, recoilControl: number, consistency: number, random: () => number, crouch = false): {pitch: number; yaw: number} {
+  const offset = liveSprayOffset(weapon, index, crouch), control = clamp01(recoilControl);
   const negevBeam = weapon === 'negev' && index >= 8;
-  const compensation = Math.min(.97, (negevBeam ? .30 + control * .66 : .12 + control * .8));
+  const compensation = liveSprayCompensation(weapon, index, control);
   const wobble = ((1 - clamp01(consistency)) * .22 + (1 - control) * .1) * (negevBeam ? .4 : 1);
   const pull = (v: number) => v * compensation * (1 + gauss(random) * wobble);
   return {pitch: offset.pitch - pull(offset.pitch), yaw: offset.yaw - pull(offset.yaw)};
@@ -324,6 +430,58 @@ export function liveSpamInaccuracy(weapon: LiveWeapon, index: number): number {
   }
   if (LIVE_WEAPONS[weapon].category === 'pistol') return 1 + Math.max(0, Math.min(4, index) - .35) * .2;
   return 1;
+}
+
+export function liveSprayBloom(weapon: LiveWeapon, consecutiveShots: number, index: number): number {
+  if (liveBoltAction(weapon)) return 1;
+  if (weapon === 'negev' && index >= 8) return .55;
+  return 1 + Math.min(8, Math.max(0, consecutiveShots - 1)) * (LIVE_WEAPONS[weapon].category === 'smg' ? .032 : .055);
+}
+
+interface LiveSprayCadenceInput {
+  weapon: LiveWeapon;
+  index: number;
+  consecutiveShots: number;
+  range: number;
+  baseSpread: number;
+  aimError: number;
+  partialTarget: boolean;
+  crouch: boolean;
+  recoilControl: number;
+  ammo: number;
+  urgency: number;
+  preference: number;
+}
+
+/** Compare the value of an immediate follow-up with the accuracy recovered by releasing the trigger. */
+export function evaluateLiveSprayCadence(input: LiveSprayCadenceInput): { sustainAdvantage: number; resetSeconds: number } {
+  const { weapon, index, consecutiveShots, range, baseSpread, aimError, partialTarget, crouch, recoilControl, ammo, urgency, preference } = input;
+  const { interval, magazine } = LIVE_WEAPONS[weapon];
+  const { halfWidth, halfHeight } = liveAimTargetSize(range, partialTarget ? 'neck' : 'body');
+  const control = clamp01(recoilControl);
+  const shotQuality = (shotIndex: number, shots: number, trackingError: number) => {
+    const { yaw, pitch } = liveSprayOffset(weapon, shotIndex, crouch);
+    const residual = 1 - liveSprayCompensation(weapon, shotIndex, control);
+    const spread = baseSpread * liveSprayBloom(weapon, shots, shotIndex) * liveSpamInaccuracy(weapon, shotIndex) * .6;
+    const horizontalError = Math.hypot(spread, yaw * residual, trackingError);
+    const verticalError = Math.hypot(spread, pitch * residual, trackingError);
+    return halfWidth / (halfWidth + horizontalError) * halfHeight / (halfHeight + verticalError);
+  };
+  // The hand can correct some tracking error in the time between consecutive shots.
+  const immediate = shotQuality(index, consecutiveShots + 1, aimError * .65);
+  const recovered = shotQuality(0, 1, aimError * .4);
+  const resetGain = recovered - immediate;
+  const ammoCost = .06 / (1 + ammo / (magazine * .18));
+  // A Negev can buy a tighter stream by firing through its early bloom.
+  const beamValue = weapon === 'negev'
+    ? Math.max(0, shotQuality(Math.max(8, index), consecutiveShots + 1, aimError) - immediate)
+      * 1.7 * Math.exp(-Math.max(0, 8 - index) * interval / .75)
+    : 0;
+  const sustainAdvantage = immediate * (.66 + .20 * urgency) - resetGain * (1.10 - .25 * urgency)
+    + .1 * preference + beamValue - .05 - ammoCost;
+  const { delay, rate } = liveSprayRecovery(weapon);
+  const resetSeconds = Math.max(interval, delay + index / rate + 1 / 30);
+  return { sustainAdvantage, resetSeconds };
 }
 
 export interface LiveAnticipationReadinessInput {

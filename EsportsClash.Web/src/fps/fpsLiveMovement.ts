@@ -7,6 +7,52 @@ export const LIVE_CROUCH_SPEED=1.55;
 export const LIVE_JUMP_SPEED=3.85;
 export const LIVE_JUMP_VELOCITY=4.2;
 export const LIVE_JUMP_GRAVITY=12.5;
+
+export interface LiveBotJumpTradeoff {
+  gain: number;
+  urgency: number;
+  control: number;
+  preference: number;
+  noiseCost: number;
+  aimCost: number;
+  exposureCost: number;
+  taskCost: number;
+  sinceJump: number;
+}
+
+/** Positive when an available jump is worth more than continuing the grounded movement. */
+export function scoreLiveBotJump(tradeoff: LiveBotJumpTradeoff): number {
+  const {gain, urgency, control, preference, noiseCost, aimCost, exposureCost, taskCost, sinceJump} = tradeoff;
+  const jumpValue = gain * (.84 + .32 * control + .24 * preference) + .14 * urgency;
+  const repetitionCost = .48 * Math.exp(-Math.max(0, sinceJump) / 2.2);
+  const groundValue = .32 + .32 * noiseCost + .39 * aimCost + .26 * exposureCost + .17 * taskCost + repetitionCost;
+  return jumpValue - groundValue;
+}
+
+interface LiveDuelFootworkInput {
+  range: number;
+  firstShotValue: number;
+  firingCommitment: number;
+  scopedAim: number;
+  followupAim: number;
+  danger: number;
+  initiative: number;
+  control: number;
+  crouchPreference: number;
+  spray: number;
+  fatigue: number;
+  swingCommitment: number;
+}
+
+export function evaluateLiveDuelFootwork(input: LiveDuelFootworkInput): { strafe: number; crouch: number } {
+  const close = 1 / (1 + input.range / 14);
+  return {
+    strafe: close * (.45 * input.initiative + .21 * input.control) + .33 * input.danger - .16
+      - .58 * input.firstShotValue - .58 * input.firingCommitment - .39 * input.scopedAim - .20 * input.followupAim,
+    crouch: input.spray * (.18 + .36 * input.crouchPreference) * (.55 + .45 * close)
+      - .21 - .24 * input.fatigue - .28 * input.swingCommitment,
+  };
+}
 /** Floor for CS-style bullet tagging slow so repeated hits never freeze a player in place. */
 export const LIVE_TAG_MIN_SCALE=0.38;
 

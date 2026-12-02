@@ -126,6 +126,157 @@ test('Operative polish 3: the arm solver keeps the skeleton\'s segment lengths',
   });
 });
 
+test('reload hand moves continuously, carries the magazine, and returns to its grip', async (t) => {
+  await withRigs(({ spawn }) => {
+    for (const [force, weapon, crouch] of [['ct', 'm4a1_s', false], ['t', 'ak47', true]]) {
+      const view = spawn(force);
+      const pose = player({ equipped: weapon, weapon, crouch, yaw: crouch ? .45 : 0 });
+      settle(view, pose, 60, 0);
+      let previousWrist = view.rig.bones.LeftHand.getAbsolutePosition().clone();
+      let maxStep = 0;
+      let maxGap = 0;
+      for (let frame = 0; frame <= 144; frame++) {
+        applyOperativeAnimation(view, { ...pose, reload: (144 - frame) / 60 }, 12 + frame / 60, 1 / 60);
+        view.rig.bones.LeftHand.computeWorldMatrix(true);
+        const wrist = view.rig.bones.LeftHand.getAbsolutePosition();
+        maxStep = Math.max(maxStep, Vector3.Distance(previousWrist, wrist));
+        previousWrist.copyFrom(wrist);
+        const magazine = view.operative.magazine;
+        if (magazine.isEnabled()) {
+          magazine.computeWorldMatrix(true);
+          maxGap = Math.max(maxGap, Vector3.Distance(magazine.getAbsolutePosition(), palmOf(view.rig, 'Left', 'magazine')));
+        }
+      }
+      assert.ok(maxStep < .045, `${weapon} hand moves at most 45 mm per frame (got ${(maxStep * 1000).toFixed(1)} mm)`);
+      assert.ok(maxGap < .015, `${weapon} drawn magazine stays in the hand (gap ${(maxGap * 1000).toFixed(1)} mm)`);
+      t.diagnostic(`${weapon} peak wrist step ${(maxStep * 1000).toFixed(1)} mm, peak magazine gap ${(maxGap * 1000).toFixed(1)} mm`);
+      const profile = WEAPON_GRIP_PROFILES[weapon];
+      const support = Vector3.TransformCoordinates(new Vector3(...profile.leftHand), view.gunNode.computeWorldMatrix(true));
+      assert.ok(Vector3.Distance(support, palmOf(view.rig, 'Left', leftHoldOf(profile))) < .02);
+    }
+  });
+});
+
+test('grenade and throwing hand move together from equip to windup', async (t) => {
+  await withRigs(({ spawn }) => {
+    for (const force of FORCES) {
+      const view = spawn(force);
+      const pose = player({ equipped: 'flash' });
+      let previous;
+      let maxStep = 0;
+      let equippedY = 0;
+      let socketDistance;
+      for (let frame = 0; frame < 40; frame++) {
+        const phase = frame < 16 ? 'equip' : 'pin';
+        applyOperativeAnimation(view, { ...pose, utilityPrep: { kind: 'flash', phase, releaseAt: 13 } }, 12 + frame / 60, 1 / 60);
+        view.gunNode.computeWorldMatrix(true);
+        const position = view.gunNode.getAbsolutePosition().clone();
+        const gap = Vector3.Distance(position, view.rig.bones.RightWeaponSocket.getAbsolutePosition());
+        socketDistance ??= gap;
+        assert.ok(Math.abs(gap - socketDistance) < .001, `${force} grenade stays on the moving hand socket`);
+        if (frame === 15) equippedY = position.y;
+        if (previous) maxStep = Math.max(maxStep, Vector3.Distance(previous, position));
+        previous = position;
+      }
+      assert.ok(maxStep < .09, `${force} grenade moves at most 90 mm per frame (got ${(maxStep * 1000).toFixed(1)} mm)`);
+      assert.ok(Math.abs(previous.y - equippedY) > .14, `${force} changes the grenade height for the throw (change ${(previous.y - equippedY).toFixed(3)} m)`);
+      t.diagnostic(`${force} peak grenade step ${(maxStep * 1000).toFixed(1)} mm`);
+    }
+  });
+});
+
+test('rigged underhand, medium and overhand throws use distinct hand paths and release on the projectile clock', async (t) => {
+  await withRigs(({ spawn }) => {
+    for (const force of FORCES) {
+      const heights = [];
+      for (const throwStyle of ['underhand', 'medium', 'standard']) {
+        const view = spawn(force);
+        const pose = player({ equipped: 'flash', crouch: force === 't' });
+        const prep = { ...pose, utilityPrep: { kind: 'flash', phase: 'ready', releaseAt: 13, throwStyle } };
+        settle(view, prep);
+        heights.push(view.gunNode.getAbsolutePosition().y);
+        const thrown = { ...pose, throwAt: 12, throwKind: 'flash', throwStyle };
+        for (const time of [12, 12.119, 12.12, 12.22]) {
+          applyOperativeAnimation(view, thrown, time, 1 / 60, 12.12);
+          assert.equal(view.gunNode.isEnabled(false), time < 12.12, `${force} ${throwStyle}: exactly one grenade at ${time}`);
+        }
+      }
+      t.diagnostic(`${force} windup hand heights ${heights.map(y => y.toFixed(3)).join(', ')} m`);
+      assert.ok(heights[1] > heights[0] + .07 && heights[2] > heights[1] + .07, `${force} low, chest and overhead hand poses are distinct`);
+    }
+  });
+});
+
+test('the skinned free hand braces at the real pin and pulls it clear before the throw', async (t) => {
+  await withRigs(({ spawn, scene, getMat }) => {
+    for (const force of FORCES) {
+      const view = spawn(force);
+      view.gunNode.dispose();
+      const gun = view.gunNode = create3DWeaponMesh('flash', `pin-${force}`, scene, getMat, force === 't');
+      const ring = gun.getChildMeshes().find(mesh => mesh.name.endsWith('-grenade-pull-ring'));
+      const setup = player({ equipped: 'flash', crouch: force === 't', utilityPrep: { kind: 'flash', phase: 'equip', releaseAt: 12.6 } });
+      settle(view, setup, 20);
+      let first, beforeBrace, loaded, pulled, loadedPalm, pulledPalm;
+      let maxGap = 0;
+      for (let i = 0; i <= 24; i++) {
+        const phase = i === 24 ? 'ready' : 'pin';
+        applyOperativeAnimation(view, { ...setup, utilityPrep: { ...setup.utilityPrep, phase } }, 12 + i / 60, 1 / 60);
+        view.rig.bones.LeftHand.computeWorldMatrix(true);
+        ring.computeWorldMatrix(true);
+        const grenade = gun.getAbsolutePosition().clone();
+        if (i === 10) beforeBrace = grenade;
+        if (i === 14) {
+          loaded = grenade;
+          loadedPalm = palmOf(view.rig, 'Left', 'magazine');
+        }
+        if (i === 18) {
+          pulled = grenade;
+          pulledPalm = palmOf(view.rig, 'Left', 'magazine');
+        }
+        if (i === 13) {
+          first = ring.position.clone();
+          assert.ok(first.x < -.03 && first.y < .06, 'the world grenade has a side pin');
+        }
+        if (i === 18) {
+          assert.ok(ring.position.x < first.x - .045, 'the visible pin travels sideways during the tug');
+          assert.ok(Math.hypot(ring.position.y - first.y, ring.position.z - first.z) < .001);
+        }
+        if (i >= 11 && i <= 19) maxGap = Math.max(maxGap, Vector3.Distance(palmOf(view.rig, 'Left', 'magazine'), ring.getAbsolutePosition()));
+      }
+      t.diagnostic(`${force} peak pulling palm gap ${(maxGap * 1000).toFixed(1)} mm`);
+      t.diagnostic(`${force} draw-back ${((beforeBrace.z - loaded.z) * 1000).toFixed(1)} mm, rightward pull ${((pulled.x - loaded.x) * 1000).toFixed(1)} mm, leftward pull ${((loadedPalm.x - pulledPalm.x) * 1000).toFixed(1)} mm`);
+      assert.ok(maxGap < .08, 'the skinned hand is beside the actual ring during the tug');
+      assert.ok(loaded.z < beforeBrace.z - .035, `${force}: the grenade draws back before the pull`);
+      assert.ok(pulled.x > loaded.x + .025, `${force}: the grenade moves right while the free hand pulls left`);
+      assert.ok(pulledPalm.x < loadedPalm.x - .015, `${force}: the pulling palm travels left`);
+      assert.equal(ring.isEnabled(false), false, 'the world grenade remains prepared with the pin out');
+    }
+  });
+});
+
+test('the skinned overhand throw leads with the shoulder and follows through across the body', async (t) => {
+  await withRigs(({ spawn }) => {
+    for (const force of FORCES) {
+      const view = spawn(force);
+      const pose = player({ equipped: 'flash', crouch: force === 't', attacking: force === 't', throwStyle: 'standard' });
+      settle(view, { ...pose, utilityPrep: { kind: 'flash', phase: 'ready', releaseAt: 12.12, throwStyle: 'standard' } });
+      const frame = (time) => {
+        applyOperativeAnimation(view, { ...pose, throwAt: 12, throwKind: 'flash' }, time, 1 / 60, 12.12);
+        for (const bone of view.rig.boneList) bone.computeWorldMatrix(true);
+        const point = (name) => view.rig.bones[name].getAbsolutePosition().clone();
+        return { hand: point('RightHand'), elbow: point('RightForearm'), shoulder: point('RightUpperArm'), yaw: chestYaw(view.rig) };
+      };
+      const ready = frame(12), cocked = frame(12.05), released = frame(12.12), follow = frame(12.29);
+      t.diagnostic(`${force} ${(ready.elbow.z - cocked.elbow.z).toFixed(3)} m elbow windup, ${(released.shoulder.z - cocked.shoulder.z).toFixed(3)} m shoulder drive, ${(released.hand.x - follow.hand.x).toFixed(3)} m across the body`);
+      assert.ok(cocked.elbow.z < ready.elbow.z - .06, `${force}: the elbow draws back before the drive`);
+      assert.ok(released.shoulder.z > cocked.shoulder.z + .08, `${force}: the throwing shoulder drives forward`);
+      assert.ok(cocked.yaw - released.yaw > .45, `${force}: the chest uncoils through release`);
+      assert.ok(released.hand.z > cocked.hand.z + .23, `${force}: the hand comes through for release`);
+      assert.ok(follow.hand.x < released.hand.x - .08 && follow.hand.y < released.hand.y - .12, `${force}: the empty hand crosses and drops`);
+    }
+  });
+});
+
 test('Operative polish 4: boots belong to the foot bones and stay flat in a crouch', async () => {
   for (const force of FORCES) {
     const { gltf, bin } = parseGlb(readFileSync(resolve(MODELS_DIR, `${force}-operative.glb`)));

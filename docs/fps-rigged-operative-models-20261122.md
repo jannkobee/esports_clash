@@ -1,5 +1,7 @@
 # 3D Bone-Rigged CT & T Operative Models + Skeletal Animations (2026-11-22)
 
+**Updated 2026-12-02:** the owner removed the procedural CT/T fallback bodies. See [rigged models only](fps-rig-only-models-20261202.md). Body instances are staged before broadcast readiness; shared handling anchors, first-person geometry and the rigged assets remain. The fallback behavior described below is historical.
+
 Replaced the visual appearance of live broadcast operatives with real, portable **glTF 2.0 binary (`.glb`) 3D skinned humanoid models** carrying a 22-bone skeleton and 15 embedded skeletal animation clips, while keeping the synchronous procedural rig (`createTacticalOperativeMesh`) intact as an instant first-frame and headless/`NullEngine` fallback.
 
 Hitboxes, ballistics, and movement physics remain strictly simulation-side (`fpsLiveBallistics.ts` / `fpsLiveSimulation.ts`).

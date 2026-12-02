@@ -31,8 +31,10 @@ function game(){
   return sim;
 }
 
-test('a quiet caller HOLD preserves the standard CT window and gallery opening assignments',()=>{
+test('a quiet opening can favor the planned CT window and gallery angles',()=>{
   const sim=game(),defenders=sim.actors.filter(p=>!p.attacking);
+  sim.liveElapsed=2;
+  sim.roundDefensePlay=undefined;
   for(const p of defenders)p.hp=100;
   const caller=defenders[0];caller.role='caller';
   sim.informationOrders[caller.team].until=0;
@@ -42,8 +44,8 @@ test('a quiet caller HOLD preserves the standard CT window and gallery opening a
   const window=defenders.find(p=>p.position==='CT_FLEX'),gallery=defenders.find(p=>p.position==='CT_ANCHOR_B');
   window.role='sniper';gallery.role='trade';
   sim.decide(window);sim.decide(gallery);
-  assert.deepEqual(window.goal,{...LIVE_MID.window.hold,level:undefined},'A generic quiet order must not suppress the Mid lookout');
-  assert.deepEqual(gallery.goal,{...LIVE_TACTICAL.B.holds[3],level:undefined},'A generic quiet order must not suppress the apartment stairs');
+  assert.deepEqual(window.goal,{...LIVE_MID.window.hold,level:undefined},'The early Mid lookout still has value under uncertainty');
+  assert.deepEqual(gallery.goal,{...LIVE_TACTICAL.B.holds[3],level:undefined},'The planned B crossfire still has value under uncertainty');
   assert.ok(window.path.length&&gallery.path.length);
 });
 

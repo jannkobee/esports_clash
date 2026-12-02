@@ -73,12 +73,15 @@ services:
       - "127.0.0.1:8096:8096"
     healthcheck:
       test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/health', timeout=3)"]
-      interval: 10s
+      interval: 30s
+      start_period: 10s
+      start_interval: 3s
       timeout: 5s
       retries: 10
     restart: unless-stopped
     mem_limit: 384m
-    cpus: 2
+    memswap_limit: 384m
+    cpus: 0.5
 
   api:
     <<: *colab-api

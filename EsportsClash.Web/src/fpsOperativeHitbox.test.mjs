@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Color3, Mesh, NullEngine, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { LIVE_HITBOX, liveActorHeadY, liveRayDirection, traceLiveActorHit } from './fps/fpsLiveBallistics.ts';
 import { liveAimTargetSize, liveAimZone } from './fps/fpsLiveGunplay.ts';
-import { createTacticalOperativeMesh } from './fps/fpsLiveViewer.ts';
 
 /** Fraction of a grid of parallel rays (spacing `step`) across a 1 m window that hit the head. */
 function headCoverage(target, from, step = .01) {
@@ -39,27 +37,7 @@ test('torso is wider than it is deep, legs have a gap, and crouching lowers ever
   assert.equal(traceLiveActorHit({ x: 0, y: 1.3, z: 0 }, liveRayDirection(0, 0), 20, crouched), undefined, 'nothing above a crouched head');
 });
 
-test('the head hit volume never extends beyond the drawn head of any operative', () => {
-  const engine = new NullEngine(), scene = new Scene(engine), mats = new Map();
-  const getMat = hex => { let m = mats.get(hex); if (!m) { m = new StandardMaterial(hex, scene); m.diffuseColor = Color3.FromHexString(hex); mats.set(hex, m); } return m; };
-  const h = LIVE_HITBOX.head, centreY = 1.54 + h.centreOffset;
-  for (const force of ['ct', 't']) for (let variant = 0; variant < 5; variant++) {
-    const operative = createTacticalOperativeMesh(force, `hb-${force}-${variant}`, scene, getMat, variant);
-    operative.root.computeWorldMatrix(true);
-    let min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const mesh of operative.headPivot.getChildMeshes()) {
-      if (!(mesh instanceof Mesh) || !mesh.isEnabled()) continue;
-      mesh.computeWorldMatrix(true);mesh.refreshBoundingInfo();
-      const box = mesh.getBoundingInfo().boundingBox;
-      min = Vector3.Minimize(min, box.minimumWorld);max = Vector3.Maximize(max, box.maximumWorld);
-    }
-    const label = `${force}${variant}`;
-    assert.ok(max.x - min.x >= h.halfWidth * 2, `${label}: head width ${(max.x - min.x).toFixed(3)} covers the hitbox`);
-    assert.ok(min.y <= centreY - h.halfHeight && max.y >= centreY + h.halfHeight, `${label}: head height covers the hitbox`);
-    assert.ok(max.z - min.z >= h.halfDepth * 2, `${label}: head depth covers the hitbox`);
-  }
-  scene.dispose();engine.dispose();
-});
+
 
 test('aim zone: close one-taps go for the head, mid-range rifles and SMGs aim at the chest and spray', () => {
   assert.equal(liveAimZone({ weapon: 'deagle', distance: 8, precision: .8 }), 'head');

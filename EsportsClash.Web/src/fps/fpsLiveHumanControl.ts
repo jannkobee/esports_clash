@@ -73,8 +73,8 @@ export function liveWeaponAutomatic(weapon: LiveWeapon): boolean {
  * kick (pistols, shotguns) at the current spray index, with no learned compensation: the player pulls
  * down themselves. Bolt-action rifles have none. Bullets leave along the kicked view.
  */
-export function liveHumanSprayKick(weapon: LiveWeapon, sprayIndex: number): { yaw: number; pitch: number } {
-  const offset = liveSprayOffset(weapon, Math.max(0, sprayIndex));
+export function liveHumanSprayKick(weapon: LiveWeapon, sprayIndex: number, crouch = false): { yaw: number; pitch: number } {
+  const offset = liveSprayOffset(weapon, Math.max(0, sprayIndex), crouch);
   return { yaw: offset.yaw, pitch: offset.pitch };
 }
 

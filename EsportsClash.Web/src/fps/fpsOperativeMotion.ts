@@ -1,7 +1,8 @@
 import { operativeGaitParams } from './fpsOperativeGait.ts';
-import { Mesh, Vector3, VertexBuffer, VertexData, type TransformNode } from '@babylonjs/core';
+import type { LivePlayer } from './fpsLiveActorTypes.ts';
+import type { LiveGrenadeKind, LiveThrowStyle } from './fpsLiveGrenades.ts';
 import { liveSprayOffset } from './fpsLiveGunplay.ts';
-import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_WEAPONS, liveDrawTime, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
 
 /**
  * Display-only operative shaping and motion helpers. Nothing here feeds back into the simulation: hitboxes,
@@ -17,6 +18,76 @@ const smoothstep01 = (t: number) => {
 };
 const pos = (n: number) => Math.max(0, n);
 
+export interface UtilityThrowMotion {
+  phase: number;
+  cast: number;
+  recovery: number;
+  released: boolean;
+}
+
+/** Read the projectile's release clock when present, including when watching or replaying a throw. */
+export function utilityThrowMotion(time: number, startedAt: number | undefined, kind?: LiveGrenadeKind, releaseAt?: number): UtilityThrowMotion | undefined {
+  if (startedAt === undefined || time < startedAt || time > startedAt + .65) return undefined;
+  const release = releaseAt ?? startedAt + (kind === 'flash' || kind === 'he' ? .12 : .20);
+  return {
+    phase: (time - startedAt) / .65,
+    cast: smoothstep01((time - startedAt) / Math.max(.001, release - startedAt)),
+    recovery: smoothstep01((time - release) / Math.max(.001, startedAt + .65 - release)),
+    released: time >= release,
+  };
+}
+
+export function utilityThrowArc(style?: LiveThrowStyle): 'underhand' | 'medium' | 'overhand' {
+  return style === 'underhand' || style === 'medium' ? style : 'overhand';
+}
+
+/** Coil before extension, drive through the release, then swing across the body and recover. */
+export function utilityOverhandMotion({ cast, recovery }: UtilityThrowMotion) {
+  return {
+    coil: smoothstep01(cast / .32) * (1 - smoothstep01((cast - .32) / .68)),
+    drive: smoothstep01((cast - .29) / .71) * (1 - recovery),
+    follow: smoothstep01(recovery / .24) * (1 - smoothstep01((recovery - .30) / .70)),
+  };
+}
+
+export const GRENADE_RING_PULL_X = -.080;
+
+export interface UtilityPinPull {
+  reach: number;
+  brace: number;
+  pull: number;
+  kick: number;
+  removed: boolean;
+}
+
+/** A pose inside the existing arming window. The pulling hand pauses under load before the ring gives. */
+export function utilityPinPull(
+  player: Pick<LivePlayer, 'humanControlled' | 'equipped' | 'weaponReady' | 'utilityPrep' | 'throwAt' | 'throwKind'>,
+  time: number,
+  startedAt: number,
+): UtilityPinPull | undefined {
+  const { equipped, utilityPrep: prep, throwAt, throwKind } = player;
+  let progress: number;
+  if (prep?.kind === equipped) {
+    if (prep.phase !== 'pin' && prep.phase !== 'ready') return undefined;
+    // The preparation snapshot advertises the ready time plus its visual release lead.
+    progress = prep.phase === 'ready' ? 1 : (time - startedAt) / Math.max(.08, prep.releaseAt - .20 - startedAt);
+  } else if (throwAt !== undefined && throwKind === equipped) {
+    progress = time >= throwAt ? 1 : 0;
+  } else if (player.humanControlled) {
+    // The manual view uses the existing draw clock for the gesture.
+    progress = 1 - player.weaponReady / liveDrawTime(equipped);
+  } else return undefined;
+  const pull = smoothstep01((progress - .62) / .14);
+  return {
+    reach: smoothstep01(progress / .36) * (1 - smoothstep01((progress - .78) / .20)),
+    brace: smoothstep01((progress - .36) / .22) * (1 - pull),
+    pull,
+    kick: pull * (1 - smoothstep01((progress - .77) / .21)),
+    removed: progress >= .83,
+  };
+}
+
 /** Wrap an angle in radians to (-PI, PI]. */
 export const wrapOperativeAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -24,144 +95,7 @@ export const wrapOperativeAngle = (angle: number): number => Math.atan2(Math.sin
 export const OPERATIVE_TORSO_TWIST_LIMIT = 0.58;
 /** Maximum waist twist angle while moving diagonally/strafing (~39 deg). */
 export const OPERATIVE_MOVE_TWIST_LIMIT = 0.68;
-const bump = (t: number, centre: number, width: number) => {
-  const u = (t - centre) / Math.max(1e-4, width);
-  return Math.abs(u) >= 1 ? 0 : (1 - u * u) * (1 - u * u);
-};
 
-/** Anatomical profile along a segment, t = 0 at its bottom and 1 at its top. */
-export interface OperativeSegmentProfile {
-  /** Width multiplier (x). */ width: (t: number) => number;
-  /** Depth multiplier (z). */ depth: (t: number) => number;
-  /** Forward (+z) offset in metres before mesh scaling. */ forward?: (t: number) => number;
-  /** Lateral shift in metres before mesh scaling (multiplied by `side`). */ lateral?: (t: number) => number;
-  /**
-   * 3D cross-sectional asymmetry along normalized radial directions: `nx` is outer/lateral
-   * (`+1`) vs inner/medial (`-1`) once multiplied by `side`; `nz` is anterior (`+1`) vs posterior (`-1`).
-   */
-  harmonic?: (t: number, nx: number, nz: number) => { rx?: number; rz?: number; dy?: number };
-}
-
-export const OPERATIVE_SEGMENT_PROFILES = {
-  /** Athletic 3D human torso: sculpted pecs, sternal dip, obliques, lats/scapulae, spinal furrow & waist taper. */
-  torso: {
-    width: (t: number) =>
-      .92 + .125 * bump(t, .68, .40) - .065 * bump(t, .29, .18) - .07 * clamp01((t - .90) / .10) + .045 * bump(t, .09, .14),
-    depth: (t: number) =>
-      .88 + .175 * bump(t, .64, .38) - .07 * bump(t, .28, .18) - .06 * clamp01((t - .92) / .08),
-    forward: (t: number) => .014 * bump(t, .64, .28) - .007 * bump(t, .22, .18) - .004 * bump(t, .88, .16),
-    harmonic: (t, nx, nz) => {
-      const front = pos(nz), back = pos(-nz), absX = Math.abs(nx);
-      // Pectoralis major swell on upper-front chest with subtle central sternum valley & costal/oblique taper below
-      const pec = bump(t, .68, .18) * front * (1 - .08 * bump(absX, 0, .28)) * .115;
-      const absContour = bump(t, .41, .19) * front * (1 - .04 * bump(absX, 0, .22)) * .05;
-      const beltTuck = -.035 * bump(t, .22, .09);
-      // Posterior scapula/latissimus volume + midline erector spinae furrow + gluteal tie-in
-      const lats = bump(t, .70, .22) * back * bump(absX, .50, .44) * .11;
-      const spineFurrow = -bump(t, .58, .34) * back * bump(absX, 0, .28) * .085;
-      const glutes = bump(t, .10, .13) * back * bump(absX, .44, .44) * .095;
-      const serratus = bump(t, .72, .24) * bump(absX, .85, .30) * .055;
-      return {
-        rx: 1 + lats * .45 + serratus + beltTuck * .7,
-        rz: 1 + pec + absContour + lats * .65 + spineFurrow + glutes + beltTuck,
-      };
-    },
-  },
-  /** Asymmetric 3D thigh: rectus femoris, sweeping vastus lateralis, teardrop vastus medialis & hamstring curve. */
-  thigh: {
-    width: (t: number) => .92 + .115 * bump(t, .62, .44) - .04 * bump(t, .12, .10),
-    depth: (t: number) => .90 + .135 * bump(t, .58, .42) - .03 * bump(t, .11, .09),
-    forward: (t: number) => .009 * bump(t, .56, .38),
-    harmonic: (t, nx, nz) => {
-      const front = pos(nz), back = pos(-nz), outer = pos(nx), inner = pos(-nx);
-      const rectus = front * bump(t, .55, .38) * .105;
-      const vastusLat = outer * bump(t, .56, .34) * .095;
-      const vastusMed = inner * clamp01((nz + .35) / 1.35) * bump(t, .32, .22) * .085;
-      const hamstring = back * bump(t, .70, .28) * .075;
-      const kneeCrease = -.032 * bump(t, .11, .08);
-      return {
-        rx: 1 + vastusLat + vastusMed + kneeCrease,
-        rz: 1 + rectus + hamstring + kneeCrease,
-      };
-    },
-  },
-  /** Asymmetric lower leg: dual-headed gastrocnemius calf belly, tibial crest, Achilles taper & trouser cuffing. */
-  shin: {
-    width: (t: number) => .87 + .135 * bump(t, .70, .36) + .05 * bump(t, .13, .08),
-    depth: (t: number) => .89 + .175 * bump(t, .72, .32) + .045 * bump(t, .13, .08),
-    forward: (t: number) => -.011 * bump(t, .68, .32) + .004 * bump(t, .13, .09),
-    harmonic: (t, nx, nz) => {
-      const back = pos(-nz), front = pos(nz), outer = pos(nx), inner = pos(-nx);
-      const gastrocLat = back * outer * bump(t, .72, .22) * .10;
-      const gastrocMed = back * inner * bump(t, .66, .22) * .125;
-      const calfSplit = -back * bump(Math.abs(nx), 0, .24) * bump(t, .70, .20) * .035;
-      const tibialCrest = front * bump(t, .52, .38) * .06;
-      const blousedCuff = bump(t, .13, .075) * .07;
-      return {
-        rx: 1 + gastrocLat * .55 + gastrocMed * .65 - tibialCrest * .25 + blousedCuff,
-        rz: 1 + gastrocLat * .8 + gastrocMed * .85 + calfSplit + tibialCrest + blousedCuff * .8,
-      };
-    },
-  },
-  /** Lateral deltoid cap, anterior biceps peak & posterior triceps horseshoe. */
-  upperArm: {
-    width: (t: number) => .93 + .095 * bump(t, .54, .44),
-    depth: (t: number) => .93 + .135 * bump(t, .56, .42),
-    lateral: (t: number) => .004 * bump(t, .78, .22),
-    harmonic: (t, nx, nz) => {
-      const outer = pos(nx), front = pos(nz), back = pos(-nz);
-      const deltoid = outer * bump(t, .78, .22) * .135;
-      const biceps = front * bump(t, .46, .28) * .10;
-      const triceps = back * bump(t, .56, .28) * .095;
-      const sleeveFold = bump(t, .20, .09) * .045;
-      return {
-        rx: 1 + deltoid + sleeveFold,
-        rz: 1 + biceps + triceps + deltoid * .3 + sleeveFold,
-      };
-    },
-  },
-  /** Brachioradialis outer ridge below elbow tapering into an oval anatomical wrist. */
-  forearm: {
-    width: (t: number) => .86 + .175 * bump(t, .78, .36) + .05 * bump(t, .10, .14),
-    depth: (t: number) => .88 + .135 * bump(t, .76, .38) - .09 * bump(t, .10, .16),
-    harmonic: (t, nx, nz) => {
-      const brachio = pos(nx * .65 + nz * .75) * bump(t, .76, .24) * .115;
-      const flexors = pos(-nx * .4 - nz * .6) * bump(t, .68, .26) * .085;
-      const wristOval = bump(t, .08, .14);
-      return {
-        rx: 1 + brachio * .75 + flexors * .5 + wristOval * .06,
-        rz: 1 + brachio * .5 + flexors * .65 - wristOval * .08,
-      };
-    },
-  },
-} satisfies Record<string, OperativeSegmentProfile>;
-
-/** Reshape a vertical limb/torso/head segment with 3D anatomical asymmetry and recompute smooth normals. */
-export function sculptOperativeSegment(mesh: Mesh, profile: OperativeSegmentProfile, side = 1): void {
-  const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
-  const indices = mesh.getIndices();
-  if (!positions || !indices) return;
-  let minY = Infinity, maxY = -Infinity;
-  for (let i = 1; i < positions.length; i += 3) { minY = Math.min(minY, positions[i]); maxY = Math.max(maxY, positions[i]); }
-  const span = Math.max(1e-6, maxY - minY);
-  for (let i = 0; i < positions.length; i += 3) {
-    const x0 = positions[i], z0 = positions[i + 2];
-    const t = clamp01((positions[i + 1] - minY) / span);
-    const r = Math.hypot(x0, z0);
-    const nx = r > 1e-5 ? (x0 * side) / r : 0;
-    const nz = r > 1e-5 ? z0 / r : 0;
-    const harm = profile.harmonic?.(t, nx, nz);
-    const rx = harm?.rx ?? 1, rz = harm?.rz ?? 1, dy = harm?.dy ?? 0;
-    positions[i] = x0 * profile.width(t) * rx + side * (profile.lateral?.(t) ?? 0);
-    if (dy) positions[i + 1] += dy;
-    positions[i + 2] = z0 * profile.depth(t) * rz + (profile.forward?.(t) ?? 0);
-  }
-  const normals: number[] = [];
-  VertexData.ComputeNormals(positions, indices, normals);
-  mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-  mesh.updateVerticesData(VertexBuffer.NormalKind, normals);
-  mesh.refreshBoundingInfo();
-}
 
 export interface ViewmodelMotionState {
   initialized: boolean;
@@ -214,7 +148,7 @@ export function stepViewmodelMotion(s: ViewmodelMotionState, i: ViewmodelMotionI
   s.move = mix(s.move, airborne ? .12 : smoothstep01((i.speed - .2) / 1.9), follow(9));
   s.run = mix(s.run, smoothstep01((i.speed - 1.7) / 2.1) * (i.crouch ? 0 : 1), follow(7));
   // Aiming down a scope, firing and handling the weapon all steady the arms.
-  const calm = (1 - .88 * i.scoped) * (i.sinceShot >= 0 && i.sinceShot < .32 ? .32 : 1) * (i.busy ? .6 : 1) * (i.crouch ? .72 : 1);
+  const calm = (1 - .88 * i.scoped) * (i.sinceShot >= 0 && i.sinceShot < .32 ? .32 : 1) * (i.busy ? .6 : 1) * (i.crouch ? .65 : 1);
   s.calm = mix(s.calm, calm, follow(calm < s.calm ? 22 : 6));
 
   // Turn lag: the weapon trails a turn and catches up.
@@ -586,22 +520,4 @@ export function liveViewmodelKick(weapon: LiveEquippedWeapon): LiveViewmodelKick
   }
   kickCache.set(weapon, result);
   return result;
-}
-
-/** World-space joint frame for a ragdoll bone: local -Y runs from `from` to `to`, +Z faces `forward`. */
-export function orientOperativeBone(pivot: TransformNode, from: Vector3, to: Vector3, forward: Vector3, scratch: {x: Vector3; y: Vector3; z: Vector3}): void {
-  const y = scratch.y.copyFrom(from).subtractInPlace(to);
-  if (y.lengthSquared() < 1e-10) y.set(0, 1, 0);
-  y.normalize();
-  const z = scratch.z.copyFrom(forward);
-  z.subtractInPlace(scratch.x.copyFrom(y).scaleInPlace(Vector3.Dot(z, y)));
-  if (z.lengthSquared() < 1e-8) {
-    // Forward is parallel to the bone: fall back to any perpendicular axis.
-    z.set(Math.abs(y.y) < .9 ? 0 : 1, Math.abs(y.y) < .9 ? 1 : 0, 0);
-    z.subtractInPlace(scratch.x.copyFrom(y).scaleInPlace(Vector3.Dot(z, y)));
-  }
-  z.normalize();
-  const x = Vector3.CrossToRef(y, z, scratch.x);
-  pivot.position.copyFrom(from);
-  Vector3.RotationFromAxisToRef(x, y, z, pivot.rotation);
 }

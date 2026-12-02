@@ -55,7 +55,7 @@ test('lower bridge arch passes a real head-height sightline but stops a ray thro
 function walk(from,to,maxTicks=2400){
  const sim=game(),p=sim.actors[0];for(const a of sim.actors)a.hp=a===p?100:0;
  Object.assign(sim,{phase:'live',time:20,roundLiveAt:0});
- Object.assign(p,{...from,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,crouch:false,vx:0,vz:0,speed:0,goal:to,path:findLivePath(from,to),objectiveUrgent:true,nextJump:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
+ Object.assign(p,{...from,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,crouch:false,vx:0,vz:0,speed:0,goal:to,path:findLivePath(from,to),objectiveUrgent:true,landRecoveryUntil:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
  assert.ok(p.path.length);
  let peak=p.jumpY,airborne=false;
  for(let i=0;i<maxTicks&&distance(p,to)>.25;i++){sim.time+=1/30;sim.advanceElevation(p,1/30);sim.move(p,1/30);peak=Math.max(peak,p.jumpY);airborne||=p.jump;}
@@ -108,14 +108,15 @@ test('a reachable kit defuse is completed rather than replaced by an evacuation'
 test('a defender saves when there is time to escape but not to complete a defuse',()=>{
  const {sim,p}=liveScenario(false,'A',9.5);
  for(let i=0;i<330&&sim.phase==='live';i++)sim.step();
- assert.equal(sim.bomb.status,'exploded');assert.ok(p.hp>0,p.intent);assert.ok(distance(p,sim.bomb)>=16);
+ assert.equal(sim.bomb.status,'exploded');assert.ok(p.hp>0,p.intent);assert.ok(distance(p,sim.bomb)>=LIVE_C4_RULES.radius);
 });
 
 test('the bomb remains lethal to both forces and uses actual cover/elevation',()=>{
  const {sim,p,enemy}=liveScenario(true,'A',1);Object.assign(enemy,{x:p.x,z:p.z,armor:p.armor,jumpY:p.jumpY});
  assert.equal(liveC4Damage(sim.bomb,p,p.armor),liveC4Damage(sim.bomb,enemy,enemy.armor));
  sim.explodeBomb();assert.equal(p.hp,0);assert.equal(enemy.hp,0);
- assert.equal(liveC4Damage(sim.bomb,{x:p.x+18,z:p.z},100),0);
+ assert.ok(liveC4Damage(sim.bomb,{x:p.x+18,z:p.z},100)>0,'18m is within the expanded 30m blast radius');
+ assert.equal(liveC4Damage(sim.bomb,{x:p.x+LIVE_C4_RULES.radius+2,z:p.z},100),0);
  assert.equal(liveC4Damage(sim.bomb,p,100,false,30),0);
 });
 

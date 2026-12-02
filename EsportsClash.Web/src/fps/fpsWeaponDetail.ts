@@ -1,5 +1,5 @@
 import type { Mesh, Scene, StandardMaterial } from '@babylonjs/core';
-import { bumpAt, hexTint, Sculpt, smooth01, vScale, type Tint, type Vec } from './fpsMeshSculpt.ts';
+import { buildBaked, bumpAt, hexTint, Sculpt, sculptParts, smooth01, vScale, type SculptedPart, type Tint, type Vec } from './fpsMeshSculpt.ts';
 import type { LiveEquippedWeapon } from './fpsLiveWeapons.ts';
 
 /** Modelled weapon detail shared by the first-person view and the weapons carried in the world. Display only. */
@@ -12,6 +12,8 @@ const METAL = '#8a9199', POLYMER = '#283236';
 const over = (base: string) => { const b = hexTint(base); return (hex: string, shade = 1): Tint => { const c = hexTint(hex, shade); return [c[0] / b[0], c[1] / b[1], c[2] / b[2]]; }; };
 const metal = over(METAL);
 
+const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene, getMat(part.hex)), part.at[0], part.at[1], part.at[2]); };
+
 /** A crisp block with bevelled edges, in place of the old swollen one. Carries no vertex colours, so it still batches. */
 export function createBevelBlock(name: string, scene: Scene, w: number, h: number, d: number, shape?: (p: Vec) => Vec): Mesh {
   return new Sculpt().box([0, 0, 0], [w, h, d], { bevel: Math.min(0.009, Math.min(w, h, d) * 0.17), shape }).build(name, scene);
@@ -20,7 +22,8 @@ export function createBevelBlock(name: string, scene: Scene, w: number, h: numbe
 // ---------------------------------------------------------------------------
 // Knife
 // ---------------------------------------------------------------------------
-export function buildDetailedKnife({ id, scene, getMat, add }: Ctx, attacking: boolean): void {
+export function buildDetailedKnife(ctx: Ctx, attacking: boolean): void {
+  addParts(ctx, sculptParts(`knife:${attacking}`, (put) => {
   const line = (pts: readonly (readonly [number, number])[]) => (z: number) => {
     for (let i = 1; i < pts.length; i++) if (z <= pts[i][0]) { const t = (z - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]); return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * smooth01(t); }
     return pts[pts.length - 1][1];
@@ -56,13 +59,14 @@ export function buildDetailedKnife({ id, scene, getMat, add }: Ctx, attacking: b
   }
   const gripBase = wood ? '#4e3725' : POLYMER, rel = over(gripBase);
   grip.loft(rings, (r, k) => rel(wood ? '#5e4128' : '#2a3136', (0.86 + 0.16 * Math.sin((k / n) * Math.PI * 2) + (r % 2 ? -0.05 : 0.03)) * (r > 1 && r < 19 && (k === 0 || k === n / 2) ? 0.72 : 1)), 70);
-  add(grip.build(`${id}-knife-grip`, scene, getMat(gripBase)), 0, 0, 0);
+  put('knife-grip', grip, gripBase);
   const trim = new Sculpt();
   for (const z of [0.040, -0.002, -0.044]) for (const side of [-1, 1]) trim.lathe([side * 0.0132, 0.0012, z], [side, 0, 0], [[0.0036, -0.002], [0.0036, 0.0012], [0.0026, 0.0020], [0.0012, 0.0016]], { segs: 10, tint: metal('#c0a878') });
   trim.lathe([0, 0, -0.068], [0, 0, -1], [[0.0150, -0.004], [0.0182, 0], [0.0178, 0.006], [0.0125, 0.0095]], { segs: 14, tint: metal('#3f4850') });
   trim.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [0, Math.cos(a) * 0.0075, -0.077 - Math.sin(a) * 0.0105] as Vec; }), 0.0022, { segs: 7, tint: metal('#6d7881') });
   // All the steel is one mesh: blade, guard, pins and butt.
-  add(blade.place(guard, [0, 0, 0]).place(trim, [0, 0, 0]).build(`${id}-knife-blade`, scene, getMat(METAL)), 0, 0, 0);
+  put('knife-blade', blade.place(guard, [0, 0, 0]).place(trim, [0, 0, 0]), METAL);
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -159,11 +163,13 @@ function addTrigger(s: Sculpt, weapon: LiveEquippedWeapon, guardHex: string, saf
  * A handgun's barrel or suppressor with its crown and bore. One piece, so the bore costs a carried handgun no draw of its
  * own; the mesh sits at its own middle, because the muzzle socket is read off its place and length.
  */
-export function buildPistolBarrel({ id, scene, getMat, add }: Ctx, name: 'barrel' | 'silencer', length: number, radius: number, y: number, z: number, hex: string): void {
+export function buildPistolBarrel(ctx: Ctx, name: 'barrel' | 'silencer', length: number, radius: number, y: number, z: number, hex: string): void {
+  addParts(ctx, sculptParts(`barrel:${[name, length, radius, y, z, hex]}`, (put) => {
   const s = new Sculpt(), half = length / 2, bore = radius * 0.58;
   s.lathe([0, 0, -half], [0, 0, 1], [[radius * 0.96, 0], [radius, 0.002], [radius, length - 0.0035], [radius * 0.90, length], [bore, length], [bore, length - 0.010], [0.0002, length - 0.0105]], { segs: 20, tint: (r) => (r < 4 ? metal(hex) : metal('#0c1114')) });
   if (name === 'silencer') for (let i = 0; i < 3; i++) s.lathe([0, 0, -half + 0.018 + i * 0.008], [0, 0, 1], [[radius, 0], [radius + 0.0009, 0.0010], [radius + 0.0009, 0.0034], [radius, 0.0044]], { segs: 20, tint: metal(hex, 0.8) });
-  add(s.build(`${id}-${name}`, scene, getMat(METAL)), 0, y, z);
+  put(name, s, METAL, [0, y, z]);
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +183,10 @@ const ROUND = (r: number): Tint => (r < 4 ? metal('#c99b45') : metal('#a5673a'))
  * what the hand carries. Tube-fed and unmodelled weapons have none.
  */
 export function buildWeaponMagazine({ id, scene, getMat }: Omit<Ctx, 'add'>, weapon: LiveEquippedWeapon, name = `${id}-mag`, centre: Vec = [0, 0, 0]): Mesh | undefined {
+  const [part] = sculptParts(`magazine:${weapon}:${centre}`, (put) => { const s = sculptMagazine(weapon); if (s) put('mag', new Sculpt().place(s, vScale(centre, -1)), METAL); });
+  return part && buildBaked(part.baked, name, scene, getMat(METAL));
+}
+function sculptMagazine(weapon: LiveEquippedWeapon): Sculpt | undefined {
   const s = new Sculpt(), pistol = PISTOLS[weapon];
   /** A straight box magazine: body, pressed ribs, floor plate and the top round between its lips. */
   const straight = (at: Vec, size: Vec, rake: number, hex: string, ribHex: string, ribs: number) => {
@@ -218,11 +228,12 @@ export function buildWeaponMagazine({ id, scene, getMat }: Omit<Ctx, 'add'>, wea
     part.box([0, -gh * 0.54, gd * 0.02], [gw * 0.70, 0.0030, gd * 0.82], { bevel: 0.0010, tint: metal('#3a4249') });
     s.place(part, [0, gy, gz], [pistol.rake, 0, 0]);
   } else return undefined;
-  return new Sculpt().place(s, vScale(centre, -1)).build(name, scene, getMat(METAL));
+  return s;
 }
 
 export function buildDetailedPistol(ctx: Ctx, weapon: LiveEquippedWeapon): void {
-  const { id, scene, getMat, add } = ctx, spec = PISTOLS[weapon]!;
+  const spec = PISTOLS[weapon]!;
+  addParts(ctx, sculptParts(`pistol:${weapon}`, (put) => {
   const [sy, sz, sw, sh, sd] = spec.slide, [fy, fz, fw, fh, fd] = spec.frame, [gy, gz, gw, gh, gd] = spec.grip;
   const hw = sw / 2, hh = sh / 2, hd = sd / 2;
   const S = (hex: string, shade = 1) => metal(hex, shade);
@@ -268,7 +279,7 @@ export function buildDetailedPistol(ctx: Ctx, weapon: LiveEquippedWeapon): void 
   }
   for (const side of [-1, 1]) slide.lathe([side * 0.0092, top + 0.0072, rearZ - 0.0060], [0, 0, -1], [[0.0017, 0], [0.0017, 0.0006]], { segs: 8, tint: S('#77d99d', 1.25) });
   slide.lathe([0, top + 0.0072, hd - 0.0342], [0, 0, -1], [[0.0017, 0], [0.0017, 0.0006]], { segs: 8, tint: S('#77d99d', 1.25) });
-  add(slide.build(`${id}-slide`, scene, getMat(METAL)), 0, sy, sz);
+  put('slide', slide, METAL, [0, sy, sz]);
 
   // --- Frame, guard and controls ---
   const frame = new Sculpt(), F = (hex: string, shade = 1) => metal(hex, shade);
@@ -323,8 +334,152 @@ export function buildDetailedPistol(ctx: Ctx, weapon: LiveEquippedWeapon): void 
   // The spare magazine this one wears as a foregrip.
   if (weapon === 'cz75') frame.box([0, -0.048, 0.11], [0.028, 0.11, 0.038], { bevel: 0.0034, rot: [0.16, 0, 0], tint: F('#262b31') }).box([0, -0.1025, 0.1015], [0.030, 0.0080, 0.041], { bevel: 0.0022, rot: [0.16, 0, 0], tint: F('#1a1f23') });
   // Frame and grip share one mesh, so a handgun costs no more draw calls than before.
-  add(frame.place(grip, [0, gy, gz], [spec.rake, 0, 0]).build(`${id}-frame`, scene, getMat(METAL)), 0, 0, 0);
-  add(buildWeaponMagazine(ctx, weapon)!, 0, 0, 0);
+  put('frame', frame.place(grip, [0, gy, gz], [spec.rake, 0, 0]), METAL);
+  }));
+  ctx.add(buildWeaponMagazine(ctx, weapon)!, 0, 0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Receivers
+// ---------------------------------------------------------------------------
+/** Weapons whose body is sculpted here: an upper and a lower half with a seam, a worked rear and front, and controls. */
+export const SCULPTED_RECEIVERS: ReadonlySet<LiveEquippedWeapon> = new Set<LiveEquippedWeapon>(['mp9', 'mac10', 'mag7', 'nova']);
+/**
+ * One mesh, in the same metal as the fittings, so a carried weapon merges the two into one draw. Its sides stay where the
+ * old blocks had them: the pins, slots and ports in `addLongGunDetail` sit on them.
+ */
+export function buildReceiver({ id, scene, getMat }: Omit<Ctx, 'add'>, weapon: LiveEquippedWeapon): Mesh {
+  const [part] = sculptParts(`receiver:${weapon}`, (put) => put('rec', sculptReceiver(weapon), METAL));
+  return buildBaked(part.baked, `${id}-rec`, scene, getMat(METAL));
+}
+function sculptReceiver(weapon: LiveEquippedWeapon): Sculpt {
+  const s = new Sculpt(), M = (hex: string, shade = 1) => metal(hex, shade);
+  type Outline = readonly (readonly [z: number, y: number])[];
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, hex: string, shade = 1, rot: Vec = [0, 0, 0], bevel = 0.0012) => s.box([x, y, z], [w, h, d], { bevel: Math.min(bevel, Math.min(w, h, d) * 0.4), rot, tint: M(hex, shade) });
+  const both = (f: (side: number) => void) => { f(-1); f(1); };
+  const half = (outline: Outline, width: number, hex: string, bevel: number, taper?: (z: number, y: number) => number) => s.plate(outline, width, { bevel, tint: M(hex), taper });
+  /** Rounds the top over from `from`, losing `amount` of its width by `to`. */
+  const crown = (from: number, to: number, amount: number) => (_z: number, y: number) => 1 - amount * smooth01((y - from) / (to - from));
+  const screw = (at: Vec, axis: Vec, r = 0.0034, hex = '#6d7780') => {
+    s.lathe(at, axis, [[r, -0.0010], [r, 0.0010], [r * 0.72, 0.0016], [r * 0.2, 0.0016]], { segs: 10, tint: M(hex) });
+    const along = 0.0018;
+    s.box([at[0] + axis[0] * along, at[1] + axis[1] * along, at[2] + axis[2] * along], axis[0] ? [0.0006, r * 1.3, 0.0008] : axis[1] ? [r * 1.3, 0.0006, 0.0008] : [r * 1.3, 0.0008, 0.0006], { bevel: 0.0002, tint: M('#12161a') });
+  };
+  /** A lever on a round boss, on the left or right of the body. */
+  const lever = (x: number, y: number, z: number, length: number, tilt: number, hex = '#59636b') => {
+    const side = Math.sign(x);
+    s.lathe([x, y, z], [side, 0, 0], [[0.0058, -0.0008], [0.0058, 0.0024], [0.0044, 0.0034]], { segs: 12, tint: M(hex) });
+    s.plate([[0, -0.0030], [length, -0.0024], [length + 0.0030, 0], [length, 0.0026], [0, 0.0032]], 0.0032, { at: [x + side * 0.0026, y, z], rot: [tilt, 0, 0], bevel: 0.0008, tint: M(hex, 1.08) });
+  };
+  /** Grooves moulded or pressed along a side. */
+  const groove = (x: number, y: number, z: number, d: number, h = 0.0022, hex = '#14181c') => both((side) => box(side * x, y, z, 0.0012, h, d, hex, 1, [0, 0, 0], 0.0004));
+  /** A knurled ring where the barrel leaves the body. */
+  const barrelNut = (y: number, z: number, r: number, hex: string, teeth: number) => {
+    s.lathe([0, y, z], [0, 0, 1], [[r * 0.94, -0.004], [r, -0.001], [r, 0.0095], [r * 0.88, 0.0125], [r * 0.74, 0.0150]], { segs: 20, tint: M(hex) });
+    for (let i = 0; i < teeth; i++) { const a = ((i + 0.5) / teeth) * Math.PI * 2; s.box([Math.cos(a) * r, y + Math.sin(a) * r, z + 0.0042], [0.0024, 0.0036, 0.0086], { bevel: 0.0005, rot: [0, 0, a], tint: M('#1a1f23') }); }
+  };
+  const sling = (z: number, y: number, x = 0, r = 0.0085) => s.tube(Array.from({ length: 9 }, (_, i) => { const a = -0.3 + (i / 8) * (Math.PI + 0.6); return [x, y - Math.sin(a) * r * 1.5, z + Math.cos(a) * r] as Vec; }), 0.0018, { segs: 6, tint: M('#717b84') });
+
+  if (weapon === 'mp9') {
+    const upper = '#343c43', lower = '#262c31';
+    half([[-0.094, 0.0215], [-0.101, 0.0300], [-0.099, 0.0470], [-0.086, 0.0590], [0.148, 0.0590], [0.168, 0.0520], [0.1795, 0.0400], [0.1795, 0.0215]], 0.0468, upper, 0.0045, crown(0.047, 0.059, 0.24));
+    half([[-0.095, 0.0200], [0.1745, 0.0200], [0.1790, 0.0120], [0.1720, 0.0000], [0.1600, -0.0058], [0.1180, -0.0085], [0.0680, -0.0085], [0.0600, -0.0095], [-0.0400, -0.0095], [-0.0820, -0.0095], [-0.0980, 0.0040]], 0.0450, lower, 0.0045);
+    groove(0.0227, 0.0207, 0.038, 0.262);
+    // Moulded flutes forward, a raised panel behind the port
+    for (let i = 0; i < 4; i++) both((side) => box(side * 0.0229, 0.0345 + i * 0.0048, 0.146, 0.0014, 0.0020, 0.046, '#15191c', 1, [0, 0, 0], 0.0004));
+    both((side) => s.plate([[-0.078, 0.0285], [-0.028, 0.0285], [-0.020, 0.0365], [-0.028, 0.0430], [-0.080, 0.0430], [-0.086, 0.0360]], 0.0016, { at: [side * 0.0236, 0, 0], bevel: 0.0005, tint: M(upper, 1.14) }));
+    // Rear: cap, bolt end, screws and the hinge of the folded stock
+    box(0, 0.0345, -0.1010, 0.0400, 0.0430, 0.0080, '#1d2226', 1, [0, 0, 0], 0.0024);
+    s.lathe([0, 0.0400, -0.1045], [0, 0, -1], [[0.0108, 0], [0.0118, 0.0010], [0.0118, 0.0034], [0.0092, 0.0046], [0.0046, 0.0046], [0.0040, 0.0030]], { segs: 18, tint: M('#59636b') });
+    for (const x of [-0.0150, 0.0150]) screw([x, 0.0205, -0.1050], [0, 0, -1], 0.0028);
+    s.lathe([-0.0245, -0.0010, -0.0960], [0, 1, 0], [[0.0058, 0], [0.0066, 0.0020], [0.0066, 0.0430], [0.0058, 0.0450]], { segs: 12, tint: M('#2b3237') });
+    // The stock lies folded along the left side.
+    for (const y of [0.0060, 0.0345]) s.tube([[-0.0245, y, -0.094], [-0.0285, y, -0.082], [-0.0285, y, 0.010], [-0.0285, y, 0.034]], 0.0030, { segs: 8, tint: M('#4a535b') });
+    s.plate([[0.028, 0.0020], [0.037, -0.0010], [0.041, 0.0060], [0.040, 0.0360], [0.035, 0.0400], [0.028, 0.0380]], 0.0072, { at: [-0.0290, 0, 0], bevel: 0.0018, tint: M('#15191c') });
+    // Foregrip, with finger grooves
+    s.plate([[0.1600, -0.002], [0.1585, -0.0240], [0.1630, -0.0360], [0.1580, -0.0480], [0.1625, -0.0600], [0.1575, -0.0720], [0.1605, -0.0850], [0.1560, -0.0970], [0.1500, -0.1015], [0.1300, -0.1015], [0.1235, -0.0950], [0.1200, -0.0500], [0.1215, -0.002]], 0.0335, { bevel: 0.0080, tint: M(lower) });
+    both((side) => { for (let i = 0; i < 6; i++) box(side * 0.0166, -0.0300 - i * 0.0098, 0.1400, 0.0012, 0.0026, 0.0230, '#14181c', 1, [0, 0, 0], 0.0004); });
+    barrelNut(0.035, 0.1795, 0.0178, '#3a424a', 10);
+    // Iron sights, controls
+    both((side) => box(side * 0.0086, 0.0750, -0.0820, 0.0040, 0.0110, 0.0110, '#1b2024'));
+    box(0, 0.0655, 0.1600, 0.0090, 0.0120, 0.0110, '#1b2024'); both((side) => box(side * 0.0072, 0.0690, 0.1600, 0.0020, 0.0130, 0.0100, '#23292e'));
+    lever(-0.0226, 0.0060, -0.0560, 0.0170, 0.35); lever(0.0226, 0.0060, -0.0560, 0.0170, 0.35);
+    box(-0.0230, -0.0030, 0.0040, 0.0034, 0.0080, 0.0130, '#59636b');
+    for (const z of [-0.0850, 0.1640]) both((side) => screw([side * 0.0224, 0.0060, z], [side, 0, 0], 0.0030));
+  } else if (weapon === 'mac10') {
+    const upper = '#3d464d', lower = '#2c3339';
+    // Pressed steel: an upper shell folded over a narrower lower one
+    half([[-0.1060, 0.0230], [-0.1085, 0.0300], [-0.1085, 0.0540], [-0.1020, 0.0610], [0.1410, 0.0610], [0.1490, 0.0550], [0.1500, 0.0300], [0.1490, 0.0230]], 0.0484, upper, 0.0064);
+    half([[-0.1030, 0.0240], [0.1460, 0.0240], [0.1465, 0.0060], [0.1380, -0.0060], [0.0700, -0.0115], [-0.0880, -0.0115], [-0.1010, -0.0030]], 0.0468, lower, 0.0050);
+    // The rolled edge and its spot welds
+    both((side) => {
+      s.tube([[side * 0.0236, 0.0226, -0.100], [side * 0.0240, 0.0226, 0.020], [side * 0.0236, 0.0226, 0.143]], 0.0016, { segs: 7, tint: M(upper, 0.78) });
+      for (let i = 0; i < 7; i++) s.lathe([side * 0.0232, 0.0165, -0.086 + i * 0.0360], [side, 0, 0], [[0.0026, -0.0006], [0.0022, 0.0006], [0.0006, 0.0009]], { segs: 8, tint: M(lower, 1.22) });
+      // Pressed stiffening ribs: a frame behind the port and two bars before it
+      for (const y of [0.0310, 0.0500]) box(side * 0.0244, y, -0.0560, 0.0018, 0.0030, 0.0640, upper, 1.16, [0, 0, 0], 0.0007);
+      for (const z of [-0.0870, -0.0250]) box(side * 0.0244, 0.0405, z, 0.0018, 0.0190, 0.0030, upper, 1.16, [0, 0, 0], 0.0007);
+      for (let i = 0; i < 5; i++) box(side * 0.0243, 0.0410, 0.0720 + i * 0.0150, 0.0016, 0.0170, 0.0062, '#101417', 1, [0.25, 0, 0], 0.0005);
+    });
+    // Rear plate, its dimple and the wire stock
+    box(0, 0.0245, -0.1090, 0.0430, 0.0640, 0.0042, '#20262b', 1, [0, 0, 0], 0.0014);
+    s.lathe([0, 0.0380, -0.1108], [0, 0, -1], [[0.0095, 0], [0.0095, 0.0014], [0.0070, 0.0020], [0.0056, 0.0008]], { segs: 16, tint: M('#4a535b') });
+    for (const [x, y] of [[-0.016, 0.0500], [0.016, 0.0500], [-0.016, 0.0020], [0.016, 0.0020]] as const) screw([x, y, -0.1108], [0, 0, -1], 0.0024);
+    both((side) => s.lathe([side * 0.0185, 0.0110, -0.1090], [0, 0, -1], [[0.0052, 0], [0.0052, 0.0070], [0.0042, 0.0082]], { segs: 10, tint: M('#59636b') }));
+    s.tube([[-0.0185, 0.0110, -0.112], [-0.0185, 0.0105, -0.134], [-0.0185, 0.0020, -0.1430], [-0.0185, -0.0340, -0.1460], [-0.0130, -0.0400, -0.1465], [0.0130, -0.0400, -0.1465], [0.0185, -0.0340, -0.1460], [0.0185, 0.0020, -0.1430], [0.0185, 0.0105, -0.134], [0.0185, 0.0110, -0.112]], 0.0031, { segs: 8, tint: M('#6d7780') });
+    box(0, 0.0225, 0.1500, 0.0420, 0.0560, 0.0040, '#252b30', 1, [0, 0, 0], 0.0014);
+    barrelNut(0.030, 0.1520, 0.0182, '#4a535b', 12);
+    // Plate sights and controls
+    box(0, 0.0700, -0.0980, 0.0240, 0.0190, 0.0030, '#23292e'); s.lathe([0, 0.0740, -0.0990], [0, 0, -1], [[0.0034, -0.0016], [0.0034, 0.0012], [0.0012, 0.0012]], { segs: 10, tint: M('#0f1315') });
+    box(0, 0.0680, 0.1380, 0.0034, 0.0150, 0.0080, '#23292e'); both((side) => box(side * 0.0080, 0.0660, 0.1380, 0.0022, 0.0130, 0.0080, '#23292e'));
+    lever(-0.0236, 0.0030, 0.0240, 0.0150, -0.30); box(-0.0240, -0.0050, -0.0250, 0.0034, 0.0070, 0.0120, '#59636b');
+    sling(-0.1060, -0.0020, -0.0245, 0.0070);
+  } else if (weapon === 'mag7') {
+    const upper = '#313940', lower = '#252b30';
+    half([[-0.1240, 0.0315], [-0.1310, 0.0420], [-0.1290, 0.0600], [-0.1180, 0.0720], [-0.1000, 0.0765], [0.1480, 0.0765], [0.1840, 0.0715], [0.2050, 0.0640], [0.2120, 0.0520], [0.2110, 0.0390], [0.1980, 0.0315]], 0.0520, upper, 0.0060, crown(0.058, 0.0765, 0.30));
+    half([[-0.1230, 0.0300], [0.1640, 0.0300], [0.1640, 0.0080], [0.1560, -0.0030], [0.1380, -0.0105], [0.0900, -0.0155], [-0.0500, -0.0155], [-0.1080, -0.0155], [-0.1240, -0.0020]], 0.0502, lower, 0.0055);
+    groove(0.0252, 0.0307, 0.018, 0.278);
+    // A cooling shroud over the barrel, clear of the pump
+    s.plate([[0.2050, 0.0580], [0.3060, 0.0580], [0.3100, 0.0620], [0.3060, 0.0665], [0.2050, 0.0665]], 0.0270, { bevel: 0.0028, tint: M('#2b3237') });
+    for (let i = 0; i < 6; i++) { box(0, 0.0667, 0.2190 + i * 0.0145, 0.0130, 0.0016, 0.0080, '#0f1315'); both((side) => box(side * 0.0136, 0.0622, 0.2190 + i * 0.0145, 0.0014, 0.0044, 0.0080, '#0f1315')); }
+    // Cheek panels and the rubber butt
+    both((side) => {
+      s.plate([[-0.1080, 0.0365], [-0.0300, 0.0365], [-0.0200, 0.0455], [-0.0300, 0.0545], [-0.1060, 0.0545], [-0.1140, 0.0455]], 0.0020, { at: [side * 0.0262, 0, 0], bevel: 0.0007, tint: M(lower, 0.92) });
+      for (let i = 0; i < 4; i++) box(side * 0.0274, 0.0400 + i * 0.0038, -0.0680, 0.0010, 0.0016, 0.0600, upper, 1.15, [0, 0, 0], 0.0004);
+      box(side * 0.0252, 0.0020, 0.1080, 0.0014, 0.0120, 0.0700, upper, 0.82, [0, 0, 0], 0.0005);
+      for (let i = 0; i < 5; i++) box(side * 0.0262, 0.0500, 0.1300 + i * 0.0130, 0.0016, 0.0160, 0.0060, '#101417', 1, [0.35, 0, 0], 0.0005);
+    });
+    s.plate([[-0.1400, -0.0060], [-0.1270, -0.0120], [-0.1230, 0.0000], [-0.1230, 0.0660], [-0.1290, 0.0690], [-0.1390, 0.0600], [-0.1420, 0.0300]], 0.0440, { bevel: 0.0060, tint: M('#181c20') });
+    for (let i = 0; i < 6; i++) box(0, 0.0040 + i * 0.0098, -0.1408, 0.0330, 0.0036, 0.0024, '#0d1012', 1, [0, 0, 0], 0.0006);
+    sling(-0.1180, -0.0160, 0, 0.0075);
+    barrelNut(0.045, 0.2110, 0.0215, '#3a424a', 12);
+    lever(-0.0254, 0.0090, -0.0600, 0.0190, 0.30); box(-0.0258, -0.0070, -0.0180, 0.0036, 0.0080, 0.0140, '#59636b'); lever(-0.0262, 0.0400, 0.0740, 0.0240, 0.05, '#4a535b');
+    for (const z of [-0.1060, 0.1440]) both((side) => screw([side * 0.0252, 0.0180, z], [side, 0, 0], 0.0034));
+    box(0, 0.0850, -0.0880, 0.0230, 0.0100, 0.0110, '#1b2024'); both((side) => box(side * 0.0086, 0.0910, -0.0880, 0.0050, 0.0080, 0.0100, '#1b2024'));
+  } else {
+    // A pump gun's body is one forging, rounded over the top and swept into the wrist.
+    const body = '#2f363c';
+    half([[-0.1580, -0.0040], [-0.1800, 0.0120], [-0.1900, 0.0320], [-0.1860, 0.0510], [-0.1720, 0.0640], [-0.1480, 0.0705], [-0.0900, 0.0725], [0.1480, 0.0725], [0.1740, 0.0680], [0.1880, 0.0580], [0.1905, 0.0300], [0.1895, 0.0060], [0.1780, -0.0040], [0.1400, -0.0088], [0.0500, -0.0115], [-0.0900, -0.0115], [-0.1350, -0.0100]], 0.0506, body, 0.0078, (z, y) => (1 - 0.34 * smooth01((y - 0.054) / 0.0185)) * (1 - 0.12 * smooth01((-z - 0.130) / 0.060)));
+    // Machined flats and lines
+    groove(0.0250, 0.0330, -0.010, 0.300, 0.0016);
+    both((side) => {
+      s.plate([[-0.1200, 0.0385], [-0.0420, 0.0385], [-0.0320, 0.0440], [-0.0420, 0.0495], [-0.1180, 0.0495], [-0.1270, 0.0440]], 0.0014, { at: [side * 0.0254, 0, 0], bevel: 0.0005, tint: M(body, 1.16) });
+      s.plate([[-0.1160, 0.0020], [0.0560, 0.0020], [0.0480, -0.0090], [-0.1060, -0.0090]], 0.0012, { at: [side * 0.0250, 0, 0], bevel: 0.0005, tint: M(body, 0.74) });
+      for (let i = 0; i < 4; i++) box(side * 0.0253, 0.0200, 0.1200 + i * 0.0130, 0.0014, 0.0150, 0.0056, '#14181c', 1, [0.35, 0, 0], 0.0004);
+      screw([side * 0.0252, -0.0030, -0.0880], [side, 0, 0], 0.0032); screw([side * 0.0252, -0.0030, 0.0280], [side, 0, 0], 0.0032);
+    });
+    // Loading gate and lifter, cross-bolt safety, slide release
+    box(0, -0.0108, 0.1010, 0.0330, 0.0030, 0.0860, '#0f1315'); box(0, -0.0118, 0.1030, 0.0260, 0.0026, 0.0720, '#848e96', 1, [0.03, 0, 0]);
+    s.lathe([-0.0300, 0.0020, -0.1040], [1, 0, 0], [[0.0040, 0], [0.0048, 0.0016], [0.0048, 0.0584], [0.0040, 0.0600]], { segs: 12, tint: M('#717b84') });
+    s.lathe([-0.0312, 0.0020, -0.1040], [1, 0, 0], [[0.0032, 0], [0.0034, 0.0012]], { segs: 10, tint: M('#b3402f') });
+    box(-0.0262, -0.0050, 0.0440, 0.0036, 0.0070, 0.0150, '#59636b', 1, [0.2, 0, 0]);
+    // Collars where the barrel and the tube enter, and the ventilated rib
+    barrelNut(0.042, 0.1890, 0.0182, '#3a424a', 10);
+    s.lathe([0, 0.014, 0.1870], [0, 0, 1], [[0.0170, 0], [0.0178, 0.0020], [0.0178, 0.0120], [0.0160, 0.0150]], { segs: 18, tint: M('#3a424a') });
+    box(0, 0.0600, 0.3500, 0.0086, 0.0030, 0.3300, '#262c31', 1, [0, 0, 0], 0.0008);
+    for (let i = 0; i < 9; i++) box(0, 0.0574, 0.2000 + i * 0.0375, 0.0056, 0.0044, 0.0100, '#262c31');
+    box(0, 0.0745, -0.1200, 0.0110, 0.0060, 0.0240, '#1b2024'); for (let i = 0; i < 5; i++) box(0, 0.0728, -0.0880 + i * 0.0440, 0.0120, 0.0012, 0.0300, body, 0.80, [0, 0, 0], 0.0004);
+  }
+  return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,13 +492,20 @@ export const stockShape = (h: number, d: number, neck: number) => (p: Vec): Vec 
   return [p[0] * (1 - 0.10 * t), h / 2 - (h / 2 - p[1]) * scale, p[2]];
 };
 
-/** Fittings no long gun should lack: trigger, pins, sling points, magazine ribs, rails, vents and a worked muzzle. */
-export function addLongGunDetail({ id, scene, getMat, add }: Ctx, weapon: LiveEquippedWeapon, muzzle?: { y: number; z: number; radius: number }): void {
+/** How far back the bolt, pump or charging handle of a long gun is drawn. */
+export const ACTION_TRAVEL: Partial<Record<LiveEquippedWeapon, number>> = { ak47: .072, rifle: .072, budget_t: .072, sniper: .078, scout: .070, nova: .062, mag7: .050, smg: .060, mp9: .050, mac10: .050, tec9: .050 };
+/**
+ * Fittings no long gun should lack: trigger, pins, sling points, magazine ribs, rails, vents and a worked muzzle.
+ * With `moving`, the bolt, pump or charging handle is a piece of its own, so a hand can work it. A carried weapon keeps
+ * it in the one mesh, where it costs no draw.
+ */
+export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: { y: number; z: number; radius: number }, moving = false): void {
   const ak = weapon === 'ak47' || weapon === 'rifle' || weapon === 'budget_t', m4 = weapon === 'm4a1_s' || weapon === 'budget_ct';
   const awp = weapon === 'sniper', scout = weapon === 'scout', nova = weapon === 'nova', mag7 = weapon === 'mag7', negev = weapon === 'negev';
   const smg = weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10', tec = weapon === 'tec9';
   if (!(ak || m4 || awp || scout || nova || mag7 || negev || smg || tec)) return;
-  const s = new Sculpt(), M = (hex: string, shade = 1) => metal(hex, shade);
+  addParts(ctx, sculptParts(`long:${weapon}:${moving}:${muzzle && [muzzle.y, muzzle.z, muzzle.radius]}`, (put) => {
+  const s = new Sculpt(), M = (hex: string, shade = 1) => metal(hex, shade), act = moving ? new Sculpt() : s;
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, hex: string, shade = 1, rot: Vec = [0, 0, 0], bevel = 0.0012) => s.box([x, y, z], [w, h, d], { bevel: Math.min(bevel, Math.min(w, h, d) * 0.4), rot, tint: M(hex, shade) });
   const both = (f: (side: number) => void) => { f(-1); f(1); };
   const pin = (x: number, y: number, z: number, r = 0.0030, hex = '#6d7780') => s.lathe([x, y, z], [Math.sign(x), 0, 0], [[r, -0.001], [r, 0.0012], [r * 0.65, 0.0020], [r * 0.3, 0.0014]], { segs: 9, tint: M(hex) });
@@ -368,8 +530,8 @@ export function addLongGunDetail({ id, scene, getMat, add }: Ctx, weapon: LiveEq
     // Selector lever, charging handle and bolt
     s.plate([[-0.058, -0.0045], [0.030, -0.0065], [0.046, 0.0020], [0.030, 0.0065], [-0.050, 0.0050], [-0.066, 0.0005]], 0.0030, { at: [0.0282, 0.030, -0.048], bevel: 0.0009, tint: M('#4a535b') });
     box(0.0300, 0.030, -0.106, 0.0070, 0.0070, 0.0090, '#59636b');
-    s.lathe([0.026, 0.046, 0.072], [1, 0, 0], [[0.0046, 0], [0.0046, 0.0120], [0.0058, 0.0150], [0.0052, 0.0240], [0.0030, 0.0265]], { segs: 12, tint: M('#8a949c') });
-    box(0.0245, 0.046, 0.040, 0.0050, 0.0130, 0.072, '#9aa4ac');
+    act.lathe([0.026, 0.046, 0.072], [1, 0, 0], [[0.0046, 0], [0.0046, 0.0120], [0.0058, 0.0150], [0.0052, 0.0240], [0.0030, 0.0265]], { segs: 12, tint: M('#8a949c') });
+    act.box([0.0245, 0.046, 0.040], [0.0050, 0.0130, 0.072], { bevel: 0.0012, tint: M('#9aa4ac') });
     for (let i = 0; i < 7; i++) s.tube(Array.from({ length: 9 }, (_, j) => { const q = (j / 8 - 0.5) * 2.1; return [Math.sin(q) * 0.0236, 0.054 + Math.cos(q) * 0.0236, -0.110 + i * 0.036] as Vec; }), [0.0012, 0.0016, 0.0020, 0.0020, 0.0020, 0.0020, 0.0020, 0.0016, 0.0012].map((r) => [0.0034, r] as const), { segs: 6, up: [0, 1, 0], tint: M('#3a424a') });
     for (const z of [0.150, 0.340]) s.lathe([0, 0.060, z], [0, 0, 1], [[0.0185, 0], [0.0195, 0.003], [0.0195, 0.010], [0.0185, 0.013]], { segs: 16, tint: M('#2a3036') });
     sling(0.372, 0.012); sling(-0.330, -0.034);
@@ -412,8 +574,8 @@ export function addLongGunDetail({ id, scene, getMat, add }: Ctx, weapon: LiveEq
       box(x, 0.052, 0.010, 0.0018, 0.0024, 0.300, '#10140f');
     });
     const bx = awp ? 0.032 : 0.028, by = awp ? 0.042 : 0.036, bz = awp ? -0.040 : -0.030;
-    s.lathe([bx * 0.6, by, bz], [1, -0.55, 0], [[0.0042, 0], [0.0040, 0.0320], [0.0090, 0.0390], [0.0105, 0.0470], [0.0085, 0.0550], [0.0030, 0.0580]], { segs: 14, tint: M('#a0aab2') });
-    s.lathe([0, by + 0.008, bz - 0.080], [0, 0, 1], [[0.0110, 0], [0.0120, 0.003], [0.0120, 0.150], [0.0105, 0.153]], { segs: 14, tint: M('#8f99a1') });
+    act.lathe([bx * 0.6, by, bz], [1, -0.55, 0], [[0.0042, 0], [0.0040, 0.0320], [0.0090, 0.0390], [0.0105, 0.0470], [0.0085, 0.0550], [0.0030, 0.0580]], { segs: 14, tint: M('#a0aab2') });
+    act.lathe([0, by + 0.008, bz - 0.080], [0, 0, 1], [[0.0110, 0], [0.0120, 0.003], [0.0120, 0.150], [0.0105, 0.153]], { segs: 14, tint: M('#8f99a1') });
     const sy = awp ? 0.11 : 0.095, r = awp ? 0.0225 : 0.0195;
     for (const z of [-0.030, 0.105]) { s.lathe([0, sy, z], [0, 0, 1], [[r, 0], [r + 0.0034, 0.0020], [r + 0.0034, 0.0180], [r, 0.0200]], { segs: 18, tint: M('#23292e') }); box(0, sy - r - 0.006, z + 0.010, 0.0220, 0.0160, 0.0180, '#2b3237'); both((side) => { pin(side * (r + 0.0034), sy, z + 0.010, 0.0030); }); }
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; s.box([Math.cos(a) * 0.0112, sy + (awp ? 0.028 : 0.026), 0.040 + Math.sin(a) * 0.0112], [0.0022, 0.0130, 0.0032], { bevel: 0.0005, rot: [0, -a, 0], tint: M('#4a535b') }); }
@@ -426,12 +588,12 @@ export function addLongGunDetail({ id, scene, getMat, add }: Ctx, weapon: LiveEq
     sling(awp ? 0.300 : 0.250, awp ? -0.014 : -0.012); sling(awp ? -0.400 : -0.150, awp ? -0.046 : -0.012);
   } else if (nova || mag7) {
     const pz = nova ? 0.28 : 0.22, pr = nova ? 0.0222 : 0.0212, len = nova ? 0.14 : 0.10;
-    for (let i = 0; i < Math.round(len / 0.0115); i++) s.lathe([0, 0.015, pz - len / 2 + 0.006 + i * 0.0115], [0, 0, 1], [[pr, 0], [pr + 0.0016, 0.0016], [pr + 0.0016, 0.0056], [pr, 0.0072]], { segs: 16, tint: M('#1e2428') });
+    for (let i = 0; i < Math.round(len / 0.0115); i++) act.lathe([0, 0.015, pz - len / 2 + 0.006 + i * 0.0115], [0, 0, 1], [[pr, 0], [pr + 0.0016, 0.0016], [pr + 0.0016, 0.0056], [pr, 0.0072]], { segs: 16, tint: M('#1e2428') });
     both((side) => {
       for (const z of [-0.120, -0.040, 0.090]) pin(side * 0.0256, 0.012, z, 0.0034);
       box(side * 0.0254, 0.052, 0.030, 0.0016, 0.0016, 0.260, '#0f1315');
     });
-    box(0.0256, 0.044, 0.020, 0.0020, 0.0230, 0.072, '#0f1315'); box(0.0252, 0.044, 0.018, 0.0016, 0.0180, 0.058, '#99a3ab');
+    box(0.0256, 0.044, 0.020, 0.0020, 0.0230, 0.072, '#0f1315'); box(0.0262, 0.044, 0.018, 0.0018, 0.0180, 0.058, '#99a3ab');
     box(0.0300, 0.036, 0.052, 0.0110, 0.0080, 0.0120, '#8a949c');
     s.lathe([0, nova ? 0.060 : 0.066, nova ? 0.520 : 0.318], [0, 1, 0], [[0.0034, -0.004], [0.0034, 0.004], [0.0026, 0.0070]], { segs: 10, tint: M('#d0b070') });
     if (nova) { s.lathe([0, 0.014, 0.350], [0, 0, 1], [[0.0130, 0], [0.0130, 0.130], [0.0150, 0.134], [0.0150, 0.146], [0.0110, 0.150]], { segs: 16, tint: M('#2b3237') }); box(0, 0.030, 0.480, 0.0180, 0.042, 0.0120, '#23292e'); box(0, 0.010, -0.3725, 0.0440, 0.096, 0.0080, '#15191c'); sling(0.500, 0.004); for (let i = 0; i < 5; i++) both((side) => box(side * 0.0226, -0.002 + i * 0.010, -0.270, 0.0012, 0.0026, 0.090, '#101417')); }
@@ -452,18 +614,20 @@ export function addLongGunDetail({ id, scene, getMat, add }: Ctx, weapon: LiveEq
       const x = side * (weapon === 'smg' ? 0.0252 : weapon === 'mp9' ? 0.0232 : weapon === 'mac10' ? 0.0242 : 0.0232);
       for (const z of weapon === 'smg' ? [-0.080, 0.020, 0.180] : [-0.060, 0.010, 0.110]) pin(x, 0.012, z, 0.0030);
       box(x, 0.044, 0.020, 0.0016, 0.0018, weapon === 'smg' ? 0.300 : 0.190, '#0f1315');
-      for (let i = 0; i < 5; i++) box(x, 0.026, (weapon === 'smg' ? 0.110 : 0.050) + i * 0.0150, 0.0018, 0.0180, 0.0080, '#101417', 1, [0.25, 0, 0]);
+      if (!SCULPTED_RECEIVERS.has(weapon)) for (let i = 0; i < 5; i++) box(x, 0.026, (weapon === 'smg' ? 0.110 : 0.050) + i * 0.0150, 0.0018, 0.0180, 0.0080, '#101417', 1, [0.25, 0, 0]);
     });
     const px = weapon === 'smg' ? 0.0256 : 0.0240;
-    box(px, 0.040, 0.030, 0.0020, 0.0190, 0.048, '#0f1315'); box(px - 0.0004, 0.040, 0.028, 0.0016, 0.0140, 0.036, '#8d979f');
-    s.lathe([0, weapon === 'mac10' ? 0.0600 : 0.0600, weapon === 'mac10' ? 0.020 : 0.150], [0, 1, 0], [[0.0050, 0], [0.0050, 0.010], [0.0066, 0.012], [0.0066, 0.018], [0.0040, 0.020]], { segs: 12, tint: M('#59636b') });
+    box(px, 0.040, 0.030, 0.0020, 0.0190, 0.048, '#0f1315'); box(px + 0.0004, 0.040, 0.028, 0.0018, 0.0140, 0.036, '#8d979f');
+    act.lathe([0, weapon === 'mac10' ? 0.0600 : 0.0600, weapon === 'mac10' ? 0.020 : 0.150], [0, 1, 0], [[0.0050, 0], [0.0050, 0.010], [0.0066, 0.012], [0.0066, 0.018], [0.0040, 0.020]], { segs: 12, tint: M('#59636b') });
     if (weapon === 'smg') { for (let i = 0; i < 4; i++) for (const a of [0.5, 2.6, 3.7, 5.8]) s.box([Math.cos(a) * 0.0172, 0.03 + Math.sin(a) * 0.0172, 0.240 + i * 0.026], [0.0026, 0.0080, 0.0140], { bevel: 0.0005, rot: [0, 0, a], tint: M('#0f1315') }); box(0, 0.015, -0.2560, 0.0340, 0.070, 0.0070, '#15191c'); }
     if (tec) { for (let i = 0; i < 5; i++) for (const a of [0.4, 1.6, 2.7, 3.9, 5.1]) s.lathe([Math.cos(a) * 0.0182, 0.036 + Math.sin(a) * 0.0182, 0.134 + i * 0.024], [Math.cos(a), Math.sin(a), 0], [[0.0052, 0], [0.0052, 0.0014]], { segs: 8, tint: M('#0f1315') }); }
     if (weapon === 'mac10') s.tube(Array.from({ length: 8 }, (_, i) => [Math.sin(i * 0.45) * 0.004, 0.018 - i * 0.012, 0.150 + Math.sin(i * 0.4) * 0.010] as Vec), [[0.010, 0.0020], [0.010, 0.0020], [0.010, 0.0020], [0.011, 0.0020], [0.011, 0.0020], [0.010, 0.0020], [0.009, 0.0020], [0.007, 0.0020]], { segs: 8, tint: M('#4a4436') });
   }
   // The bore, in this mesh so it costs no draw of its own.
   if (muzzle) s.lathe([0, muzzle.y, muzzle.z - 0.0012], [0, 0, 1], [[muzzle.radius, 0], [muzzle.radius, 0.0018], [muzzle.radius * 0.3, 0.0019]], { segs: 16, tint: M('#0c1114') });
-  add(s.build(`${id}-hardware`, scene, getMat(METAL)), 0, 0, 0);
-  const magazine = buildWeaponMagazine({ id, scene, getMat }, weapon);
-  if (magazine) add(magazine, 0, 0, 0);
+  put('hardware', s, METAL);
+  if (moving && ACTION_TRAVEL[weapon] !== undefined) put('action', act, METAL);
+  }));
+  const magazine = buildWeaponMagazine(ctx, weapon);
+  if (magazine) ctx.add(magazine, 0, 0, 0);
 }

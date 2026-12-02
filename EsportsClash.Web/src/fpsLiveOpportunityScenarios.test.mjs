@@ -14,13 +14,37 @@ function context(){
 test('utility pressure alone cannot justify a CT full rotation',()=>{
   const ctx=context();ctx.assessment.A={...empty(),strength:1.4,identified:1};
   const result=evaluateLiveTacticalOpportunities(ctx);
-  assert.equal(result.candidates.find(c=>c.id==='rotate:A').eligible,false);
+  assert.ok(result.candidates.find(c=>c.id==='rotate:A').score<result.selected.score);
   assert.notEqual(result.selected.kind,'rotate');
   ctx.observedBombSite='B';
   const knownDevice=evaluateLiveTacticalOpportunities(ctx);
-  assert.equal(knownDevice.candidates.find(c=>c.id==='reinforce:A').eligible,false);
-  assert.equal(knownDevice.candidates.find(c=>c.id==='rotate:A').eligible,false);
+  assert.ok(knownDevice.candidates.find(c=>c.id==='reinforce:A').score<knownDevice.selected.score);
+  assert.ok(knownDevice.candidates.find(c=>c.id==='rotate:A').score<knownDevice.selected.score);
   assert.equal(knownDevice.selected.site,'B');
+});
+
+test('a directionally supported CT move toward A gives the T carrier a B pivot while there is time to plant',()=>{
+  const ctx={...context(),attacking:true,alive:1,enemies:3,current:{id:'continue:A',active:true,age:6,participantsAvailable:true}};
+  for(const site of ctx.sites) Object.assign(site,{ready:0,utility:0,carrierSeconds:7});
+  const quiet=evaluateLiveTacticalOpportunities(ctx);
+  assert.equal(quiet.selected.id,'continue:A');
+  const read={area:'A',fromArea:'Mid',fromLane:'Window',lane:'A short',confidence:.76,arrivalSeconds:1.5,
+    point:{x:-14,z:15},fromPoint:{x:0,z:18}};
+  const forecast={rotations:[read],area:{A:0,B:0,Mid:0},signal:{A:0,B:0,Mid:0}};
+  const pivot=evaluateLiveTacticalOpportunities({...ctx,forecast});
+  assert.equal(pivot.selected.id,'rotate:B');
+  assert.match(pivot.selected.reason,/last seen Window; possible move toward A/i);
+  const late=evaluateLiveTacticalOpportunities({...ctx,remaining:10,forecast});
+  assert.equal(late.candidates.find(c=>c.id==='rotate:B').eligible,false);
+});
+
+test('a CT crossing check scores the report independently of the opening site prior',()=>{
+  const read={area:'Mid',fromArea:'A',fromLane:'A balcony',lane:'Canal',confidence:.5,arrivalSeconds:3,
+    point:{x:0,z:4},fromPoint:{x:-13,z:4}};
+  const id='probe:crossing:Mid:B';
+  const ctx={...context(),alive:3,enemies:1,crossings:[{id,site:'B',read,travelSeconds:4,coverageGap:.8,supported:true}]};
+  const score=priorSite=>evaluateLiveTacticalOpportunities({...ctx,priorSite}).candidates.find(candidate=>candidate.id===id).score;
+  assert.equal(score('A'),score('B'));
 });
 
 test('a 2v4 retake with little slack competes against saving',()=>{
@@ -59,7 +83,8 @@ test('travel infeasibility rejects an attractive alternate site and preserves a 
 test('all remaining attackers located on a site permit a collapse below three sightings',()=>{
   const ctx={...context(),alive:4,enemies:2};
   ctx.assessment.A={...empty(),strength:1.5,identified:2,confirmed:2};
-  assert.equal(evaluateLiveTacticalOpportunities(ctx).candidates.find(c=>c.id==='rotate:A').eligible,false);
+  const unlocated=evaluateLiveTacticalOpportunities(ctx);
+  assert.notEqual(unlocated.selected.id,'rotate:A');
   ctx.allLocatedSite='A';
   const located=evaluateLiveTacticalOpportunities(ctx);
   assert.equal(located.candidates.find(c=>c.id==='rotate:A').eligible,true);
@@ -107,12 +132,12 @@ test('up one, the defense looks for the remaining attackers; up two against seve
 test('a regroup needs losses or an unsupported lead; otherwise the opening plan continues',()=>{
   const ctx={...context(),attacking:true};
   const quiet=evaluateLiveTacticalOpportunities(ctx);
-  assert.equal(quiet.candidates.find(c=>c.kind==='regroup').rejection,'Nothing to recover from');
   assert.notEqual(quiet.selected.kind,'regroup');
-  assert.equal(evaluateLiveTacticalOpportunities({...ctx,recentLosses:2}).candidates.find(c=>c.kind==='regroup').eligible,true);
-  // A running regroup may finish even though the losses that started it were processed.
+  assert.ok(quiet.candidates.find(c=>c.kind==='regroup').score<quiet.selected.score);
+  assert.ok(evaluateLiveTacticalOpportunities({...ctx,recentLosses:2}).candidates.find(c=>c.kind==='regroup').score>quiet.candidates.find(c=>c.kind==='regroup').score+2);
+  // A running regroup retains score while active.
   const running={...ctx,current:{id:'regroup:A',age:2,active:true,participantsAvailable:true}};
-  assert.equal(evaluateLiveTacticalOpportunities(running).candidates.find(c=>c.kind==='regroup').eligible,true);
+  assert.ok(evaluateLiveTacticalOpportunities(running).candidates.find(c=>c.kind==='regroup').score>quiet.candidates.find(c=>c.kind==='regroup').score+1.5);
 });
 
 test('holding the setup is a default and does not resist an information pair',()=>{
@@ -126,11 +151,16 @@ test('holding the setup is a default and does not resist an information pair',()
 
 test('a regroup ends once the group stands together or after eight seconds',()=>{
   const ctx={...context(),attacking:true,recentLosses:0,current:{id:'regroup:A',age:3,active:true,participantsAvailable:true}};
-  assert.equal(evaluateLiveTacticalOpportunities(ctx).candidates.find(c=>c.kind==='regroup').eligible,true);
+  const activeRegroup=evaluateLiveTacticalOpportunities(ctx).candidates.find(c=>c.kind==='regroup');
+  assert.equal(activeRegroup.eligible,true);
   const gathered={...ctx,sites:ctx.sites.map(s=>s.site==='A'?{...s,near:3,supported:true}:s)};
-  assert.match(evaluateLiveTacticalOpportunities(gathered).candidates.find(c=>c.kind==='regroup').rejection,/together/);
+  const gatheredRes=evaluateLiveTacticalOpportunities(gathered);
+  assert.notEqual(gatheredRes.selected.kind,'regroup');
+  assert.match(gatheredRes.candidates.find(c=>c.kind==='regroup').reason,/together/);
   const long={...ctx,current:{...ctx.current,age:9}};
-  assert.equal(evaluateLiveTacticalOpportunities(long).candidates.find(c=>c.kind==='regroup').eligible,false);
+  const longRes=evaluateLiveTacticalOpportunities(long);
+  assert.notEqual(longRes.selected.kind,'regroup');
+  assert.ok(longRes.candidates.find(c=>c.kind==='regroup').score<activeRegroup.score-2);
   // No commitment bonus: a regroup does not out-hold a ready group's next action.
   const held=evaluateLiveTacticalOpportunities({...ctx,recentLosses:1});
   const fresh=evaluateLiveTacticalOpportunities({...ctx,recentLosses:1,current:undefined});

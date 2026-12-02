@@ -285,8 +285,9 @@ test('scoreFpsPopFlashCandidate rewards corner-occluded pop-flash flights over t
 
   // Busy ally staring at the pop point vetoes the candidate
   assert.equal(scoreFpsPopFlashCandidate(openFrom, pop, enemyEye, fontessa, [{x: 19, z: -6, yaw: 0}]), undefined);
-  // Out-of-range pop (> 9.5m) returns undefined
-  assert.equal(scoreFpsPopFlashCandidate(openFrom, {x: 19, y: 1.7, z: -10}, enemyEye, fontessa, []), undefined);
+  // Mid-range pop (12m) is covered by the expanded flash ground envelope, while far out-of-range (> 18.5m) returns undefined
+  assert.ok(scoreFpsPopFlashCandidate(openFrom, {x: 19, y: 1.7, z: -10}, enemyEye, fontessa, []), '12m pop is within expanded flash coverage');
+  assert.equal(scoreFpsPopFlashCandidate(openFrom, {x: 19, y: 1.7, z: -20}, enemyEye, fontessa, []), undefined);
 });
 
 test('judgeFpsUtilityOutcome credits flashes that force enemies to turn away and HE grenades that displace or deal >= 12 damage', () => {

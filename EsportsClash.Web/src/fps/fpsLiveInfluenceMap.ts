@@ -118,8 +118,10 @@ export function stampInfluenceFov(
   now: number,
   maxRange = 28,
   rayLimitFn?: (origin: FpsPoint, dirX: number, dirZ: number, maxRange: number) => number,
+  levelClearance?: Float32Array,
 ): void {
   grid.lastClearedAt[influenceCellIndex(grid, origin)] = now;
+  if (levelClearance) levelClearance[influenceCellIndex(grid, origin)] = now;
   const step = 2;
   for (const offset of FOV_FAN_OFFSETS) {
     const angle = yaw + offset;
@@ -132,6 +134,7 @@ export function stampInfluenceFov(
         z: origin.z + dirZ * d,
       });
       if (grid.lastClearedAt[idx] < now) grid.lastClearedAt[idx] = now;
+      if (levelClearance && levelClearance[idx] < now) levelClearance[idx] = now;
     }
     if (limit >= 1) {
       const endIdx = influenceCellIndex(grid, {
@@ -139,6 +142,7 @@ export function stampInfluenceFov(
         z: origin.z + dirZ * limit,
       });
       if (grid.lastClearedAt[endIdx] < now) grid.lastClearedAt[endIdx] = now;
+      if (levelClearance && levelClearance[endIdx] < now) levelClearance[endIdx] = now;
     }
   }
 }

@@ -4,7 +4,7 @@ import { segmentHitsWall, type FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 
 /** Shared gameplay facts consumed by both physics and the local utility planner. */
-export const LIVE_UTILITY_RULES=Object.freeze({smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:38,flashRadius:13,flashFacingDuration:2.2,flashTurnedDuration:.45,gravity:18});
+export const LIVE_UTILITY_RULES=Object.freeze({smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:40,flashRadius:26,flashFacingDuration:2.35,flashTurnedDuration:.45,gravity:18});
 export const LIVE_GRENADE_GROUND_BOUNCE=Object.freeze({verticalRetention:.3,horizontalRetention:.68});
 
 /** Verified Counter-Strike 2 utility detonation timers and rest thresholds (in seconds). */
@@ -45,7 +45,7 @@ export function computeLiveThrowForce(throwStyle:LiveThrowStyle='standard',momen
   const phys=LIVE_THROW_PHYSICS[throwStyle]??LIVE_THROW_PHYSICS.standard;
   return phys.forceMultiplier+Math.hypot(momentum.x,momentum.z)*phys.momentumScale*.06;
 }
-export const LIVE_HE_RULES=Object.freeze({damageRadius:8.5,maxDamage:74,wallDamageScale:.32,smokeDisturbance:1.25,shotSmokeDisturbance:.72,smokeClearanceRadius:3.8});
+export const LIVE_HE_RULES=Object.freeze({damageRadius:9.2,maxDamage:92,wallDamageScale:.34,smokeDisturbance:1.25,shotSmokeDisturbance:.72,smokeClearanceRadius:3.8});
 /** Exhibition-only reduced friendly damage. Utility self-damage remains higher
  * than teammate damage so throwing at your own feet is still dangerous. */
 export const LIVE_FRIENDLY_FIRE_RULES=Object.freeze({bulletDamageScale:.35,teammateUtilityDamageScale:.35,selfUtilityDamageScale:.5});

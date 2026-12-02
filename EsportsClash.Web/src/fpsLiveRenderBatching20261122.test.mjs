@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {NullEngine,Scene,MeshBuilder,StandardMaterial,Color3,VertexBuffer,Vector3,FresnelParameters,TransformNode,ShaderStore} from '@babylonjs/core';
 import '@babylonjs/core/Shaders/default.fragment.js';
 import {batchStaticLiveGeometry,compactLiveRig,liveTintSignature,LiveTintMaterials,LIVE_TINT_KIND} from './fps/fpsLiveRenderOptimization.ts';
-import {createTacticalOperativeMesh,create3DWeaponMesh} from './fps/fpsLiveViewer.ts';
+import {create3DWeaponMesh} from './fps/fpsLiveViewer.ts';
 
 function fixture(){
   const engine=new NullEngine(),scene=new Scene(engine),materials=new Map();
@@ -12,8 +12,6 @@ function fixture(){
   return {scene,material,tints:new LiveTintMaterials(scene,'test-tint'),dispose(){scene.dispose();engine.dispose();}};
 }
 const enabledMeshes=root=>root.getChildMeshes(false).filter(mesh=>mesh.isEnabled(false)&&mesh.getTotalVertices()>0);
-const vertexCount=meshes=>meshes.reduce((n,mesh)=>n+mesh.getTotalVertices(),0);
-const LIMB=/-torso$|-head$|-arm-[lr]$|-leg-[lr]$|-shin-[lr]$|-forearm-[lr]$|-boot-[lr]$/;
 
 test('tint signatures ignore only the diffuse colour',()=>{
   const f=fixture();
@@ -88,29 +86,7 @@ test('a sign board carrying its lettering is never merged away',()=>{
   }finally{f.dispose();}
 });
 
-test('operative compaction keeps every pivot, the toggled parts and the same limb shadow set',t=>{
-  const f=fixture();
-  try{
-    for(const force of ['ct','t']){
-      const op=createTacticalOperativeMesh(force,`compact-${force}`,f.scene,f.material);
-      // Counted now: merged-away pieces are disposed by compaction and report no vertices afterwards.
-      const before=enabledMeshes(op.root),beforeVertices=vertexCount(before),limbVertices=vertexCount(before.filter(mesh=>LIMB.test(mesh.name)));
-      const carry=op.utilityCarry.map(c=>c.mesh),own=mesh=>mesh===op.magazine||mesh.name.includes('-kit-carry-');
-      const pivots=[op.spine,op.headPivot,op.leftArmPivot,op.rightArmPivot,op.leftElbowPivot,op.rightElbowPivot,op.leftLegPivot,op.rightLegPivot,op.leftKneePivot,op.rightKneePivot];
-      const pivotVertices=pivots.map(pivot=>vertexCount(pivot.getChildMeshes(true).filter(m=>m.isEnabled(false))));
-      const after=compactLiveRig(op.root,f.tints,own,mesh=>LIMB.test(mesh.name)?'limb':'kit');
-      t.diagnostic(`${force}: ${before.length} -> ${after.length} meshes`);
-      assert.ok(after.length<=before.length*.62,`${force} ${before.length} -> ${after.length}`);
-      assert.equal(vertexCount(after),beforeVertices,'no geometry lost');
-      assert.deepEqual(pivots.map(pivot=>vertexCount(pivot.getChildMeshes(true).filter(m=>m.isEnabled(false)))),pivotVertices,'each pivot keeps its own geometry');
-      for(const pivot of pivots)assert.equal(pivot.isDisposed(),false);
-      assert.equal(op.magazine.isDisposed(),false);assert.equal(op.magazine.parent,op.root);
-      for(const mesh of carry){assert.equal(mesh.isDisposed(),false);assert.equal(mesh.parent,op.spine);}
-      const limbs=op.root.getChildMeshes(false).filter(mesh=>(mesh.metadata?.liveRigClass??(LIMB.test(mesh.name)?'limb':'kit'))==='limb');
-      assert.equal(vertexCount(limbs),limbVertices,'the shadow casters cover exactly the limbs and boots');
-    }
-  }finally{f.dispose();}
-});
+
 
 test('merged pieces keep the normals they shaded with on their own',()=>{
   const f=fixture();

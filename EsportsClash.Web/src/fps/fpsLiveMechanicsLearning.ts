@@ -18,7 +18,7 @@ export interface FpsMechanicsSample {context:FpsFireContext;action:FpsFireCadenc
 export interface FpsMechanicsRound {id:string;samples:FpsMechanicsSample[]}
 export interface FpsMechanicsOptions {mode?:'learn'|'frozen';updateModel?:boolean;model?:unknown;onRound?:(round:FpsMechanicsRound)=>void}
 export interface FpsMechanicsStats {revision:number;rounds:number;updates:number;decisions:number;explorations:number;burstSelections:number;sustainSelections:number}
-interface ActiveChoice {targetId:string;context:FpsFireContext;action:FpsFireCadence;outcome:number;team:FpsTeamId;}
+interface ActiveChoice {targetId:string;context:FpsFireContext;action:FpsFireCadence;outcome:number;team:FpsTeamId;explorationBias:number;}
 interface PendingChoice extends FpsMechanicsSample {team:FpsTeamId}
 
 export function createFpsMechanicsModel():FpsMechanicsModel {
@@ -64,14 +64,19 @@ export class FpsLiveMechanicsLearner {
   private pending:PendingChoice[]=[];
   private decisions=0;private explorations=0;private burstSelections=0;private sustainSelections=0;
   constructor(options:FpsMechanicsOptions={}){this.options=options;this.model=loadFpsMechanicsModel(options.model)??createFpsMechanicsModel();this.initial=loadFpsMechanicsModel(this.model)!;}
-  choose(actorId:string,targetId:string,team:FpsTeamId,context:FpsFireContext,random:()=>number):FpsFireCadence {
+  choose(actorId:string,targetId:string,team:FpsTeamId,context:FpsFireContext,random:()=>number,sustainAdvantage:number):FpsFireCadence {
     const existing=this.active.get(actorId);
-    if(existing?.targetId===targetId)return existing.action;
-    if(existing)this.settle(actorId);
-    const values=this.model.values[context],greedy=values.burst>=values.sustain?'burst':'sustain';
+    const sameTarget=existing?.targetId===targetId;
+    const values=this.model.values[context],learnedAdvantage=values.sustain-values.burst;
+    const score=sustainAdvantage+learnedAdvantage*.12;
     const epsilon=Math.max(.025,.10/Math.sqrt(1+this.model.rounds/60));
-    const exploring=this.options.mode!=='frozen'&&random()<epsilon,action=exploring?(greedy==='burst'?'sustain':'burst'):greedy;
-    this.active.set(actorId,{targetId,team,context,action,outcome:0});this.decisions++;if(exploring)this.explorations++;
+    const exploring=!sameTarget&&this.options.mode!=='frozen'&&random()<epsilon;
+    // Sample one exploration bias per opponent so learning cannot flip the trigger on every shot.
+    const explorationBias=sameTarget?existing.explorationBias:exploring?(score>0?-.12:.12):0;
+    const action=score+explorationBias>0?'sustain':'burst';
+    if(sameTarget&&existing.action===action&&existing.context===context)return action;
+    if(existing)this.settle(actorId);
+    this.active.set(actorId,{targetId,team,context,action,outcome:0,explorationBias});this.decisions++;if(exploring)this.explorations++;
     if(action==='burst')this.burstSelections++;else this.sustainSelections++;
     return action;
   }

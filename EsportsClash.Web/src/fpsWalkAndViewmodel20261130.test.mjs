@@ -10,6 +10,8 @@ import { createOperativeFeet, GAIT_FOOT, operativeAnkle, operativeGaitParams, st
 import { createViewmodelMotion, stepViewmodelMotion } from './fps/fpsOperativeMotion.ts';
 import { OperativeRigLibrary } from './fps/fpsOperativeRig.ts';
 import { Sculpt } from './fps/fpsMeshSculpt.ts';
+import { FONTESSA_TERRAIN_RUNTIME } from './fps/fpsLiveTerrain.ts';
+import { SPILLWAY_TERRAIN_RUNTIME } from './fps/fpsSpillwayTerrain.ts';
 
 const MODELS_DIR = resolve('public/models/fps-operatives');
 const WEAPONS = Object.keys(WEAPON_GRIP_PROFILES);
@@ -101,6 +103,72 @@ test('Walk 2: starts, stops, reversals and turns never snap a foot, and a stop e
   const before = JSON.stringify(feet);
   stepOperativeFeet(feet, { ...at });
   assert.equal(JSON.stringify(feet), before, 'a paused clock moves nothing');
+});
+
+test('crouch strafes keep skinned boots on their own side through a direction reversal', async (t) => {
+  await withRig((spawn) => {
+    for (const landing of [false, true]) {
+      const view = spawn(), dt = 1 / 60, p = player({ x: -.92, z: landing ? -2.28 : 0, speed: 1.55, crouch: true });
+      if (landing) {
+        const terrain = FONTESSA_TERRAIN_RUNTIME;
+        view.stairsAt = at => terrain.onStairs(at);
+        view.floorAt = (x, z) => terrain.groundHeight({ x, z });
+        p.jumpY = p.groundY = terrain.groundHeight(p);
+      }
+      let narrowest = Infinity;
+      for (let i = 0; i < 280; i++) {
+        p.x += (i % 140 < 70 ? 1 : -1) * p.speed * dt;
+        view.operative.root.position.set(p.x, p.jumpY, p.z);
+        applyOperativeAnimation(view, p, 10 + dt * i, dt);
+        const [left, right] = soles(view);
+        const yaw = view.operative.feetYaw ?? 0;
+        const gap = (right[1].x - left[1].x) * Math.cos(yaw) - (right[1].z - left[1].z) * Math.sin(yaw);
+        if (i >= 30) narrowest = Math.min(narrowest, gap);
+      }
+      t.diagnostic(`${landing ? 'stair landing' : 'flat'} narrowest boot separation ${(narrowest * 1000).toFixed(1)} mm`);
+      assert.ok(narrowest > .065, 'both boots have space in a crouched shuffle');
+    }
+  });
+});
+
+test('rigged walk, run and crouch negotiate real stair risers in both directions', async (t) => {
+  await withRig((spawn) => {
+    for (const [map, terrain, x, bottom, top] of [
+      ['Fontessa', FONTESSA_TERRAIN_RUNTIME, 0, -6.6, -1.9],
+      ['Spillway', SPILLWAY_TERRAIN_RUNTIME, -35, -21.5, -13.6],
+    ]) for (const [label, speed, crouch] of [['walk', 1.6, false], ['run', 3.8, false], ['crouch', 1.45, true]]) {
+      for (const direction of [1, -1]) {
+        const view = spawn(), dt = 1 / 60;
+        const p = player({ x, z: direction > 0 ? bottom : top, speed, crouch, yaw: direction < 0 ? Math.PI : 0 });
+        view.stairsAt = at => terrain.onStairs(at);
+        view.floorAt = (x, z) => terrain.groundHeight({ x, z });
+        let priorBody, bodyStep = 0, solesBelow = 0, plants = 0, onTreads = 0;
+        for (let i = 0; i < Math.ceil((top - bottom) / (speed * dt)); i++) {
+          p.z += direction * speed * dt;
+          p.groundY = p.jumpY = terrain.groundHeight(p);
+          view.operative.root.position.set(p.x, p.jumpY, p.z);
+          applyOperativeAnimation(view, p, 10 + i * dt, dt);
+          const y = view.operative.root.position.y;
+          if (i > 1 && terrain.onStairs(p)) {
+            onTreads++;
+            bodyStep = Math.max(bodyStep, Math.abs(y - priorBody));
+            for (const points of soles(view)) {
+              const lowest = Math.min(...points.map(point => point.y - terrain.groundHeight(point)));
+              if (lowest < -.045) solesBelow++;
+              if (Math.abs(lowest) < .032) plants++;
+            }
+          }
+          priorBody = y;
+        }
+        const name = `${map} ${label} ${direction > 0 ? 'up' : 'down'}`;
+        t.diagnostic(`${name}: peak body step ${(bodyStep * 1000).toFixed(1)} mm, ${solesBelow} low sole samples, ${plants}/${onTreads * 2} soles in contact`);
+        assert.ok(onTreads > 20, `${name}: actual treads sampled`);
+        assert.ok(bodyStep < .14, `${name}: body eases from one tread to the next`);
+        assert.ok(plants > onTreads * .65, `${name}: drawn boots plant on the treads`);
+        assert.ok(solesBelow < onTreads * .11, `${name}: the swing clears the risers`);
+      }
+    }
+  });
 });
 
 test('Walk 3: feet land on the stair they are over, ignore ledges, and re-plant after a respawn', () => {

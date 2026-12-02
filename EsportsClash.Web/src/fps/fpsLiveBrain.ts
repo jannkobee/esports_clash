@@ -7,23 +7,34 @@ import type { LiveRoutePlan } from './fpsLivePlanning.ts';
 import { LIVE_PLANT_RULES } from './fpsLivePlanning.ts';
 
 export interface LivePlantThreat extends FpsPoint {blinded:number;reload:number;lastShot:number}
-/** React to immediate personal threats without abandoning a protected plant for every distant sighting. */
-export function shouldCommitLivePlant(position:FpsPoint,threats:readonly LivePlantThreat[],now:number,remaining:number,channel:number,sinceDamage:number,supported:boolean,concealed:boolean):boolean {
-  if(sinceDamage<.65)return false;
+/** Continuous plant commitment vs. fight evaluation from lawful threats, support, concealment, and planter boldness. */
+export function shouldCommitLivePlant(position:FpsPoint,threats:readonly LivePlantThreat[],now:number,remaining:number,channel:number,sinceDamage:number,supported:boolean,concealed:boolean,riskAppetite=.5):boolean {
   const dangerous=threats.filter(t=>t.blinded<.2&&t.reload<=0);
-  const finishing=channel>0&&remaining<LIVE_PLANT_RULES.seconds-channel+1;
-  if(dangerous.some(t=>distance(position,t)<8))return finishing;
-  if(dangerous.some(t=>distance(position,t)<18||now-t.lastShot<.8&&distance(position,t)<26))
-    return supported||concealed||finishing;
-  return true;
+  const plantLeft=Math.max(0,LIVE_PLANT_RULES.seconds-channel);
+  const finishing=channel>0&&remaining<plantLeft+1;
+  const recentHitRisk=sinceDamage<.65?2.2*(1-sinceDamage/.65):0;
+  const threatRisk=dangerous.reduce((max,t)=>{
+    const d=distance(position,t);
+    const activeShot=now-t.lastShot<.8?1.25:1;
+    const prox=Math.max(0,1-d/24)*2.4*activeShot;
+    return Math.max(max,prox);
+  },0);
+  const commitScore=.85+(finishing?2.4:0)+(supported?.75:0)+(concealed?.85:0)+(channel>0?channel/LIVE_PLANT_RULES.seconds*.65:0)+(riskAppetite-.5)*.9;
+  const abortScore=recentHitRisk+threatRisk;
+  return commitScore>=abortScore;
 }
 
-export interface LiveApproach {key:string;point:FpsPoint;purpose:'entry'|'control'|'flank'|'clear'}
+export interface LiveApproach {key:string;point:FpsPoint;purpose:'entry'|'control'|'flank'|'clear';watch?:FpsPoint;intent?:string}
+
+export function selectLivePosition<T extends {score:number}>(candidates:readonly T[]):T|undefined {
+  return candidates.reduce<T|undefined>((best,candidate)=>!best||candidate.score>best.score?candidate:best,undefined);
+}
 export interface LiveApproachContext {
   behavior?:import('./fpsPlayerArchitecture.ts').FpsBehaviorPreferences;decision?:string;
   tendencies?:import('./fpsPlayerTendencies.ts').FpsTendencyValues;
   position:FpsPoint;role:FpsPrimaryRole;remaining:number;judgment:number;
   allies:readonly FpsPoint[];beliefs:readonly LiveIntelBelief[];
+  stalledSeconds?:number;
   previous?:string;committed:boolean;visited:ReadonlySet<string>;execute:boolean;
   routeTo?:(point:FpsPoint)=>LiveRoutePlan;alliedGoals?:readonly FpsPoint[];
   objective?:FpsPoint;health?:number;entrySkill?:number;utilitySkill?:number;
@@ -33,14 +44,16 @@ export interface LiveApproachContext {
   uncertaintyAt?:(point:FpsPoint)=>number;
   entryAheadDist?:number;
   sniperPriority?:number;
+  tacticalScores?:ReadonlyMap<string,number>;
+  forecastAt?:(point:FpsPoint,seconds:number)=>number;
 }
 
 /** Map affordances, not a sequence: each actor evaluates the reachable options. */
-export function liveAssaultApproaches(site:'A'|'B',from:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LiveApproach[] {
+export function liveAssaultApproaches(site:'A'|'B',from:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,wide=false):LiveApproach[] {
   const positions=runtime.definition.tactical[site];
   const extras=runtime.definition.tactical.assaultExtras(site,from).map(c=>({key:c.key,point:c.point,purpose:c.purpose}));
   return [
-    ...positions.entries.map((point,i)=>({key:`${site}:entry:${i}`,point,purpose:'entry' as const})).filter(c=>c.point.z>=from.z+2),
+    ...positions.entries.map((point,i)=>({key:`${site}:entry:${i}`,point,purpose:'entry' as const})).filter(c=>wide||c.point.z>=from.z+2),
     ...positions.holds.map((point,i)=>({key:`${site}:clear:${i}`,point,purpose:'clear' as const})),
     ...extras,
   ];
@@ -59,14 +72,16 @@ export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapR
 
 /** A bounded local planner. No world opponents, secret orders or future outcomes are inputs. */
 export function chooseLiveApproach(candidates:readonly LiveApproach[],context:LiveApproachContext,random:()=>number):LiveApproach|undefined {
-  // A committed quiet route needs only its own reachability checked. Do not
-  // construct every alternative again until there is a reason to reassess.
-  const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
-  if(previous&&!context.beliefs.some(b=>b.age<3&&b.certainty>=.55)){
-    const urgent=context.remaining<=20&&!context.objective,allowed=!urgent||previous.purpose==='entry'||previous.purpose==='clear';
-    const route=context.routeTo?.(previous.point);
-    if(allowed&&(!route||Number.isFinite(route.distance)&&route.seconds+(context.phase==='retake'?0:5)<context.remaining))return previous;
+  const tacticalScores=context.tacticalScores;
+  if(tacticalScores){
+    return selectLivePosition(candidates.flatMap(candidate=>{
+      const score=tacticalScores.get(candidate.key);
+      const momentum=candidate.key===context.previous&&context.committed&&!context.visited.has(candidate.key)
+        ? .9*Math.exp(-Math.max(0,context.stalledSeconds??0)/1.5) : 0;
+      return score===undefined?[]:[{candidate,score:score+momentum}];
+    }))?.candidate;
   }
+  const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
   const legal=candidates.filter(c=>!context.routeTo||Number.isFinite(context.routeTo(c.point).distance));
   const available=legal.filter(c=>!context.visited.has(c.key));
   const unvisited=available.length?available:legal;
@@ -82,7 +97,7 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     +(context.heatAt?.(candidate.point)??0)*.9;
   const dangerChanged=retained&&context.beliefs.some(b=>b.age<3&&b.certainty>=.55)
     &&pool.some(c=>dangerAt(c)+.5<dangerAt(retained));
-  if(retained&&context.committed&&!dangerChanged)return retained;
+  const retainBonus=retained&&context.committed&&!dangerChanged&&(previous?true:false)?1.35:0;
   const scored=pool.map(candidate=>{
     const detour=candidate.purpose==='control'||candidate.purpose==='flank';
     const roleValue=candidate.purpose==='flank'?(context.role==='lurker'?3:.1)
@@ -90,7 +105,7 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       :candidate.purpose==='entry'?(context.role==='entry'?(context.execute?1.8:2.1):context.role==='trade'?(context.execute?1.8:1.1):(!context.execute&&['support','caller'].includes(context.role)?.55:.8)):.4;
     const crowd=context.allies.filter(a=>distance(a,candidate.point)<5).length;
     const reservations=context.alliedGoals?.filter(a=>distance(a,candidate.point)<5).length??0;
-    const danger=dangerAt(candidate);
+    const danger=dangerAt(candidate)+(context.forecastAt?.(candidate.point,(context.routeTo?.(candidate.point).seconds??0)+1)??0)*.42;
     const urgency=detour?(context.remaining<35?6:context.execute?.8:0):0;
     const behavior=context.behavior,t=context.tendencies;
     const tUnit=(k:string)=>((t?.[k]??50)-50)/100;
@@ -114,7 +129,7 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     const sniperPriorityBonus=context.role==='sniper'&&(context.sniperPriority??0)>.5&&(candidate.purpose==='control'||(candidate.purpose==='clear'&&(!context.objective||distance(candidate.point,context.objective)>=16)))
       ?(context.sniperPriority!-.5)*.9:0;
     return {candidate,score:roleValue+preference+tendencyBias+capability-(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*.12-crowd*1.5-reservations*.8
-      -danger*risk-urgency-progress-rangeFit+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4:0)};
+      -danger*risk-urgency-progress-rangeFit+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4+retainBonus:0)};
   });
   scored.sort((a,b)=>b.score-a.score||a.candidate.key.localeCompare(b.candidate.key));
   // Seeded weighted variation among sensible options. Deliberate players vary
@@ -127,16 +142,35 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   return (plausible.find((_,i)=>(roll-=weights[i])<0)??plausible[plausible.length-1]).candidate;
 }
 
-export function canInvestigateLiveContact(from:FpsPoint,belief:LiveIntelBelief|undefined,remaining:number,lurker=false):boolean {
-  if(!belief||belief.age>4||belief.certainty<.4||belief.radius>8)return false;
+export function canInvestigateLiveContact(from:FpsPoint,belief:LiveIntelBelief|undefined,remaining:number,lurker=false,traits?:{initiative?:number;hp?:number;infoReading?:number}):boolean {
+  if(!belief)return false;
   const travel=distance(from,belief);
-  return travel<=(lurker?18:12)&&remaining>travel/1.65+20;
+  const initiative=traits?.initiative??.5,hp=traits?.hp??100,infoReading=traits?.infoReading??.5;
+  const freshness=Math.max(-1.4,1-belief.age/4.2);
+  const clarity=Math.max(0,belief.certainty)*Math.max(0,1-belief.radius/10);
+  const rangeLimit=lurker?18:12;
+  const rangeFit=Math.max(-2,1-travel/Math.max(4,rangeLimit));
+  const clockMargin=remaining-(travel/1.65+20);
+  const clockFit=clockMargin<0?Math.max(-2.4,clockMargin*.8-1.1):Math.min(1,clockMargin/12);
+  const hpFactor=Math.max(0,Math.min(1,hp/100));
+  const score=freshness*1.1+clarity*.9+rangeFit*1.0+clockFit*.95+(initiative-.5)*.95+(infoReading-.5)*.5-(1-hpFactor)*.65;
+  return score>1.35;
 }
 
 export function shouldFakeLiveDefuse(remaining:number,kit:boolean,covered:boolean,beliefs:readonly LiveIntelBelief[],position:FpsPoint,fakeDefuseTendency=50):boolean {
-  const minSlack=fakeDefuseTendency>=65?2.0:fakeDefuseTendency<=30?4.5:3.0;
-  return !covered&&remaining>(kit?5:10)+2.5+minSlack
-    &&beliefs.some(b=>b.age<3&&b.certainty>=.45&&distance(position,b)<20);
+  const defuseSec=kit?5:10;
+  const slack=remaining-(defuseSec+2.5);
+  if(slack<=0)return false;
+  const nearbyThreat=beliefs.reduce((best,b)=>{
+    const fresh=Math.max(0,1-b.age/4.5);
+    const prox=Math.max(0,1-distance(position,b)/22);
+    return Math.max(best,fresh*prox*b.certainty);
+  },0);
+  if(nearbyThreat<=0)return false;
+  const tendency=(fakeDefuseTendency-50)/100;
+  const fakeScore=nearbyThreat*2.2+Math.min(1.4,slack/4)+tendency*1.1-(covered?2.2:0);
+  const stickScore=1.25+Math.max(0,(3.5-slack)*.65)+(covered?1.2:0);
+  return fakeScore>stickScore;
 }
 
 export interface LiveSmokeVolume extends FpsPoint {id?:number;y:number;radius:number;expires:number;startedAt?:number;disturbance?:number}

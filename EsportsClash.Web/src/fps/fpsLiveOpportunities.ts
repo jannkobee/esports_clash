@@ -1,4 +1,6 @@
 import type { LiveIntelAssessment } from './fpsLiveIntel.ts';
+import { evaluateRetakeVsSaveEV } from './fpsLiveSidePriorities.ts';
+import type { LiveRotationRead, LiveTacticalBelief } from './fpsLiveTacticalMind.ts';
 
 export type LiveTacticalOption = 'continue'|'contact'|'execute'|'split'|'rotate'|'regroup'|'probe'|'contain'|'reinforce'|'retake'|'save';
 export interface LiveOpportunitySite {
@@ -27,12 +29,22 @@ export interface LiveTacticalOpportunity {
   rejection?:string;
   travelSeconds:number;
 }
+export interface LiveCrossingOption {
+  id: string;
+  site: 'A' | 'B';
+  read: LiveRotationRead;
+  travelSeconds: number;
+  coverageGap: number;
+  supported: boolean;
+}
 export interface LiveOpportunityContext {
   attacking:boolean;
   planted:boolean;
   bombCarried:boolean;
   bombSite?:'A'|'B';
   observedBombSite?:'A'|'B';
+  observedBombConfidence?: number;
+  observedBombAge?: number;
   currentSite:'A'|'B';
   remaining:number;
   alive:number;
@@ -50,6 +62,12 @@ export interface LiveOpportunityContext {
   allLocatedSite?:'A'|'B';
   /** CT only: the site the attackers have favoured in recent observed rounds. */
   tendencySite?:'A'|'B';
+  /** CT post-plant only: mean surviving CT weapon value relative to a full rifle buy (0..1.2). */
+  gearValueRatio?:number;
+  /** CT post-plant only: round stakes multiplier (1.0 normal, >1.5 on pistol, half-end, or match point). */
+  roundStakes?:number;
+  /** CT post-plant only: mean distance (metres) of living defenders from the planted bomb. */
+  retakeDistance?:number;
   /** False while a recent information pair is still on cooldown (default true). */
   probeReady?:boolean;
   /** Seconds a plant takes (default 3). */
@@ -66,6 +84,8 @@ export interface LiveOpportunityContext {
   priorKind?:LiveTacticalOption;
   priorBonus?:Partial<Record<string,number>>;
   learnedPrior?:(kind:LiveTacticalOption)=>number;
+  forecast?:Pick<LiveTacticalBelief,'area'|'signal'>&Partial<Pick<LiveTacticalBelief,'rotations'>>;
+  crossings?:readonly LiveCrossingOption[];
 }
 
 // Defaults and the transient regroup carry no commitment bonus or hysteresis.
@@ -77,6 +97,8 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
 } {
   const options:LiveTacticalOpportunity[]=[];
   const advantage=ctx.alive-ctx.enemies;
+  const singleContactWeight=1/Math.sqrt(Math.max(1,ctx.enemies));
+  const deviceConfidence=ctx.observedBombSite?(ctx.observedBombConfidence??1):0;
   const identity=ctx.identity;
   const lean=(value:number|undefined)=>(value??.5)-.5;
   const rotation=lean(identity.rotation),uncertainty=lean(identity.uncertainty);
@@ -84,11 +106,11 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
   const urgentBelow=30-lean(identity.lateRound)*12;
   const clockBuffer=5+lean(identity.timeManagement)*3;
   const planting=ctx.plantSeconds??3;
-  const add=(kind:LiveTacticalOption,site:'A'|'B'|undefined,score:number,reason:string,rejection?:string,travelSeconds=0)=>{
-    const id=site?`${kind}:${site}`:kind;
-    const prior=(ctx.priorKind===kind?.3:0)+(site&&ctx.priorSite===site?.2:0)+(ctx.priorBonus?.[id]??ctx.priorBonus?.[kind]??0);
+  const add=(kind:LiveTacticalOption,site:'A'|'B'|undefined,score:number,reason:string,rejection?:string,travelSeconds=0,id=site?`${kind}:${site}`:kind)=>{
+    const checkingCrossing=id.startsWith('probe:crossing:');
+    const prior=(ctx.priorKind===kind?.3:0)+(!checkingCrossing&&site&&ctx.priorSite===site?.2:0)+(ctx.priorBonus?.[id]??ctx.priorBonus?.[kind]??0);
     // Defaults (keep the opening plan, hold the setup) are not commitments and do not resist change.
-    const continuity=ctx.current?.id===id&&ctx.current.participantsAvailable&&!DEFAULT_OPTIONS.has(kind)?.65:0;
+    const continuity=ctx.current?.id===id&&ctx.current.participantsAvailable&&!DEFAULT_OPTIONS.has(kind)&&!checkingCrossing?.65:0;
     options.push({id,kind,site,score:score+prior+continuity+(ctx.learnedPrior?.(kind)??0),reason,
       eligible:!rejection,...(rejection?{rejection}:{}),travelSeconds});
   };
@@ -100,14 +122,23 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const slack=ctx.remaining-cost;
       const site=ctx.bombSite??ctx.currentSite;
       const support=ctx.sites.find(s=>s.site===site);
-      add('retake',site,4+Math.min(2,Math.max(0,slack)/10)+Math.max(-1,advantage*.35)
-        +(support?.utility??0)*.12+identity.aggression*.5,
+      const useEv=ctx.gearValueRatio!==undefined;
+      const ev=useEv?evaluateRetakeVsSaveEV({
+        alive:ctx.alive,enemies:ctx.enemies,remaining:ctx.remaining,defuseSeconds:cost,
+        retakeDistance:ctx.retakeDistance??14,utilityCount:support?.utility??0,
+        gearValueRatio:ctx.gearValueRatio!,roundStakes:ctx.roundStakes??1,
+        economyPriority:identity.economy,aggression:identity.aggression,
+      }):undefined;
+      const retakeScore=ev?ev.retakeScore:4+Math.min(2,Math.max(0,slack)/10)+Math.max(-1,advantage*.35)
+        +(support?.utility??0)*.12+identity.aggression*.5;
+      add('retake',site,retakeScore,
         ctx.activeDefuse?'Cover the active defuse':'Assemble reachable routes and contest the device',
         !Number.isFinite(cost)||slack<0?'Travel and defuse exceed the bomb clock':undefined,cost);
       const hopeless=slack<0;
-      const expensive=ctx.alive<=2&&ctx.enemies>=ctx.alive+2&&slack<5;
-      add('save',site,hopeless?12:expensive?6.5+identity.economy:1+identity.economy,
-        hopeless?'No reachable defuse before detonation':'Retake has little slack and an unfavorable isolated contest',
+      const expensive=!useEv&&ctx.alive<=2&&ctx.enemies>=ctx.alive+2&&slack<5;
+      const saveScore=hopeless?12:ev?ev.saveScore:expensive?6.5+identity.economy:1+identity.economy;
+      add('save',site,saveScore,
+        hopeless?'No reachable defuse before detonation':ev&&ev.saveScore>ev.retakeScore?'Expected retake odds favor preserving equipment for next round':'Retake has little slack and an unfavorable isolated contest',
         !hopeless&&(ctx.activeDefuse||ctx.enemies===0)?'A viable objective is already being completed':undefined);
     }
   }else if(ctx.attacking){
@@ -117,10 +148,16 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     for(const s of ctx.sites){
       const evidence=ctx.assessment[s.site];
       const opposite=ctx.assessment[s.site==='A'?'B':'A'];
+      const otherSite=s.site==='A'?'B':'A';
+      const forecast=ctx.forecast;
+      const incoming=forecast?.rotations?.find(read=>read.area===s.site);
+      const oppositeIncoming=forecast?.rotations?.find(read=>read.area===otherSite);
+      const expectedResistance=forecast?(forecast.signal[s.site]*.6+forecast.area[s.site]/Math.max(1,ctx.enemies)*.55):0;
+      const forecastPivot=forecast?(forecast.signal[otherSite]-forecast.signal[s.site])*.7:0;
       const margin=ctx.remaining-Math.max(s.carrierSeconds,s.travelSeconds)-clockBuffer;
       const infeasible=!ctx.bombCarried?'Recover the device before calling an attack'
         :margin<0?'Travel and plant exceed the round clock':undefined;
-      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses;
+      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses+expectedResistance;
       // Three or more sighted defenders are a stack: hitting it costs more than local numbers suggest, and
       // the other site is the anti-stack answer.
       const stackHere=evidence.confirmed>=3?1.2+(evidence.confirmed-3)*.5:0;
@@ -129,88 +166,109 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const conversion=ctx.exploitSite===s.site?1.3:0;
       const readyConvert=ctx.bombCarried&&s.near>=2&&s.supported&&s.carrierSeconds<7.5&&!s.delayed&&evidence.confirmed<3;
       const urgency=ctx.remaining<urgentBelow?1.5:0;
-      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency-resistance-stackHere-Number(s.delayed)*1.3,
+      const unsupportedRisk=!s.supported&&ctx.alive>1?(1.35-identity.aggression*.65):0;
+      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency-resistance-stackHere-Number(s.delayed)*1.3-unsupportedRisk,
         'Nearby entry and trade support can take contact without waiting for a full set',
-        infeasible??(!s.supported&&ctx.alive>1?'Entry has no reachable trade support':s.ready===0?'No armed player near the entry':undefined),s.travelSeconds);
+        infeasible??(s.ready===0?'No armed player near the entry':undefined),s.travelSeconds);
       add('execute',s.site,2+local+Math.min(1.5,s.utility*.25)+identity.structure*.7+conversion+(readyConvert?.55:0)+urgency-resistance*.65-stackHere*.8,
         s.delayed?'Use available utility to reopen the delayed approach':'Use available utility and support on the current threats',
         infeasible??(s.near===0?'No nearby group to support an entry':undefined),s.travelSeconds);
       add('split',s.site,2.4+local+Number(ctx.midControlled)*.8+identity.adaptation*.6+conversion+(readyConvert?.55:0)-resistance*.6-stackHere*.6,
         'Convert existing Mid position into a second entry with the main group',
         infeasible??(!s.splitReady?'No separate reachable approach with carrier support':undefined),s.travelSeconds);
-      const relative=(opposite.strength-evidence.strength)*.75;
-      // Moving the attack must leave time to arrive, plant and still fight for it (the fixed rules' budget).
+      const crossingRead=((oppositeIncoming?.confidence??0)-(incoming?.confidence??0))*singleContactWeight;
+      const relative=(opposite.strength-evidence.strength)*.75+forecastPivot;
       const tm=identity.timeManagement??.5;
       const lateMove=ctx.remaining<=Math.max(18+tm*4,Math.max(s.carrierSeconds,s.travelSeconds)+planting+6+tm*5);
-      add('rotate',s.site,2+relative+(stackThere-stackHere)*.8+identity.adaptation*.7+rotation*.8+ctx.recentLosses*.3- s.carrierSeconds*.06-Number(s.delayed),
+      const lowJustificationCost=opposite.strength<.4&&ctx.recentLosses===0
+        ?Math.max(.25,1.65-identity.adaptation*.55-rotation*.45-Math.max(0,crossingRead)*2):0;
+      const lateMoveCost=lateMove?1.9+tm*.8:0;
+      add('rotate',s.site,2+relative+crossingRead*3.2+(stackThere-stackHere)*.8+identity.adaptation*.7+rotation*.8+ctx.recentLosses*.3-s.carrierSeconds*.06-Number(s.delayed)-lowJustificationCost-lateMoveCost,
         ctx.recentLosses?`Entry losses at ${ctx.currentSite}; regroup toward ${s.site}`
+          :oppositeIncoming&&crossingRead>.15?`Defender last seen ${oppositeIncoming.fromLane}; possible move toward ${otherSite}. Pivot toward ${s.site}`
           :`${opposite.identified} last seen ${ctx.currentSite}; redirect toward ${s.site}`,
-        infeasible??(s.site===ctx.currentSite?'Already working this site':opposite.strength<.4&&ctx.recentLosses===0?'No pressure or failed attack justifies the travel cost'
-          :lateMove?'Too late to move the attack and still plant':undefined),s.carrierSeconds);
-      add('probe',s.site,2.2+s.uncertainty*.7+identity.information*.8+Number(s.near===0)*.5-resistance*.4,
+        infeasible??(s.site===ctx.currentSite?'Already working this site':undefined),s.carrierSeconds);
+      const probeCooldownCost=ctx.probeReady===false?2.1-identity.information*.35:0;
+      const probeClockCost=margin<10?2.4:0;
+      const probeSoloCost=s.ready<2?1.25-identity.aggression*.4:0;
+      add('probe',s.site,2.2+s.uncertainty*.7+identity.information*.8+Number(s.near===0)*.5-resistance*.4-probeCooldownCost-probeClockCost-probeSoloCost,
         'Pair nearby players to verify an uncertain approach before committing',
-        margin<10?'Clock favors objective progress':ctx.probeReady===false?'An information pair went out recently':s.ready<2?'A probe needs two available players':undefined,s.travelSeconds);
+        s.ready===0?'No armed player available to probe':undefined,s.travelSeconds);
     }
-    // Up in numbers but actually scattered (most players with nobody within trade range): pair up instead of
-    // donating isolated duels. Being away from the sites early in a round is normal map control, not this.
     const unsupportedLead=advantage>0&&(ctx.paired??1)<.5&&!ctx.sites.some(s=>s.supported)?(identity.advantageProtection??.5)*1.4:0;
-    // A regroup needs something to recover from, and it ends: once the group stands together near the
-    // site, or after 8 s, the next action is chosen. A regroup that never ended left Ts standing at rally
-    // points (2026-11-21 trace: about 300 s of standing still in 16 Fontessa rounds).
     const regrouping=ctx.current?.id===`regroup:${ctx.currentSite}`&&ctx.current.active&&ctx.current.age<8;
     const here=ctx.sites.find(s=>s.site===ctx.currentSite);
     const gathered=!!here&&here.supported&&here.near>=Math.min(3,ctx.alive);
-    add('regroup',ctx.currentSite,1.8+ctx.recentLosses*1.5+identity.structure*.5+unsupportedLead,
+    const regroupCost=(ctx.remaining<22?2.4:0)+(gathered&&ctx.recentLosses===0?2.6:0)
+      +(ctx.recentLosses===0&&!unsupportedLead&&!regrouping?2.6-identity.structure*.4:0)
+      +(ctx.current?.id===`regroup:${ctx.currentSite}`&&ctx.current.age>=8?2.4:0);
+    add('regroup',ctx.currentSite,1.8+ctx.recentLosses*1.5+identity.structure*.5+unsupportedLead-regroupCost,
       unsupportedLead?'Protect the numbers advantage: pair up before taking the next fight'
-        :'Recover support and timing after losses or a separated entry',
-      ctx.remaining<22?'Insufficient time for another regroup'
         :gathered&&ctx.recentLosses===0?'The group is together: take the next action'
-        :ctx.recentLosses===0&&!unsupportedLead&&!regrouping?'Nothing to recover from':undefined);
+        :'Recover support and timing after losses or a separated entry');
   }else{
     const quietCost=Math.min(1.4,Math.max(0,((ctx.quietSeconds??0)-8)/12));
     add('contain',undefined,3+Math.max(0,advantage)*.45+identity.structure*.5-quietCost,
       'Keep site coverage and complementary crossfires while checking lawful pressure');
-    // Up one (or with a single attacker left) the defense goes looking; up two against several it holds pairs.
-    const hunt=advantage>=1&&ctx.enemies>=1&&!(advantage>=2&&ctx.enemies>=2)?.7:0;
+    for(const crossing of ctx.crossings??[]){
+      const {read,site,travelSeconds}=crossing;
+      // A late defender can still close a plant route. Losing a race for the exact crossing carries a bounded cost.
+      const timingCost=.92*Math.tanh(Math.max(0,travelSeconds-read.arrivalSeconds)/4)+travelSeconds*.055;
+      const freshCommitment=1.55*(ctx.allLocatedSite?1:deviceConfidence);
+      const cooldown=ctx.probeReady===false?.85:0;
+      add('probe',site,2.1+5.2*read.confidence*singleContactWeight+crossing.coverageGap*.9+Math.tanh(advantage/2)*1.15
+        +identity.information*.45+Number(crossing.supported)*.32-timingCost-freshCommitment-cooldown,
+        `Last seen ${read.fromLane}; possible crossing at ${read.lane}. Check the route and cover ${site}`,
+        !Number.isFinite(travelSeconds)||travelSeconds>=ctx.remaining?'No reachable crossing before the round clock':undefined,
+        travelSeconds,crossing.id);
+    }
+    const hunt=ctx.forecast?Math.max(0,Math.tanh(advantage/3))*Math.min(1,ctx.enemies)*.7
+      :advantage>=1&&ctx.enemies>=1&&!(advantage>=2&&ctx.enemies>=2)?.7:0;
     const probePair=ctx.alive<=2?1:2;
     for(const s of ctx.sites){
       const e=ctx.assessment[s.site],other=ctx.assessment[s.site==='A'?'B':'A'],otherSite=s.site==='A'?'B':'A';
+      const predicted=ctx.forecast?.signal[s.site]??0,predictedElsewhere=ctx.forecast?.signal[otherSite]??0;
       const bomb=ctx.observedBombSite===s.site,located=ctx.allLocatedSite===s.site;
       const falseLead=ctx.observedBombSite!==undefined&&!bomb;
       const tendency=ctx.tendencySite===s.site?.3:0;
-      // Sounds and utility alone weigh more for a caller who tolerates uncertainty.
       const noiseLean=e.identified<=1?uncertainty*.8:0;
-      // Reasons are the radio call: they say what the call rests on, and never count unseen attackers.
-      const support=bomb?`Confirmed C4 sighting at ${s.site} — pinch toward the bomb with ${otherSite} anchored`
+      const deviceCall=(ctx.observedBombAge??0)<1.25?`Confirmed C4 sighting at ${s.site}`:`Last C4 report near ${s.site}`;
+      const support=bomb?`${deviceCall} — send support with ${otherSite} anchored`
         :e.strength<.35&&s.defenders===0?`Nobody covers ${s.site}; send a defender, keep ${otherSite} covered`
         :`${e.identified>=2?'Multiple spotted at':e.corroborated?'Corroborated activity at':'Unconfirmed activity at'} ${s.site}; send support, keep ${otherSite} covered`;
-      add('reinforce',s.site,2+e.strength*1.1+Number(s.defenders===0)*.9+Number(bomb)*2+identity.adaptation*.35+noiseLean+tendency,
+      const reinforceWeakCost=e.strength<.35&&s.defenders>0?Math.max(.4,1.85-uncertainty*.85):0;
+      const reinforceFalseCost=falseLead?3.6*deviceConfidence:0;
+      add('reinforce',s.site,2+e.strength*1.1+Number(s.defenders===0)*.9+Number(bomb)*2*deviceConfidence+identity.adaptation*.35+noiseLean+tendency+predicted*.65-reinforceWeakCost-reinforceFalseCost,
         support,
-        falseLead?'Device evidence points to the other site':s.availableResponders===0?'No available responder without abandoning coverage'
-          :e.strength<.35&&s.defenders>0?'Insufficient pressure to move support':undefined,s.travelSeconds);
-      add('rotate',s.site,2+e.confirmed*.75+e.strength*.65+Number(bomb)*2.5+Number(located)*3+rotation*.8-other.strength*.5,
+        s.availableResponders===0?'No available responder without abandoning coverage':undefined,s.travelSeconds);
+      const rotateEvidenceCost=!located&&e.confirmed<3
+        ?Math.max(.35,2.85-e.confirmed*.75-rotation*.95-uncertainty*.75-identity.aggression*.35)*(1-Number(bomb)*deviceConfidence):0;
+      const rotateFalseCost=falseLead?4.4*deviceConfidence:0;
+      add('rotate',s.site,2+e.confirmed*.75+e.strength*.65+Number(bomb)*2.5*deviceConfidence+Number(located)*3+rotation*.8-other.strength*.5
+        +(predicted-predictedElsewhere)*.55-rotateEvidenceCost-rotateFalseCost,
         located?`All ${ctx.enemies} remaining opponents located at ${s.site}; collapse together`
           :bomb?`Device seen at ${s.site}; rotate with ${otherSite} covered`
           :`${e.identified} last seen ${s.site}; rotate with ${otherSite} covered`,
-        falseLead?'Device evidence points to the other site':!bomb&&!located&&e.confirmed<3?'No full-commit evidence'
-          :s.availableResponders===0?'No reachable responder':undefined,s.travelSeconds);
-      // Recent rounds favouring a site make the other site the one worth checking.
+        s.availableResponders===0?'No reachable responder':undefined,s.travelSeconds);
       const quietSide=ctx.tendencySite&&ctx.tendencySite!==s.site?.3:0;
-      add('probe',s.site,2.1+s.uncertainty*.65+identity.information*.75+Number(ctx.midControlled)*.3+hunt+quietSide,
+      const probeResp=s.probeResponders??s.availableResponders;
+      const ctProbeCost=(e.strength>=.5?1.9:0)+(ctx.probeReady===false?2.1:0)
+        +(ctx.alive<4&&!hunt?Math.max(.4,1.65-identity.information*.55-identity.aggression*.4):0)
+        +(probeResp<probePair?1.5:0)
+        +(ctx.remaining<s.travelSeconds+12?2.2:0);
+      const pinch=predicted*hunt*(.8+identity.information*.6);
+      add('probe',s.site,2.1+s.uncertainty*.65+identity.information*.75+Number(ctx.midControlled)*.3+hunt+quietSide+pinch-ctProbeCost,
         hunt?`We're up ${ctx.alive}v${ctx.enemies} — ${probePair>1?'push':'scout'} ${s.site} for information${probePair>1?' with a trade':''}, rest hold the sites`
           :`No fresh contact — check ${s.site} with a trade, keep both sites guarded`,
-        e.strength>=.5?'The lane is already contested':ctx.probeReady===false?'An information pair went out recently'
-          // Three or fewer defenders who are not ahead keep their sites rather than send a pair away.
-          :ctx.alive<4&&!hunt?'Too few defenders to send a pair without an advantage'
-          :(s.probeResponders??s.availableResponders)<probePair?'Preserve coverage before assigning a pair'
-          :ctx.remaining<s.travelSeconds+12?'Information would arrive too late':undefined,s.travelSeconds);
+        probeResp===0?'No responder available for an information probe':undefined,s.travelSeconds);
     }
   }
   const eligible=options.filter(o=>o.eligible).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
   let selected=eligible[0]??options[0];
   const previous=eligible.find(o=>o.id===ctx.current?.id);
-  // Commitment survives small score fluctuations. Objective infeasibility and lost participants reopen it.
-  if(previous&&!DEFAULT_OPTIONS.has(previous.kind)&&ctx.current?.active&&ctx.current.participantsAvailable
-    &&(ctx.current.age<1.25||selected.score<previous.score+.65))selected=previous;
+  // Continuous decaying commitment inertia: survives minor jitter without locking out clear new evidence.
+  const inertiaBonus=ctx.current?.active&&ctx.current.participantsAvailable
+    ?0.62*Math.exp(-Math.max(0,ctx.current.age)/2.8):0;
+  if(previous&&!DEFAULT_OPTIONS.has(previous.kind)&&inertiaBonus>0&&selected.score<previous.score+inertiaBonus)selected=previous;
   return {selected,candidates:options};
 }

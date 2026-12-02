@@ -5,6 +5,7 @@ import { LIVE_KNIFE } from '../fps/fpsLiveWeapons';
 import { livePlantSite } from '../fps/fpsLivePlanning';
 import type { LiveMapRuntime } from '../fps/fpsLiveMapTypes';
 import { distance } from '../fps/fpsLiveMap';
+import { FpsCrosshair } from './FpsCrosshair';
 import './fps-human-control.css';
 
 /**
@@ -100,7 +101,14 @@ export function FpsHumanHud({ frame, controlledId, pointerLocked, map, onResume,
   return (
     <div className="human-hud" aria-live="polite">
       {alive && scoped && <div className="human-hud__scope" aria-hidden="true" />}
-      {alive && !scoped && <div className={`human-hud__crosshair${p.reload > 0 || p.weaponReady > 0 ? ' is-busy' : ''}`} aria-hidden="true" />}
+      {alive && !scoped && !['sniper', 'scout'].includes(p.equipped) && (
+        <FpsCrosshair
+          spreadEstimate={p.spreadEstimate}
+          recoilYaw={p.recoilYaw}
+          recoilPitch={p.recoilPitch}
+          busy={p.reload > 0 || p.weaponReady > 0}
+        />
+      )}
       {alive && p.blinded > .2 && <div className="human-hud__flash" style={{ opacity: Math.min(1, p.blinded) }} aria-hidden="true" />}
       {prompt && <div className="human-hud__prompt" role="status">{prompt}</div>}
       {alive ? (

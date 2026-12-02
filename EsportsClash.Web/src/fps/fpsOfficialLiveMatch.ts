@@ -17,7 +17,7 @@ import { loadFpsOpponentModel, loadFpsTeamPlaybook } from './fpsLivePlaybook.ts'
 import { loadFpsUtilityBrain } from './fpsUtilityBrain.ts';
 
 export const FPS_OFFICIAL_SIMULATION_VERSION = 5;
-export const FPS_OFFICIAL_LIVE_MAPS: readonly LiveMapId[] = ['fontessa', 'spillway'];
+export const FPS_OFFICIAL_LIVE_MAPS: readonly LiveMapId[] = ['fontessa'];
 /** Map for a new allocation, from its seed (the API mirrors this choice). */
 export const officialLiveMapForSeed = (seed: number): LiveMapId => FPS_OFFICIAL_LIVE_MAPS[seed % FPS_OFFICIAL_LIVE_MAPS.length];
 

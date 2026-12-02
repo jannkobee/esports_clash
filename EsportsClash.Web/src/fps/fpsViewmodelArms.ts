@@ -1,5 +1,5 @@
 import type { Mesh, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
-import { bumpAt, clamp01, hexTint, Sculpt, smooth01, vAdd, vCross, vDot, vMix, vNorm, vRotate, vScale, vSub, type Tint, type Vec } from './fpsMeshSculpt.ts';
+import { buildBaked, bumpAt, clamp01, hexTint, Sculpt, sculptParts, smooth01, vAdd, vCross, vDot, vMix, vNorm, vScale, vSub, type Tint, type Vec } from './fpsMeshSculpt.ts';
 import type { OperativeStyleProfile } from './fpsOperativeDesign.ts';
 import type { WeaponHandling } from './fpsWeaponDetail.ts';
 
@@ -125,24 +125,26 @@ export function solveViewmodelHand(o: Pick<ViewmodelArmOptions, 'side' | 'hold' 
   return { turn, wrist, heel, forearm, bend: Math.acos(Math.max(-1, Math.min(1, vDot(heel, forearm)))), palm, index, pad };
 }
 
-/** Sculpts one arm; meshes are parented to `parent` and share its frame. */
+/** Makes one arm; meshes are parented to `parent` and share its frame. Where the hand goes does not change its shape. */
 export function buildViewmodelArm(o: ViewmodelArmOptions): Mesh[] {
   const { id, scene, getMat, style, side, parent } = o;
-  const hold = HOLDS[o.hold], pose = solveViewmodelHand(o);
-  const name = (part: string) => `${id}-${side}-${part}`;
-  const { turn, wrist } = pose, index = pose.index;
+  const pose = solveViewmodelHand(o), { wrist } = pose;
+  const key = JSON.stringify([side, o.hold, o.hold === 'grip' && o.handling, o.fingers, o.palmTo, o.forearm, o.reach, style.sleeveRolled, style.fingerless, style.glove, style.skin, style.fabric, style.trim, style.knuckle, style.secondaryAccent]);
+  return sculptParts(`arm:${key}`, (put) => sculptViewmodelArm(o, pose, put)).map((part) => {
+    const mesh = buildBaked(part.baked, `${id}-${side}-${part.name}`, scene, getMat(part.hex));
+    mesh.parent = parent;
+    // The wrist is the mesh's own origin, so a part reports where the hand is.
+    mesh.position.set(wrist[0], wrist[1], wrist[2]);
+    return mesh;
+  });
+}
+function sculptViewmodelArm(o: ViewmodelArmOptions, pose: ViewmodelHandPose, put: (name: string, sculpt: Sculpt, hex: string) => void): void {
+  const { style, side } = o, hold = HOLDS[o.hold];
+  const { turn } = pose, index = pose.index;
   // Boxes are turned by angles, read off the hand's axes. A left hand's are mirrored, which a box cannot tell apart.
   const ax: Vec = side === 'r' ? turn([1, 0, 0]) : vScale(turn([1, 0, 0]), -1), ay = turn([0, 1, 0]), az = turn([0, 0, 1]);
   const rot: Vec = [Math.asin(Math.max(-1, Math.min(1, -az[1]))), Math.atan2(az[0], az[2]), Math.atan2(ax[1], ay[1])];
-  const meshes: Mesh[] = [];
-  const add = (sculpt: Sculpt, part: string, hex: string, at: Vec = wrist) => {
-    const mesh = sculpt.build(name(part), scene, getMat(hex));
-    mesh.parent = parent;
-    // The wrist is the mesh's own origin, so a part reports where the hand is.
-    mesh.position.set(at[0], at[1], at[2]);
-    meshes.push(mesh);
-    return mesh;
-  };
+  const add = (sculpt: Sculpt, part: string, hex: string) => put(part, sculpt, hex);
   const H = (x: number, y: number, z: number): Vec => turn([x, y, z]);
 
   // --- Palm and back of the hand: heel, metacarpal spread, thumb mound, tendons under the glove ---
@@ -313,5 +315,4 @@ export function buildViewmodelArm(o: ViewmodelArmOptions): Mesh[] {
 
   add(cuffs, 'gauntlet', style.glove);
   add(seams, 'seams', style.trim);
-  return meshes;
 }

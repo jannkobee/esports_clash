@@ -1,6 +1,7 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {planLiveSmokes, liveSmokeRequest} from './fpsSmokePlanner.ts';
 import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
+import {FLASH_USEFUL_RANGE} from './fpsLiveSimHelpers.ts';
 import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 
 /**
@@ -413,7 +414,7 @@ function planWithStyle(
   const hi = kind === 'incendiary'
     ? Math.min(styleMax, LIVE_UTILITY_FUSES.fireAirFuse - 1 / 30)
     : kind === 'he'
-      ? Math.min(styleMax, LIVE_UTILITY_FUSES.heFuse + .75)
+      ? Math.min(styleMax, LIVE_UTILITY_FUSES.heFuse + .42)
       : styleMax;
   if (kind === 'incendiary' && rememberedFlight !== undefined && rememberedFlight > hi) return;
   const bands = readPath(from, aim, runtime);
@@ -722,12 +723,14 @@ export interface FpsFlashAllyEye {x: number; z: number; yaw: number; crouch?: bo
  */
 export function fpsFlashAllyHazard(pop: FpsPoint & {y: number}, allies: readonly FpsFlashAllyEye[], runtime: LiveMapRuntime): number {
   let hazard = 0;
+  const checkRadius = Math.min(20, LIVE_UTILITY_RULES.flashRadius - 4);
   for (const a of allies) {
     const eyeY = runtime.terrain.groundHeight(a) + (a.crouch ? 1.08 : 1.6) + (a.jumpY ?? 0);
     const allyDist = Math.hypot(Math.hypot(a.x - pop.x, a.z - pop.z), pop.y - eyeY);
-    if (allyDist >= 12 || !liveGrenadeSightline(pop, {x: a.x, y: eyeY, z: a.z}, runtime)) continue;
+    if (allyDist >= checkRadius || !liveGrenadeSightline(pop, {x: a.x, y: eyeY, z: a.z}, runtime)) continue;
     const facing = Math.cos(Math.atan2(pop.x - a.x, pop.z - a.z) - a.yaw);
-    if (facing > .25) hazard += (facing > .45 ? 28 : 18) * facing;
+    const distScale = allyDist <= 12 ? 1 : Math.max(.45, 1 - (allyDist - 12) / 12);
+    if (facing > .25) hazard += (facing > .45 ? 28 : 18) * facing * distScale;
   }
   return hazard;
 }
@@ -753,7 +756,7 @@ export function scoreFpsPopFlashCandidate(
 ): FpsPopFlashCandidateScore | undefined {
   const sight = liveGrenadeSightline(pop, enemyEye, runtime);
   const range = Math.hypot(pop.x - enemyEye.x, pop.y - enemyEye.y, pop.z - enemyEye.z);
-  if (!sight || range > 9.5) return undefined;
+  if (!sight || range > FLASH_USEFUL_RANGE) return undefined;
   if (fpsFlashAllyHazard(pop, busyAllies, runtime) >= FPS_FLASH_ALLY_HAZARD_LIMIT) return undefined;
   const handY = from.handY ?? from.y ?? (runtime.terrain.groundHeight(from) + 1.55);
   let occludedCount = 0;
@@ -766,7 +769,7 @@ export function scoreFpsPopFlashCandidate(
     if (!liveGrenadeSightline(samplePt, enemyEye, runtime)) occludedCount++;
   }
   const surpriseBonus = occludedCount * 2.2;
-  return {range, occludedCount, surpriseBonus, effectiveScore: surpriseBonus - range * 0.45};
+  return {range, occludedCount, surpriseBonus, effectiveScore: surpriseBonus - range * 0.28};
 }
 
 /** First floor (or horizontal top) contact of a thrown grenade, used to score fire and HE. Practice only. */

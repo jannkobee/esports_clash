@@ -112,7 +112,7 @@ test('2. T carrier and escort never deadlock in T Spawn during an active rotate/
   assert.ok(escort.goal && escort.goal.z > carrier.z, `escort must screen ahead toward B instead of pulling backward (escort.goal.z=${escort.goal?.z}, carrier.z=${carrier.z})`);
 });
 
-test('3. CT rotate/reinforce orders scale past 6s, clear responder territoryTasks, and keep sole opposite-site anchor anchored', () => {
+test('3. CT calls allow time to travel and bots weigh their existing position after the call arrives', () => {
   const sim = makeFontessaSim(3);
   const allies = sim.actors.slice(0, 5);
   const enemies = sim.actors.slice(5);
@@ -148,7 +148,7 @@ test('3. CT rotate/reinforce orders scale past 6s, clear responder territoryTask
   assert.ok(order.mode === 'rotate' || order.mode === 'reinforce', `expected rotate/reinforce order, got ${order.mode}`);
   assert.ok(order.until - sim.time >= 8, `CT ${order.mode} duration must scale >= 8s (got ${(order.until - sim.time).toFixed(2)}s)`);
   if (order.responders.includes(rotator.id)) {
-    assert.equal(rotator.territoryTask, undefined, 'rotate responder must clear conflicting territoryTask');
+    assert.equal(rotator.territoryTask?.role, 'forward', 'the call itself still leaves the current plan available to the bot');
   }
 
   // Advance past order.readyAt communication delay so the order is live-active, then verify soleB holds B coverage.
@@ -158,7 +158,8 @@ test('3. CT rotate/reinforce orders scale past 6s, clear responder territoryTask
     fallback: { x: 18, z: 14 }, until: sim.time + 15, creep: false, reason: 'Push B forward',
   };
   sim.decide(soleB);
-  assert.equal(soleB.territoryTask, undefined, 'sole opposite-site anchor must clear wandering territoryTask during opposite-site rotate');
+  assert.equal(sim.map.intelArea(soleB.goal), 'B', 'the sole defender keeps a goal in the lane they cover');
+  assert.ok(soleB.goal.z > soleB.territoryTask.point.z + 5, 'the forward route remains available while the defender covers B');
 });
 
 test('4. Mid-round T continue decays smoothly with elapsed round clock to prevent mid-round loitering', () => {

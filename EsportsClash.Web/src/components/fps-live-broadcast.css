@@ -912,24 +912,7 @@
   border-color: var(--broadcast-red);
 }
 
-/* Crosshair & Flash */
-.live-fps__crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  background:
-    linear-gradient(#22c55e, #22c55e) center top / 2px 5px no-repeat,
-    linear-gradient(#22c55e, #22c55e) center bottom / 2px 5px no-repeat,
-    linear-gradient(#22c55e, #22c55e) left center / 5px 2px no-repeat,
-    linear-gradient(#22c55e, #22c55e) right center / 5px 2px no-repeat;
-  filter: drop-shadow(0 0 1px #000);
-  z-index: 5;
-}
-
+/* Scope & Flash */
 .live-fps__scope {
   --scope-size: min(84vh, 88vw, 1080px);
   position: absolute;
@@ -995,6 +978,15 @@
   background: #f8fafc;
   pointer-events: none;
   z-index: 8;
+}
+
+.live-fps__blast-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 250, 224, .95) 0%, rgba(255, 198, 92, .72) 48%, rgba(251, 113, 36, .34) 100%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 7;
 }
 
 /* Broadcast Bottom 10-Player Dock */

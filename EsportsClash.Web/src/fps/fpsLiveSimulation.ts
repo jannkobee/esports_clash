@@ -2,6 +2,7 @@ import {LIVE_C4_RULES,liveC4Damage} from './fpsLiveBomb.ts';
 import {evaluateLiveTacticalOpportunities,type LiveTacticalOpportunity,type LiveTacticalOption} from './fpsLiveOpportunities.ts';
 import {createLiveOpportunityMemory,observeLiveOpportunity,liveOpportunityPrior} from './fpsLiveOpportunityLearning.ts';
 import {anticipateLiveContact,recordLiveMotion,type LiveMotionObservation,type LiveAnticipation} from './fpsLiveAnticipation.ts';
+import {buildLiveTacticalBelief,liveTacticalPlays,liveTacticalTravelSeconds,projectLiveMotionRoute,rankLiveTacticalPlays,LIVE_TACTICAL_BELIEF_INTERVAL,type LiveTacticalBelief,type LiveTacticalPlay} from './fpsLiveTacticalMind.ts';
 import type { PlayerCard } from '../types.ts';
 import type { FpsIdentityExperiment, FpsTeamId } from './fpsTypes.ts';
 import { evaluatePlayerAction, deriveFpsTendencies, effectiveTendency, evaluateCallResponse, describeIglLeadershipIdentity, topSignatureTendencies, type FpsPrimaryRole, type TacticalAction, type FpsTendencyValues, type CallResponseAction } from './fpsIdentity.ts';
@@ -14,7 +15,7 @@ import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import { type LiveSmokeLineup } from './fpsLiveLineups.ts';
 import { planLiveSmokes, liveSmokeRequest } from './fpsSmokePlanner.ts';
 import { classifyFpsUtilityThrow, judgeFpsUtilityOutcome, FPS_UTILITY_PURPOSE_LABELS, type FpsUtilityIntent, type FpsUtilityOutcome, type FpsUtilityRoundPhase } from './fpsUtilityPurpose.ts';
-import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveRecoilResidual, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveTriggerReady, liveBoltAction, liveAimZone, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
+import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveSprayOffset, livePredictedSprayPull, sampleLiveSprayBias, liveSprayDelta, liveViewPunchScale, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveSprayBloom, evaluateLiveSprayCadence, liveTriggerReady, liveBoltAction, liveAimZone, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
 import { FpsUtilityLearner, FPS_FLASH_ALLY_HAZARD_LIMIT, findFpsThrowSpot, fpsBelievedDetonation, fpsFlashAllyHazard, fpsThrowSpotFailing, fpsUtilitySpot, fpsUtilitySpotKey, fpsUtilityThrowKey, scoreFpsPopFlashCandidate, type FpsThrowPlan, type FpsUtilityLearningOptions, type FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import { seedFpsUtilityBrain } from './fpsUtilityBrainStorage.ts';
 import { canPeripherallyNotice, selectSmartDefenseHold, selectComplementaryWatchPoint, evaluateTeammateCombatOrientation, evaluateRetakeCohesion } from './fpsSpatialAwareness.ts';
@@ -29,21 +30,23 @@ import { LIVE_HITBOX, liveActorHeadY, liveRayDirection, traceLiveActorHit } from
 import { LIVE_STEP_HEIGHT } from './fpsLiveTerrain.ts';
 import { liveSkills, liveDecisionInterval, liveReactionTime, livePressure, liveAimSpread, liveReportDelay, type LiveSkills } from './fpsLiveAttributes.ts';
 import { emptyLiveImpact, type LiveImpact } from './fpsLiveImpact.ts';
-import { LIVE_WEAPONS, LIVE_WEAPON_TIERS, LIVE_KNIFE, liveDrawTime, type LiveWeapon, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_WEAPONS, LIVE_WEAPON_TIERS, LIVE_KNIFE, liveDrawTime, liveWeaponRangeFit, type LiveWeapon, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
 import { buyLiveTeam, canCarryLiveUtility, type LiveBuyMode, type LiveBuyPlayer } from './fpsLiveEconomy.ts';
 import { createEnemyEconomyTracker, observeEnemyWeapon, resetEnemyEconomyTracker, updateEnemyEconomyAfterRound, type LiveEnemyEconomyTracker } from './fpsLiveEconomyRead.ts';
 import { buildMapControlZones, composeFreeDefenseTerritory, createTeamTerritoryState, evaluateEmptySpaceExpansion, refreshTeamTerritoryZones, type LiveControlZone, type LiveTeamTerritoryState, type LiveZoneId } from './fpsLiveTerritory.ts';
 import { createTeamTimingState, evaluateAudioPunishWindow, findExpiringBarrierStage, openRotationExploitWindow, recordTeamChaos, shouldReleaseFlankTiming, zoneTimingGapCaution, type LiveTeamTimingState } from './fpsLiveTiming.ts';
-import { advanceLiveVelocity, liveShotSpeedLimit, liveAccurateShotReady, liveAccuracySettleTime, applyLiveBulletTag, liveTagSpeedScale, planLiveDuelStrafe, steerAroundStaticCorner, livePeekMovementProfile, pickClearSidestepDirection, liveCornerTurnSpeed, LIVE_RUN_SPEED, LIVE_WALK_SPEED, LIVE_CROUCH_SPEED, LIVE_JUMP_VELOCITY, LIVE_RELOAD_MOVE_SPEED, LIVE_LAND_RECOVERY_STAND, LIVE_LAND_RECOVERY_CROUCH, LIVE_LAND_SPEED_DAMPING, LIVE_STAND_BODY_HEIGHT, LIVE_CROUCH_BODY_HEIGHT, advanceLiveJump, applyLiveMovementInteractions, liveActorCollisionSpan, canInitiateLiveJump, liveEffectiveCrouchSpeed, type LiveStance } from './fpsLiveMovement.ts';
+import { advanceLiveVelocity, liveShotSpeedLimit, liveAccurateShotReady, liveAccuracySettleTime, applyLiveBulletTag, liveTagSpeedScale, planLiveDuelStrafe, steerAroundStaticCorner, livePeekMovementProfile, pickClearSidestepDirection, liveCornerTurnSpeed, scoreLiveBotJump, evaluateLiveDuelFootwork, LIVE_RUN_SPEED, LIVE_WALK_SPEED, LIVE_CROUCH_SPEED, LIVE_JUMP_GRAVITY, LIVE_JUMP_VELOCITY, LIVE_RELOAD_MOVE_SPEED, LIVE_LAND_RECOVERY_STAND, LIVE_LAND_RECOVERY_CROUCH, LIVE_LAND_SPEED_DAMPING, LIVE_STAND_BODY_HEIGHT, LIVE_CROUCH_BODY_HEIGHT, advanceLiveJump, applyLiveMovementInteractions, liveActorCollisionSpan, canInitiateLiveJump, liveEffectiveCrouchSpeed, type LiveStance } from './fpsLiveMovement.ts';
 import { LIVE_SEED_ATTACK_PLAYS, LIVE_SEED_DEFENSE_PLAYS, liveSeedAttackPlay, liveSeedDefensePlay, type LiveAttackPlay, type LiveDefensePlay } from './fpsLivePlays.ts';
 import { applyFpsPlaybookRound, chooseFpsPlay, createFpsOpponentModel, createFpsTeamPlaybook, fpsCounterPrior, loadFpsOpponentModel, loadFpsTeamPlaybook, recordFpsOpponentRound, summarizeFpsPlaybook, type FpsObservedRound, type FpsOpponentModel, type FpsPlaybookChange, type FpsPlaybookRound, type FpsTeamPlaybook } from './fpsLivePlaybook.ts';
 import { LIVE_DEFENSE_CHOICES, LIVE_TACTIC_CHOICES, liveDefenseWeights, liveTacticWeights, chooseLiveTactic, chooseLiveDefenseSetup, createLiveProtocol, liveOrderActive, type LiveCallUtilityAssignment, type LiveInformationOrder, type LiveAttackProtocol, type LiveAttackStyle, type LiveAttackPhase, type LiveTacticArchetype, type LiveDefenseSetup, type LiveRoundHistory } from './fpsLiveTactics.ts';
 import { createPlaybookExecutionState, noteAttackMilestone, noteDefenseMilestone, evaluatePlaybookExecution, type LivePlaybookExecutionState, type LivePlaybookExecutionEvaluation } from './fpsLivePlaybookExecution.ts';
-import { createProRoundTracker, recordProCrosshairSample, recordProShotSample, recordProDuelSample, recordProTradeSample, recordProUtilitySample, recordProObjectivePlay, evaluateProRound, type LiveProRoundTracker, type LivePlayerProReview } from './fpsLiveProEvaluator.ts';
+import { createProRoundTracker, recordProCrosshairSample, recordProShotSample, recordProDuelSample, recordProTradeSample, recordProUtilitySample, recordProObjectivePlay, recordProSideGoalOutcome, evaluateProRound, type LiveProRoundTracker, type LivePlayerProReview, type LiveProRoundCs2Context } from './fpsLiveProEvaluator.ts';
+import { computeCs2PlayerRating } from './fpsCs2Scoring.ts';
+import { evaluateSidePhaseBrief, evaluateCarrierAdvanceDecision, evaluateMovementUrgency, evaluateActionSaveValue, evaluateCombatCoverTradeoff, evaluateEntryWaitTradeoff, evaluatePostPlantPosture, evaluateLiveLanePosition, evaluateLiveContactPosition, evaluateSmokeEdgeTradeoff, evaluateFlankReleaseScore, evaluateTradeResponse, evaluateContactUtilityChoice, evaluateFollowVsSpread, selectBestUtilityCandidate, type LiveUtilityCandidate } from './fpsLiveSidePriorities.ts';
 import { createLiveCommsState, resetLiveCommsRound, buildFreezeHuddleTurn, evaluateMidRoundComms, buildPostRoundComms, type LiveCommsActorSummary, type LiveCommsMessage } from './fpsLiveComms.ts';
 import { evaluateLiveExecuteOpportunity } from './fpsLiveExecuteOpportunity.ts';
 import { LIVE_UTILITY_RULES, LIVE_UTILITY_FUSES, LIVE_HE_RULES, LIVE_FRIENDLY_FIRE_RULES, predictLiveGrenade, launchLiveGrenade, launchLiveGrenadeFromView, stepLiveGrenade, liveGrenadeSightline, computeLiveThrowAngles, grenadeHitHorizontalSurface, isGrenadeOnSupportSurface, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle } from './fpsLiveGrenades.ts';
-import { advanceLiveAimYaw, liveRouteLookAhead } from './fpsLiveAim.ts';
+import { advanceLiveAimYaw, deriveBotMouseSensitivity, liveRouteLookAhead, mouseSensitivityFromFactor } from './fpsLiveAim.ts';
 import { emptyLiveIntel, rememberLiveIntel, strongestLiveIntel, assessLiveIntel, clearLiveIntel, liveIntelArea, describeLiveIntel, liveIntelBeliefs, hasObservedBomb, inferEnemyWeaponProfile, weaponHintForWeapon, assessLiveWeaponThreat, type LiveIntelContact, type LiveIntelMemory, type LiveWeaponHint } from './fpsLiveIntel.ts';
 import { fpsSkillProfileFromAttributes, pinFpsSkillProfile, fpsAbilityUnit, fpsActionAbility, fpsSkillRandom, type FpsSkillProfile, type FpsAbility, type FpsExecutionChannel } from './fpsSkillProfile.ts';
 import { detailedReactionDelay, detailedSenseInterval, detailedAimYaw, detailedInputError, preparedAngleError, detailedThrowPoint, tickFpsMentalState, emptyFpsSkillDiagnostics, type FpsMentalState, type FpsSkillDiagnostics } from './fpsDetailedExecution.ts';
@@ -52,13 +55,13 @@ import { createLiveInfluenceGrid, resetLiveInfluenceGrid, recordInfluenceDanger,
 import { createTacticalBlackboard, resetTacticalBlackboard, postBlackboardClaim, releaseActorBlackboard, hasBlackboardClaim, blackboardClaimedPoints, type LiveTacticalBlackboard, type LiveBlackboardKind } from './fpsLiveBlackboard.ts';
 import { createUtilityPrepBt, createDuelMicroBt, tickBt, type BtNode } from './fpsBehaviorTree.ts';
 import { recordFpsOpponentPattern, knownFpsTendency, knownFpsPattern, knownFpsSniperTendency, knownFpsDangerSpots, interpretFpsInformation, createFpsObservedOpponentHabits, recordFpsObservedOpponentRound, knownFpsOpponentExploit, type FpsOpponentPattern, type FpsObservedOpponentHabits } from './fpsOpponentPatterns.ts';
-import { canInvestigateLiveContact, shouldFakeLiveDefuse, chooseLiveApproach, liveAssaultApproaches, liveRetakeApproaches, liveCombatStrafe, liveSmokeOccludes, shouldCommitLivePlant, type LiveApproach } from './fpsLiveBrain.ts';
+import { canInvestigateLiveContact, shouldFakeLiveDefuse, chooseLiveApproach, liveAssaultApproaches, liveRetakeApproaches, liveCombatStrafe, liveSmokeOccludes, shouldCommitLivePlant, selectLivePosition, type LiveApproach } from './fpsLiveBrain.ts';
 import { assignLiveObjective, planLiveBombEscape, createLiveRoutePlanner, liveRouteEvidenceKey, planLivePlant, planLivePostPlant, livePlantSite, selectClutchIsolationPoint, LIVE_PLANT_RULES, type LiveObjectiveAssignment } from './fpsLivePlanning.ts';
 import type { FpsAudioCue } from './fpsBroadcastAudio.ts';
 import { FpsLiveLearner, fpsLearningModelHash, type FpsLearningOptions, type FpsLearningStats } from './fpsLiveLearning.ts';
-import { FpsLiveMechanicsLearner, fpsFireContext, type FpsFireCadence, type FpsMechanicsOptions, type FpsMechanicsStats } from './fpsLiveMechanicsLearning.ts';
+import { FpsLiveMechanicsLearner, fpsFireContext, type FpsMechanicsOptions, type FpsMechanicsStats } from './fpsLiveMechanicsLearning.ts';
 import { FpsLiveMovementLearner, fpsMovementContext, type FpsMovementAction, type FpsPeekMovementAction, type FpsMovementOptions, type FpsMovementStats } from './fpsLiveMovementLearning.ts';
-import {createFpsTrafficModel,chooseFpsTrafficAction,type FpsTrafficAction,type FpsTrafficContext} from './fpsLiveTrafficLearning.ts';
+import {createFpsTrafficModel,chooseFpsTrafficAction,scoreFpsTrafficOptions,type FpsTrafficAction,type FpsTrafficContext} from './fpsLiveTrafficLearning.ts';
 export { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 export type { LiveWeapon } from './fpsLiveWeapons.ts';
 
@@ -113,6 +116,11 @@ export class FpsLiveSimulation {
   private droppedWeapons:DroppedWeapon[]=[];
   private droppedUtility:LiveDroppedUtility[]=[];private droppedKits:{id:number;x:number;z:number;level?:FpsPoint['level']}[]=[];private corpses:LiveCorpse[]=[];private teamReports:LiveTeamReport[]=[];private firstBloodArea?:'A'|'B'|'Mid';
   private reports:{team:FpsTeamId;at:number;source:string;contact:LiveIntelContact}[]=[];
+  private tacticalIntel:Record<FpsTeamId,LiveIntelMemory>={blue:emptyLiveIntel(),red:emptyLiveIntel()};
+  private tacticalMotion:Record<FpsTeamId,Map<string,LiveMotionObservation>>={blue:new Map(),red:new Map()};
+  private tacticalPatterns:Record<FpsTeamId,FpsOpponentPattern[]>={blue:[],red:[]};
+  private tacticalClears:Record<FpsTeamId,Map<NonNullable<FpsPoint['level']>,Float32Array>>={blue:new Map(),red:new Map()};
+  private tacticalBeliefs:Partial<Record<FpsTeamId,{belief:LiveTacticalBelief;until:number;deaths:number;planted:boolean}>>={};
   private informationOrders:Record<FpsTeamId,LiveInformationOrder>={blue:{mode:'hold',responders:[],until:0,strength:0,reason:'Hold the opening setup'},red:{mode:'hold',responders:[],until:0,strength:0,reason:'Gather information in the default'}};
   private influenceGrids!:Record<FpsTeamId,LiveTeamInfluenceGrid>;
   private blackboards:Record<FpsTeamId,LiveTacticalBlackboard>={blue:createTacticalBlackboard(),red:createTacticalBlackboard()};
@@ -146,7 +154,7 @@ export class FpsLiveSimulation {
   private opportunityMemory={blue:createLiveOpportunityMemory(),red:createLiveOpportunityMemory()};
   private opportunityPending:Partial<Record<FpsTeamId,{
     choice:LiveTacticalOpportunity;context:string;at:number;round:number;alive:number;information:number;
-    distance:number;objective:string;support:number;
+    distance:number;objective:string;support:number;point?:FpsPoint;
   }>>={};
   private opportunityStats={evaluations:0,selected:{} as Record<string,number>,rejected:{} as Record<string,number>,
     interruptions:0,outcomes:{} as Record<string,number>,recent:[] as {
@@ -187,6 +195,10 @@ export class FpsLiveSimulation {
   private proTracker?:LiveProRoundTracker;
   private latestProReviews:LivePlayerProReview[]=[];
   private matchProHistory:LivePlayerProReview[]=[];
+  private roundKills=new Map<string,number>();
+  private roundAssists=new Set<string>();
+  private roundTradedVictims=new Set<string>();
+  private roundClutchCandidate:Partial<Record<FpsTeamId,{actorId:string;opponents:number}>>={};
   private commsState=createLiveCommsState();
   private roundVariant=0;
   private fakeSite?:'A'|'B';
@@ -330,17 +342,20 @@ export class FpsLiveSimulation {
       this.movementLearnerGlobal?localHash(JSON.stringify(this.movementLearnerGlobal.model)): ''].join(':');
     this.learningEpisode=options.episodeId??`${seed}:${localHash(learningState)}`;
     if(this.learningEpisode.length>80)throw Error('Episode identifier too long');
-    this.actors=[...blue,...red].map<Actor>((card,index)=>({
+    this.actors=[...blue,...red].map<Actor>((card,index)=>{
+      const tendencies=deriveFpsTendencies(this.identity.players[card.id].personality,this.identity.players[card.id].dna,this.identity.players[card.id].tendencyOverrides);
+      const mouseSens=deriveBotMouseSensitivity({id:card.id,tendencies,sniping:card.stats.sniping,entry:card.stats.entry});
+      return {
       id:card.id,name:card.name,team:index<5?'blue':'red',attacking:index>=5,role:'trade',slot:index%5,
       x:0,z:0,yaw:0,pitch:0,hp:100,armor:0,cash:800,weapon:'pistol',ammo:12,reserve:60,reload:0,reloadDuration:0,reloadSilent:false,reloadRounds:0,
       kills:0,deaths:0,assists:0,scopeState:'hip',scopeLevel:0,scopeUntil:0,damageLedger:new Map(),action:'Buying',bomb:false,kit:false,flash:0,smoke:0,incendiary:0,he:0,blinded:0,channel:0,
       personality:this.identity.players[card.id].personality.name,behavior:emptyFpsObservedBehavior(),
-      tendencies:deriveFpsTendencies(this.identity.players[card.id].personality,this.identity.players[card.id].dna,this.identity.players[card.id].tendencyOverrides),
+      tendencies,mouseEdpi:mouseSens.edpi,mouseSensFactor:mouseSens.factor,
       reaction:.45-clamp((card.stats.positioning??50)/100,0,1)*.2,
       skills:liveSkills(card.stats),exertion:0,callout:this.map.callout(this.map.definition.spawns.attackers),intent:'Prepare the round',
       impact:emptyLiveImpact(),engagementShots:0,engagementDamaged:false,openingAttempted:false,
       speed:0,stance:'hold',crouch:false,crouchUntil:0,crouchFatigue:0,crouchCooldownUntil:0,crouchTransition:0,lastCrouchToggleAt:-100,vx:0,vz:0,nextFootstep:0,nextAudioFootstep:0,stillSince:0,wasCrouched:false,nextPeek:0,cleared:new Set(),clearUntil:0,lookAwayUntil:0,
-      jump:false,jumpY:0,jumpVy:0,nextJump:0,jumpQueued:false,jumpChain:0,airLaunchVx:undefined,airLaunchVz:undefined,airCrouchTuck:false,landRecoveryUntil:0,strafeDirection:1,strafeUntil:0,glockBurstRemaining:0,
+      jump:false,jumpY:0,jumpVy:0,airLaunchVx:undefined,airLaunchVz:undefined,airCrouchTuck:false,landRecoveryUntil:0,strafeDirection:1,strafeUntil:0,glockBurstRemaining:0,
       equipped:'pistol',weaponReady:0,lastSwing:-100,reactionVariation:1,equipUntil:0,
       information:'No current contact — watch the assigned angle',intel:emptyLiveIntel(),intelManaged:false,sentReports:new Map(),
       profile:options.skillProfiles?pinFpsSkillProfile(options.skillProfiles[card.id],card.id):pinFpsSkillProfile(fpsSkillProfileFromAttributes(card.id,card.stats,seed,'2026-11-14T00:00:00.000Z'),card.id),
@@ -349,7 +364,7 @@ export class FpsLiveSimulation {
       acquired:0,nextShot:0,nextThink:0,decision:'prepare',path:[],contactAt:-100,
       lastMoved:-100,lastShot:-100,utilityAt:0,damageAt:-100,
       seenAt:-100,nextSense:0,burst:0,pressure:0,retreatUntil:0,reportAt:-100,stuckFor:0,
-    }));
+    };});
     this.startRound();
   }
 
@@ -458,22 +473,30 @@ export class FpsLiveSimulation {
       const entry=allies.find(a=>this.duty(a)==='entry');
       const kept=entry?allies.find(a=>a.tradeFor===entry.id&&a!==entry&&['trade','support'].includes(this.duty(a))&&!a.bomb):undefined;
       for(const a of allies)if(a!==kept)a.tradeFor=undefined;
-      if(entry&&!kept&&allies.length>=2){
+      let primaryPartner=kept;
+      if(entry&&!primaryPartner&&allies.length>=2){
         const fit=(a:Actor)=>this.tVal(a,'tradePriority')*.8+this.tVal(a,'teammateCover')*.4+(this.duty(a)==='trade'?.35:0)-distance(a,entry)/12;
-        const partner=allies.filter(a=>a!==entry&&!a.bomb&&['trade','support'].includes(this.duty(a))&&distance(a,entry)<35)
+        primaryPartner=allies.filter(a=>a!==entry&&!a.bomb&&['trade','support'].includes(this.duty(a))&&distance(a,entry)<35)
           .sort((a,b)=>fit(b)-fit(a)||a.slot-b.slot)[0];
-        if(partner)partner.tradeFor=entry.id;
+        if(primaryPartner)primaryPartner.tradeFor=entry.id;
+      }
+      if(entry&&primaryPartner&&allies.length>=4){
+        const secondMate=allies.filter(a=>a!==entry&&a!==primaryPartner&&!a.bomb&&this.duty(a)!=='lurker'&&distance(a,primaryPartner)<24)
+          .sort((a,b)=>(this.tVal(b,'tradePriority')-distance(b,primaryPartner)/18)-(this.tVal(a,'tradePriority')-distance(a,primaryPartner)/18))[0];
+        if(secondMate)secondMate.tradeFor=primaryPartner.id;
       }
     }
     // An isolated carrier gets one escort: skip <=2 alive or active rotate calls.
     if(attacking&&this.bomb.status==='carried'&&!immediate){
       const carrier=allies.find(a=>a.bomb),order=this.informationOrders[team];
       const rotating=order.mode==='rotate'&&liveOrderActive(order,this.time);
-      const isolated=!!carrier&&allies.length>=3&&!rotating&&!allies.some(a=>a!==carrier&&distance(a,carrier)<14)&&this.duty(carrier)!=='lurker';
-      for(const a of allies)if(a.escortId&&(!isolated||a.escortId!==carrier!.id||this.duty(a)!=='trade'||distance(a,carrier!)<9))a.escortId=undefined;
+      const isolated=!!carrier&&allies.length>=3&&!rotating&&!allies.some(a=>a!==carrier&&distance(a,carrier)<12)&&this.duty(carrier)!=='lurker';
+      const freeTraders=allies.filter(a=>a!==carrier&&!this.inImmediateFight(a)&&this.duty(a)==='trade');
+      const escortEligible=(a:Actor)=>a!==carrier&&!this.inImmediateFight(a)&&(this.duty(a)==='trade'||(freeTraders.length===0&&this.duty(a)==='support'));
+      for(const a of allies)if(a.escortId&&(!isolated||a.escortId!==carrier!.id||!escortEligible(a)||distance(a,carrier!)<8))a.escortId=undefined;
       if(isolated&&!allies.some(a=>a.escortId===carrier!.id)){
-        const weight=(a:Actor)=>distance(a,carrier!)*(1.3-this.tVal(a,'bombProtection')*.6);
-        const escort=allies.filter(a=>a!==carrier&&this.duty(a)==='trade'&&!this.inImmediateFight(a)&&distance(a,carrier!)<45)
+        const weight=(a:Actor)=>distance(a,carrier!)*(1.3-this.tVal(a,'bombProtection')*.6)+(a.tradeFor?10:0);
+        const escort=allies.filter(a=>escortEligible(a)&&distance(a,carrier!)<45)
           .sort((a,b)=>weight(a)-weight(b)||a.slot-b.slot)[0];
         if(escort){escort.escortId=carrier!.id;this.radio(escort,`${carrier!.name} is alone with the bomb — I'll cover the bomb.`);}
       }
@@ -644,13 +667,13 @@ export class FpsLiveSimulation {
       p.engagementShots=0;p.engagementDamaged=false;p.openingAttempted=false;
       p.smokeLineupId=undefined;p.smokeLineupGoal=undefined;p.smokeLineupUntil=undefined;p.smokeLineupRetryAt=0;p.smokeLineupFailures=0;p.smokeLineupSpot=undefined;p.smokeLineupMoves=0;
       p.vx=0;p.vz=0;p.speed=0;p.stance='hold';p.crouch=false;p.crouchUntil=0;p.crouchFatigue=0;p.crouchCooldownUntil=0;p.crouchTransition=0;p.lastCrouchToggleAt=-100;p.peek=undefined;p.nextPeek=this.time+17;p.nextFootstep=0;p.nextAudioFootstep=0;p.stillSince=this.time;p.wasCrouched=false;
-      p.jump=false;p.jumpY=p.groundY??0;p.jumpVy=0;p.nextJump=this.time+5.5+this.executionRandom()*3.0;p.jumpQueued=false;p.jumpChain=0;p.airLaunchVx=undefined;p.airLaunchVz=undefined;p.airCrouchTuck=false;p.landRecoveryUntil=0;p.strafeDirection=1;p.strafeUntil=0;p.glockBurstRemaining=0;
+      p.jump=false;p.jumpY=p.groundY??0;p.jumpVy=0;p.lastBotJumpAt=undefined;p.lastJumpSpot=undefined;p.jumpConfidence=this.executionRandom();p.airLaunchVx=undefined;p.airLaunchVz=undefined;p.airCrouchTuck=false;p.landRecoveryUntil=0;p.strafeDirection=1;p.strafeUntil=0;p.glockBurstRemaining=0;
       p.cleared.clear();p.clearUntil=0;p.clearPoint=undefined;p.lookAwayUntil=0;p.lookAwayPoint=undefined;p.probeGoal=undefined;p.probeVisited.clear();p.holdingSince=undefined;p.utilityPreparation=undefined;p.throwAt=undefined;p.throwKind=undefined;p.throwStyle=undefined;
       p.utilityAt=this.time+15;p.throwAt=undefined;p.throwKind=undefined;p.damageAt=-100;p.underFireAt=-100;p.underFireFrom=undefined;p.underFireKind=undefined;p.underFireCount=0;p.lastUnderFireRadioAt=-100;p.action='Buying';p.decision='prepare';
       p.buyAt=this.time+0.8+p.slot*.72+(p.team==='red'?.18:0);
       p.aimPoint=undefined;p.reactionVariation=1;p.swingAt=undefined;p.lastSwing=-100;p.equipUntil=0;p.weaponReady=0;
       p.intel=emptyLiveIntel();p.intelManaged=false;p.sentReports.clear();p.information='No current contact — watch the assigned angle';
-      p.pendingCues=[];p.recoil=0;p.recoilPitch=0;p.manualAim=undefined;p.sprayIndex=0;p.sprayTransferUntil=undefined;p.brakeAt=undefined;p.preparedError=0;p.panicUntil=0;p.flickOvershoot=0;p.previousSight=undefined;p.trackingPoint=undefined;p.planAssessmentAt=undefined;p.visualCueAt=undefined;p.noticedEnemies=[];
+      p.pendingCues=[];p.recoil=0;p.recoilPitch=0;p.manualAim=undefined;p.sprayIndex=0;p.sprayTransferUntil=undefined;p.sprayAnchor=undefined;p.sprayBias=undefined;p.brakeAt=undefined;p.preparedError=0;p.panicUntil=0;p.flickOvershoot=0;p.previousSight=undefined;p.trackingPoint=undefined;p.planAssessmentAt=undefined;p.visualCueAt=undefined;p.noticedEnemies=[];
     }
     for(const team of ['blue','red'] as const) {
       // These are our authored opening lanes, never the opponents' hidden purchases or positions.
@@ -716,6 +739,14 @@ export class FpsLiveSimulation {
     this.navigationWarmIndex=0;
     this.playbookExecution=createPlaybookExecutionState(this.round,this.attackPlay,this.defensePlay,this.site,this.fakeSite);
     this.proTracker=createProRoundTracker(this.round,this.actors);
+    this.roundKills.clear();
+    this.tacticalIntel={blue:emptyLiveIntel(),red:emptyLiveIntel()};
+    this.tacticalMotion.blue.clear();this.tacticalMotion.red.clear();
+    this.tacticalClears.blue.clear();this.tacticalClears.red.clear();
+    this.tacticalBeliefs={};
+    this.roundAssists.clear();
+    this.roundTradedVictims.clear();
+    this.roundClutchCandidate={};
     resetLiveCommsRound(this.commsState,this.round);
     this.emit('round',`Round ${this.round} · buy phase`,this.attackTeam);
   }
@@ -762,13 +793,17 @@ export class FpsLiveSimulation {
     const score=vuln>0||d<12?clamp(vuln+ctx,0,1.5):0;
     return {score,targetExposed};
   }
-  private allyBlocksShot(p:Actor,target:Actor):boolean {
+  private allyBlockingShot(p:Actor,target:Actor):Actor|undefined {
     const aim=p.profile?(p.trackingPoint??p.aimPoint??target):(p.aimPoint??target);
     const from={x:p.x,y:(p.crouch?1.08:1.6)+p.jumpY,z:p.z};
     const range=distance(p,aim),pitch=Math.atan2(liveActorHeadY(target)-from.y,range||1);
     const direction=liveRayDirection(heading(p,aim),pitch);
-    return this.actors.some(ally=>ally!==p&&ally.team===p.team&&ally.hp>0
-      &&!!traceLiveActorHit(from,direction,Math.hypot(range,liveActorHeadY(target)-from.y),ally));
+    const maxDist=Math.hypot(range,liveActorHeadY(target)-from.y);
+    return this.actors.find(ally=>ally!==p&&ally.team===p.team&&ally.hp>0
+      &&!!traceLiveActorHit(from,direction,maxDist,ally));
+  }
+  private allyBlocksShot(p:Actor,target:Actor):boolean {
+    return !!this.allyBlockingShot(p,target);
   }
   private shouldTurnFromFlash(p:Actor):boolean {
     const point=p.lookAwayPoint;
@@ -779,8 +814,8 @@ export class FpsLiveSimulation {
   }
   private flashSafeYaw(p:Actor):number {
     const bearing=heading(p,p.lookAwayPoint??p),relative=angle(p.yaw-bearing);
-    if(Math.abs(relative)>=Math.PI*.58)return p.yaw;
-    return angle(bearing+(relative<0?-1:1)*Math.PI*.58);
+    if(Math.abs(relative)>=Math.PI*.72)return p.yaw;
+    return angle(bearing+(relative<0?-1:1)*Math.PI*.72);
   }
   private utilitySpecialist(allies:Actor[],allowBomb=false):Actor|undefined {
     return [...allies].filter(a=>a.hp>0&&(allowBomb||!a.bomb)&&this.duty(a)!=='entry'&&!a.humanControlled)
@@ -1100,34 +1135,38 @@ export class FpsLiveSimulation {
     this.beginHandoff(donor,stageAtSpot?dropPoint:util,stageAtSpot?'Staging a smoke at the throw spot':'Dropping smoke for teammate',release,util.id);
   }
   private openingUtility(p:Actor):boolean {
-    if(this.liveElapsed>18||p.bomb||p.smoke<=0||this.duelCommitted(p)||p.channel>0||this.time<(p.smokeLineupRetryAt??0)||this.skill(p,'informationReading',p.skills.gameSense)<.35)return false;
-    // Dynamic opening variation: rush plays often skip slow spawn smokes to hit before rotates, while split/fake plays diversify targets.
-    if(p.attacking&&this.roundVariant<this.attackPlay.rushBelow)return false;
-    if(!p.attacking&&this.roundVariant<this.defensePlay.quietOpenBelow)return false;
-    const same=this.actors.filter(a=>a.team===p.team&&a.hp>0&&a.smoke>0&&!a.bomb&&!this.duelCommitted(a)
-      &&a.channel===0&&this.skill(a,'informationReading',a.skills.gameSense)>=.35)
-      .sort((a,b)=>Number(this.duty(b)==='support')-Number(this.duty(a)==='support')||a.slot-b.slot);
+    if(this.liveElapsed>24||p.bomb||p.smoke<=0||this.duelCommitted(p)||p.channel>0||this.time<(p.smokeLineupRetryAt??0))return false;
+    const utilSkill=this.skill(p,'utilityExecution',p.skills.teamwork);
+    const infoSkill=this.skill(p,'informationReading',p.skills.gameSense);
+    const visionBias=this.tVal(p,'visionDenial');
+    const isRushPlay=p.attacking&&this.roundVariant<this.attackPlay.rushBelow;
+    const isQuietOpen=!p.attacking&&this.roundVariant<this.defensePlay.quietOpenBelow;
+    const shortRangeWeapon=liveWeaponRangeFit(p.weapon,30)<.55;
+    // Continuous opening lineup drive vs skipping straight to contact — never a hard variant or skill gate.
+    const lineupDrive=.62+visionBias*.42+utilSkill*.28+infoSkill*.22+(this.duty(p)==='support'?.38:0)
+      +(shortRangeWeapon?.28:0)-(isRushPlay?.34:0)-(isQuietOpen?.28:0);
+    if(lineupDrive<.52)return false;
+    const same=this.actors.filter(a=>a.team===p.team&&a.hp>0&&a.smoke>0&&!a.bomb&&!this.duelCommitted(a)&&a.channel===0)
+      .sort((a,b)=>Number(this.duty(b)==='support')-Number(this.duty(a)==='support')||this.skill(b,'utilityExecution',b.skills.teamwork)-this.skill(a,'utilityExecution',a.skills.teamwork)||a.slot-b.slot);
     const lead=same[0];if(!lead)return false;
     const mid=p.attacking&&(this.roundVariant<this.attackPlay.midOpenBelow
       ||(this.roundVariant>this.attackPlay.defaultMidAbove&&same.length>1));
-    const targetSite=p.attacking&&this.fakeSite&&this.roundVariant<this.attackPlay.fakeOpenBelow?this.fakeSite:(p.attacking?this.site:this.defenseHome(lead));
+    const targetSite=p.attacking&&this.fakeSite&&this.roundVariant<this.attackPlay.fakeOpenBelow?this.fakeSite:(p.attacking?this.site:this.defenseHome(p));
     const ctMid=!p.attacking&&this.roundVariant<this.defensePlay.midPushBelow;
-    const laneOrder:('A'|'B'|'Mid')[]=mid||ctMid?['Mid',targetSite]:[targetSite];
-    let lineup:LiveSmokeLineup|undefined;
+    const laneOrder:('A'|'B'|'Mid')[]=mid||ctMid?['Mid',targetSite]:[targetSite,'Mid'];
     for(const laneSite of laneOrder){
       const laneCovered=this.roundSmokes.some(l=>l.attacking===p.attacking&&l.site===laneSite&&(l.phase==='opening'||l.phase==='control')
         &&(this.smokeLineupCovered(p.team,l)||this.actors.some(a=>a.team===p.team&&a.hp>0&&a.smokeLineupId===l.id)));
       if(laneCovered)continue;
-      lineup=this.roundSmokes.find(l=>l.attacking===p.attacking&&(laneSite==='Mid'?l.site==='Mid':l.phase==='opening'&&l.site===laneSite));
-      if(lineup)break;
+      const lineup=this.roundSmokes.find(l=>l.attacking===p.attacking&&(laneSite==='Mid'?l.site==='Mid':l.phase==='opening'&&l.site===laneSite));
+      if(!lineup)continue;
+      const eligible=same.filter(a=>!this.inImmediateFight(a)&&!a.smokeLineupId).map(actor=>({actor,travel:this.map.pathLength(actor,lineup.position)}))
+        .filter(({actor,travel})=>canReachLiveOpeningLineup(travel,this.liveElapsed,this.remaining,
+          this.skill(actor,'utilityExecution',actor.skills.teamwork),distance(lineup.position,lineup.target)))
+        .sort((a,b)=>Number(this.duty(b.actor)==='support')-Number(this.duty(a.actor)==='support')||a.travel-b.travel||a.actor.slot-b.actor.slot);
+      if(eligible[0]?.actor===p)return this.assignSmokeLineup(p,lineup);
     }
-    if(!lineup)return false;
-    const eligible=same.filter(a=>!this.inImmediateFight(a)).map(actor=>({actor,travel:this.map.pathLength(actor,lineup!.position)}))
-      .filter(({actor,travel})=>canReachLiveOpeningLineup(travel,this.liveElapsed,this.remaining,
-        this.skill(actor,'utilityExecution',actor.skills.teamwork),distance(lineup!.position,lineup!.target)))
-      .sort((a,b)=>Number(this.duty(b.actor)==='support')-Number(this.duty(a.actor)==='support')||a.travel-b.travel||a.actor.slot-b.actor.slot);
-    if(eligible[0]?.actor!==p)return false;
-    return this.assignSmokeLineup(p,lineup);
+    return false;
   }
   private clearSmokeLineup(p:Actor):void {
     p.smokeLineupId=undefined;p.smokeLineupGoal=undefined;p.smokeLineupUntil=undefined;p.smokeLineupSpot=undefined;p.smokeLineupMoves=0;
@@ -1411,14 +1450,19 @@ export class FpsLiveSimulation {
       order.flashPhaseAt??=this.time;
       const entryPoint=entry?[...positions.entries].sort((a,b)=>distance(entry,a)-distance(entry,b))[0]??entry:positions.entries[0]??positions.flash;
       const covered=(threat:FpsPoint)=>this.grenades.some(g=>g.team===this.attackTeam&&g.kind==='flash'&&g.detonateAt>this.time-.5&&distance(this.grenadeCalledSpot(g),threat)<9);
-      const threats=this.siteFlashThreats(callerActor??allies[0],order.site??this.site,entryPoint).slice(0,3);
-      const open=threats.filter(threat=>!covered(threat));
+      const siteKey=order.site??this.site;
+      const sitePos=this.map.definition.sites[siteKey];
+      const hasSiteEvidence=allies.some(a=>liveIntelBeliefs(a.intel,this.time).some(b=>b.certainty>=.35&&b.age<8&&distance(b,sitePos)<22))
+        ||allies.some(a=>a.patterns.some(h=>distance(h,sitePos)<20&&h.rounds.some(r=>r<this.round&&r>=this.round-5)));
+      const rawThreats=this.siteFlashThreats(callerActor??allies[0],siteKey,entryPoint).slice(0,3);
+      const threats=rawThreats.length?rawThreats:(hasSiteEvidence?[positions.flash]:[]);
+      const open=threats.filter(threat=>!covered(threat)&&(hasSiteEvidence||this.map.sightline(threat,entryPoint)));
       const throwers=candidates.filter(actor=>actor.flash>0);
       let thrown=false;
-      for(const threat of threats.length?open:[undefined]){
+      for(const threat of open){
         for(const thrower of throwers){
-          if(distance(thrower,threat??positions.flash)>=23)continue;
-          if(threat?this.throwUtility(thrower,'flash',threat,undefined,undefined,entryPoint):this.throwUtility(thrower,'flash',positions.flash,undefined,undefined,false)){
+          if(distance(thrower,threat)>=29)continue;
+          if(this.throwUtility(thrower,'flash',threat,undefined,undefined,entryPoint)){
             thrown=true;
             const item=order.utilityPlan?.find(u=>!u.completed&&u.kind==='flash');
             if(item){item.completed=true;item.actorId=thrower.id;}
@@ -1428,8 +1472,9 @@ export class FpsLiveSimulation {
         if(thrown)break;
       }
       if(thrown)order.flashesSent=(order.flashesSent??0)+1;
-      const wanted=Math.min(opportunity.maxFlashes,Math.max(1,threats.length));
-      if(opportunity.maxFlashes===1||(order.flashesSent??0)>=wanted||!allies.some(actor=>actor!==entry&&actor.flash>0)||threats.length>0&&!open.length||this.time-order.flashPhaseAt>2.5)order.flashSent=true;
+      const maxForEvidence=hasSiteEvidence?opportunity.maxFlashes:1;
+      const wanted=Math.min(maxForEvidence,Math.max(1,open.length));
+      if(maxForEvidence===1||(order.flashesSent??0)>=wanted||!allies.some(actor=>actor!==entry&&actor.flash>0)||!open.length||this.time-order.flashPhaseAt>2.5)order.flashSent=true;
       return;
     }
     if(this.time>=Math.max((order.phaseAt??this.time)+.55,order.breachAt??0)
@@ -1543,7 +1588,7 @@ export class FpsLiveSimulation {
     const rally=this.map.definition.tactical[site].rally;
     const reference:FpsPoint=carrier??p;
     const point=[...rally].sort((a,b)=>distance(a,reference)-distance(b,reference))[0];
-    if(!point||distance(p,point)<6)return;
+    if(!point||distance(p,point)<(p.intent.startsWith('Regroup at ')?3.5:6))return;
     p.intent=`Regroup at ${this.map.callout(point)} before the next ${site} hit`;
     return point;
   }
@@ -1627,7 +1672,7 @@ export class FpsLiveSimulation {
       firepower:this.skill(p,'precision',p.skills.mechanics),preferredRange:LIVE_WEAPONS[p.weapon].category==='sniper'?16:this.duty(p)==='entry'?6:p.hp<45?12:9,
       entryAheadDist:entryActor&&entryActor!==p?distance(entryActor,objective):undefined,
       sniperPriority:caller?this.tVal(caller,'sniperPriority'):undefined,
-      heatAt,uncertaintyAt},this.worldRandom);
+      heatAt,uncertaintyAt,forecastAt:this.diagnostics.staticRoles?undefined:this.tacticalBeliefFor(p).pressureAt},this.worldRandom);
     if(selected&&(!previous||previous.phase!==phase||previous.key!==selected.key||this.time>=previous.until))
       p.tacticalChoice={key:selected.key,phase,until:this.time+1.5+preferences.deliberation*2,point:{...selected.point}};
     return selected;
@@ -1640,8 +1685,16 @@ export class FpsLiveSimulation {
   private inImmediateFight(p:Actor):boolean {
     if(this.time-p.damageAt<1.35)return true;
     const selected=this.actors.find(enemy=>enemy.id===p.target&&enemy.team!==p.team&&enemy.hp>0);
-    if(selected&&distance(p,selected)<45&&(this.visible(p,selected,false)||this.time-p.acquired<1.2))return true;
-    return this.actors.some(enemy=>enemy.team!==p.team&&enemy.hp>0&&distance(p,enemy)<38&&this.visible(p,enemy));
+    if(selected&&(this.visible(p,selected,false)||(distance(p,selected)<45&&this.time-p.acquired<1.2)))return true;
+    return this.actors.some(enemy=>enemy.team!==p.team&&enemy.hp>0&&distance(p,enemy)<65&&this.visible(p,enemy));
+  }
+  /** True when the actor is visibly exposed to an enemy or still flinching (<0.45s since taking damage) — allows concealed counter-HE/molly from behind cover. */
+  private fightBlocksUtility(p:Actor,kind:LiveGrenadeKind):boolean {
+    if(kind==='flash'||kind==='smoke')return this.inImmediateFight(p);
+    if(this.time-p.damageAt<.45)return true;
+    const selected=this.actors.find(enemy=>enemy.id===p.target&&enemy.team!==p.team&&enemy.hp>0);
+    if(selected&&this.visible(p,selected,false))return true;
+    return this.actors.some(enemy=>enemy.team!==p.team&&enemy.hp>0&&distance(p,enemy)<65&&this.visible(p,enemy));
   }
   private utilityHandPoint(p:Actor,target:FpsPoint):FpsPoint {
     const yaw=heading(p,target);
@@ -1655,14 +1708,47 @@ export class FpsLiveSimulation {
         &&liveGrenadeSightline(forecast,{x:a.x,y:eye,z:a.z},this.map);
       return exposed&&(a.channel>0||this.duelCommitted(a)&&Math.cos(angle(heading(a,forecast)-a.yaw))>0);
     }))return false;
-    const hazardRadius=kind==='he'?LIVE_HE_RULES.damageRadius:kind==='incendiary'?LIVE_UTILITY_RULES.fireRadius:0;
-    if(hazardRadius>0&&allies.some(a=>distance(a,forecast)<hazardRadius))return false;
+    if(kind==='he'&&allies.some(a=>{
+      const d=distance(a,forecast);
+      const movingToward=a.speed>.6&&((forecast.x-a.x)*a.vx+(forecast.z-a.z)*a.vz)/(Math.max(.1,d)*a.speed)>.25;
+      const effD=Math.max(0,d-(movingToward?2.1:.4));
+      if(effD>=LIVE_HE_RULES.damageRadius)return false;
+      const eyeY=(a.crouch?1.08:1.6)+(a.jumpY??0);
+      const sight=liveGrenadeSightline(forecast,{x:a.x,y:eyeY,z:a.z},this.map);
+      if(effD<5.2&&sight)return true;
+      const scale=a===p?LIVE_FRIENDLY_FIRE_RULES.selfUtilityDamageScale:LIVE_FRIENDLY_FIRE_RULES.teammateUtilityDamageScale;
+      const estDmg=LIVE_HE_RULES.maxDamage*Math.pow(1-effD/LIVE_HE_RULES.damageRadius,.55)*(sight?1:LIVE_HE_RULES.wallDamageScale)*(a.armor>0?.62:1)*scale;
+      return estDmg>=Math.min(15,a.hp*.38);
+    }))return false;
+    if(kind==='incendiary'&&allies.some(a=>distance(a,forecast)<LIVE_UTILITY_RULES.fireRadius))return false;
     return true;
   }
   /** Teammates who cannot turn away from a flash right now (planting/defusing or locked in a duel). */
   private busyFlashAllies(p:Actor){
     return this.actors.filter(a=>a!==p&&a.team===p.team&&a.hp>0&&(a.channel>0||this.duelCommitted(a)))
       .map(a=>({x:a.x,z:a.z,yaw:a.yaw,crouch:a.crouch,jumpY:a.jumpY}));
+  }
+  /** True when a planned flash pop would dangerously blind a busy, unwarnable, or point-blank teammate. */
+  private flashAlliesExposed(p:Actor,allies:readonly Actor[],pop:FpsPoint):boolean {
+    const popEye={x:pop.x,y:this.map.terrain.groundHeight(pop)+1.6,z:pop.z};
+    const coordinated=this.informationOrders[p.team].mode==='execute'||(this.bomb.status==='planted'&&!p.attacking);
+    return allies.some(a=>{
+      if(a===p||a.hp<=0)return false;
+      const aEye={x:a.x,y:(a.crouch?1.08:1.6)+a.jumpY,z:a.z};
+      const d=Math.hypot(distance(a,pop),popEye.y-aEye.y);
+      if(d>=LIVE_UTILITY_RULES.flashRadius||!liveGrenadeSightline(popEye,aEye,this.map))return false;
+      const facing=Math.cos(angle(heading(a,pop)-a.yaw));
+      if(a.channel>0)return true;
+      const busy=this.duelCommitted(a)||!!a.target||!!a.peek;
+      const unwarnable=distance(a,p)>=LIVE_UTILITY_RULES.flashRadius+6;
+      const advancingToward=a.speed>1.0&&((pop.x-a.x)*a.vx+(pop.z-a.z)*a.vz)/(Math.max(.1,distance(a,pop))*a.speed)>.35;
+      const plantingSoon=a.bomb&&this.bomb.status==='carried'&&distance(a,this.map.definition.sites[this.site])<12;
+      if(plantingSoon&&facing>.05)return true;
+      if(busy&&d<22)return facing>-.05;
+      if(unwarnable)return facing>.08;
+      if(d<6.5&&facing>.04)return true;
+      return facing>.10&&(d<12.5||(d<17.0&&(advancingToward||a.speed>.35||!coordinated)));
+    });
   }
   /** True when this player can calculate a flash to the spot whose expected pop spares busy teammates. */
   private flashThrowAvailable(p:Actor,target:FpsPoint):boolean {
@@ -1696,7 +1782,7 @@ export class FpsLiveSimulation {
     const options:{point:FpsPoint;score:number}[]=[];
     const consider=(raw:FpsPoint,along:number,side:number)=>{
       const spot=this.map.safePoint(raw);
-      if(distance(spot,raw)>.9||distance(p,spot)>25||distance(p,spot)<3||options.some(o=>distance(o.point,spot)<.8))return;
+      if(distance(spot,raw)>.9||distance(p,spot)>29||distance(p,spot)<3||options.some(o=>distance(o.point,spot)<.8))return;
       const pop={x:spot.x,y:this.map.terrain.groundHeight(spot)+1.6,z:spot.z};
       if(!liveGrenadeSightline(pop,enemyEye,this.map))return;
       // Prefer pops behind/beside swinging teammates so allies keep their backs to the flash while enemies stare into it.
@@ -1704,12 +1790,13 @@ export class FpsLiveSimulation {
       for(const a of otherAllies){
         const aEye={x:a.x,y:(a.crouch?1.08:1.6)+(a.jumpY??0),z:a.z};
         const aDist=Math.hypot(distance(a,spot),pop.y-aEye.y);
-        if(aDist>=12||!liveGrenadeSightline(pop,aEye,this.map))continue;
+        if(aDist>=LIVE_UTILITY_RULES.flashRadius+1||!liveGrenadeSightline(pop,aEye,this.map))continue;
         const facing=Math.cos(angle(heading(a,spot)-a.yaw));
-        if(facing>.35)allyExposurePenalty+=facing>.55?3.6:1.8;
+        const distWeight=aDist<=12?1:Math.max(.35,1-(aDist-12)/16);
+        if(facing>.2)allyExposurePenalty+=(facing>.5?4.5:2.4)*distWeight;
         else if(facing<-.15)allyExposurePenalty-=.5;
       }
-      options.push({point:spot,score:-Math.abs(along-4)-Math.abs(side)*.6-allyExposurePenalty});
+      options.push({point:spot,score:-Math.abs(along-4.2)-Math.abs(side)*.5-allyExposurePenalty});
     };
     // The enemy watches the way the attackers walk in: sample the first metres of the walking route from
     // them toward the watcher (around corners), then the straight line as a fallback.
@@ -1718,14 +1805,14 @@ export class FpsLiveSimulation {
     for(const next of route){
       const seg=distance(prev,next);if(seg<1e-3)continue;
       const dx=(next.x-prev.x)/seg,dz=(next.z-prev.z)/seg;
-      for(let t=Math.min(seg,Math.max(0,2.5-walked));t<=seg&&walked+t<=8.5;t+=1.5){
-        for(const side of [0,-1.4,1.4])consider({x:prev.x+dx*t-dz*side,z:prev.z+dz*t+dx*side,level:next.level??enemyAt.level},walked+t,side);
+      for(let t=Math.min(seg,Math.max(0,2.5-walked));t<=seg&&walked+t<=13;t+=2.0){
+        for(const side of [0,-1.6,1.6])consider({x:prev.x+dx*t-dz*side,z:prev.z+dz*t+dx*side,level:next.level??enemyAt.level},walked+t,side);
       }
-      walked+=seg;prev=next;if(walked>8.5||walked>span*.7)break;
+      walked+=seg;prev=next;if(walked>13||walked>span*.78)break;
     }
     const ux=(watcher.x-enemyAt.x)/span,uz=(watcher.z-enemyAt.z)/span;
-    for(const k of [4,3,5.5,7,2.5,8.5])for(const side of [0,-1.4,1.4,-2.8,2.8]){
-      if(k>span*.7)continue;
+    for(const k of [4.5,3,6.5,9,11.5,2.5])for(const side of [0,-1.6,1.6,-3.2,3.2]){
+      if(k>span*.78)continue;
       consider({x:enemyAt.x+ux*k-uz*side,z:enemyAt.z+uz*k+ux*side,level:enemyAt.level},k,side+.5);
     }
     options.sort((a,b)=>b.score-a.score);
@@ -1774,7 +1861,8 @@ export class FpsLiveSimulation {
   }
   private prepareFlashTeam(p:Actor,forecast:LiveGrenade):void {
     const comm=this.skill(p,'communication',p.skills.teamwork),teamChem=this.identity.teams[p.team].chemistry.communication;
-    for(const ally of this.actors.filter(a=>a.team===p.team&&a.hp>0&&distance(a,forecast)<22)){
+    const warnDist=LIVE_UTILITY_RULES.flashRadius+6;
+    for(const ally of this.actors.filter(a=>a.team===p.team&&a.hp>0&&distance(a,forecast)<warnDist)){
       const eye=(ally.crouch?1.08:1.6)+ally.jumpY;
       const exposed=Math.hypot(distance(ally,forecast),forecast.y-eye)<LIVE_UTILITY_RULES.flashRadius
         &&liveGrenadeSightline(forecast,{x:ally.x,y:eye,z:ally.z},this.map);
@@ -1784,22 +1872,21 @@ export class FpsLiveSimulation {
       // their own angle instead of being pointed at the pop (2026-11-20: unwarned teammates were set to watch
       // the flash spot and were blinded). A teammate within a few metres sees the throw leave the hand.
       const coordinatedTeamPlay=this.informationOrders[p.team].mode==='execute'||(this.bomb.status==='planted'&&!p.attacking);
-      const warningChance=ally===p?1:Math.min(.98,.54+comm*.32+teamChem*.14+allyCoord*.1-(this.duelCommitted(ally)?.32:0));
-      const heard=ally===p||distance(ally,p)<(coordinatedTeamPlay?14:10)||this.executionRandom()<warningChance;
+      const warningChance=ally===p?1:Math.min(.99,.80+comm*.16+teamChem*.08+allyCoord*.06-(this.duelCommitted(ally)?.22:0));
+      const heard=ally===p||coordinatedTeamPlay||distance(ally,p)<LIVE_UTILITY_RULES.flashRadius+6||this.executionRandom()<warningChance;
       // Record the called pop location for every warned nearby teammate even if they are currently
       // behind a corner or facing away: if they round the corner or turn toward the pop during the
       // 1.5s flight, shouldTurnFromFlash() dynamically checks live sightline and lets them dodge it.
-      if(heard&&(exposed||distance(ally,forecast)<LIVE_UTILITY_RULES.flashRadius+4)){
-        const delay=ally===p?0:.08+(1-comm)*.22+(1-teamChem)*.10;
-        ally.lookAwayStarts=Math.max(this.time+delay,forecast.detonateAt-.62);
-        ally.lookAwayUntil=forecast.detonateAt+.06;ally.lookAwayPoint={x:forecast.x,y:forecast.y,z:forecast.z};
+      if(heard&&(exposed||distance(ally,forecast)<LIVE_UTILITY_RULES.flashRadius+5)){
+        const delay=ally===p?0:.03+(1-comm)*.10+(1-teamChem)*.05;
+        ally.lookAwayStarts=Math.max(this.time+delay,forecast.detonateAt-.90);
+        ally.lookAwayUntil=forecast.detonateAt+.24;ally.lookAwayPoint={x:forecast.x,y:forecast.y,z:forecast.z};
       }
-      if(heard&&ally!==p&&!this.duelCommitted(ally)){
-        const release=.02+(1-allyCoord)*.22;
-        ally.flashWindow={point:{x:forecast.x,z:forecast.z},opens:forecast.detonateAt-.04+release,expires:forecast.detonateAt+1.5};
+      if(heard&&ally!==p&&!this.duelCommitted(ally)&&distance(ally,forecast)<LIVE_UTILITY_RULES.flashRadius){
+        const release=.04+(1-allyCoord)*.20;
+        ally.flashWindow={point:{x:forecast.x,z:forecast.z},opens:forecast.detonateAt+release,expires:forecast.detonateAt+1.55};
         ally.decision='pressure';
-        ally.watchPoint={x:forecast.x,z:forecast.z};
-        ally.nextThink=Math.min(ally.nextThink,forecast.detonateAt-.04+release);
+        ally.nextThink=Math.min(ally.nextThink,forecast.detonateAt+release);
         if(ally.profile)ally.motor.entryReleaseDelay=release;
       }
     }
@@ -1831,7 +1918,7 @@ export class FpsLiveSimulation {
     if(p.humanControlled)return false;
     if(p.utilityPreparation)return p.utilityPreparation.kind===kind&&(!lineupId||p.utilityPreparation.lineupId===lineupId);
     const postThrowLock=(p.throwAt!==undefined&&this.time-p.throwAt<.65)||(p.weaponReady>0&&p.equipped!==p.weapon&&p.equipped!=='knife');
-    if(p.hp<=0||p.channel>0||p.reload>0||postThrowLock||this.time<p.utilityAt||distance(p,target)>44||p[kind]<=0||this.inImmediateFight(p))return false;
+    if(p.hp<=0||p.channel>0||p.reload>0||postThrowLock||this.time<p.utilityAt||distance(p,target)>44||p[kind]<=0||this.fightBlocksUtility(p,kind))return false;
     if(kind==='flash'&&!lineupId&&flashWatch!==false){
       const pop=this.flashPopSpot(p,target,flashWatch);
       if(pop)target=pop;
@@ -1846,11 +1933,11 @@ export class FpsLiveSimulation {
     const prefer=authoredStyle??(p.jump?this.chooseUtilityThrowStyle(p,kind,desired):undefined);
     const throwPlan=this.utilityFor(p.team).plan(kind,this.utilityHandPoint(p,desired),desired,baseHeight,this.map,undefined,prefer);
     if(!throwPlan)return false;
-    // Ad-hoc smokes without a rehearsed lineup should not blindly high-lob over tall buildings or under overhangs.
+    // Ad-hoc smokes keep strict overhang limits to preserve high landing accuracy; HE/molly allow direct-sight flat throws under arches up to 18m.
     if(kind==='smoke'&&!lineupId&&throwPlan.path!=='open'&&(throwPlan.flightTime>1.85||(throwPlan.path==='under-overhang'&&distance(p,desired)>12)))return false;
     if(kind==='flash'&&!lineupId&&(distance(p,desired)>25||(throwPlan.path==='under-overhang'&&distance(p,desired)>12)))return false;
-    if((kind==='he'||kind==='incendiary')&&!lineupId&&throwPlan.path==='under-overhang'&&distance(p,desired)>12)return false;
-    if(kind==='he'&&!lineupId&&throwPlan.source!=='remembered'&&throwPlan.path!=='over-cover'&&throwPlan.flightTime>LIVE_UTILITY_FUSES.heFuse+.24)return false;
+    if((kind==='he'||kind==='incendiary')&&!lineupId&&throwPlan.path==='under-overhang'&&((distance(p,desired)>18||throwPlan.flightTime>1.4)||(!this.map.sightline(p,desired)&&distance(p,desired)>12)))return false;
+    if(kind==='he'&&!lineupId&&throwPlan.flightTime>LIVE_UTILITY_FUSES.heFuse+.42)return false;
     const throwStyle=throwPlan.style;
     const jittered={x:throwPlan.aimTarget.x+(target.x-desired.x),z:throwPlan.aimTarget.z+(target.z-desired.z),level:throwPlan.aimTarget.level};
     // Teammate safety is judged on where the thrower expects it to go off, from their own plan.
@@ -1863,15 +1950,21 @@ export class FpsLiveSimulation {
       const coordinated=this.informationOrders[p.team].mode==='execute'||(this.bomb.status==='planted'&&!p.attacking);
       const pEye=(p.crouch?1.08:1.6)+p.jumpY;
       if(Math.hypot(distance(p,forecast),forecast.y-pEye)<2.6&&liveGrenadeSightline(forecast,{x:p.x,y:pEye,z:p.z},this.map))return false;
-      const warnRadius=coordinated?14:9.5;
+      const warnRadius=LIVE_UTILITY_RULES.flashRadius+6;
       const unwarnable=this.actors.some(a=>{
         if(a===p||a.team!==p.team||a.hp<=0)return false;
         const eye=(a.crouch?1.08:1.6)+a.jumpY;
         const d=Math.hypot(distance(a,forecast),forecast.y-eye);
-        if(d>=14||!liveGrenadeSightline(forecast,{x:a.x,y:eye,z:a.z},this.map))return false;
-        const facing=Math.cos(angle(heading(a,forecast)-a.yaw))>.22;
-        if(d<10&&(distance(a,p)>=warnRadius||a.channel>0||this.duelCommitted(a)||(!coordinated&&(!!a.target||this.time-a.contactAt<1.5))))return true;
-        return facing&&(distance(a,forecast)<3.2||a.channel>0||this.duelCommitted(a)||distance(a,p)>=warnRadius||(a.speed>1.2&&distance(a,forecast)<6.5));
+        if(d>=LIVE_UTILITY_RULES.flashRadius+1.5||!liveGrenadeSightline(forecast,{x:a.x,y:eye,z:a.z},this.map))return false;
+        if(a.channel>0)return true;
+        const facing=Math.cos(angle(heading(a,forecast)-a.yaw));
+        const busy=this.duelCommitted(a)||!!a.target||!!a.peek;
+        const plantingSoon=a.bomb&&this.bomb.status==='carried'&&distance(a,this.map.definition.sites[this.site])<12;
+        if(plantingSoon&&facing>.05)return true;
+        if(busy&&d<22&&facing>-.05)return true;
+        if(d<13&&(distance(a,p)>=warnRadius||(!coordinated&&this.time-a.contactAt<1.5)))return true;
+        const movingToward=a.speed>.9&&((forecast.x-a.x)*a.vx+(forecast.z-a.z)*a.vz)/(Math.max(.1,distance(a,forecast))*a.speed)>.30;
+        return facing>.04&&(d<6.5||(d<13.5&&(a.speed>.35||!!a.peek||this.time-a.contactAt<2.2))||distance(a,p)>=warnRadius||(movingToward&&d<16.5));
       });
       if(unwarnable)return false;
     }
@@ -1900,7 +1993,7 @@ export class FpsLiveSimulation {
   }
   private releaseUtilityPreparation(p:Actor):void {
     const preparation=p.utilityPreparation;if(!preparation)return;
-    if(p.hp<=0||p[preparation.kind]<=0||this.inImmediateFight(p)||(!!this.activeFireAt(p,.5,p.jumpY)&&!this.stickingFinalDefuse(p))){this.cancelUtilityPreparation(p);return;}
+    if(p.hp<=0||p[preparation.kind]<=0||this.fightBlocksUtility(p,preparation.kind)||(!!this.activeFireAt(p,.5,p.jumpY)&&!this.stickingFinalDefuse(p))){this.cancelUtilityPreparation(p);return;}
     if(this.time<preparation.readyAt)return;
     if(!preparation.pinHeard){preparation.pinHeard=true;this.hear(p,14,'utility');}
     const aimTarget=preparation.aimTarget??preparation.target;
@@ -1914,15 +2007,21 @@ export class FpsLiveSimulation {
       const coordinated=this.informationOrders[p.team].mode==='execute'||(this.bomb.status==='planted'&&!p.attacking);
       const pEye=(p.crouch?1.08:1.6)+p.jumpY;
       if(Math.hypot(distance(p,believed),believed.y-pEye)<2.6&&liveGrenadeSightline(believed,{x:p.x,y:pEye,z:p.z},this.map)){this.cancelUtilityPreparation(p);return;}
-      const warnRadius=coordinated?14:9.5;
+      const warnRadius=LIVE_UTILITY_RULES.flashRadius+6;
       const unwarnable=this.actors.some(a=>{
         if(a===p||a.team!==p.team||a.hp<=0)return false;
         const eye=(a.crouch?1.08:1.6)+a.jumpY;
         const d=Math.hypot(distance(a,believed),believed.y-eye);
-        if(d>=14||!liveGrenadeSightline(believed,{x:a.x,y:eye,z:a.z},this.map))return false;
-        const facing=Math.cos(angle(heading(a,believed)-a.yaw))>.22;
-        if(d<10&&(distance(a,p)>=warnRadius||a.channel>0||this.duelCommitted(a)||(!coordinated&&(!!a.target||this.time-a.contactAt<1.5))))return true;
-        return facing&&(distance(a,believed)<3.2||a.channel>0||this.duelCommitted(a)||distance(a,p)>=warnRadius||(a.speed>1.2&&distance(a,believed)<6.5));
+        if(d>=LIVE_UTILITY_RULES.flashRadius+1.5||!liveGrenadeSightline(believed,{x:a.x,y:eye,z:a.z},this.map))return false;
+        if(a.channel>0)return true;
+        const facing=Math.cos(angle(heading(a,believed)-a.yaw));
+        const busy=this.duelCommitted(a)||!!a.target||!!a.peek;
+        const plantingSoon=a.bomb&&this.bomb.status==='carried'&&distance(a,this.map.definition.sites[this.site])<12;
+        if(plantingSoon&&facing>.05)return true;
+        if(busy&&d<22&&facing>-.05)return true;
+        if(d<13&&(distance(a,p)>=warnRadius||(!coordinated&&this.time-a.contactAt<1.5)))return true;
+        const movingToward=a.speed>.9&&((believed.x-a.x)*a.vx+(believed.z-a.z)*a.vz)/(Math.max(.1,distance(a,believed))*a.speed)>.30;
+        return facing>.04&&(d<6.5||(d<13.5&&(a.speed>.35||!!a.peek||this.time-a.contactAt<2.2))||distance(a,p)>=warnRadius||(movingToward&&d<16.5));
       });
       if(unwarnable){this.cancelUtilityPreparation(p);return;}
     }
@@ -1935,14 +2034,18 @@ export class FpsLiveSimulation {
       const currentHand=this.utilityHandPoint(p,target);
       const plannedKey=fpsUtilityThrowKey(this.map.id,kind,currentHand,target);
       if(plannedKey!==preparation.throwPlan.key){
-        const replanned=this.utilityFor(p.team).plan(kind,currentHand,target,baseHeight,this.map,undefined,preparation.throwStyle);
+        let replanned=this.utilityFor(p.team).plan(kind,currentHand,target,baseHeight,this.map,undefined,preparation.throwStyle);
+        if(!replanned&&(kind==='he'||kind==='incendiary')){
+          const alt=this.findUtilityCornerSplash(p,target,4.4);
+          if(distance(alt,target)>.2)replanned=this.utilityFor(p.team).plan(kind,currentHand,alt,baseHeight,this.map,undefined,undefined);
+        }
         if(!replanned||(kind==='smoke'&&replanned.path!=='open'&&(replanned.flightTime>1.85||(replanned.path==='under-overhang'&&distance(p,target)>12)))||(kind==='flash'&&replanned.path==='under-overhang'&&distance(p,target)>12)){this.cancelUtilityPreparation(p);return;}
         releaseAim=replanned.aimTarget;releaseStyle=replanned.style;releaseFlight=replanned.flightTime;releasePlan=replanned;
       }
     }
     const order=this.informationOrders[p.team];
     const chainExecuteUtility=order.mode==='execute'&&order.executePhase==='utility'&&this.actors.some(a=>a.team===p.team&&a.hp>0&&a!==p);
-    p.utilityPreparation=undefined;p[kind]--;p.utilityAt=this.time+(chainExecuteUtility?.9:this.bomb.status==='planted'?2.4:4.5);p.throwAt=this.time;p.throwKind=kind;p.throwStyle=releaseStyle;
+    p.utilityPreparation=undefined;p[kind]--;p.utilityAt=this.time+(chainExecuteUtility?.85:this.bomb.status==='planted'?1.4:1.65);p.throwAt=this.time;p.throwKind=kind;p.throwStyle=releaseStyle;
     releaseActorBlackboard(this.teamBlackboard(p.team),p.id,['smoke_lineup']);
     postBlackboardClaim(this.teamBlackboard(p.team),{actorId:p.id,kind:'throw_utility',key:`${kind}:${Math.round(target.x/4)}:${Math.round(target.z/4)}`,point:target,until:releaseAt+1.8,priority:this.duty(p)==='support'?3:1},this.time,false);
     p.equipped=kind;p.weaponReady=.28;p.equipUntil=this.time+.28;
@@ -2053,20 +2156,25 @@ export class FpsLiveSimulation {
         const coveredBySmoke=this.smokes.some(smoke=>distance(smoke,grenade)<LIVE_HE_RULES.smokeClearanceRadius);
         const burnDuration=isMolotov?LIVE_UTILITY_FUSES.molotovDuration:LIVE_UTILITY_FUSES.incendiaryDuration;
         fireLabel=isMolotov?(groundContact?'Molotov spreads':'Molotov burns out'):(groundContact?'Incendiary spreads':'Incendiary airbursts');
-        if(groundContact&&!coveredBySmoke){this.fires.push({id:grenade.id,ownerId:grenade.actorId,team:grenade.team,x:grenade.x,z:grenade.z,level:grenade.level,startedAt:this.time,nextDamageAt:this.time+.25,radius:.55,expires:this.time+burnDuration});this.audioCues.push({kind:'fireIgnite',x:grenade.x,y:grenade.y,z:grenade.z});}
+        if(groundContact&&!coveredBySmoke){this.fires.push({id:grenade.id,ownerId:grenade.actorId,team:grenade.team,x:grenade.x,z:grenade.z,level:grenade.level,startedAt:this.time,nextDamageAt:this.time+.08,radius:1.65,expires:this.time+burnDuration});this.audioCues.push({kind:'fireIgnite',x:grenade.x,y:grenade.y,z:grenade.z});}
       } else if(grenade.kind==='flash') {
         this.audioCues.push({kind:'flashPop',x:grenade.x,y:grenade.y,z:grenade.z});
         for(const actor of this.actors.filter(a=>a.hp>0)) {
-          if(actor.team===grenade.team&&distance(actor,grenade)<22&&!this.duelCommitted(actor)){
+          if(actor.team===grenade.team&&distance(actor,grenade)<28&&!this.duelCommitted(actor)){
             actor.nextThink=this.time;
           }
           const eyeY=(actor.crouch?1.08:1.6)+(actor.jumpY??0);
           const range=Math.hypot(distance(actor,grenade),grenade.y-eyeY);
           if(range>=LIVE_UTILITY_RULES.flashRadius||!liveGrenadeSightline(grenade,{x:actor.x,y:eyeY,z:actor.z},this.map))continue;
           const facing=Math.cos(angle(heading(actor,grenade)-actor.yaw));
-          const lookScale=facing>=.45?1:facing<=0?0:facing/.45;
-          const duration=(LIVE_UTILITY_RULES.flashTurnedDuration+(LIVE_UTILITY_RULES.flashFacingDuration-LIVE_UTILITY_RULES.flashTurnedDuration)*lookScale)*Math.max(.25,1-range/16);
+          const lookScale=facing>=.35?1:facing<=-.1?0:(facing+.1)/.45;
+          const distScale=range<=7?1:Math.max(.22,1-(range-7)/(LIVE_UTILITY_RULES.flashRadius-3));
+          const duration=(LIVE_UTILITY_RULES.flashTurnedDuration+(LIVE_UTILITY_RULES.flashFacingDuration-LIVE_UTILITY_RULES.flashTurnedDuration)*lookScale)*distScale;
           if(duration>=actor.blinded){actor.blinded=duration;actor.flashedBy=grenade.actorId;actor.flashedByGrenade=grenade.id;}
+          if(actor.team!==grenade.team&&duration>=.5){
+            const flashOwner=this.actors.find(a=>a.id===grenade.actorId);
+            if(flashOwner)flashOwner.impact.enemiesBlinded++;
+          }
           if(!this.duelCommitted(actor))actor.nextThink=this.time;
         }
       } else {
@@ -2088,7 +2196,6 @@ export class FpsLiveSimulation {
           if(range>=LIVE_HE_RULES.damageRadius)continue;
           let damage=LIVE_HE_RULES.maxDamage*Math.pow(1-range/LIVE_HE_RULES.damageRadius,.55);
           if(!liveGrenadeSightline(grenade,{x:actor.x,y:eyeY,z:actor.z},this.map))damage*=LIVE_HE_RULES.wallDamageScale;
-          if(actor.armor>0)damage*=.78;
           const friendlyScale=actor.team===grenade.team?(actor.id===owner.id?LIVE_FRIENDLY_FIRE_RULES.selfUtilityDamageScale:LIVE_FRIENDLY_FIRE_RULES.teammateUtilityDamageScale):1;
           const horizontal=distance(grenade,actor)||1;
           this.damage(owner,actor,damage,false,'he',false,undefined,friendlyScale,undefined,
@@ -2111,7 +2218,26 @@ export class FpsLiveSimulation {
     this.blasts=this.blasts.filter(blast=>blast.endsAt>this.time);
   }
 
-  step() {
+  /** The step under way, paused between two of its jobs. */
+  private unfinished?:Generator<undefined,void,void>;
+  /** One whole fixed step. */
+  step():void { this.advance(); }
+  /**
+   * Work on one fixed step for as long as `more` allows, and say whether it is complete. A step is a sequence of
+   * jobs (one player thinking, one player moving, the team calls); it can stop between any two, so that a slow step is
+   * spread over several frames instead of freezing one. The jobs and their order are the same either way, and so is the
+   * match. Whatever reads the match or hands a player over completes a paused step first.
+   */
+  advance(more?:()=>boolean):boolean {
+    const jobs=this.unfinished??=this.stepJobs();
+    while(!jobs.next().done)if(more&&!more())return false;
+    this.unfinished=undefined;
+    return true;
+  }
+  /** A step was begun and is not complete. */
+  get midStep():boolean { return this.unfinished!==undefined; }
+  private completeStep():void { if(this.unfinished)this.advance(); }
+  private *stepJobs():Generator<undefined,void,void> {
     if(this.phase==='finished')return;
     this.learningPlansRemaining=1;
     const dt=LIVE_FPS_STEP;this.time+=dt;this.tickNumber++;
@@ -2129,7 +2255,7 @@ export class FpsLiveSimulation {
     }
     this.fires=this.fires.filter(f=>f.expires>this.time);
     for(const fire of this.fires){
-      const spread=Math.min(1,Math.max(0,(this.time-fire.startedAt)/LIVE_UTILITY_RULES.fireSpread));
+      const spread=Math.min(1,.32+.68*Math.max(0,(this.time-fire.startedAt)/LIVE_UTILITY_RULES.fireSpread));
       const fade=Math.min(1,Math.max(0,(fire.expires-this.time)/1.2));
       fire.radius=LIVE_UTILITY_RULES.fireRadius*spread*Math.min(1,fade+.2);
     }
@@ -2197,7 +2323,11 @@ export class FpsLiveSimulation {
             p.nextSense=this.time+(p.slot+(p.attacking?0:1))*LIVE_FPS_STEP;
           }
           // Gifts and late buys are in hand now: settle this round's jobs before the first step.
-          this.refreshRoundDuties('blue',true);this.refreshRoundDuties('red',true);
+          yield;
+          this.refreshRoundDuties('blue',true);
+          yield;
+          this.refreshRoundDuties('red',true);
+          yield;
           const defTeam=other(this.attackTeam);
           const defAllies=this.actors.filter(a=>a.team===defTeam&&a.hp>0);
           const defCallerNow=defAllies.find(a=>a.role==='caller');
@@ -2234,7 +2364,7 @@ export class FpsLiveSimulation {
           else if(atkCallerNow&&atkRead.awpLikely)this.radio(atkCallerNow,'CT AWP likely up — smoke it off before peeking.',false);
           this.emit('round','Round live');
         }
-        else {this.round++;this.startRound();}
+        else {yield;this.round++;this.startRound();}
       }
       return;
     }
@@ -2242,9 +2372,13 @@ export class FpsLiveSimulation {
     this.noiseMasks=this.noiseMasks.filter(mask=>mask.until>this.time);
     this.funnelTeamSmokes(this.attackTeam);
     if(this.tickNumber%4===0)this.stepLiveDrops();
+    yield;
     this.updateExecute();
+    yield;
     this.updateProtocol();
+    yield;
     this.updateRoundDuties();
+    yield;
     if(this.tickNumber%15===0){
       if(this.playbookExecution){
         if(this.territory[this.attackTeam].zones.MID_CONTROL.status==='cleared')noteAttackMilestone(this.playbookExecution,'mid_clear',this.liveElapsed);
@@ -2271,7 +2405,8 @@ export class FpsLiveSimulation {
             state:this.commsState,now:this.time,liveElapsed:this.liveElapsed,remaining:this.remaining,
             team,attacking:team===this.attackTeam,site:this.site,planted:false,
             allies:allies.map(a=>this.toCommsActor(a)),assessment:assess,
-            clearedLanes:this.territory[team].clearedLanes,orderMode:this.informationOrders[team].mode,random:this.worldRandom,
+            clearedLanes:this.territory[team].clearedLanes,forecast:this.tacticalBeliefFor(lead).signal,
+            orderMode:this.informationOrders[team].mode,random:this.worldRandom,
           });
           if(comm.messages.length)this.emitComms(comm.messages,true);
           if(comm.pivotNudgeSite)this.nextOpportunityAt[team]=Math.min(this.nextOpportunityAt[team],this.time);
@@ -2311,12 +2446,13 @@ export class FpsLiveSimulation {
           if(actor.hp<=0||actor.blinded>=.2||this.duelCommitted(actor))continue;
           const eyeY=(actor.crouch?1.08:1.6)+(actor.jumpY??0);
           if(Math.hypot(distance(actor,grenade),grenade.y-eyeY)>=LIVE_UTILITY_RULES.flashRadius+2)continue;
-          if(Math.cos(angle(heading(actor,grenade)-actor.yaw))<=.32||!liveGrenadeSightline(grenade,{x:actor.x,y:eyeY,z:actor.z},this.map))continue;
+          const warnedAlly=actor.team===grenade.team&&actor.lookAwayUntil>this.time;
+          if(Math.cos(angle(heading(actor,grenade)-actor.yaw))<=(warnedAlly?.08:.32)||!liveGrenadeSightline(grenade,{x:actor.x,y:eyeY,z:actor.z},this.map))continue;
           const nextSeen=(seenMap.get(actor.id)??0)+dt;
           seenMap.set(actor.id,nextSeen);
           const react=this.skill(actor,'reactions',actor.skills.mechanics),aware=this.skill(actor,'awareness',actor.skills.gameSense);
-          const dodgeAfter=.24+(1-react)*.22+(1-aware)*.12;
-          if(nextSeen>=dodgeAfter&&grenade.detonateAt-this.time<=.38){
+          const dodgeAfter=warnedAlly?.06:.24+(1-react)*.22+(1-aware)*.12;
+          if(nextSeen>=dodgeAfter&&grenade.detonateAt-this.time<=(warnedAlly?.82:.38)){
             actor.lookAwayStarts=Math.min(actor.lookAwayStarts??this.time,this.time);
             actor.lookAwayUntil=Math.max(actor.lookAwayUntil,grenade.detonateAt+.16+(1-react)*.14);
             actor.lookAwayPoint={x:grenade.x,y:grenade.y,z:grenade.z};
@@ -2327,7 +2463,9 @@ export class FpsLiveSimulation {
         }
       }
     }
+    yield;
     this.stepGrenades(dt);
+    yield;
     for(const fire of this.fires){
       if(this.time<fire.nextDamageAt)continue;
       fire.nextDamageAt=this.time+.25;
@@ -2341,6 +2479,13 @@ export class FpsLiveSimulation {
       }
     }
     for(const report of this.reports.filter(r=>r.at<=this.time)) {
+      const contact=report.contact;
+      if(!contact.enemyId||!this.confirmedDeaths.has(contact.enemyId)){
+        rememberLiveIntel(this.tacticalIntel[report.team],contact,this.time);
+        recordLiveMotion(this.tacticalMotion[report.team],contact,report.source);
+        recordFpsOpponentPattern(this.tacticalPatterns[report.team],contact,this.round,
+          Math.max(0,this.liveElapsed-(this.time-contact.observed)),this.map.intelArea);
+      }
       for(const ally of this.actors.filter(a=>a.team===report.team&&a.id!==report.source&&a.hp>0)) {
         // Receipt does not reset the sighting's clock, identify an unseen sound source, or grant a firing target.
         this.observeIntel(ally,{...report.contact,via:report.source},false);
@@ -2366,6 +2511,7 @@ export class FpsLiveSimulation {
     for(let n=0;n<this.actors.length;n++) {
       const p=this.actors[(start+n)%this.actors.length];
       if(p.hp<=0)continue;
+      yield;
       this.visTickCache.clear();
       if(p.profile){
         p.mentalState=tickFpsMentalState(p.profile,p.mentalState,dt,p.speed,!!p.target,Math.min(this.liveElapsed,this.time-Math.max(p.seenAt,p.contactAt)));p.exertion=p.mentalState.exertion;
@@ -2391,7 +2537,9 @@ export class FpsLiveSimulation {
       // A person playing this player: their command replaces the bot (perception above still feeds the team).
       if(p.humanControlled&&this.human){this.stepControlled(p,dt);continue;}
       if(this.time>=p.nextThink){
+        yield;
         this.decide(p);
+        yield;
         p.nextThink=this.time+(p.profile?.55+(1-this.skill(p,'decisionMaking',p.skills.gameSense))*.55:liveDecisionInterval(p.skills));
         // Never let a scheduled think cadence sleep past a pending trade-swing call landing.
         if(p.tradeSwing&&this.time<p.tradeSwing.at)p.nextThink=Math.min(p.nextThink,p.tradeSwing.at+LIVE_FPS_STEP);
@@ -2424,6 +2572,7 @@ export class FpsLiveSimulation {
       } else if(!p.jump && this.time>p.crouchUntil && p.burst===0 && p.speed>0.35) {
         p.crouch=false;
       }
+      yield;
       this.move(p,dt);
       if(p.blinded>.22&&!p.target){
         if(p.blinded>.85)this.radio(p,'Full blind — backing behind cover!');
@@ -2502,10 +2651,11 @@ export class FpsLiveSimulation {
       }
       const desiredPitch=Math.sin(this.time*2.9+p.slot*1.4)*.08;
       p.pitch+=(desiredPitch-p.pitch)*(1-Math.exp(-8*dt));
-      p.crouch=((Math.floor((this.time+p.slot*.65)*1.5))%6===0)&&!p.jump;
-      if(!p.jump&&!p.crouch&&this.remaining>2.2&&(this.tickNumber+p.slot*23)%105===0){
-        p.jump=true;p.jumpVy=LIVE_JUMP_VELOCITY;this.jumpSound(p,'takeoff');
-        p.action='Bunny-hop warmup';p.intent='Warm up movement in place before freeze ends';
+      if(!p.jump)p.crouch=this.tVal(p,'crouchSpray')+.14*this.moveSkill(p)>.57;
+      const practiceValue=1-.95*Math.exp(-Math.max(0,this.time-(p.lastBotJumpAt??-Infinity))/9);
+      const warmupGain=(.33+.26*this.tVal(p,'jumpPeek'))*clamp((this.remaining-1.2)/2.6,0,1)*practiceValue;
+      if(this.canChooseBotJump(p)&&this.botJumpValue(p,warmupGain,false)>0&&this.freeJumpLanding(p,{x:0,z:0})&&this.startBotJump(p)){
+        p.action='Jump warmup';p.intent='Warm up movement in place before freeze ends';
       }else if(!p.jump&&p.weaponReady===0&&(this.tickNumber+p.slot*31)%84===0){
         this.equip(p,p.equipped==='knife'?p.weapon:'knife');
         p.action=p.equipped==='knife'?'Inspecting knife':'Inspecting weapon';
@@ -2777,29 +2927,80 @@ export class FpsLiveSimulation {
   private needsDuelCoverOrStep(p:Actor,target:Actor):boolean {
     return this.peekShouldReturn(p)||this.allyBlocksShot(p,target)||p.retreatUntil>this.time||p.reload>0;
   }
-  /**
-   * A wide peek returns behind cover once it has done its job: shots traded, the player is hurt, or it
-   * had a fair window to fire (reaction, counter-strafe and the aim flick) and still has no shot.
-   */
+  private scoreContactPosition(p:Actor,visibleContact:number,confidence:number,returnMomentum=0,target?:Actor) {
+    const recentDamage=Math.exp(-Math.max(0,this.time-p.damageAt)/.8);
+    const recentFire=Math.exp(-Math.max(0,this.time-(p.underFireAt??-100))/.9);
+    const danger=Math.max(recentDamage,.75*recentFire);
+    const threatPoint:FpsPoint|undefined=target??p.contact;
+    // Measure real ready trade support: nearby allies with gun out, ammo, unblinded, and sightline to actor or threat.
+    let support=0;
+    for(const mate of this.actors){
+      if(mate===p||mate.team!==p.team||mate.hp<=0||mate.bomb)continue;
+      const md=distance(p,mate);
+      if(md>=11||Math.abs(mate.jumpY-p.jumpY)>1.2)continue;
+      const ready=mate.equipped===mate.weapon&&mate.weaponReady===0&&mate.ammo>0&&mate.reload===0&&mate.blinded<.2;
+      if(!ready)continue;
+      const hasLine=this.map.sightline(mate,p)||(!!threatPoint&&this.map.sightline(mate,threatPoint));
+      if(!hasLine)continue;
+      support=Math.max(support,clamp(.82*Math.exp(-Math.max(0,md-2.5)/7.5),0,.82));
+    }
+    const range=threatPoint?distance(p,threatPoint):undefined;
+    const rangeFit=range!==undefined?liveWeaponRangeFit(p.weapon,range):.85;
+    // Continuous opportunity fade during an unresolved visible fight.
+    let dwellFade=0;
+    if(visibleContact>.25&&p.target){
+      const fightAge=Math.max(0,this.time-p.acquired-p.reaction);
+      const rawFade=clamp(Math.max(0,fightAge-.75)/2.0+Math.max(0,p.engagementShots-3)*.085,0,1);
+      const targetVulnerable=!!target&&(target.reload>0||target.channel>0||target.blinded>=.25||target.hp<=30);
+      dwellFade=targetVulnerable?rawFade*.25:p.engagementDamaged?rawFade*.55:rawFade;
+    }
+    const seenCount=Math.max(visibleContact>.5?1:0,p.noticedEnemies?.length??0);
+    const multiEnemy=clamp(Math.max(0,seenCount-1)*.65,0,1);
+    let coverAvailability=.45;
+    if(threatPoint){
+      if(p.peek?.home&&distance(p,p.peek.home)<=5.5&&!this.map.sightline(p.peek.home,threatPoint)){
+        coverAvailability=.95;
+      }else{
+        const dx=threatPoint.x-p.x,dz=threatPoint.z-p.z,d=Math.hypot(dx,dz)||1;
+        const ux=dx/d,uz=dz/d,px=-uz,pz=ux;
+        const probes:[number,number,number][]=[
+          [px*2.2-ux*.7,pz*2.2-uz*.7,.95],
+          [-px*2.2-ux*.7,-pz*2.2-uz*.7,.95],
+          [px*4.2-ux*1.2,pz*4.2-uz*1.2,.68],
+          [-px*4.2-ux*1.2,-pz*4.2-uz*1.2,.68],
+        ];
+        coverAvailability=.22;
+        for(const [ox,oz,val] of probes){
+          const cand:FpsPoint={x:p.x+ox,z:p.z+oz,level:p.level};
+          if(this.map.walkable(cand)&&this.map.movementSegmentClear(p,cand)&&!this.map.sightline(cand,threatPoint)){
+            coverAvailability=Math.max(coverAvailability,val);
+            if(coverAvailability>=.95)break;
+          }
+        }
+      }
+    }
+    return evaluateLiveContactPosition({
+      visibleContact,confidence,danger,support,
+      readiness:(p.equipped===p.weapon?1:.45)*Math.exp(-(p.reload+p.weaponReady)*2.5)*Math.min(1,p.ammo/3),
+      health:clamp(p.hp/100,0,1),commitment:clamp(((p.shotCommitUntil??0)-this.time)/.2,0,1),
+      initiative:this.tVal(p,'wideSwing'),repeatCost:clamp((p.nextPeek-this.time)/5,0,1),
+      taskCost:(p.bomb?.45:0)+(p.objectiveUrgent?.55:0)+(p.smokeLineupId?.35:0),returnMomentum,
+      rangeFit,dwellFade,multiEnemy,coverAvailability,
+    });
+  }
+  /** Commit to the angle while the visible opportunity is worth more than resetting in cover. */
   private peekShouldReturn(p:Actor):boolean {
-    if(!p.peek)return false;
-    const profile=livePeekMovementProfile(p.peek.style,p.crouchFatigue??0);
+    const peek=p.peek;
+    if(!peek)return false;
     const target=p.target?this.actors.find(a=>a.id===p.target&&a.hp>0):undefined;
-    if(profile.reactiveReturn&&target&&!p.peek.back){
-      const commit=this.computeDuelCommitment(p,target);
-      if(p.peek.style==='bait'?p.engagementShots>=2:commit.score<.65)return true;
-    }
-    if(target&&p.ammo>0&&p.reload===0&&!p.bombEscape){
-      const commit=this.computeDuelCommitment(p,target);
-      if(commit.score>=.65&&p.hp>=(commit.targetExposed?18:28))return false;
-    }
-    if(p.peek.back)return true;
-    const repeek=this.tVal(p,'repeekPersistence');
-    if(p.hp<(28+(1-repeek)*10))return true;
-    if(this.time<(p.shotCommitUntil??0))return false;
-    const fairWindow=p.reaction+.95+repeek*.35;
-    const used=p.engagementShots>0?this.time-p.lastShot>.35+repeek*.25:this.time-p.acquired>fairWindow;
-    return used&&(p.hp<55||p.decision!=='pressure'||p.engagementShots>=3);
+    const visibility=p.target?Math.exp(-Math.max(0,this.time-p.seenAt)/.34):0;
+    const confidence=p.contact?Math.exp(-Math.max(0,this.time-p.contactAt)/2.3):0;
+    const profile=livePeekMovementProfile(peek.style,p.crouchFatigue??0);
+    const dwell=peek.pause?clamp((this.time-peek.pause)/.75,0,1):0;
+    const returnMomentum=(peek.back?.85:0)+(profile.reactiveReturn?.28:0)+.55*dwell;
+    const score=this.scoreContactPosition(p,visibility,confidence,returnMomentum,target);
+    const persistence=.15*this.tVal(p,'repeekPersistence');
+    return score.reset>Math.max(score.fight+persistence,score.peek*(1-.65*dwell));
   }
   private checkTriggerDiscipline(p:Actor,target:Actor):boolean {
     const commit=this.computeDuelCommitment(p,target);
@@ -2815,13 +3016,72 @@ export class FpsLiveSimulation {
     }
     return !!(p.triggerDisciplineUntil&&this.time<p.triggerDisciplineUntil&&this.time-p.damageAt>.35&&this.time-target.lastShot>.35);
   }
+  /** Continuous tactical evaluation of whether an ally can and wants to trade/swing off a teammate's fight. */
+  private scoreTradeCandidate(ally:Actor,victim:Actor,threatPoint:FpsPoint,victimDied:boolean) {
+    const hasDirectSightline=this.map.sightline(ally,threatPoint);
+    let etaSeconds=0;
+    if(!hasDirectSightline){
+      const peek=this.map.findPeek(ally,threatPoint);
+      const peekLen=peek?distance(ally,peek)+.8:Infinity;
+      let routeLen=this.map.pathLength(ally,victim);
+      if(!Number.isFinite(routeLen)){
+        routeLen=this.map.movementSegmentClear(ally,victim)
+          ?distance(ally,victim)
+          :this.map.pathLength(this.map.safePoint(ally),this.map.safePoint(victim));
+      }
+      etaSeconds=Math.min(peekLen,routeLen)/LIVE_RUN_SPEED;
+    }
+    const sameSector=ally.attacking===victim.attacking&&(ally.attacking||this.bomb.status==='planted'||this.defenseHome(ally)===this.defenseHome(victim));
+    const isAnchorHoldingOtherThreat=!ally.attacking&&!sameSector&&this.duty(ally)==='anchor'&&this.bomb.status!=='planted';
+    return evaluateTradeResponse({
+      etaSeconds,
+      hasDirectSightline,
+      weaponRangeFit:liveWeaponRangeFit(ally.weapon,distance(ally,threatPoint)),
+      hp:ally.hp,
+      pairedWithVictim:ally.tradeFor===victim.id||ally.baitSwitch?.partnerId===victim.id,
+      sameSector,
+      isAnchorHoldingOtherThreat,
+      tradingSkill:this.skill(ally,'trading',ally.skills.teamwork),
+      synchronizedPeek:this.tVal(ally,'synchronizedPeek'),
+      aggression:this.tVal(ally,'wideSwing')*.5+this.tVal(ally,'earlyAggression')*.5,
+      playDiscipline:this.tVal(ally,'playDiscipline'),
+      victimDied,
+    });
+  }
   private stepDuelMovement(p:Actor,target:Actor,dt:number):void {
-    const blockedByAlly=this.allyBlocksShot(p,target);
-    const activeTradeDuel=!this.diagnostics.staticRoles&&p.decision!=='save'&&!!p.tradeContext&&this.time<=p.tradeContext.until&&distance(p.tradeContext.point,target)<9.5&&p.hp>=18&&p.ammo>0&&p.reload===0&&!p.bombEscape;
+    const blockingAlly=this.allyBlockingShot(p,target);
+    const blockedByAlly=!!blockingAlly;
+    const activeTradeDuel=!this.diagnostics.staticRoles&&p.decision!=='save'&&!!p.tradeContext&&this.time<=p.tradeContext.until&&distance(p.tradeContext.point,target)<14.0&&p.hp>=18&&p.ammo>0&&p.reload===0&&!p.bombEscape;
     const commit=this.computeDuelCommitment(p,target);
-    if(activeTradeDuel||(commit.score>=.65&&p.hp>=(commit.targetExposed?18:28)&&p.ammo>0&&p.reload===0&&!p.bombEscape)){
+    const options=this.scoreContactPosition(p,1,1,0,target);
+    // Do not wipe a fresh cover reset when fight quality has already faded or the weapon is out-ranged.
+    if(activeTradeDuel||(options.fight+.24*commit.score>options.reset+.42&&p.retreatUntil<=this.time+.35)){
       if(activeTradeDuel||commit.targetExposed)p.peek=undefined;
       p.retreatUntil=Math.min(p.retreatUntil,this.time);
+    }else if(!activeTradeDuel&&!p.objectiveUrgent&&p.decision!=='save'&&(p.retreatUntil===0||this.time-p.retreatUntil>=1.4)
+      &&options.reset>options.fight+.14&&!this.canSpamBombSmoke(p)&&!this.shouldMeleeBombDefuse(p)){
+      // Live fight quality faded (e.g. out-ranged pistol/SMG whiffing or multi-enemy exposure): reset behind nearby cover
+      // and invite a ready teammate to trade/crossfire rather than standing in the open.
+      const allies=this.actors.filter(a=>a!==p&&a.team===p.team&&a.hp>0);
+      const cover=this.map.findCover(p,target,allies,p.profile?this.skill(p,'positioning',p.skills.gameSense):undefined);
+      if(cover&&distance(p,cover)<=6.2&&distance(p,cover)>.35&&!this.map.sightline(cover,target)){
+        const route=this.routeGoalPath(p,cover);
+        let routeLen=0,prev:FpsPoint=p;
+        for(const wp of route){routeLen+=distance(prev,wp);prev=wp;}
+        if(route.length&&routeLen<=6.4){
+          p.goal=cover;p.path=route;p.retreatUntil=this.time+clamp(routeLen/LIVE_RUN_SPEED+.18,.45,.95);p.peek=undefined;
+          p.intent='Reset behind cover — unfavorable fight';
+          const swingMate=allies
+            .filter(a=>!a.bomb&&a.hp>=38&&a.ammo>=4&&!a.reload&&!a.target&&(!a.baitSwitch||this.time>=a.baitSwitch.until))
+            .map(a=>({a,ev:this.scoreTradeCandidate(a,p,target,false)}))
+            .filter(c=>c.ev.shouldRespond)
+            .sort((a,b)=>b.ev.score-a.ev.score)[0]?.a;
+          if(swingMate){
+            swingMate.baitSwitch={partnerId:p.id,point:{x:target.x,z:target.z,level:target.level},until:this.time+2.1,role:'swing'};
+            swingMate.nextThink=this.time;
+          }
+        }
+      }
     }
     if(activeTradeDuel&&!blockedByAlly&&p.weaponReady===0){
       const mateOverlap=this.actors.some(a=>a!==p&&a.team===p.team&&a.hp>0&&distance(p,a)<1.85);
@@ -2838,26 +3098,48 @@ export class FpsLiveSimulation {
       return;
     }
     if(p.peek&&this.peekShouldReturn(p)){
-      p.peek.back=true;this.move(p,dt,true);p.action='Returning behind cover';
-      return;
-    }
-    if(blockedByAlly && !p.reload){
-      const step=pickClearSidestepDirection(p,target,p.slot%2===0?1:-1,cand=>this.map.movementSegmentClear(p,cand));
-      if(step.clear){
-        this.applyMotion(p,{x:step.ux*2.6,z:step.uz*2.6},dt,'peek');
+      const homeExposed=this.map.sightline(p.peek.home,target);
+      const returnStalled=p.peek.back&&(distance(p,p.peek.home)<.55||this.time>=p.peek.until||this.time-p.damageAt<.5);
+      if(homeExposed||returnStalled){
+        p.peek=undefined;
       }else{
-        const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)||1;
-        this.applyMotion(p,{x:-dx/d*1.8,z:-dz/d*1.8},dt,'peek');
+        p.peek.back=true;this.move(p,dt,true);p.action='Returning behind cover';
+        return;
+      }
+    }else if(p.peek?.back)p.peek.back=false;
+    if(this.tryBotEvasiveJump(p,target,dt))return;
+    if(blockingAlly && !p.reload){
+      const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)||1;
+      const perpX=-dz/d,perpZ=dx/d;
+      const allyLat=(blockingAlly.x-p.x)*perpX+(blockingAlly.z-p.z)*perpZ;
+      // Step away from the blocking teammate's lateral offset at crisp combat speed so lanes open in <0.25s.
+      const preferredSide:1|-1=Math.abs(allyLat)>.06?(allyLat>0?-1:1):(p.slot%2===0?1:-1);
+      const step=pickClearSidestepDirection(p,target,preferredSide,cand=>this.map.movementSegmentClear(p,cand));
+      if(step.clear){
+        const clearSpeed=LIVE_RUN_SPEED*.9;
+        this.applyMotion(p,{x:step.ux*clearSpeed,z:step.uz*clearSpeed},dt,'strafe');
+      }else{
+        // Tight corridor fallback: diagonal step forward+side around the teammate instead of backing straight down the same line.
+        const diagX=dx/d*.55+perpX*preferredSide*.83,diagZ=dz/d*.55+perpZ*preferredSide*.83;
+        const diagCand={x:p.x+diagX*.7,z:p.z+diagZ*.7,level:p.level};
+        if(this.map.movementSegmentClear(p,diagCand)){
+          this.applyMotion(p,{x:diagX*LIVE_RUN_SPEED*.75,z:diagZ*LIVE_RUN_SPEED*.75},dt,'strafe');
+        }else{
+          this.applyMotion(p,{x:-dx/d*2.4+perpX*preferredSide*1.6,z:-dz/d*2.4+perpZ*preferredSide*1.6},dt,'peek');
+        }
       }
       p.action='Clearing the firing lane';
       return;
     }
     if(p.retreatUntil>this.time || p.reload>0){
-      if(!p.reload&&p.ammo>0&&p.hp>=22&&(!p.path.length||distance(p,target)<6.5)){
+      const openCoverTooFar=!!p.goal&&distance(p,p.goal)>6.5&&this.time-p.damageAt<.35;
+      const stalledDisengage=!p.reload&&p.ammo>0&&p.hp>=35&&this.time-p.lastShot>.5&&p.retreatUntil-this.time<.22;
+      if(!p.reload&&p.ammo>0&&p.hp>=22&&(!p.path.length||(p.goal&&distance(p,p.goal)<.65)||distance(p,target)<7||openCoverTooFar||stalledDisengage)){
         p.retreatUntil=this.time;
       }else{
-        const turningAway=!!p.path[0]&&Math.abs(angle(heading(p,p.path[0])-heading(p,target)))>1.2;
-        const keepAimOnRetreat=!(turningAway&&(p.reload>0||p.hp<32));
+        const turningAway=!!p.path[0]&&Math.abs(angle(heading(p,p.path[0])-heading(p,target)))>.9;
+        const movingHardToCover=!!p.goal&&distance(p,p.goal)>1.6&&this.time-p.lastShot>.42;
+        const keepAimOnRetreat=!(turningAway||movingHardToCover||p.reload>0||p.hp<36);
         this.move(p,dt,keepAimOnRetreat);
         p.action=p.reload>0?'Reloading in cover':'Disengaging';
         return;
@@ -2886,32 +3168,32 @@ export class FpsLiveSimulation {
       return;
     }
     const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)||1;
-    const canDuelCrouch=this.time>=(p.crouchCooldownUntil??0)&&(p.crouchFatigue??0)<.65
-      &&!p.tradeSwing&&!(p.tradeContext&&this.time<p.tradeContext.until)&&!(p.peek&&p.peek.style!=='crouch-swing');
-    const crouchBurstNeed=this.tVal(p,'crouchSpray')>.72?3:this.tVal(p,'crouchSpray')<.35?5:4;
-    if(commit.score>=.75&&d<16&&p.weaponReady===0&&!liveBoltAction(p.weapon)&&!(p.burst>=4&&!p.engagementDamaged)&&p.hp>=30){
-      if(!p.crouch&&canDuelCrouch&&d>=7&&d<=22&&p.burst>=crouchBurstNeed&&['rifle','heavy'].includes(LIVE_WEAPONS[p.weapon].category??'')){
-        p.crouch=true;p.crouchUntil=Math.max(p.crouchUntil,this.time+.75);
-      }
-      this.applyMotion(p,{x:0,z:0},dt,'brake');
-      p.action=p.crouch?'Crouch-spraying':'Committing to spray';
-      return;
-    }
-    const firingCommitment=this.time<(p.shotCommitUntil??0);
+    const canDuelCrouch=this.time>=(p.crouchCooldownUntil??0);
+    const commitment=clamp(((p.shotCommitUntil??0)-this.time)/.16,0,1);
     const boltSniper=liveBoltAction(p.weapon);
-    const secondShotStay=(boltSniper||p.weapon==='deagle')&&p.engagementShots===1&&this.tVal(p,'secondShotCommitment')>.62&&p.hp>=45;
-    const sniperScoping=boltSniper&&(p.scopeState==='raising'||p.scopeState==='scoped'||(p.engagementShots===0&&this.time-p.acquired<p.reaction+1.15));
-    const precisionOpening=p.engagementShots===0&&this.time-p.acquired<p.reaction+.65
-      &&(p.weapon==='deagle'||['rifle','sniper','heavy'].includes(LIVE_WEAPONS[p.weapon].category??''));
-    const canChooseMovement=!p.jump&&!firingCommitment&&!precisionOpening&&!sniperScoping&&!secondShotStay&&p.weaponReady===0&&(p.decision==='pressure'||commit.score>=.65)&&d<22;
+    const firstShotValue=p.engagementShots===0?Math.exp(-Math.max(0,this.time-p.acquired-p.reaction)/.65):0;
+    const scopedAim=boltSniper?(p.scopeState==='raising'||p.scopeState==='scoped'?1:firstShotValue):0;
+    const followupAim=(boltSniper||p.weapon==='deagle')&&p.engagementShots===1?this.tVal(p,'secondShotCommitment'):0;
+    const danger=Math.exp(-Math.max(0,this.time-p.damageAt)/.75);
+    const swingCommitment=p.tradeSwing||p.tradeContext&&this.time<p.tradeContext.until||p.peek&&p.peek.style!=='crouch-swing'?1:0;
+    const footwork=evaluateLiveDuelFootwork({
+      range:d, firstShotValue, firingCommitment:commitment, scopedAim, followupAim, danger,
+      initiative:clamp(.35*this.tVal(p,'wideSwing')+.38*commit.score+(p.decision==='pressure'?.35:0),0,1),
+      control:this.moveSkill(p), crouchPreference:this.tVal(p,'crouchSpray'),
+      spray:1-Math.exp(-Math.max(0,p.burst-1)/2.8), fatigue:p.crouchFatigue??0, swingCommitment,
+    });
+    if(!p.jump&&!p.crouch&&canDuelCrouch&&footwork.crouch>0){
+      p.crouch=true;p.crouchUntil=Math.max(p.crouchUntil,this.time+.65);
+    }
+    const canChooseMovement=!p.jump&&footwork.strafe>0;
     const movement=this.phase==='live'?this.movementLearner(p.team):undefined;
     const movementChoice=movement&&canChooseMovement
-      ?movement.choose(p.id,target.id,p.team,fpsMovementContext('duel',d,p.hp),this.movementRandom)
+      ?movement.choose(p.id,target.id,p.team,fpsMovementContext('duel',d,p.hp),this.movementRandom,p.crouch?'crouch-strafe':'strafe')
       :undefined;
-    if(movement&&!canChooseMovement&&!firingCommitment&&!precisionOpening)movement.close(p.id);
-    const allowCrouchStrafe=movementChoice==='crouch-strafe'&&!boltSniper&&(p.crouch||(canDuelCrouch&&d>=7&&d<=22&&p.burst>=3));
+    if(movement&&!canChooseMovement&&commitment===0&&firstShotValue<.15)movement.close(p.id);
+    const allowCrouchStrafe=p.crouch||movementChoice==='crouch-strafe'&&canDuelCrouch&&footwork.crouch>-.05;
     if(allowCrouchStrafe&&!p.crouch){p.crouch=true;p.crouchUntil=Math.max(p.crouchUntil,this.time+.65);}
-    const canStrafe=canChooseMovement&&!boltSniper&&(movementChoice?movementChoice!=='hold':!p.crouch);
+    const canStrafe=canChooseMovement&&movementChoice!=='hold';
     const needsOpeningCounterStrafe=p.engagementShots===0&&!p.crouch&&p.speed>liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch);
     const rawStrafe=liveCombatStrafe(this.time,p.strafeUntil,p.strafeSettleUntil??0,canStrafe);
     const strafe=rawStrafe==='start'&&needsOpeningCounterStrafe?'settle':rawStrafe;
@@ -2934,12 +3216,14 @@ export class FpsLiveSimulation {
       this.applyMotion(p,{x:0,z:0},dt,'brake');
       if(p.speed>liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch))p.action='Counter-strafing';
       else if(p.crouch)p.action=p.burst>=2?'Crouch-spraying':'Crouching';
+      else if(commitment>0&&p.burst>0)p.action='Committing to spray';
       else if(movementChoice==='hold')p.action='Holding aim';
     }
   }
   private aimSkills(p:Actor):LiveAimSkills {
     return {flick:this.skill(p,'flicking',p.skills.mechanics),tracking:this.skill(p,'tracking',p.skills.mechanics),
-      precision:this.skill(p,'precision',p.skills.mechanics),reactions:this.skill(p,'reactions',p.skills.mechanics),composure:this.skill(p,'composure',p.skills.clutch)};
+      precision:this.skill(p,'precision',p.skills.mechanics),reactions:this.skill(p,'reactions',p.skills.mechanics),
+      composure:this.skill(p,'composure',p.skills.clutch),mouseSensitivity:p.mouseSensFactor??1};
   }
   /**
    * Move the crosshair by hand toward the point this player means to hit (head or chest by skill).
@@ -2958,8 +3242,49 @@ export class FpsLiveSimulation {
    */
   private manualAimPoint(p:Actor,aimId:string,aim:FpsPoint,pointY:number,head:boolean|LiveAimZone,scale=1,inSpray=false):boolean {
     const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0),d=Math.max(.3,distance(p,aim));
-    const desiredYaw=heading(p,aim),desiredPitch=Math.atan2(pointY-eyeY,d);
+    const baseYaw=heading(p,aim),basePitch=Math.atan2(pointY-eyeY,d);
     const transfer=this.time<(p.sprayTransferUntil??0);
+    const sprayIdx=p.sprayIndex??0;
+    const bolt=liveBoltAction(p.weapon);
+    const activeSpray=inSpray&&!bolt&&sprayIdx>=.75;
+    const recoilControl=this.skill(p,'recoilControl',p.skills.recoilControl);
+    const consistency=this.skill(p,'consistency',p.skills.recoilControl);
+    let anchorYaw=baseYaw,anchorPitch=basePitch;
+    if(activeSpray&&aimId===p.target){
+      const switchingSpray=transfer&&p.manualAim?.targetId!==aimId;
+      if(!p.sprayAnchor||switchingSpray){
+        p.sprayAnchor={x:aim.x,z:aim.z,level:aim.level,yaw:baseYaw,pitch:basePitch,at:this.time};
+        p.sprayBias??=sampleLiveSprayBias(recoilControl,consistency,this.executionRandom);
+      }else{
+        // Pulling the spray from head down to chest/body as a burst turns into a spray is intentional
+        // vertical spray control (never horizontal target tracking).
+        if(basePitch<p.sprayAnchor.pitch-.006){
+          p.sprayAnchor.pitch=basePitch;
+        }
+        // Eliminate smooth crosshair tracking mid-spray: only apply slow, imperfect manual spray drag
+        // after a human re-assessment delay if the target has displaced noticeably from the spray anchor.
+        const reactions=this.skill(p,'reactions',p.skills.mechanics);
+        const tracking=this.skill(p,'tracking',p.skills.mechanics);
+        if(this.time-p.sprayAnchor.at>=.24+(1-reactions)*.16&&distance(aim,p.sprayAnchor)>.32){
+          const drag=.36+tracking*.34;
+          p.sprayAnchor.yaw=angle(p.sprayAnchor.yaw+angle(baseYaw-p.sprayAnchor.yaw)*drag);
+          p.sprayAnchor.pitch+=(basePitch-p.sprayAnchor.pitch)*drag;
+          p.sprayAnchor.x+=(aim.x-p.sprayAnchor.x)*drag;
+          p.sprayAnchor.z+=(aim.z-p.sprayAnchor.z)*drag;
+          p.sprayAnchor.at=this.time;
+        }
+      }
+      anchorYaw=p.sprayAnchor.yaw;
+      anchorPitch=p.sprayAnchor.pitch;
+    }else if(!inSpray&&sprayIdx<.25){
+      p.sprayAnchor=undefined;
+      p.sprayBias=undefined;
+    }
+    const pull=!bolt&&sprayIdx>=.35
+      ?livePredictedSprayPull(p.weapon,sprayIdx,recoilControl,consistency,p.pressure,p.crouch,p.sprayBias)
+      :{pitch:0,yaw:0};
+    const desiredYaw=angle(anchorYaw-pull.yaw);
+    const desiredPitch=clamp(anchorPitch-pull.pitch,-1.25,1.25);
     if(!p.manualAim||p.manualAim.targetId!==aimId){
       // Perception comes first: anchor real-duel perception delay to `p.acquired` so it never double-counts
       // on top of reaction wait, while speculative prefire/known-spot aims still take a real hand delay.
@@ -2969,12 +3294,12 @@ export class FpsLiveSimulation {
       const percDelay=isLiveEnemy?Math.max(.035,p.acquired+basePerc-this.time):Math.max(.035,basePerc);
       p.manualAim=startLiveManualAim(aimId,p.yaw,p.pitch??0,desiredYaw,desiredPitch,this.time,percDelay);
     }
-    const scoped=liveBoltAction(p.weapon)&&p.equipped===p.weapon&&p.scopeState==='scoped';
+    const scoped=bolt&&p.equipped===p.weapon&&p.scopeState==='scoped';
     if(this.diagnostics.snapAim){
       if(this.time<p.manualAim.nextAdjustAt&&p.manualAim.adjustments===0)return false;
       p.manualAim.adjustments=1;p.yaw=desiredYaw;p.pitch=desiredPitch;return true;
     }
-    const step=stepLiveManualAim(p.manualAim,desiredYaw,desiredPitch,this.aimSkills(p),this.time,p.pressure,this.executionRandom,{scoped});
+    const step=stepLiveManualAim(p.manualAim,desiredYaw,desiredPitch,this.aimSkills(p),this.time,p.pressure,this.executionRandom,{scoped,mouseSensitivity:p.mouseSensFactor??1,spraying:activeSpray});
     p.yaw=step.yaw;p.pitch=step.pitch;
     if(p.profile){p.motor.trackingSamples++;p.motor.trackingErrorSum+=step.error;}
     const aimHead=head===true||head==='head';
@@ -2983,8 +3308,10 @@ export class FpsLiveSimulation {
   private recoverSpray(p:Actor,dt:number):void {
     // Transferring a spray to a second enemy keeps the trigger down: the pattern does not reset.
     if(!(this.time<(p.sprayTransferUntil??0)&&p.target))p.sprayIndex=recoverLiveSpray(p.sprayIndex??0,p.weapon,this.time-p.lastShot,dt);
-    // View punch display settles back; it carries no compensation (that happens per shot).
-    p.recoil*=Math.exp(-11*dt);p.recoilPitch*=Math.exp(-11*dt);
+    if((p.sprayIndex??0)<.2&&p.burst===0){p.sprayAnchor=undefined;p.sprayBias=undefined;}
+    // View punch display settles back briskly like CS2; it carries no compensation (that happens per shot).
+    const decay=Math.exp(-13*dt);
+    p.recoil*=decay;p.recoilPitch*=decay;
   }
   private updateDuelAimAndFire(p:Actor,target:Actor,dt:number,allowFire:boolean):void {
     const intendedAim=p.aimPoint??p.contact??p;
@@ -2993,7 +3320,7 @@ export class FpsLiveSimulation {
     if(p.weaponReady>0)p.action='Drawing weapon';
     const blockedByAlly=this.allyBlocksShot(p,target);
     const accurateShot=liveAccurateShotReady(p.weapon,p.speed,p.jump,this.time-p.stillSince,p.crouch,distance(p,target));
-    const intentionalMove=p.action==='Returning behind cover'||p.action==='Disengaging'||p.action==='Strafing'||p.action==='Crouch-strafing'||p.action==='Clearing the firing lane';
+    const intentionalMove=p.jump||p.action==='Returning behind cover'||p.action==='Disengaging'||p.action==='Strafing'||p.action==='Crouch-strafing'||p.action==='Clearing the firing lane';
     if(!accurateShot&&!p.reload&&p.weaponReady===0&&!blockedByAlly&&!intentionalMove)p.action=p.speed>.12?'Counter-strafing':'Settling aim';
     // When holding still with a parked crosshair, fire immediately if an enemy walks right into the reticle
     // between discrete visual samples without mutating sampled `aimPoint` or magnetically chasing the body.
@@ -3007,9 +3334,10 @@ export class FpsLiveSimulation {
         {scoped:liveBoltAction(p.weapon)&&p.equipped===p.weapon&&p.scopeState==='scoped',head:aimHead},
       );
     })();
+    const activeSprayCommit=!liveBoltAction(p.weapon)&&p.burst>=1&&this.time<(p.shotCommitUntil??0)&&!!p.manualAim&&Math.hypot(p.manualAim.errYaw,p.manualAim.errPitch)<.24;
     const passiveCrosshairHit=(onTarget||reticleWalkIn)&&p.manualAim?.adjustments===0&&p.speed<.2;
     const fireReaction=p.reaction*(this.time<(p.sprayTransferUntil??0)?.6:passiveCrosshairHit?.72:1);
-    if(allowFire&&!blockedByAlly&&accurateShot&&p.equipped===p.weapon&&p.weaponReady===0&&p.speed<=liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch)&&p.blinded<.2&&!p.reload&&p.ammo>0&&this.time>=p.nextShot&&this.time-p.acquired>=fireReaction&&(onTarget||reticleWalkIn)){
+    if(allowFire&&!blockedByAlly&&accurateShot&&p.equipped===p.weapon&&p.weaponReady===0&&p.speed<=liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch)&&p.blinded<.2&&!p.reload&&p.ammo>0&&this.time>=p.nextShot&&this.time-p.acquired>=fireReaction&&(onTarget||reticleWalkIn||activeSprayCommit)){
       this.fire(p,target);
     }
   }
@@ -3018,28 +3346,30 @@ export class FpsLiveSimulation {
     if(this.bomb.status!=='planted'){p.bombEscape=undefined;return false;}
     p.objectiveUrgent=true;p.crouch=false;p.perchGoal=undefined;p.channel=0;p.peek=undefined;p.clearUntil=0;p.retreatUntil=0;
     const clear=distance(p,this.bomb)>=LIVE_C4_RULES.safeDistance;
+    // Once clear of the lethal blast radius, release the actor back into normal free play
+    // (hunt exit frags, reposition to better cover/off-angles, scavenge, or fight freely).
+    if(clear){
+      p.bombEscape=undefined;p.escapeCheckAt=this.time+.5;p.nextThink=this.time;
+      return false;
+    }
     const target=this.actors.find(a=>a.id===p.target&&a.hp>0&&this.visible(p,a,false));
     if(target){this.equip(p,p.weapon);this.turn(p,heading(p,p.aimPoint??target));}
     else this.equip(p,this.time-p.contactAt>1.5?'knife':p.weapon);
-    if(clear){p.path=[];this.applyMotion(p,{x:0,z:0},dt,'hold');this.preAim(p,true);}
-    else{
-      if(p.stuckFor>1.2||!p.path.length&&distance(p,p.bombEscape.point)>.4){const off=this.perchUnder(p)?.approaches[0];p.path=off?[{...off},...this.map.findPath(off,p.bombEscape.point)]:this.map.findPath(p,p.bombEscape.point);p.stuckFor=0;}
-      this.move(p,dt,!!target);
-    }
+    if(p.stuckFor>1.2||!p.path.length&&distance(p,p.bombEscape.point)>.4){const off=this.perchUnder(p)?.approaches[0];p.path=off?[{...off},...this.map.findPath(off,p.bombEscape.point)]:this.map.findPath(p,p.bombEscape.point);p.stuckFor=0;}
+    this.move(p,dt,!!target);
     this.updateAiming(p,target);
-    const engageRange=clear?55:18;
-    if(target&&distance(p,target)<engageRange&&p.ammo>0&&!p.reload&&p.blinded<.2){
+    if(target&&distance(p,target)<26&&p.ammo>0&&!p.reload&&p.blinded<.2){
       const onTarget=this.manualAimAt(p,target,p.aimPoint??target);
       if(onTarget&&this.time-p.acquired>=p.reaction&&this.time>=p.nextShot&&p.weaponReady===0)this.fire(p,target);
     }
-    p.action=clear?'Holding outside blast':'Escaping bomb blast';
-    p.intent=clear?'Stay clear of the device and preserve equipment':'Take the reachable escape route before detonation; avoid another committed duel';
+    p.action='Escaping bomb blast';
+    p.intent='Take the reachable escape route before detonation; avoid a stalled duel inside the blast';
     return true;
   }
 
   private explodeBomb(){
     const center={x:this.bomb.x,z:this.bomb.z,level:this.bomb.level};
-    this.blasts.push({id:++this.sequence,x:center.x,z:center.z,level:center.level,startedAt:this.time,endsAt:this.time+1.1,radius:LIVE_C4_RULES.radius});
+    this.blasts.push({id:++this.sequence,x:center.x,z:center.z,level:center.level,startedAt:this.time,endsAt:this.time+4.4,radius:LIVE_C4_RULES.radius,kind:'c4'});
     this.audioCues.push({kind:'bombExplode',x:center.x,y:this.map.terrain.groundHeight(center),z:center.z});
     for(const player of this.actors){
       if(player.hp<=0)continue;
@@ -3051,14 +3381,14 @@ export class FpsLiveSimulation {
       if(player.hp===0){
         releaseActorBlackboard(this.teamBlackboard(player.team),player.id);
         player.deaths++;this.confirmedDeaths.add(player.id);this.corpses.push({id:++this.sequence,playerId:player.id,attacking:player.attacking,at:this.time,x:player.x,z:player.z,level:player.level,y:player.jumpY,yaw:player.yaw,vx:player.vx,vz:player.vz,vy:player.jumpVy,crouch:player.crouch,
-          impact:{region:'blast',point:{x:center.x,y:this.map.terrain.groundHeight(center)+.1,z:center.z},direction:{x:Math.sin(heading(center,player)),y:.45,z:Math.cos(heading(center,player))},strength:1.5}});this.settleDeadVaulter(player);
+          impact:{region:'blast',point:{x:center.x,y:this.map.terrain.groundHeight(center)+.1,z:center.z},direction:{x:Math.sin(heading(center,player)),y:.68,z:Math.cos(heading(center,player))},strength:2.8}});this.settleDeadVaulter(player);
         player.impact.unusedUtilityOnDeath+=player.flash+player.smoke+player.incendiary+player.he;
         player.bomb=false;
         this.emit('kill',`C4 blast eliminates ${player.name}`,this.attackTeam,undefined,player.id,false,'bomb');
         if(player.weapon!=='pistol'&&player.weapon!=='usp_s'&&player.weapon!=='glock')this.droppedWeapons.push({id:++this.sequence,weapon:player.weapon,ammo:player.ammo,reserve:player.reserve,x:player.x,z:player.z,level:player.level});
       }
     }
-    this.emit('objective','C4 DETONATED · lethal blast radius',this.attackTeam);
+    this.emit('objective',`C4 DETONATED · ${LIVE_C4_RULES.radius} m blast radius`,this.attackTeam);
   }
 
   private advanceElevation(p:Actor,dt:number){
@@ -3098,7 +3428,6 @@ export class FpsLiveSimulation {
       const quietLanding=p.crouch||p.speed<=LIVE_WALK_SPEED+.2;
       if(quietLanding){this.audioCues.push({kind:'jump',phase:'landing',x:p.x,y:p.jumpY,level:p.level,surface:this.map.surfaceAt(p,p.jumpY),z:p.z});this.hear(p,6,'footstep');}
       else this.jumpSound(p,'landing');
-      p.jumpChain=0;p.jumpQueued=false;
     }
     if(p.jump)p.stance='jump';
     if(p.jump&&p.jumpVy<0&&p.jumpY-p.groundY<.55&&p.peek?.style==='crouch-swing'){p.crouch=true;p.airCrouchTuck=true;}
@@ -3133,8 +3462,6 @@ export class FpsLiveSimulation {
     if(player.profile)this.recoverSpray(player,dt);
     if(this.time-player.lastShot>.55)player.burst=0;
     player.blinded=Math.max(0,player.blinded-dt);
-    player.weaponReady=Math.max(0,player.weaponReady-dt);
-    if(player.reload>0){player.reload=Math.max(0,player.reload-dt);if(player.reload===0){player.ammo+=player.reloadRounds;player.reloadRounds=0;player.reloadSilent=false;}}
     if(this.time>=player.nextSense){this.perceive(player);player.nextSense=this.time+(player.profile?detailedSenseInterval(player.profile,player.mentalState):.12+(1-player.skills.gameSense)*.18);}
     const target=this.actors.find(t=>t.id===player.target&&t.hp>0);
     this.chooseEquipment(player,target);this.updateAiming(player,target);
@@ -3188,6 +3515,9 @@ export class FpsLiveSimulation {
         if(player.throwAt!==undefined&&this.time-player.throwAt>.65){player.throwAt=undefined;player.throwKind=undefined;player.throwStyle=undefined;}
         this.stepControlled(player,dt,true);continue;
       }
+      // Draws and reloads run on whether or not an enemy is left to fight; only a ready player can pick things up.
+      player.weaponReady=Math.max(0,player.weaponReady-dt);
+      if(player.reload>0){player.reload=Math.max(0,player.reload-dt);if(player.reload===0){player.ammo+=player.reloadRounds;player.reloadRounds=0;player.reloadSilent=false;}}
       if(this.stepPostRoundCombat(player,dt))continue;
       player.target=undefined;player.crouch=false;
       if(player.holsteredPrimary)this.restorePrimary(player);
@@ -3511,12 +3841,10 @@ export class FpsLiveSimulation {
   }
   private openingDefenseAssignment(p:Actor):{point:FpsPoint;intent:string}|undefined {
     if(this.bomb.status==='planted')return undefined;
-    const maxElapsed=8;
-    if(!this.diagnostics.staticRoles&&this.liveElapsed>maxElapsed)return undefined;
     const tactical=this.map.definition.tactical;
     if(this.defensePlay.flexMid&&p.position==='CT_FLEX')
       return {point:tactical.mid.window.hold,intent:this.map.id==='spillway'?'Hold Upper Park & Terrace over Mid; report movement and fall back to HQ A':'Hold the customs window over Mid; report movement and retain the rear exit'};
-    if(this.liveElapsed>22)return undefined;
+    if(this.diagnostics.staticRoles&&this.liveElapsed>22)return undefined;
     if(this.defensePlay.anchorGallery&&p.position==='CT_ANCHOR_B')
       return {point:this.map.id==='spillway'?(tactical.B.holds[1]??tactical.B.holds[0]):(tactical.B.holds[3]??tactical.B.holds[0]),intent:this.map.id==='spillway'?'Hold Pumping Station floor crossfire over B Main & Short':'Use the apartment stairs and hold the elevated fountain crossfire'};
     if(this.map.id==='spillway'&&this.defensePlay.rotatorDeck&&p.position==='CT_ROTATOR')
@@ -3530,6 +3858,134 @@ export class FpsLiveSimulation {
       const point=points[this.ctSlot(p)];return point?{point,intent:'Mid pair — take brief control, report contact, then rotate'}:undefined;
     }
     return undefined;
+  }
+  private chooseDefensePosition(p:Actor,home:'A'|'B',allies:Actor[],hold:FpsPoint,planned:FpsPoint,plannedIntent:string,
+    response?:{key:string;point:FpsPoint;watch:FpsPoint;intent:string},routeTo=createLiveRoutePlanner(p,[],0,undefined,this.map)) {
+    const otherHome=home==='A'?'B':'A', tactical=this.map.definition.tactical;
+    const sites=this.map.definition.sites;
+    const assessment=assessLiveIntel(p.intel,this.time,this.map.intelArea);
+    const record=this.territory[p.team].zones[home==='A'?'A_FORWARD':'B_FORWARD'];
+    const team=this.identity.teams[p.team];
+    const order=this.informationOrders[p.team];
+    const orderedElsewhere=liveOrderActive(order,this.time)&&order.site===otherHome;
+    const responder=orderedElsewhere&&!!response&&order.responders.includes(p.id);
+    const homeEntries=tactical[home].entries;
+    const homeWatch=homeEntries[0]??sites[home];
+    const otherWatch=assessment[otherHome].point??tactical[otherHome].entries[0]??sites[otherHome];
+    const eye=(p.crouch?1.08:1.6)+p.jumpY;
+    const watch=p.aimFocus?.source==='hold'?p.aimFocus.point:homeWatch;
+    const watchEye=this.map.terrain.groundHeight(watch)+1.55;
+    const watchesHome=this.map.intelArea(watch)===home||homeEntries.some(e=>distance(watch,e)<10);
+    // Check whether the defender actually has clear line of sight on their watched angle OR any home entry approach.
+    const canReadWatch=p.aimFocus?.source==='hold'&&watchesHome&&this.map.sightline(p,watch,eye,watchEye)
+      &&!p.knownSmokes.some(smoke=>liveSmokeOccludes(p,watch,eye,watchEye,smoke,this.time));
+    const canReadAnyEntry=!canReadWatch&&homeEntries.some(e=>{
+      const eY=this.map.terrain.groundHeight(e)+1.55;
+      return this.map.sightline(p,e,eye,eY)&&!p.knownSmokes.some(smoke=>liveSmokeOccludes(p,e,eye,eY,smoke,this.time));
+    });
+    const canReadLane=canReadWatch||canReadAnyEntry;
+    const watchDuration=Math.max(0,this.time-(p.holdingSince??this.time));
+    const facingFactor=canReadWatch?Math.max(0,Math.cos(angle(heading(p,watch)-p.yaw))):canReadAnyEntry?.75:0;
+    const observedQuiet=canReadLane?(1-Math.exp(-watchDuration/7.5))*facingFactor:0;
+    const reportedClear=Math.exp(-Math.max(0,this.time-record.clearedAt)/12);
+    // Lawful uncertainty of unchecked home lanes: a lane nobody has checked stays uncertain; checked lanes decay smoothly.
+    const grid=this.influenceGrid(p.team);
+    const laneUncertainties=homeEntries.map(e=>sampleInfluenceUncertainty(grid,e,this.time));
+    const avgLaneUncertainty=laneUncertainties.length?laneUncertainties.reduce((s,u)=>s+u,0)/laneUncertainties.length:1;
+    const localPressure=clamp(assessment[home].strength,0,1);
+    const clearConfidence=Math.max(observedQuiet,reportedClear)*(1-localPressure);
+    const uncheckedUncertainty=clamp(Math.min(1-clearConfidence*.65,avgLaneUncertainty*(1-observedQuiet*.45)),0,1);
+    const oppositeIntel=assessment[otherHome];
+    const calledPressure=orderedElsewhere?clamp(order.strength??0,0,1):0;
+    const otherPressure=clamp(Math.max(oppositeIntel.strength,assessment.Mid.strength*.38,calledPressure*.91)
+      +.16*Math.min(1,oppositeIntel.confirmed/2)+(oppositeIntel.corroborated?.1:0)
+      +(orderedElsewhere&&order.evidence==='device'?.5:0),0,1);
+    const coverage=allies.reduce((total,mate)=>total+(mate===p?0:
+      Math.exp(-distance(mate,sites[home])/11)*Math.exp(-distance(mate.goal??mate,sites[home])/15)),0);
+    const support=allies.reduce((total,mate)=>total+(mate===p?0:Math.exp(-distance(mate,sites[otherHome])/12)),0);
+    const commitment=p.target?Math.exp(-Math.max(0,this.time-p.seenAt)/.65):0;
+    const scores=evaluateLiveLanePosition({
+      localPressure,otherPressure,clearConfidence,
+      uncheckedUncertainty,
+      watchedQuietSeconds:canReadLane?watchDuration:0,
+      coverage:clamp(coverage,0,1),commitment,discipline:team.plan.structure,
+      initiative:this.tVal(p,'forwardPositioning'),support:clamp(support,0,1),
+      orderWeight:orderedElsewhere?(responder?1:.35):0,
+      travelCost:clamp(distance(p,sites[otherHome])/50,0,1),
+    });
+    const opening=this.openingDefenseAssignment(p);
+    const openingValue=2.45*Math.exp(-this.liveElapsed/5.5)*(1-.7*otherPressure);
+    const belief=this.tacticalBeliefFor(p),plays=liveTacticalPlays(this.map,p,belief);
+    const prior=new Map<string,number>();
+    const add=(key:string,kind:LiveTacticalPlay['kind'],point:FpsPoint,watch:FpsPoint,intent:string,value:number)=>{
+      const safe=this.map.walkable(point)?point:this.map.safePoint(point);
+      plays.unshift({key,kind,point:safe,watch,intent,area:this.map.intelArea(safe)});
+      prior.set(key,value);
+    };
+    const smartKey=`hold:smart:${Math.round(hold.x/3)}:${Math.round(hold.z/3)}`;
+    add(smartKey,'hold',hold,watch,`Watch the ${home} approach while it still needs coverage`,scores.hold+.3);
+    if(p.tacticalChoice?.phase==='defense'&&this.time<p.tacticalChoice.until&&p.tacticalChoice.key.startsWith('hold:smart:')
+      &&p.tacticalChoice.key!==smartKey&&!orderedElsewhere&&p.tacticalChoice.point){
+      add(p.tacticalChoice.key,'hold',p.tacticalChoice.point,watch,`Hold the committed ${home} angle`,scores.hold+.26);
+    }
+    if(p.territoryTask&&p.territoryTask.until>this.time){
+      const timing=p.flankTiming?.triggered?.75:0;
+      add('assigned:territory','assigned',planned,p.territoryTask.watch,plannedIntent,scores.check+1.15+timing);
+    }
+    if(response){
+      const committedCoverage=order.crossing?.coverId===p.id?1.65*(1-Math.exp(-distance(p,response.point)/18)):0;
+      const value=order.crossing?Math.max(scores.check,scores.hold)+1.3+order.strength*1.8+committedCoverage
+        :response.key==='assigned:probe'?scores.check+.95:scores.rotate+.9;
+      add(response.key,'assigned',response.point,response.watch,response.intent,value);
+    }
+    if(opening)add('hold:opening','hold',opening.point,opening.point===tactical.mid.window.hold?tactical.mid.window.watch:homeWatch,
+      opening.intent,scores.hold+openingValue-.05);
+    const initiative=this.tVal(p,'forwardPositioning'),crossfire=this.tVal(p,'crossfirePreference');
+    const advantage=Math.tanh((allies.length-belief.remaining)/3);
+    const softSave=.8*Math.exp(-this.remaining/18)*Math.max(0,-advantage);
+    const homeDuty=(.9+team.plan.structure*.65+.5*localPressure)/(1+coverage*2.2)
+      *(1-(responder?.52:.12)*otherPressure)*(1-.55*Math.exp(-this.liveElapsed/5));
+    const rotateValue=scores.rotate+otherPressure*(.65+clearConfidence*.95);
+    const homeDistance=distance(p,sites[home]);
+    const mobilityDuty=this.tVal(p,'opportunityExploitation');
+    const angleIsolation=this.tVal(p,'angleIsolation'),flankBias=this.tVal(p,'lurkFlank');
+    const baseValue=(play:LiveTacticalPlay)=>{
+      const pinned=prior.get(play.key);
+      const homeBias=play.area===home?.28:play.area===otherHome?-.18:0;
+      const pressure=belief.signal[play.area];
+      const quiet=sampleInfluenceUncertainty(grid,play.watch,this.time);
+      const values:Record<LiveTacticalPlay['kind'],number>={
+        hold:scores.hold+homeBias+.18*crossfire+.3*pressure,
+        off_angle:scores.hold-.18+.54*angleIsolation+.35*pressure,
+        control:scores.check-.35+.54*initiative+.25*quiet+.36*advantage,
+        information:scores.check-.42+homeBias+.42*quiet+.15*pressure+.28*advantage,
+        intercept:scores.check-.35+pressure*(.65+.4*advantage)+.36*mobilityDuty,
+        split:scores.check-.66+.31*initiative+.6*pressure*advantage,
+        fake:scores.check-1.05+.36*initiative,
+        anti_flank:scores.hold-.42+.5*flankBias+.29*pressure,
+        fallback:scores.hold-.45+.87*(1-p.hp/100)+.35*pressure,
+        objective:(play.area===otherHome?rotateValue:scores.hold-.55)-.55+pressure*.48,
+        retake:(play.area===otherHome?rotateValue:scores.hold)-.48+.64*pressure,
+        save:scores.hold-2.1+softSave,
+        assigned:scores.check,
+      };
+      const siteProtection=homeDuty*(Math.exp(-distance(play.point,sites[home])/18)-Math.exp(-homeDistance/18));
+      return (pinned??values[play.kind])+siteProtection;
+    };
+    const respondingRetain=!!response&&(p.tacticalChoice?.key===response.key||responder&&p.tacticalChoice?.key.startsWith('retake:'));
+    const retainedKey=p.tacticalChoice?.phase==='defense'&&!p.target&&this.time-p.damageAt>1.2&&(!orderedElsewhere||respondingRetain)
+      &&(this.time<p.tacticalChoice.until||(!!p.tacticalChoice.point&&distance(p,p.tacticalChoice.point)>2.5))
+      ?p.tacticalChoice.key:undefined;
+    const ranked=rankLiveTacticalPlays(plays,{actor:p,allies:allies.filter(a=>a!==p),belief,routeTo,baseValue,
+      remaining:this.remaining,initiative,discipline:team.plan.structure,crossfire,tradeFor:p.tradeFor,retainedKey},this.map);
+    // Count route commitment once in the selector, decaying smoothly with physical stall and off-site evidence.
+    const commitBonus=retainedKey?.88*Math.exp(-Math.max(0,p.stuckFor)/1.5)*(respondingRetain?1:Math.max(.05,1-otherPressure*1.45)):0;
+    const chosen=ranked.reduce<typeof ranked[number]|undefined>((best,row)=>{
+      const total=row.score+(row.play.key===retainedKey?commitBonus:0);
+      const bestTotal=best?best.score+(best.play.key===retainedKey?commitBonus:0):-Infinity;
+      return !best||total>bestTotal?row:best;
+    },undefined);
+    return chosen?.play;
   }
   private postPlantAssignment(p:Actor,site:'A'|'B',planting?:FpsPoint){
     if(p.postAssignment&&p.postAssignment.until>this.time)return p.postAssignment;
@@ -3583,7 +4039,8 @@ export class FpsLiveSimulation {
       const baseDanger=contact.source==='sight'?.95:contact.source==='damage'?.9:contact.source==='gunfire'?.55:contact.source==='utility'?.45:contact.source==='reload'?.35:.25;
       recordInfluenceDanger(this.influenceGrid(p.team),contact,baseDanger*(share?.55:.45),this.time,1);
     }
-    const actualEnemy=contact.enemyId?this.actors.find(a=>a.id===contact.enemyId):undefined;
+    const actualEnemy=contact.source==='sight'&&!contact.via&&contact.enemyId
+      ?this.actors.find(a=>a.id===contact.enemyId):undefined;
     const elevated=!!actualEnemy&&actualEnemy.jumpY>this.map.terrain.groundHeight(actualEnemy)+.45;
     recordFpsOpponentPattern(p.patterns,contact,this.round,Math.max(0,this.liveElapsed-(this.time-contact.observed)),this.map.intelArea,elevated);
     if(!share)return;
@@ -3651,51 +4108,34 @@ export class FpsLiveSimulation {
   }
   /** Lawfully infer where remaining unaccounted opponents are most likely positioned from uncleared space,
    *  observed deaths/contacts, bomb state, and round tendencies — never reading hidden enemy positions. */
-  private inferRemainingOpponentLocations(p:Actor,allies:readonly Actor[]):{point:FpsPoint;area:'A'|'B'|'Mid';likelihood:number;reason:string}[] {
-    const remaining=this.knownEnemyCount(p.team);
-    if(remaining<=0)return [];
-    const grid=this.influenceGrid(p.team),tactical=this.map.definition.tactical;
-    const beliefs=liveIntelBeliefs(p.intel,this.time).filter(b=>b.age<10&&b.certainty>=.3);
-    const assessment=assessLiveIntel(p.intel,this.time,this.map.intelArea);
-    const tendency=knownFpsTendency(p.patterns,this.round,this.map.intelArea);
-    const candidates:{point:FpsPoint;area:'A'|'B'|'Mid';base:number;reason:string}[]=[];
-    if(this.bomb.status==='planted'){
-      const bombSite=this.bomb.site??this.site;
-      const points=p.attacking
-        ?[...tactical[bombSite].retakeStaging,...tactical[bombSite].entries]
-        :[...tactical[bombSite].postPlant,...tactical[bombSite].holds];
-      for(const pt of points){
-        candidates.push({point:pt,area:bombSite,base:p.attacking?.85:.9,reason:p.attacking?`Expected ${bombSite} retake lane`:`Expected ${bombSite} post-plant angle`});
-      }
-    }else if(p.attacking){
-      const alternate=this.site==='A'?'B':'A';
-      const siteSeen=assessment[this.site].identified,altSeen=assessment[alternate].identified;
-      const siteBoost=siteSeen===0&&altSeen>=2?1.25:siteSeen>=2?0.7:1.0;
-      const altBoost=altSeen===0&&siteSeen>=2?1.35:1.0;
-      for(const pt of tactical[this.site].holds.slice(0,3))candidates.push({point:pt,area:this.site,base:.85*siteBoost,reason:`Uncleared ${this.site} defense hold`});
-      for(const pt of tactical[alternate].holds.slice(0,2))candidates.push({point:pt,area:alternate,base:.72*altBoost,reason:`Expected ${alternate} anchor/rotator`});
-      candidates.push({point:tactical.mid.window.hold,area:'Mid',base:.78,reason:'Uncleared Mid window control'});
-    }else{
-      const tendencyArea=tendency?.area;
-      for(const site of ['A','B'] as const){
-        const bias=tendencyArea===site?1.3:1.0;
-        for(const pt of tactical[site].entries.slice(0,2)){
-          candidates.push({point:pt,area:site,base:.82*bias,reason:`Uncleared ${site} approach`});
-        }
-      }
-      candidates.push({point:tactical.mid.control,area:'Mid',base:tendencyArea==='Mid'?1.05:.76,reason:'Uncleared Mid/Underpass lurk'});
-    }
-    const reading=this.skill(p,'informationReading',p.skills.gameSense);
-    return candidates
-      .filter(c=>distance(p,c.point)>4&&!allies.some(a=>distance(a,c.point)<4.5))
-      .map(c=>{
-        const uncertainty=sampleInfluenceUncertainty(grid,c.point,this.time);
-        const areaPressure=assessment[c.area].strength;
-        const alreadyChecked=beliefs.some(b=>distance(b,c.point)<6&&b.age<3)?0.55:1;
-        const likelihood=c.base*(.45+uncertainty*.75)*alreadyChecked*(1+Math.min(.4,areaPressure*.25))*(.75+reading*.35);
-        return {point:c.point,area:c.area,likelihood,reason:c.reason};
-      })
-      .sort((a,b)=>b.likelihood-a.likelihood);
+  private tacticalBeliefFor(p:Actor):LiveTacticalBelief {
+    const team=p.team,planted=this.bomb.status==='planted',deaths=this.confirmedDeaths.size;
+    const cached=this.tacticalBeliefs[team];
+    if(cached&&this.time<cached.until&&cached.deaths===deaths&&cached.planted===planted)return cached.belief;
+    const grid=this.influenceGrid(team);
+    const tendency=knownFpsTendency(this.tacticalPatterns[team],this.round,this.map.intelArea);
+    const belief=buildLiveTacticalBelief(this.map,{
+      now:this.time,remaining:this.knownEnemyCount(team),attackers:p.attacking,roundElapsed:this.liveElapsed,
+      clock:planted?this.bomb.remaining:this.remaining,memory:this.tacticalIntel[team],confirmedDeaths:this.confirmedDeaths,
+      motion:this.tacticalMotion[team],plantedBomb:planted?this.bomb:undefined,
+      observedTendency:tendency?{area:tendency.area,strength:tendency.confidence}:undefined,
+      clearedAt:point=>{
+        const cleared=this.tacticalClears[team].get(point.level??'street')?.[influenceCellIndex(grid,point)]??-Infinity;
+        return cleared>this.roundLiveAt+.25?cleared:-Infinity;
+      },
+    });
+    this.tacticalBeliefs[team]={belief,until:this.time+LIVE_TACTICAL_BELIEF_INTERVAL,deaths,planted};
+    return belief;
+  }
+  private inferRemainingOpponentLocations(p:Actor,allies:readonly Actor[]) {
+    const belief=this.tacticalBeliefFor(p),counts={A:0,B:0,Mid:0};
+    const peers=allies.filter(a=>a!==p);
+    return belief.pockets.map(pocket=>{
+      const covered=peers.reduce((best,mate)=>Math.max(best,Math.exp(-distance(mate,pocket.point)/4),
+        mate.goal?Math.exp(-distance(mate.goal,pocket.point)/4)*.6:0),0);
+      const likelihood=pocket.likelihood*(1-.65*covered)*(1-.65*Math.exp(-distance(p,pocket.point)/4));
+      return {...pocket,likelihood,reason:pocket.confidence>.15?`Possible crossing near ${pocket.lane}`:`Uncertain coverage near ${pocket.lane}`};
+    }).sort((a,b)=>b.likelihood-a.likelihood).filter(c=>counts[c.area]++<3);
   }
   private buildCallUtilityPlan(
     team:FpsTeamId,
@@ -3711,7 +4151,9 @@ export class FpsLiveSimulation {
     const caller=this.activeCaller([...squad])??squad[0];
     const threats=caller?liveIntelBeliefs(caller.intel,this.time).filter(b=>b.age<3&&b.certainty>=.4
       &&b.source!=='utility'&&this.map.intelArea(b)===targetSite).sort((a,b)=>b.certainty-a.certainty):[];
-    const holds=[...threats,...tactical.holds].filter((pt,i,all)=>all.findIndex(other=>distance(pt,other)<2)===i);
+    const predicted=caller?this.tacticalBeliefFor(caller).pockets.filter(pocket=>
+      pocket.area===targetSite&&pocket.confidence>.14&&tactical.holds.some(hold=>distance(hold,pocket.point)<8)).slice(0,2):[];
+    const holds=[...threats,...predicted.map(pocket=>pocket.point),...tactical.holds].filter((pt,i,all)=>all.findIndex(other=>distance(pt,other)<2)===i);
     const has=(kind:'smoke'|'flash'|'incendiary'|'he')=>squad.some(a=>a[kind]>0);
     if(attacking&&mode==='execute'){
       const smokes=this.executeSmokes(targetSite,caller);
@@ -3805,7 +4247,7 @@ export class FpsLiveSimulation {
     const objective=planted?'planted':this.bomb.status;
     const pending=this.opportunityPending[p.team];
     if(pending&&pending.round===this.round&&this.time-pending.at>=4){
-      const target=this.map.definition.sites[pending.choice.site??site];
+      const target=pending.point??this.map.definition.sites[pending.choice.site??site];
       const currentDistance=allies.reduce((sum,a)=>sum+distance(a,target),0)/Math.max(1,allies.length);
       const progress=attacking&&pending.objective==='carried'&&objective==='planted'?1
         :Math.max(0,Math.min(1,(pending.distance-currentDistance)/12));
@@ -3824,6 +4266,9 @@ export class FpsLiveSimulation {
     const available=allies.filter(a=>!this.duelCommitted(a)&&!a.channel&&!a.reload&&!a.utilityPreparation&&!a.humanControlled);
     const bombIntel=!attacking?hasObservedBomb(p.intel,this.time):undefined;
     const bombArea=bombIntel?this.map.intelArea(bombIntel):undefined;
+    // A carried device can leave with the contact. A reported drop still marks an objective position.
+    const carryUncertainty=bombIntel&&bombIntel.key!=='dropped-bomb'?1-Math.exp(-((bombIntel.age/2.1)**2)):0;
+    const observedBombConfidence=bombIntel?1-carryUncertainty/Math.max(1,enemyCount):0;
     // Every remaining attacker located: distinct, fresh (under 1.25 s) and confident sightings only. Older
     // last-seen positions have moved on and cannot release the other site's anchor.
     const beliefs=!attacking?liveIntelBeliefs(p.intel,this.time):[];
@@ -3897,16 +4342,43 @@ export class FpsLiveSimulation {
         priorBonus['reinforce']=.18;
       }
     }
+    const forecast=this.tacticalBeliefFor(p);
+    const crossings=attacking||planted?[]:forecast.rotations.flatMap(read=>{
+      const site=read.area==='Mid'?(read.fromArea==='B'?'A':'B'):read.area;
+      const opposite=site==='A'?'B':'A';
+      const byArrival=(actors:Actor[],where:'A'|'B')=>[...actors].sort((a,b)=>siteTravel(a,where)-siteTravel(b,where)
+        ||Number(this.defenseHome(b)===where)-Number(this.defenseHome(a)===where)||a.slot-b.slot);
+      // Reserve the defender who can actually get to the other plant site first. Roster home is only a tie-breaker.
+      const guard=allies.length>1?byArrival(allies,opposite)[0]:undefined;
+      const movers=available.filter(a=>a!==guard);
+      const coverPool=byArrival(movers.filter(a=>Number.isFinite(siteTravel(a,site))),site);
+      const first=movers.map(actor=>{
+        const eta=liveTacticalTravelSeconds(this.map,actor,read.point),cover=coverPool.find(a=>a!==actor);
+        return {actor,eta,cover,cost:eta+(cover?siteTravel(cover,site)*.55:0)};
+      }).filter(route=>Number.isFinite(route.eta)).sort((a,b)=>a.cost-b.cost||a.actor.slot-b.actor.slot)[0];
+      if(!first)return [];
+      const coverageGap=Math.min(1,Math.min(...allies.map(a=>siteTravel(a,site)))/6);
+      return [{site,id:`probe:crossing:${read.area}:${site}`,read,travelSeconds:first.eta,coverageGap,
+        supported:!!first.cover,lead:first.actor,cover:first.cover,guard}];
+    });
     const result=evaluateLiveTacticalOpportunities({attacking,planted,bombCarried:this.bomb.status==='carried',
-      bombSite:planted?site:undefined,observedBombSite:bombArea==='A'||bombArea==='B'?bombArea:undefined,
+      bombSite:planted?site:undefined,observedBombSite:bombArea==='A'||bombArea==='B'?bombArea:undefined,observedBombConfidence,observedBombAge:bombIntel?.age,
       currentSite:site,remaining:planted?this.bomb.remaining:this.remaining,alive:allies.length,enemies:enemyCount,
-      assessment,sites,midControlled:this.territory[p.team].zones.MID_CONTROL.status==='cleared',
+      assessment,sites,forecast,crossings,midControlled:this.territory[p.team].zones.MID_CONTROL.status==='cleared',
       recentLosses:this.roundSiteKills[p.team],exploitSite:exploit&&this.time<exploit.closesAt?exploit.site:undefined,
       defuseSeconds:defuse?.seconds,activeDefuse:allies.some(a=>a.channel>0),
       quietSeconds:Math.min(this.liveElapsed,this.time-Math.max(this.roundLiveAt,...p.intel.contacts.map(c=>c.observed))),
       current:currentId?{id:currentId,age:this.time-(order.issuedAt??this.time),active:this.time<order.until,
         participantsAvailable:order.responders.every(id=>allies.some(a=>a.id===id))}:undefined,
       allLocatedSite:!attacking?locatedSite:undefined,
+      gearValueRatio:!attacking&&planted&&allies.length
+        ?Math.min(1.25,allies.reduce((sum,a)=>sum+LIVE_WEAPONS[a.weapon].cost,0)/allies.length/3000):undefined,
+      roundStakes:(()=>{
+        const target=this.round<=30?16:19+3*Math.floor((this.round-31)/6);
+        const lastOfHalf=this.round===15||this.round===30||(this.round>30&&(this.round-30)%3===0);
+        return (this.round===1||this.round===16||lastOfHalf||this.score[other(p.team)]>=target-1)?2.2:1;
+      })(),
+      retakeDistance:!attacking&&planted&&allies.length?allies.reduce((sum,a)=>sum+distance(a,this.bomb),0)/allies.length:undefined,
       probeReady:this.time>=this.nextInformationProbe[p.team]||order.mode==='probe'&&this.time<order.until,
       plantSeconds:LIVE_PLANT_RULES.seconds,paired:support,
       tendencySite:tendency?.area==='A'||tendency?.area==='B'?tendency.area:undefined,
@@ -3920,6 +4392,7 @@ export class FpsLiveSimulation {
       priorBonus,
       learnedPrior:kind=>liveOpportunityPrior(this.opportunityMemory[p.team],kind,context)});
     const choice=result.selected,stats=this.opportunityStats;
+    const crossing=crossings.find(candidate=>candidate.id===choice.id);
     stats.evaluations++;
     stats.selected[choice.id]=(stats.selected[choice.id]??0)+1;
     for(const candidate of result.candidates)if(candidate.rejection)stats.rejected[candidate.rejection]=(stats.rejected[candidate.rejection]??0)+1;
@@ -3928,26 +4401,33 @@ export class FpsLiveSimulation {
     stats.recent.push(record);
     if(stats.recent.length>32)stats.recent.shift();
     if(!this.opportunityPending[p.team]){
-      const target=this.map.definition.sites[choice.site??site];
-      this.opportunityPending[p.team]={choice,context,at:this.time,round:this.round,alive:allies.length,
+      const point=crossing?.read.point,target=point??this.map.definition.sites[choice.site??site];
+      this.opportunityPending[p.team]={choice,point,context,at:this.time,round:this.round,alive:allies.length,
         information,distance:allies.reduce((sum,a)=>sum+distance(a,target),0)/Math.max(1,allies.length),objective,support};
     }
-    if(choice.id===currentId&&this.time<order.until||choice.kind==='continue'){p.planAssessmentAt=undefined;return;}
+    const respondersAlive=order.responders.every(id=>allies.some(a=>a.id===id))
+      &&(!order.crossing?.guardId||allies.some(a=>a.id===order.crossing?.guardId));
+    if(choice.id===currentId&&this.time<order.until&&respondersAlive||choice.kind==='continue'){
+      if(planted&&choice.kind==='save'&&choice.id===currentId)order.until=Math.max(order.until,this.time+10);
+      p.planAssessmentAt=undefined;return;
+    }
     const targetSite=choice.site??site,target=this.map.definition.sites[targetSite];
     // A decisive caller gets the call out faster; the leadership skill sets the base delay.
     const readyAt=this.time+Math.max(.15,(1-this.skill(p,'calling',p.skills.leadership))*.8*(1.25-this.tVal(p,'decisiveCalling')*.45));
-    const label=`${LIVE_OPPORTUNITY_LABELS[choice.kind]}${choice.site?` ${choice.site}`:''}`;
+    const label=crossing?'Check crossing':`${LIVE_OPPORTUNITY_LABELS[choice.kind]}${choice.site?` ${choice.site}`:''}`;
     if(planted){
       // The existing objective planner handles physical retake routes, cover, smoke and saving.
       const changed=order.opportunityId!==choice.id;
-      order.opportunityId=choice.id;order.issuedAt=this.time;order.until=this.time+4;
-      order.readyAt=readyAt;order.reason=choice.reason;order.site=targetSite;
+      order.opportunityId=choice.id;order.issuedAt=this.time;
+      order.until=this.time+(choice.kind==='save'?16:6);
+      order.readyAt=changed?(choice.kind==='save'?this.time+.15:readyAt):Math.min(order.readyAt??this.time,this.time);
+      order.reason=choice.reason;order.site=targetSite;
       if(changed&&!attacking)this.radio(p,`IGL: ${label} — ${choice.reason}`,true);
       return;
     }
     // The same call, still wanted after it lapsed, is extended in place: no restarted execute sequence,
     // fresh acknowledgements or new pauses. Lost participants get a fresh call instead.
-    if(choice.id===currentId&&order.responders.every(id=>allies.some(a=>a.id===id))){
+    if(choice.id===currentId&&respondersAlive&&!crossing){
       order.until=this.time+(order.mode==='execute'?10:6);order.reason=choice.reason;
       return;
     }
@@ -3984,7 +4464,10 @@ export class FpsLiveSimulation {
     const mode:LiveInformationOrder['mode']=isAttack?'execute':choice.kind==='contain'?'hold'
       :choice.kind==='regroup'?'recheck':choice.kind==='rotate'?'rotate':choice.kind==='reinforce'?'reinforce':'probe';
     let responders=allies.map(a=>a.id),point:FpsPoint|undefined;
-    if(mode==='probe'||!attacking&&(mode==='rotate'||mode==='reinforce')){
+    if(crossing){
+      responders=[crossing.lead.id,...(crossing.cover?[crossing.cover.id]:[])];
+      point=crossing.read.point;
+    }else if(mode==='probe'||!attacking&&(mode==='rotate'||mode==='reinforce')){
       const pool=responderPool(targetSite,mode==='probe'?'probe':'move');
       const count=mode==='probe'?(attacking||allies.length>2?2:1):mode==='reinforce'?1:Math.max(1,pool.length);
       // CT movers answer by rotation cost (the rotator's job and rotation tendencies); an AWP is a last pick
@@ -4001,7 +4484,7 @@ export class FpsLiveSimulation {
     }
     // An information pair walks; its call lasts until the farther one can arrive (at most 18 s), then
     // pauses before the next pair (as the fixed rules did).
-    const probeWalk=mode==='probe'&&point?Math.max(0,...responders.map(id=>{
+    const probeWalk=crossing?crossing.travelSeconds*LIVE_RUN_SPEED/LIVE_WALK_SPEED:mode==='probe'&&point?Math.max(0,...responders.map(id=>{
       const a=allies.find(ally=>ally.id===id);return a?this.map.pathLength(a,point!):0;
     }).filter(Number.isFinite))/LIVE_WALK_SPEED:0;
     const travelDuration=Math.min(18,Math.max(8,Math.ceil((choice.travelSeconds||6)+4)));
@@ -4020,13 +4503,14 @@ export class FpsLiveSimulation {
       }
       this.refreshRoundDuties(p.team,true);
     }
-    const set=this.buildCallUtilityPlan(p.team,mode,targetSite,allies);
+    const set=crossing?{setPiece:'Check the crossing with site cover',utilityPlan:[]}:this.buildCallUtilityPlan(p.team,mode,targetSite,allies);
     const evidence:LiveInformationOrder['evidence']=attacking?undefined:bombArea===targetSite?'device'
       :locatedSite===targetSite?'located':assessment[targetSite].identified>=2||assessment[targetSite].confirmed>=1?'sighted':'noise';
     const next:LiveInformationOrder={mode,site:targetSite,responders,point,until:this.time+duration,
-      strength:assessment[targetSite].strength,reason:choice.reason,issuedAt:this.time,callerId:p.id,readyAt,
+      strength:crossing?.read.confidence??assessment[targetSite].strength,reason:choice.reason,issuedAt:this.time,callerId:p.id,readyAt,
       lifecycle:'communicated',opportunityId:choice.id,...set,evidence,
-      firm:!attacking&&(bombArea===targetSite||locatedSite===targetSite||assessment[targetSite].confirmed>=3)};
+      crossing:crossing?{watch:crossing.read.fromPoint,coverId:crossing.cover?.id,guardId:crossing.guard?.id}:undefined,
+      firm:!crossing&&!attacking&&(bombArea===targetSite||locatedSite===targetSite||assessment[targetSite].confirmed>=3)};
     if(isAttack){
       next.executePhase='regroup';next.phaseAt=this.time;
       next.entryId=allies.filter(a=>!a.bomb&&!a.humanControlled).sort((a,b)=>Number(this.duty(b)==='entry')-Number(this.duty(a)==='entry')||distance(a,target)-distance(b,target))[0]?.id;
@@ -4047,12 +4531,8 @@ export class FpsLiveSimulation {
     if(choice.kind==='regroup')this.roundSiteKills[p.team]=0;
     if(p.profile){p.motor.commands++;p.motor.commandDelay=readyAt-this.time;}
     for(const ally of allies)if(!this.duelCommitted(ally)&&!ally.channel){
-      if(responders.includes(ally.id)){
+      if(responders.includes(ally.id)||ally.id===crossing?.guard?.id){
         ally.tacticalChoice=undefined;ally.nextThink=Math.min(ally.nextThink,readyAt);
-        if(mode==='rotate'||mode==='reinforce'){
-          ally.territoryTask=undefined;ally.flankTiming=undefined;
-          this.territory[p.team].assignments.delete(ally.id);
-        }
       }
     }
     // Holding the setup is the default, not a call worth the radio.
@@ -4063,6 +4543,7 @@ export class FpsLiveSimulation {
     const callerAlive=order.callerId?allies.find(a=>a.id===order.callerId):undefined;
     if(order.callerId&&!callerAlive){
       order.until=0;order.readyAt=this.time;order.responders=[];order.mode='recheck';order.lifecycle='evaluating';order.site=undefined;
+      order.crossing=undefined;
       this.nextInformationProbe[p.team]=Math.min(this.nextInformationProbe[p.team],this.time);
       order.callerId=p.id;
       if(!this.iglTakeoverAnnounced[p.team]){
@@ -4276,11 +4757,11 @@ export class FpsLiveSimulation {
     const bombChangesCall=!!observedBomb&&(bombArea==='A'||bombArea==='B')&&bombArea!==order.site;
     const previousAlive=order.responders.every(id=>allies.some(a=>a.id===id));
     if(order.mode!=='probe'&&previousAlive&&this.time<order.until&&calledEvidence.strength<order.strength+.8&&!bombChangesCall&&!newlyAllLocated)return;
-    const reinforceThreshold=1.35-uncert*.35;
-    const audioReinforceThreshold=Math.max(.55,.95-uncert*.35);
+    const reinforceThreshold=1.05-uncert*.32;
+    const audioReinforceThreshold=Math.max(.48,.72-uncert*.28);
     const mode:LiveInformationOrder['mode']=allLocated?'rotate':bombArea===calledSite?'reinforce':decoyAtSite&&evidence.identified<=1?'hold'
-      :calledEvidence.confirmed>=3&&calledEvidence.strength>2?'rotate'
-      :(calledEvidence.identified>=2&&calledEvidence.strength>reinforceThreshold)||(calledEvidence.corroborated&&calledEvidence.strength>.4)||(!this.diagnostics.staticRoles&&calledEvidence.identified<=1&&calledEvidence.strength>audioReinforceThreshold)?'reinforce'
+      :calledEvidence.confirmed>=3&&calledEvidence.strength>1.85?'rotate'
+      :(calledEvidence.identified>=2&&calledEvidence.strength>reinforceThreshold)||(calledEvidence.identified>=1&&calledEvidence.strength>.82)||(calledEvidence.corroborated&&calledEvidence.strength>.38)||(!this.diagnostics.staticRoles&&calledEvidence.identified<=1&&calledEvidence.strength>audioReinforceThreshold)?'reinforce'
       :calledEvidence.strength>.12?'watch':order.site?'recheck':'hold';
     const opposite=calledSite==='A'?'B':'A',home=(a:Actor)=>this.defenseHome(a);
     const guards=allies.filter(a=>home(a)===opposite).sort((a,b)=>Number(this.duty(b)==='anchor')-Number(this.duty(a)==='anchor')||a.slot-b.slot);
@@ -4313,9 +4794,56 @@ export class FpsLiveSimulation {
     if(p.profile&&changed){p.motor.commands++;p.motor.commandDelay=(this.informationOrders[p.team].readyAt??this.time)-this.time;}
     if(changed){for(let i=0;i<allies.length;i++)allies[i].nextThink=Math.min(allies[i].nextThink,this.time+i*LIVE_FPS_STEP);if(mode!=='hold')this.radio(p,`IGL: ${reasonNote}`,true);}
   }
+  /** Lawfully leads an HE/incendiary onto a moving opponent's predicted walkable route from firsthand/delivered motion samples. */
+  private predictUtilityLanding(p:Actor,contact:LiveIntelContact,leadSeconds:number):FpsPoint {
+    const base:FpsPoint={x:contact.x,z:contact.z,level:contact.level};
+    if(!contact.enemyId)return base;
+    const sample=p.motionSamples.get(contact.enemyId)??this.tacticalMotion[p.team].get(contact.enemyId);
+    if(!sample||sample.samples<2||Math.abs(sample.at-contact.observed)>.65)return base;
+    if(Math.hypot(sample.vx,sample.vz)<.6)return base;
+    const horizon=Math.min(2.1,Math.max(0,this.time-contact.observed)+leadSeconds);
+    const projected=projectLiveMotionRoute(this.map,base,sample,horizon).at(-1);
+    return projected&&distance(p,projected)<=30?projected:base;
+  }
+  /** When an enemy is tucked just behind cover, finds the open corner/doorway splash spot with clear throw arc and unoccluded blast/fire line. */
+  private findUtilityCornerSplash(p:Actor,target:FpsPoint,maxOffset=5.6):FpsPoint {
+    if(this.map.sightline(p,target))return target;
+    const effMax=Math.max(maxOffset,4.8);
+    const dx=p.x-target.x,dz=p.z-target.z,len=Math.hypot(dx,dz)||1;
+    const ux=dx/len,uz=dz/len,px=-uz,pz=ux;
+    const peekSpot=this.map.findPeek(target,p);
+    const probes:FpsPoint[]=[
+      ...(peekSpot&&distance(peekSpot,target)<=effMax?[peekSpot]:[]),
+      {x:target.x+ux*1.9,z:target.z+uz*1.9,level:target.level},
+      {x:target.x+ux*1.4+px*1.6,z:target.z+uz*1.4+pz*1.6,level:target.level},
+      {x:target.x+ux*1.4-px*1.6,z:target.z+uz*1.4-pz*1.6,level:target.level},
+      {x:target.x+px*2.1,z:target.z+pz*2.1,level:target.level},
+      {x:target.x-px*2.1,z:target.z-pz*2.1,level:target.level},
+      {x:target.x+ux*2.8+px*2.1,z:target.z+uz*2.8+pz*2.1,level:target.level},
+      {x:target.x+ux*2.8-px*2.1,z:target.z+uz*2.8-pz*2.1,level:target.level},
+      {x:target.x+px*3.4,z:target.z+pz*3.4,level:target.level},
+      {x:target.x-px*3.4,z:target.z-pz*3.4,level:target.level},
+      {x:target.x+ux*3.8,z:target.z+uz*3.8,level:target.level},
+      {x:target.x+ux*3.6+px*3.2,z:target.z+uz*3.6+pz*3.2,level:target.level},
+      {x:target.x+ux*3.6-px*3.2,z:target.z+uz*3.6-pz*3.2,level:target.level},
+      {x:target.x+ux*5.0,z:target.z+uz*5.0,level:target.level},
+      {x:target.x+px*4.8,z:target.z+pz*4.8,level:target.level},
+      {x:target.x-px*4.8,z:target.z-pz*4.8,level:target.level},
+    ];
+    let best:FpsPoint|undefined,bestD=Infinity,openFallback:FpsPoint|undefined,openD=Infinity;
+    for(const raw of probes){
+      const q=this.map.safePoint(raw);
+      const dT=distance(q,target);
+      if(dT>effMax||distance(p,q)<4.5||distance(p,q)>30.5||!this.map.walkable(q))continue;
+      if(!this.map.sightline(q,target))continue;
+      if(this.map.sightline(p,q)&&dT<bestD){best=q;bestD=dT;}
+      else if(distance(p,q)<distance(p,target)-.8&&dT<openD){openFallback=q;openD=dT;}
+    }
+    return best??openFallback??target;
+  }
   private usePostPlantUtility(p:Actor,allies:Actor[]):string|undefined {
     if(this.time<p.utilityAt||p.reload>0||p.blinded>.2||p.channel>0||p.utilityPreparation||this.bomb.status!=='planted')return;
-    // The elected defuser cannot spend the last usable seconds equipping utility.
+    // Physical clock limit: the elected defuser cannot spend the last usable seconds equipping utility.
     const defuseAssignment=!p.attacking?this.designatedDefuser(allies):undefined;
     if(!p.attacking&&(!defuseAssignment||p.id===defuseAssignment.id&&this.bomb.remaining-defuseAssignment.seconds<3.2))return;
     const reserved=(kind:LiveGrenadeKind,target:FpsPoint,radius=4)=>allies.some(a=>a!==p&&a.utilityPreparation?.kind===kind&&distance(a.utilityPreparation.target,target)<radius)
@@ -4331,21 +4859,77 @@ export class FpsLiveSimulation {
       return this.bomb.remaining>liveDrawTime(kind)+.48+(1-this.skill(p,'utilityExecution',p.skills.mechanics))*.30+.2+fuse+.35;
     };
     const known=strongestLiveIntel(p.intel,p,this.time);
-    const nearBomb=known&&known.age<1.8&&known.certainty>=.48&&known.radius<4&&distance(known,this.bomb)<12;
+    const nearBomb=known&&known.age<2.6&&known.certainty>=.36&&known.radius<5.5&&distance(known,this.bomb)<14;
     const heardDefuse=p.attacking&&this.time-(p.heardDefuseAt??-100)<3.5&&distance(p,this.bomb)<24;
     const covered=smokeAt(this.bomb)||reserved('smoke',this.bomb);
     const fireAtBomb=fireAt(this.bomb)||reserved('incendiary',this.bomb);
-    // Attackers burn or HE the bomb when hearing a defuse tick or spotting a defender contesting the bomb.
-    const postUtilBias=this.tVal(p,'postPlantUtility');
-    if(p.attacking&&p.incendiary&&!fireAtBomb&&!covered&&usefulBeforeExplosion('incendiary',this.bomb)&&(heardDefuse||(nearBomb&&(known!.source==='sight'||postUtilBias>.62)))){
-      if(this.throwUtility(p,'incendiary',{x:this.bomb.x,z:this.bomb.z}))return 'Deny the bomb defuse with fire';
+    const postUtilBias=this.tVal(p,'postPlantUtility'),damageBias=this.tVal(p,'damageUtility');
+    const displaceBias=this.tVal(p,'displacementUtility'),visionBias=this.tVal(p,'visionDenial');
+    const popFlashBias=this.tVal(p,'popFlashPreference'),smokeClearBias=this.tVal(p,'smokeClearing');
+    const utilSkill=this.skill(p,'utilityExecution',p.skills.teamwork);
+    const keepWeaponScore=.62+(p.tradeSwing||p.tradeContext?.55:0)+(this.time-p.damageAt<1.4?.42:0)
+      +(p.hp<35?.25:0)-utilSkill*.22-(postUtilBias-.5)*.28;
+    const candidates:LiveUtilityCandidate[]=[];
+    const heAllySafe=(pt:FpsPoint)=>!allies.some(a=>{
+      const d=distance(a,pt);
+      const movingToward=a.speed>.6&&((pt.x-a.x)*a.vx+(pt.z-a.z)*a.vz)/(Math.max(.1,d)*a.speed)>.25;
+      const effD=Math.max(0,d-(movingToward?2.1:.4));
+      if(effD>=LIVE_HE_RULES.damageRadius)return false;
+      const sight=this.map.sightline(a,pt);
+      if(effD<5.2&&sight)return true;
+      const scale=a===p?LIVE_FRIENDLY_FIRE_RULES.selfUtilityDamageScale:LIVE_FRIENDLY_FIRE_RULES.teammateUtilityDamageScale;
+      const estDmg=LIVE_HE_RULES.maxDamage*Math.pow(1-effD/LIVE_HE_RULES.damageRadius,.55)*(sight?1:LIVE_HE_RULES.wallDamageScale)*(a.armor>0?.62:1)*scale;
+      return estDmg>=Math.min(15,a.hp*.38);
+    });
+    const belief=this.tacticalBeliefFor(p);
+
+    // Attacker post-plant utility candidates (competing freely with keeping rifle ready).
+    if(p.attacking){
+      if(p.incendiary&&!fireAtBomb&&!covered&&usefulBeforeExplosion('incendiary',this.bomb)&&(heardDefuse||nearBomb)){
+        const score=(heardDefuse?2.2:1.05+(known!.source==='sight'?.55:0))+postUtilBias*.45+displaceBias*.25;
+        candidates.push({id:'t:bomb_fire',score,execute:()=>this.throwUtility(p,'incendiary',{x:this.bomb.x,z:this.bomb.z})?'Deny the bomb defuse with fire':undefined});
+      }
+      const bombSmokedForHe=covered&&this.bomb.remaining<26&&distance(p,this.bomb)>=5&&distance(p,this.bomb)<=27&&heAllySafe(this.bomb);
+      if(p.he&&(heardDefuse||bombSmokedForHe||(nearBomb&&(known!.source==='sight'||known!.source==='damage'||known!.source==='gunfire')))){
+        const rawTarget=nearBomb&&!heardDefuse&&!bombSmokedForHe?this.predictUtilityLanding(p,known!,LIVE_UTILITY_FUSES.heFuse*.60):{x:this.bomb.x,z:this.bomb.z};
+        const target=this.findUtilityCornerSplash(p,rawTarget,3.8);
+        if(usefulBeforeExplosion('he',target)&&heAllySafe(target)&&!reserved('he',target)){
+          const score=(heardDefuse?2.0:bombSmokedForHe?1.5:1.38)+damageBias*.45+postUtilBias*.2;
+          candidates.push({id:'t:bomb_he',score,execute:()=>this.throwUtility(p,'he',target)?(bombSmokedForHe?'HE the smoke on the bomb to expose a defuse':'HE the bomb contest or active defuse sound'):undefined});
+        }
+      }
+      const retakePocket=belief.pockets.find(pk=>pk.confidence>=.32&&pk.arrivalSeconds<=2.6&&distance(pk.point,this.bomb)<26&&distance(p,pk.point)>=6&&distance(p,pk.point)<=29.5);
+      if(retakePocket&&p.retreatUntil<=this.time){
+        if(p.he&&usefulBeforeExplosion('he',retakePocket.point)&&heAllySafe(retakePocket.point)&&!reserved('he',retakePocket.point)){
+          candidates.push({id:'t:retake_pocket_he',score:1.08+retakePocket.confidence*.7+damageBias*.4+postUtilBias*.2,execute:()=>this.throwUtility(p,'he',retakePocket.point)?`HE forecasted retake arrival at ${retakePocket.lane}`:undefined});
+        }
+        if(p.incendiary&&!fireAt(retakePocket.point)&&!smokeAt(retakePocket.point)&&usefulBeforeExplosion('incendiary',retakePocket.point)&&!allies.some(a=>distance(a,retakePocket.point)<5.2)){
+          candidates.push({id:'t:retake_pocket_molly',score:.96+retakePocket.confidence*.62+displaceBias*.38+postUtilBias*.2,execute:()=>this.throwUtility(p,'incendiary',retakePocket.point)?`Molly forecasted retake approach at ${retakePocket.lane}`:undefined});
+        }
+      }
+      if(p.smoke>0&&!p.bomb&&p.retreatUntil<=this.time&&this.bomb.remaining>16&&known&&known.age<2.2&&known.certainty>=.5
+        &&(known.source==='sight'||known.source==='gunfire'||known.source==='damage')
+        &&distance(known,this.bomb)>=9&&distance(known,this.bomb)<=22&&distance(p,known)>=6&&distance(p,known)<=20
+        &&!smokeAt(known)&&!reserved('smoke',known)&&!allies.some(a=>distance(a,known)<5)&&usefulBeforeExplosion('smoke',known)){
+        const score=1.2+visionBias*.4+known.certainty*.35;
+        candidates.push({id:'t:retake_smoke',score,execute:()=>{
+          if(!this.throwUtility(p,'smoke',{x:known.x,z:known.z,level:known.level}))return;
+          this.radio(p,`Smoking ${this.map.callout(known)} to stall their retake!`);
+          return 'Smoke the reported retake choke';
+        }});
+      }
+      const recentPostFlashT=this.utilityLog.some(e=>e.team===p.team&&e.round===this.round&&e.intent.grenade==='flash'&&this.time-e.at<3.2);
+      if(p.flash&&!recentPostFlashT&&p.retreatUntil<=this.time&&(heardDefuse||(nearBomb&&(known?.source==='sight'||known?.source==='gunfire')))&&distance(p,this.bomb)<18&&!reserved('flash',this.bomb)&&usefulBeforeExplosion('flash',this.bomb)){
+        const target={x:this.bomb.x,z:this.bomb.z};
+        const exposedMates=allies.filter(a=>a!==p&&distance(a,target)<LIVE_UTILITY_RULES.flashRadius&&Math.cos(angle(heading(a,target)-a.yaw))>.15&&this.map.sightline(a,target)).length;
+        if(exposedMates===0){
+          const score=(heardDefuse?1.55:1.15)+popFlashBias*.4;
+          candidates.push({id:'t:post_flash',score,execute:()=>this.throwUtility(p,'flash',target)?'Flash the reported post-plant contest':undefined});
+        }
+      }
     }
-    const bombSmokedForHe=p.attacking&&covered&&this.bomb.remaining<26&&distance(p,this.bomb)>=5&&distance(p,this.bomb)<=19&&!allies.some(a=>distance(a,this.bomb)<5.5);
-    if(p.attacking&&p.he&&(heardDefuse||bombSmokedForHe||(nearBomb&&(known!.source==='sight'||known!.source==='damage')))){
-      const target=nearBomb&&!heardDefuse&&!bombSmokedForHe?{x:known!.x,z:known!.z}:{x:this.bomb.x,z:this.bomb.z};
-      if(usefulBeforeExplosion('he',target)&&!reserved('he',target)&&this.throwUtility(p,'he',target))return bombSmokedForHe?'HE the smoke on the bomb to expose a defuse':'HE the bomb contest or active defuse sound';
-    }
-    // Defenders retake with legal threat/ally-fight utility (smokes, incendiaries, HEs, flashes).
+
+    // Defender retake utility candidates (competing freely by threat evidence & traits).
     if(!p.attacking&&defuseAssignment){
       const site=this.bomb.site??this.site;
       const retakeThreat=liveIntelBeliefs(p.intel,this.time)
@@ -4358,24 +4942,31 @@ export class FpsLiveSimulation {
       if(p.smoke&&!covered&&usefulBeforeExplosion('smoke',this.bomb)&&distance(p,this.bomb)<18&&(distance(p,this.bomb)<13||this.map.sightline(p,this.bomb,2.2,2.2))
         &&(fireAtBomb||allies.some(a=>a.channel>0||distance(a,this.bomb)<4)||(retakeThreat&&retakeThreat.age<2.8&&retakeThreat.radius<5.5)
           ||(p.id!==defuseAssignment.id&&!!allyFightingSite&&allies.some(a=>distance(a,this.bomb)<10)))){
-        if(this.throwUtility(p,'smoke',{x:this.bomb.x,z:this.bomb.z}))return 'Smoke the device to cover the defuse';
+        const score=(fireAtBomb?2.4:defusingNow?2.1:1.45)+visionBias*.35;
+        candidates.push({id:'ct:defuse_smoke',score,execute:()=>this.throwUtility(p,'smoke',{x:this.bomb.x,z:this.bomb.z})?'Smoke the device to cover the defuse':undefined});
       }
       if(p.smoke&&covered&&retakeThreat&&retakeThreat.age<2.5&&retakeThreat.radius<5&&(retakeThreat.source==='sight'||retakeThreat.source==='damage'||retakeThreat.source==='gunfire')
         &&distance(retakeThreat,this.bomb)>=5.5&&distance(retakeThreat,this.bomb)<22&&distance(p,retakeThreat)<18&&(distance(p,retakeThreat)<13||this.map.sightline(p,retakeThreat,2.2,2.2))
         &&!smokeAt(retakeThreat)&&!reserved('smoke',retakeThreat)&&!allies.some(a=>distance(a,retakeThreat)<5)&&usefulBeforeExplosion('smoke',retakeThreat)){
-        if(this.throwUtility(p,'smoke',{x:retakeThreat.x,z:retakeThreat.z}))return 'Smoke off the reported post-plant angle';
+        const score=1.25+retakeThreat.certainty*.35+visionBias*.35;
+        candidates.push({id:'ct:angle_smoke',score,execute:()=>this.throwUtility(p,'smoke',{x:retakeThreat.x,z:retakeThreat.z})?'Smoke off the reported post-plant angle':undefined});
       }
       if(p.incendiary){
-        if(contactFireEligible&&distance(p,retakeThreat)<24&&!fireAt(retakeThreat)&&!smokeAt(retakeThreat)&&!reserved('incendiary',retakeThreat)
+        if(contactFireEligible&&distance(p,retakeThreat)<28.5&&!fireAt(retakeThreat)&&!smokeAt(retakeThreat)&&!reserved('incendiary',retakeThreat)
           &&usefulBeforeExplosion('incendiary',retakeThreat)&&(distance(retakeThreat,this.bomb)>4.5||(!allies.some(a=>a.channel>0||distance(a,this.bomb)<5.5)&&this.bomb.remaining-defuseAssignment.seconds>=6))){
-          if(this.throwUtility(p,'incendiary',{x:retakeThreat.x,z:retakeThreat.z}))return 'Flush the reported post-plant angle with fire';
+          const fireLead=this.findUtilityCornerSplash(p,this.predictUtilityLanding(p,retakeThreat,.72),3.4);
+          const score=1.48+retakeThreat.certainty*.45+displaceBias*.4;
+          candidates.push({id:'ct:flush_fire',score,execute:()=>this.throwUtility(p,'incendiary',fireLead)?'Flush the reported post-plant angle with fire':undefined});
         }
         const cuePoint=retakeThreat??allyThreatPoint;
         if(cuePoint&&this.bomb.remaining-defuseAssignment.seconds>=4){
-          const hold=this.map.definition.tactical[site].postPlant.filter(h=>distance(h,cuePoint)<6.5&&distance(h,this.bomb)>4.8&&distance(p,h)<23
+          const hold=this.map.definition.tactical[site].postPlant.filter(h=>distance(h,cuePoint)<7.0&&distance(h,this.bomb)>4.8&&distance(p,h)<27.5
             &&!fireAt(h)&&!smokeAt(h)&&!reserved('incendiary',h)&&!allies.some(a=>distance(a,h)<5.5)&&usefulBeforeExplosion('incendiary',h))
             .sort((a,b)=>distance(cuePoint,a)-distance(cuePoint,b))[0];
-          if(hold&&this.throwUtility(p,'incendiary',{x:hold.x,z:hold.z}))return 'Burn out the contested post-plant position';
+          if(hold){
+            const score=1.15+displaceBias*.4;
+            candidates.push({id:'ct:hold_fire',score,execute:()=>this.throwUtility(p,'incendiary',{x:hold.x,z:hold.z})?'Burn out the contested post-plant position':undefined});
+          }
         }
       }
       if(p.he){
@@ -4383,45 +4974,43 @@ export class FpsLiveSimulation {
         const blockingSmoke=p.knownSmokes.find(s=>s.expires>this.time+3.5&&distance(s,this.bomb)>4.8&&distance(s,this.bomb)<20&&distance(p,s)<22
           &&!allies.some(a=>a.channel>0||distance(a,s)<6)&&liveSmokeOccludes(p,sightTarget,(p.crouch?1.08:1.6)+p.jumpY,this.map.terrain.groundHeight(sightTarget)+1.3,s,this.time)
           &&allies.some(a=>a!==p&&a.ammo>0&&a.reload<=0&&a.blinded<.2&&distance(a,s)<16));
-        if(blockingSmoke&&!reserved('he',blockingSmoke)&&usefulBeforeExplosion('he',blockingSmoke)&&this.throwUtility(p,'he',{x:blockingSmoke.x,z:blockingSmoke.z})){
-          return 'HE the retake-blocking smoke to open the line';
+        if(blockingSmoke&&!reserved('he',blockingSmoke)&&usefulBeforeExplosion('he',blockingSmoke)){
+          candidates.push({id:'ct:clear_smoke_he',score:1.3+smokeClearBias*.5,execute:()=>this.throwUtility(p,'he',{x:blockingSmoke.x,z:blockingSmoke.z})?'HE the retake-blocking smoke to open the line':undefined});
         }
-        if(contactFireEligible&&p.speed<2.8
-          &&(retakeThreat.source==='sight'||(retakeThreat.source==='damage'&&retakeThreat.uncertainty<=2.4)||retakeThreat.source==='gunfire')
-          &&distance(p,retakeThreat)>=5&&distance(p,retakeThreat)<25&&!reserved('he',retakeThreat)&&usefulBeforeExplosion('he',retakeThreat)){
-          if(this.throwUtility(p,'he',{x:retakeThreat.x,z:retakeThreat.z}))return 'HE the reported post-plant defender';
+        if(contactFireEligible
+          &&(retakeThreat.source==='sight'||(retakeThreat.source==='damage'&&retakeThreat.uncertainty<=3.0)||retakeThreat.source==='gunfire')
+          &&distance(p,retakeThreat)>=5&&distance(p,retakeThreat)<=29.5&&!reserved('he',retakeThreat)&&usefulBeforeExplosion('he',retakeThreat)){
+          const heLead=this.findUtilityCornerSplash(p,this.predictUtilityLanding(p,retakeThreat,LIVE_UTILITY_FUSES.heFuse*.60),4.2);
+          if(heAllySafe(heLead)){
+            const score=1.86+retakeThreat.certainty*.45+damageBias*.45;
+            candidates.push({id:'ct:threat_he',score,execute:()=>this.throwUtility(p,'he',heLead)?'HE the reported post-plant defender':undefined});
+          }
+        }else if(allyThreatPoint&&distance(p,allyThreatPoint)>=6&&distance(p,allyThreatPoint)<=29.5&&usefulBeforeExplosion('he',allyThreatPoint)){
+          const splash=this.findUtilityCornerSplash(p,allyThreatPoint,4.2);
+          if(heAllySafe(splash)&&!reserved('he',splash)){
+            candidates.push({id:'ct:ally_threat_he',score:1.74+damageBias*.45,execute:()=>this.throwUtility(p,'he',splash)?'HE the post-plant shooter fighting a teammate':undefined});
+          }
+        }
+        const postPocket=belief.pockets.find(pk=>pk.confidence>=.34&&pk.arrivalSeconds<=2.5&&distance(pk.point,this.bomb)<24&&distance(p,pk.point)>=5.5&&distance(p,pk.point)<=29.5&&heAllySafe(pk.point)&&!reserved('he',pk.point));
+        if(postPocket&&usefulBeforeExplosion('he',postPocket.point)){
+          candidates.push({id:'ct:pocket_he',score:1.05+postPocket.confidence*.72+damageBias*.42,execute:()=>this.throwUtility(p,'he',postPocket.point)?`HE forecasted post-plant pocket at ${postPocket.lane}`:undefined});
         }
       }
       const recentPostFlash=this.utilityLog.some(e=>e.team===p.team&&e.round===this.round&&e.intent.grenade==='flash'&&this.time-e.at<3.2);
       if(p.flash&&!defusingNow&&!recentPostFlash&&p.retreatUntil<=this.time&&(p.id!==defuseAssignment.id||allies.length===1&&this.bomb.remaining-defuseAssignment.seconds>=4.5)){
-        if(retakeThreat&&distance(p,retakeThreat)<23&&!reserved('flash',retakeThreat,5)&&usefulBeforeExplosion('flash',retakeThreat)){
-          const exposedMates=allies.filter(a=>a!==p&&distance(a,retakeThreat)<12&&Math.cos(angle(heading(a,retakeThreat)-a.yaw))>.25&&this.map.sightline(a,retakeThreat)).length;
-          if(exposedMates===0&&this.throwUtility(p,'flash',{x:retakeThreat.x,z:retakeThreat.z}))return 'Flash the reported post-plant contest';
-        }else if(allyFightingSite&&allyThreatPoint&&p.id!==defuseAssignment.id&&distance(allyThreatPoint,this.bomb)<18&&distance(p,allyThreatPoint)<22){
+        if(retakeThreat&&distance(p,retakeThreat)<28&&!reserved('flash',retakeThreat,5)&&usefulBeforeExplosion('flash',retakeThreat)){
+          if(!this.flashAlliesExposed(p,allies,retakeThreat)){
+            candidates.push({id:'ct:retake_flash',score:1.35+retakeThreat.certainty*.35+popFlashBias*.45,execute:()=>this.throwUtility(p,'flash',{x:retakeThreat.x,z:retakeThreat.z})?'Flash the reported post-plant contest':undefined});
+          }
+        }else if(allyFightingSite&&allyThreatPoint&&p.id!==defuseAssignment.id&&distance(allyThreatPoint,this.bomb)<22&&distance(p,allyThreatPoint)<28){
           const target={x:allyThreatPoint.x,z:allyThreatPoint.z};
-          const exposedMates=allies.filter(a=>a!==p&&distance(a,target)<12&&Math.cos(angle(heading(a,target)-a.yaw))>.25&&this.map.sightline(a,target)).length;
-          if(exposedMates===0&&!reserved('flash',target,6)&&!reserved('flash',this.bomb,6)&&usefulBeforeExplosion('flash',target)&&this.throwUtility(p,'flash',target)){
-            return 'Flash the site to support the retake swing';
+          if(!this.flashAlliesExposed(p,allies,target)&&!reserved('flash',target,6)&&!reserved('flash',this.bomb,6)&&usefulBeforeExplosion('flash',target)){
+            candidates.push({id:'ct:ally_retake_flash',score:1.28+popFlashBias*.45,execute:()=>this.throwUtility(p,'flash',target)?'Flash the site to support the retake swing':undefined});
           }
         }
       }
     }
-    if(p.attacking&&p.smoke>0&&!p.bomb&&p.retreatUntil<=this.time&&this.bomb.remaining>16&&known&&known.age<2.2&&known.certainty>=.5
-      &&(known.source==='sight'||known.source==='gunfire'||known.source==='damage')
-      &&distance(known,this.bomb)>=9&&distance(known,this.bomb)<=22&&distance(p,known)>=6&&distance(p,known)<=20
-      &&!smokeAt(known)&&!reserved('smoke',known)&&!allies.some(a=>distance(a,known)<5)&&usefulBeforeExplosion('smoke',known)){
-      if(this.throwUtility(p,'smoke',{x:known.x,z:known.z,level:known.level})){
-        this.radio(p,`Smoking ${this.map.callout(known)} to stall their retake!`);
-        return 'Smoke the reported retake choke';
-      }
-    }
-    const recentPostFlashT=this.utilityLog.some(e=>e.team===p.team&&e.round===this.round&&e.intent.grenade==='flash'&&this.time-e.at<3.2);
-    if(p.attacking&&p.flash&&!recentPostFlashT&&p.retreatUntil<=this.time&&(heardDefuse||(nearBomb&&(known?.source==='sight'||known?.source==='gunfire')))&&distance(p,this.bomb)<18&&!reserved('flash',this.bomb)&&usefulBeforeExplosion('flash',this.bomb)){
-      const target={x:this.bomb.x,z:this.bomb.z};
-      const exposedMates=allies.filter(a=>a!==p&&distance(a,target)<12&&Math.cos(angle(heading(a,target)-a.yaw))>.35&&this.map.sightline(a,target)).length;
-      if(exposedMates===0&&this.throwUtility(p,'flash',target))return 'Flash the reported post-plant contest';
-    }
-    return;
+    return selectBestUtilityCandidate(candidates,keepWeaponScore);
   }
   private useInformationUtility(p:Actor,allies:Actor[]):string|undefined {
     if(this.time<p.utilityAt||p.reload>0||p.blinded>.2||p.channel>0||p.utilityPreparation||this.bomb.status==='planted')return;
@@ -4435,275 +5024,495 @@ export class FpsLiveSimulation {
     const fireAt=(point:FpsPoint)=>this.fires.some(f=>f.expires>this.time+1&&distance(f,point)<Math.max(f.radius,2)
       &&(f.team===p.team||this.observablePoint(p,f)))||reserved('incendiary',point);
     const known=strongestLiveIntel(p.intel,p,this.time);
-    // A nearby, fresh threat can justify overlapping utility while another
-    // teammate prepares the execute. Empty reconnaissance waits for that plan.
-    const urgentUtility=!!known&&known.age<1.5&&known.certainty>=.45&&distance(p,known)<18
-      &&(known.source==='sight'||known.source==='damage'||known.source==='gunfire');
-    if(preparingExecute&&!urgentUtility)return;
     const tendency=knownFpsTendency(p.patterns,this.round,this.map.intelArea);
     const sniperTendency=knownFpsSniperTendency(p.patterns,this.round,this.map.intelArea);
-    if(sniperTendency?.point&&p.smoke&&this.liveElapsed<28&&this.tVal(p,'opponentAdaptation')>.42&&distance(p,sniperTendency.point)<26&&!smokeAt(sniperTendency.point)&&!fireAt(sniperTendency.point)&&this.throwUtility(p,'smoke',sniperTendency.point)){
-      if(p.behavior)observeFpsBehavior(p.behavior,'opponentAdjustment',true);
-      this.radio(p,`Smoking ${this.map.callout(sniperTendency.point)} — shutting down their repeat AWP lane!`);
-      return `Smoke observed ${sniperTendency.area} sniper lane`;
+    const totalUtility=p.flash+p.smoke+p.incendiary+p.he;
+    const utilSkill=this.skill(p,'utilityExecution',p.skills.teamwork);
+    const infoSkill=this.skill(p,'informationReading',p.skills.gameSense);
+    const coordSkill=this.skill(p,'coordination',p.skills.teamwork);
+    const decisionSkill=this.skill(p,'decisionMaking',p.skills.gameSense);
+    const utilConserve=this.tVal(p,'utilityConservation');
+    const oppAdapt=this.tVal(p,'opponentAdaptation');
+    const smokeClearBias=this.tVal(p,'smokeClearing'),damageUtilBias=this.tVal(p,'damageUtility');
+    const displaceUtilBias=this.tVal(p,'displacementUtility'),delayUtilBias=this.tVal(p,'delayUtility');
+    const visionDenialBias=this.tVal(p,'visionDenial'),counterUtilBias=this.tVal(p,'counterUtility');
+    const smokeExtinguishBias=this.tVal(p,'smokeExtinguish'),popFlashBias=this.tVal(p,'popFlashPreference');
+    const selfFlashBias=this.tVal(p,'selfFlash'),fakeUtilBias=this.tVal(p,'fakeUtility')*.5+this.tVal(p,'fakeExecute')*.5;
+    const closeExposure=!!known&&known.age<1.4&&distance(p,known)<11&&this.map.sightline(p,known)?0.55:0;
+    const conservationPull=totalUtility===1&&this.remaining<42&&this.knownEnemyCount(p.team)>=3?(utilConserve-.35)*.55:0;
+    const assignedExecuteUtil=preparingExecute&&(execute.utilityPlan?.some(u=>!u.completed&&(!u.actorId||u.actorId===p.id))??true);
+    // Continuous baseline value of keeping the primary weapon ready instead of pulling a grenade.
+    const keepWeaponScore=.68+closeExposure+Math.max(0,conservationPull)+(p.tradeSwing||p.tradeContext?.48:0)
+      +(this.time-p.damageAt<1.2&&closeExposure>0?.35:0)+(assignedExecuteUtil?.30:0)-utilSkill*.24;
+    const candidates:LiveUtilityCandidate[]=[];
+    const grid=this.influenceGrid(p.team);
+    const recentTeamHeLog=this.utilityLog.filter(e=>e.team===p.team&&e.intent.grenade==='he'&&e.outcome).slice(-4);
+    const heCold=recentTeamHeLog.length>=3&&recentTeamHeLog.every(e=>!e.outcome!.achieved);
+    const dangerSpots=knownFpsDangerSpots(p.patterns,this.round,this.map.intelArea);
+    const enemyEcon=this.enemyEconomy[p.team]?.read;
+
+    if(sniperTendency?.point&&p.smoke&&this.liveElapsed<28&&distance(p,sniperTendency.point)<26&&!smokeAt(sniperTendency.point)&&!fireAt(sniperTendency.point)){
+      const sniperPt=sniperTendency.point,sniperArea=sniperTendency.area;
+      const score=.88+oppAdapt*.75+visionDenialBias*.25;
+      candidates.push({id:'anti_sniper_smoke',score,execute:()=>{
+        if(!this.throwUtility(p,'smoke',sniperPt))return;
+        if(p.behavior)observeFpsBehavior(p.behavior,'opponentAdjustment',true);
+        this.radio(p,`Smoking ${this.map.callout(sniperPt)} — shutting down their repeat AWP lane!`);
+        return `Smoke observed ${sniperArea} sniper lane`;
+      }});
     }
-    if(!p.attacking&&this.liveElapsed<14&&p.channel===0){
-      const home=this.defenseHome(p),earlyArea=tendency&&tendency.area!=='Mid'&&tendency.early>=2?tendency.area:(this.defensePlay.aggressivePair?'B':undefined);
-      const homeGate=tactical[home].entries[p.slot%2];
-      const earlyHomeChokeContact=this.liveElapsed>=4&&liveIntelBeliefs(p.intel,this.time).some(b=>b.age<2.2&&b.certainty>=.35&&distance(b,homeGate)<11);
-      const proactiveChokeArea=(earlyArea&&earlyArea===home)?earlyArea:(earlyHomeChokeContact?home:undefined);
-      if(proactiveChokeArea){
-        const gate=tactical[proactiveChokeArea].entries[p.slot%2];
-        if(p.incendiary&&distance(p,gate)<20&&!fireAt(gate)&&!smokeAt(gate)&&this.throwUtility(p,'incendiary',gate)){
-          this.radio(p,`Anti-rush molly at ${this.map.callout(gate)} — holding early space!`);
-          return `Preempt early ${proactiveChokeArea} rush with incendiary`;
+    // Movement / range-disadvantage smoke: bots with short-range guns (or facing rifle/AWP reads) can smoke long
+    // sightlines to close distance safely into sites/Mid — evaluated continuously, never hardcoded to executes.
+    if(p.smoke>0&&!p.bomb&&p.channel===0&&this.remaining>18&&p.retreatUntil<=this.time&&this.bomb.status!=='dropped'){
+      const advancingForSpace=p.attacking||!!p.territoryTask||p.decision==='probe'||(!!p.goal&&distance(p,p.goal)>10&&this.time-(p.holdingSince??this.time)<2);
+      if(advancingForSpace){
+        const activeSite:'A'|'B'=p.attacking?this.site:(distance(p.goal??p,sites.A)<distance(p.goal??p,sites.B)?'A':'B');
+        const laneEntries=[...tactical[activeSite].entries,tactical.mid.control];
+        const laneHolds=[...tactical[activeSite].holds,tactical.mid.window.hold,...(known&&known.age<5&&known.certainty>=.4?[{x:known.x,z:known.z,level:known.level}]:[])];
+        const myCat=LIVE_WEAPONS[p.weapon].category??'pistol';
+        const shortGun=myCat==='shotgun'||myCat==='smg'||myCat==='pistol';
+        const enemyLongThreat=(enemyEcon?.awpLikely?.35:0)+(enemyEcon?.tier==='full_buy'&&shortGun?.32:0)
+          +(known&&(known.weaponHint==='sniper'||known.weaponHint==='rifle'||known.weaponHint==='heavy')&&shortGun?.38:0);
+        let bestCut:{point:FpsPoint;score:number;label:string}|undefined;
+        for(const cross of laneEntries){
+          const dCross=distance(p,cross);
+          if(dCross>22)continue;
+          for(const hold of laneHolds){
+            const laneRange=distance(cross,hold);
+            if(laneRange<18||!this.map.sightline(cross,hold))continue;
+            const rangeDisadv=clamp(.82-liveWeaponRangeFit(p.weapon,laneRange),0,.78);
+            if(rangeDisadv<.18&&enemyLongThreat<.25)continue;
+            const cut=this.map.safePoint({x:cross.x+(hold.x-cross.x)*.52,z:cross.z+(hold.z-cross.z)*.52,level:cross.level});
+            const dCut=distance(p,cut);
+            if(dCut<6||dCut>27||smokeAt(cut)||fireAt(cut))continue;
+            const unc=sampleInfluenceUncertainty(grid,hold,this.time);
+            const score=.46+rangeDisadv*1.08+enemyLongThreat*.52+unc*.24+visionDenialBias*.36+utilSkill*.22-Math.max(0,conservationPull);
+            if(!bestCut||score>bestCut.score)bestCut={point:cut,score,label:`Smoke ${this.map.callout(cut)} to close distance past a long sightline`};
+          }
         }
-        // Only throw early anti-rush HE when lawful choke rush audio/sight is actually present (no blind empty-lane HEs).
-        const chokeRushEvidence=liveIntelBeliefs(p.intel,this.time).some(b=>b.age<1.8&&b.certainty>=.4&&distance(b,gate)<9
-          &&(b.source==='sight'||b.source==='footstep'||b.source==='gunfire'||b.source==='utility'));
-        if(earlyArea===home&&p.he&&this.defensePlay.aggressivePair&&chokeRushEvidence&&distance(p,gate)<19&&this.liveElapsed<12&&!reserved('he',gate)&&this.throwUtility(p,'he',gate)){
-          return `Preemptive anti-rush HE at ${this.map.callout(gate)}`;
+        if(bestCut&&bestCut.score>.92){
+          const chosen=bestCut;
+          candidates.push({id:'move_close_smoke',score:chosen.score,execute:()=>{
+            if(!this.throwUtility(p,'smoke',chosen.point))return;
+            this.radio(p,`Smoking ${this.map.callout(chosen.point)} to cut the long line and close in!`);
+            return chosen.label;
+          }});
         }
       }
     }
-    if(!p.attacking&&p.smoke&&p.retreatUntil<=this.time&&this.liveElapsed<25&&tendency&&tendency.area!=='Mid'&&tendency.early>=2&&this.skill(p,'informationReading',p.skills.gameSense)>.45){
+    // Tight-angle & early-choke clearing molly: continuous valuation from real contact, habits, timing, and tendencies.
+    if(p.incendiary>0&&p.channel===0&&this.remaining>16){
+      const focusSite:'A'|'B'=p.attacking?this.site:this.defenseHome(p);
+      const earlyHomeGate=tactical[focusSite].entries[p.slot%2];
+      const earlyHomeChokeContact=!p.attacking&&this.liveElapsed>=3.5&&this.liveElapsed<16
+        &&liveIntelBeliefs(p.intel,this.time).some(b=>b.age<2.6&&b.certainty>=.30&&distance(b,earlyHomeGate)<13);
+      const earlyTendencyMatch=!p.attacking&&this.liveElapsed<16&&((tendency&&tendency.area===focusSite&&tendency.early>=2)||(this.defensePlay.aggressivePair&&focusSite==='B'));
+      const mollyTargets:FpsPoint[]=p.attacking
+        ?[...(known&&known.age<3.5&&known.certainty>=.35&&known.radius<=6.5?[this.predictUtilityLanding(p,known,.75)]:[]),...tactical[focusSite].holds,...dangerSpots.map(s=>({x:s.x,z:s.z}))]
+        :[...(known&&known.age<3.2&&known.certainty>=.36&&known.radius<=6.5?[this.predictUtilityLanding(p,known,.75)]:[]),earlyHomeGate,...tactical[focusSite].entries,...(p.territoryTask?[p.territoryTask.watch]:[])];
+      let bestMolly:{point:FpsPoint;score:number;earlyChoke:boolean}|undefined;
+      for(const spot of mollyTargets){
+        const dSpot=distance(p,spot);
+        if(dSpot<5.5||dSpot>26.5||fireAt(spot)||smokeAt(spot)||allies.some(a=>distance(a,spot)<5.0))continue;
+        if(p.retreatUntil>this.time&&(dSpot<10.0||this.map.sightline(p,spot)))continue;
+        const unc=sampleInfluenceUncertainty(grid,spot,this.time);
+        const habitBoost=dangerSpots.some(s=>distance(s,spot)<5.5)?.42:0;
+        const intelBoost=known&&known.age<3.2&&distance(known,spot)<6.5?known.certainty*1.12:0;
+        const earlyChoke=!p.attacking&&this.liveElapsed>=5.5&&this.liveElapsed<16&&distance(spot,earlyHomeGate)<3.5&&(earlyHomeChokeContact||(earlyTendencyMatch&&unc>=.55));
+        const earlyBoost=earlyChoke?((earlyHomeChokeContact?.82:.32)+delayUtilBias*.26):0;
+        const advancingNear=p.attacking&&allies.some(a=>!a.bomb&&distance(a,spot)<22);
+        const evidence=Math.max(habitBoost+intelBoost+earlyBoost,advancingNear&&unc>=.55?unc*.44:0);
+        if(evidence<(p.attacking?.22:.38))continue;
+        const score=.64+evidence+unc*.16+displaceUtilBias*.36+delayUtilBias*.16+utilSkill*.20-Math.max(0,conservationPull);
+        if(!bestMolly||score>bestMolly.score)bestMolly={point:spot,score,earlyChoke};
+      }
+      if(bestMolly&&bestMolly.score>(p.attacking?.78:.92)){
+        const chosen=bestMolly;
+        candidates.push({id:chosen.earlyChoke?'ct_early_molly':'tight_angle_molly',score:chosen.score,execute:()=>{
+          if(!this.throwUtility(p,'incendiary',chosen.point))return;
+          this.radio(p,chosen.earlyChoke?`Anti-rush molly at ${this.map.callout(chosen.point)} — holding early space!`:`Mollying ${this.map.callout(chosen.point)} to clear the tight angle!`);
+          return chosen.earlyChoke?`Preempt early ${focusSite} rush with incendiary`:`Clear tight ${this.map.callout(chosen.point)} angle with incendiary`;
+        }});
+      }
+    }
+    // Grounded chip-damage HE onto known, heard, corroborated, or tight forecasted choke/habit angles (non-hardcoded).
+    const heAllySafe=(pt:FpsPoint)=>!allies.some(a=>{
+      const d=distance(a,pt);
+      const movingToward=a.speed>.6&&((pt.x-a.x)*a.vx+(pt.z-a.z)*a.vz)/(Math.max(.1,d)*a.speed)>.25;
+      const effD=Math.max(0,d-(movingToward?2.1:.4));
+      if(effD>=LIVE_HE_RULES.damageRadius)return false;
+      const sight=this.map.sightline(a,pt);
+      if(effD<5.2&&sight)return true;
+      const scale=a===p?LIVE_FRIENDLY_FIRE_RULES.selfUtilityDamageScale:LIVE_FRIENDLY_FIRE_RULES.teammateUtilityDamageScale;
+      const estDmg=LIVE_HE_RULES.maxDamage*Math.pow(1-effD/LIVE_HE_RULES.damageRadius,.55)*(sight?1:LIVE_HE_RULES.wallDamageScale)*(a.armor>0?.62:1)*scale;
+      return estDmg>=Math.min(15,a.hp*.38);
+    });
+    if(p.he>0&&p.channel===0&&this.remaining>14){
+      const focusSite:'A'|'B'=p.attacking?this.site:this.defenseHome(p);
+      const rawBeliefs=liveIntelBeliefs(p.intel,this.time);
+      const beliefs=rawBeliefs.filter(b=>b.age<4.5&&b.certainty>=.22&&b.uncertainty<=6.2&&b.radius<=10.5&&b.source!=='utility'&&!(b.source==='damage'&&b.uncertainty>3.2));
+      const heSpots:{point:FpsPoint;evidence:number;label:string}[]=[];
+      for(const b of beliefs){
+        const leadPt=this.predictUtilityLanding(p,b,LIVE_UTILITY_FUSES.heFuse*.58);
+        const dB=distance(p,leadPt);
+        if(dB<5.2||dB>30.0)continue;
+        if(p.retreatUntil>this.time&&(dB<10.0||this.map.sightline(p,leadPt)))continue;
+        const fresh=Math.exp(-b.age/3.8);
+        const tightness=clamp(1.25-b.radius/13,.45,1.2);
+        const srcScale=b.lit?1.35:b.source==='sight'||b.source==='damage'?1.22:b.source==='gunfire'?1.08:.84;
+        const ev=Math.max(b.certainty,b.confidence*.62)*fresh*tightness*srcScale;
+        if(ev>=.15)heSpots.push({point:leadPt,evidence:ev,label:b.lit?`Finish lit enemy at ${this.map.callout(leadPt)} with HE`:`Chip HE onto predicted ${this.map.callout(leadPt)} contact`});
+      }
+      const chokeFootsteps=rawBeliefs.filter(b=>(b.source==='footstep'||b.source==='utility')&&b.age<2.2&&b.uncertainty<=5.5&&b.certainty>=.26);
+      for(const gate of tactical[focusSite].entries){
+        const dG=distance(p,gate);
+        if(dG<5.2||dG>30.0)continue;
+        if(p.retreatUntil>this.time&&(dG<10.0||this.map.sightline(p,gate)))continue;
+        const gateIntel=beliefs.find(b=>distance(b,gate)<9.5);
+        const gateSteps=chokeFootsteps.find(b=>distance(b,gate)<8.5);
+        const habit=gateIntel&&dangerSpots.some(s=>distance(s,gate)<6.5)?0.35:0;
+        const earlyTendency=!p.attacking&&this.liveElapsed>=5.0&&this.liveElapsed<16&&tendency?.area===focusSite&&tendency.early>=2&&(!!gateIntel||!!gateSteps)?.52:0;
+        const ev=Math.max(gateIntel?gateIntel.certainty*1.08:0,gateSteps?gateSteps.certainty*.88:0,habit+earlyTendency);
+        if(ev>=.30)heSpots.push({point:gate,evidence:ev,label:`Chip HE at contested ${this.map.callout(gate)} choke`});
+      }
+      const forecast=this.tacticalBeliefFor(p);
+      for(const pk of forecast.pockets.slice(0,2)){
+        if(pk.confidence<.44||pk.arrivalSeconds>2.2)continue;
+        const dP=distance(p,pk.point);
+        if(dP>=5.5&&dP<=29.5&&!(p.retreatUntil>this.time&&(dP<10.0||this.map.sightline(p,pk.point)))){
+          heSpots.push({point:pk.point,evidence:.44+pk.confidence*.68,label:`Forecast HE onto ${pk.lane} arrival`});
+        }
+      }
+      if(p.attacking&&beliefs.length>0){
+        for(const s of dangerSpots){
+          const dS=distance(p,s);
+          if(dS>=5.5&&dS<=29.5&&(s.lethal||s.danger>=2)&&beliefs.some(b=>distance(b,s)<10)&&!(p.retreatUntil>this.time&&(dS<10.0||this.map.sightline(p,s)))){
+            heSpots.push({point:{x:s.x,z:s.z},evidence:.48+Math.min(.3,s.danger*.08),label:`Chip HE onto repeat defender angle ${this.map.callout(s)}`});
+          }
+        }
+      }
+      const rankedHe=heSpots
+        .filter(cand=>!reserved('he',cand.point)&&heAllySafe(cand.point))
+        .map(cand=>{
+          const concealedBonus=!this.map.sightline(p,cand.point)?.40:0;
+          const score=1.08+cand.evidence*1.15+concealedBonus+damageUtilBias*.44+oppAdapt*.18+utilSkill*.22-(heCold?.18:0)-Math.max(0,conservationPull);
+          return {...cand,score};
+        })
+        .sort((a,b)=>b.score-a.score);
+      if(rankedHe.length&&rankedHe[0].score>.88){
+        const topTries=rankedHe.slice(0,3);
+        candidates.push({id:'chip_damage_he',score:topTries[0].score,execute:()=>{
+          for(const chosen of topTries){
+            const splash=this.findUtilityCornerSplash(p,chosen.point,4.0);
+            if(heAllySafe(splash)&&this.throwUtility(p,'he',splash)){
+              this.radio(p,`Nading ${this.map.callout(splash)} for chip damage!`);
+              return chosen.label;
+            }
+          }
+          return;
+        }});
+      }
+    }
+    if(!p.attacking&&p.smoke&&p.retreatUntil<=this.time&&this.liveElapsed<25&&tendency&&tendency.area!=='Mid'&&tendency.early>=2){
       const gate=tactical[tendency.area].entries[p.slot%2];
-      if(distance(p,gate)<18&&!smokeAt(gate)&&!fireAt(gate)&&this.throwUtility(p,'smoke',gate)){
-        this.radio(p,`Delaying the ${tendency.area} choke they used early - current positions unknown.`);
-        return 'Anticipate previously observed early pressure with delay smoke';
+      if(distance(p,gate)<18&&!smokeAt(gate)&&!fireAt(gate)){
+        candidates.push({id:'ct_tendency_smoke',score:.78+infoSkill*.65+delayUtilBias*.35,execute:()=>{
+          if(!this.throwUtility(p,'smoke',gate))return;
+          this.radio(p,`Delaying the ${tendency.area} choke they used early - current positions unknown.`);
+          return 'Anticipate previously observed early pressure with delay smoke';
+        }});
       }
     }
     if(p.attacking&&!(execute.mode==='execute'&&liveOrderActive(execute,this.time))&&p.smoke&&p.channel===0&&this.remaining>20&&!p.bomb&&p.retreatUntil<=this.time&&this.bomb.status!=='dropped') {
       const siteEntries=tactical[this.site].entries;
-      const nearLane=distance(p,sites[this.site])<28||siteEntries.some(e=>distance(p,e)<24);
+      const nearLane=distance(p,sites[this.site])<30||siteEntries.some(e=>distance(p,e)<26);
       if(nearLane){
-        if(!p.smokeLineupId&&(this.liveElapsed>16||this.openingSmokeTeams.has(p.team))){
-          const lineups=this.roundSmokes.filter(lineup=>lineup.attacking&&lineup.site===this.site&&(lineup.phase==='opening'||lineup.phase==='execute')&&!this.smokeLineupCovered(p.team,lineup)&&!reserved('smoke',lineup.target));
+        if(!p.smokeLineupId){
+          const lineups=this.roundSmokes.filter(lineup=>lineup.attacking&&(lineup.site===this.site||lineup.site==='Mid')&&(lineup.phase==='opening'||lineup.phase==='control'||lineup.phase==='execute')&&!this.smokeLineupCovered(p.team,lineup)&&!reserved('smoke',lineup.target));
           const throwers=allies.filter(a=>a.attacking&&a.hp>0&&a.smoke>0&&!a.bomb&&a.channel===0&&!this.duelCommitted(a))
             .sort((a,b)=>Number(this.duty(b)==='support')-Number(this.duty(a)==='support')||Number(b.role==='caller')-Number(a.role==='caller')||a.slot-b.slot);
-          const nearbyLineup=lineups.find(l=>distance(p,l.position)<22&&!allies.some(a=>a!==p&&a.smokeLineupId===l.id));
+          const nearbyLineup=lineups.find(l=>distance(p,l.position)<28&&!allies.some(a=>a!==p&&a.smokeLineupId===l.id));
           const lineup=nearbyLineup??lineups[throwers.indexOf(p)];
-          if(lineup&&distance(p,lineup.position)<22&&this.assignSmokeLineup(p,lineup))return `Set up the ${lineup.name} smoke lineup`;
+          if(lineup&&distance(p,lineup.position)<28){
+            candidates.push({id:'t_smoke_lineup',score:1.14+visionDenialBias*.35+coordSkill*.25,execute:()=>this.assignSmokeLineup(p,lineup)?`Set up the ${lineup.name} smoke lineup`:undefined});
+          }
         }
         const advancingToChoke=siteEntries.find(e=>allies.some(a=>!a.bomb&&(distance(a,e)<20||(!!a.goal&&distance(a.goal,e)<8&&distance(a,e)<24))));
         const watchHold=advancingToChoke&&tactical[this.site].holds.find(h=>distance(h,advancingToChoke)<24&&this.map.sightline(h,advancingToChoke)&&!smokeAt(h));
         if(advancingToChoke&&watchHold){
           const midPt=this.map.safePoint({x:advancingToChoke.x+(watchHold.x-advancingToChoke.x)*.58,z:advancingToChoke.z+(watchHold.z-advancingToChoke.z)*.58,level:advancingToChoke.level});
-          if(distance(p,midPt)>=6&&distance(p,midPt)<=27&&(distance(p,midPt)<=19||this.map.sightline(p,midPt,2.6,2.6))&&!smokeAt(midPt)&&this.throwUtility(p,'smoke',midPt)){
-            const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='smoke');
-            if(planItem){planItem.completed=true;planItem.actorId=p.id;}
-            this.radio(p,`Smoking ${this.map.callout(midPt)} crossfire before we take ${this.site} lane!`,true);
-            return `Smoke ${this.site} crossfire before entering the lane`;
+          if(distance(p,midPt)>=6&&distance(p,midPt)<=27&&(distance(p,midPt)<=19||this.map.sightline(p,midPt,2.6,2.6))&&!smokeAt(midPt)){
+            candidates.push({id:'t_crossfire_smoke',score:1.18+visionDenialBias*.35+coordSkill*.2,execute:()=>{
+              if(!this.throwUtility(p,'smoke',midPt))return;
+              const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='smoke');
+              if(planItem){planItem.completed=true;planItem.actorId=p.id;}
+              this.radio(p,`Smoking ${this.map.callout(midPt)} crossfire before we take ${this.site} lane!`,true);
+              return `Smoke ${this.site} crossfire before entering the lane`;
+            }});
           }
         }
       }
     }
-    // Smoke chaining: extend a friendly choke smoke just before it fades when holding spare smoke.
     if(p.smoke>0&&!p.bomb&&p.channel===0&&this.remaining>18&&!this.duelCommitted(p)&&p.retreatUntil<=this.time){
       const fadingChain=p.knownSmokes.find(s=>s.expires-this.time>.8&&s.expires-this.time<=3.8
         &&distance(p,s)>5&&distance(p,s)<19&&!reserved('smoke',s,4.5)
         &&(!p.attacking?distance(s,sites[this.defenseHome(p)])<26:distance(s,sites[this.site])<26));
-      if(fadingChain&&this.throwUtility(p,'smoke',{x:fadingChain.x,z:fadingChain.z,level:fadingChain.level})){
-        this.radio(p,`Re-smoking ${this.map.callout(fadingChain)} before it fades!`);
-        return `Chain smoke on fading ${this.map.callout(fadingChain)} choke`;
+      if(fadingChain){
+        candidates.push({id:'chain_smoke',score:1.05+delayUtilBias*.35+visionDenialBias*.25,execute:()=>{
+          if(!this.throwUtility(p,'smoke',{x:fadingChain.x,z:fadingChain.z,level:fadingChain.level}))return;
+          this.radio(p,`Re-smoking ${this.map.callout(fadingChain)} before it fades!`);
+          return `Chain smoke on fading ${this.map.callout(fadingChain)} choke`;
+        }});
       }
     }
     const offSite=this.fakeSite??((this.tacticArchetype==='default_pick'||this.tacticArchetype==='mid_control'||this.tacticArchetype==='split_a'||this.tacticArchetype==='split_b')&&(this.duty(p)==='lurker')?(this.site==='A'?'B':'A'):undefined);
     const fakeWindow=this.fakeSite?this.attackPlay.fakeWindow:38;
-    const fakeUtilBias=this.tVal(p,'fakeUtility')*.5+this.tVal(p,'fakeExecute')*.5;
     if(p.attacking&&offSite&&this.liveElapsed<fakeWindow+(fakeUtilBias-.5)*8&&(this.duty(p)==='lurker'||(!!this.fakeSite&&p.role==='caller'))&&distance(p,sites[offSite])<28){
       const fakePoint=tactical[offSite].entries[0];
-      // Reserve decoy flash for an actual called fake play so default/split lurkers keep their flashes for real fights.
-      if(p.flash&&!!this.fakeSite&&fakeUtilBias>=.32&&distance(p,fakePoint)<22&&!reserved('flash',fakePoint)&&this.throwUtility(p,'flash',fakePoint)){
-        openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake flash at ${offSite} — hit ${this.site} before rotators recover!`);
-        return `Throw decoy flash toward ${offSite} to sell the fake`;
+      if(p.flash&&!!this.fakeSite&&distance(p,fakePoint)<22&&!reserved('flash',fakePoint)){
+        candidates.push({id:'fake_flash',score:.82+fakeUtilBias*.75,execute:()=>{
+          if(!this.throwUtility(p,'flash',fakePoint))return;
+          openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake flash at ${offSite} — hit ${this.site} before rotators recover!`);
+          return `Throw decoy flash toward ${offSite} to sell the fake`;
+        }});
       }
-      if(p.smoke&&(!!this.fakeSite||fakeUtilBias>.62||this.roundVariant>=this.attackPlay.fakeSmokeAbove)&&distance(p,fakePoint)<22&&!smokeAt(fakePoint)&&this.throwUtility(p,'smoke',fakePoint)){
-        openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake smoke at ${offSite} — exploit rotator pull to ${this.site}!`);
-        return `Smoke ${offSite} choke to draw rotations`;
+      if(p.smoke&&(!!this.fakeSite||this.roundVariant>=this.attackPlay.fakeSmokeAbove||fakeUtilBias>.5)&&distance(p,fakePoint)<22&&!smokeAt(fakePoint)){
+        candidates.push({id:'fake_smoke',score:(this.fakeSite?1.1:.72)+fakeUtilBias*.65,execute:()=>{
+          if(!this.throwUtility(p,'smoke',fakePoint))return;
+          openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake smoke at ${offSite} — exploit rotator pull to ${this.site}!`);
+          return `Smoke ${offSite} choke to draw rotations`;
+        }});
       }
       if(p.ammo>10&&!p.reload&&p.equipped===p.weapon&&p.weaponReady===0&&this.time>=p.nextShot&&this.time-p.lastShot>1.8&&distance(p,fakePoint)<24&&this.map.sightline(p,fakePoint)){
-        p.aimFocus={point:{...fakePoint},source:'contact',until:this.time+.6,from:{x:p.x,z:p.z}};
-        this.turn(p,heading(p,fakePoint));
-        if(Math.abs(angle(heading(p,fakePoint)-p.yaw))<.35&&this.manualAimPoint(p,`decoy:${p.id}`,fakePoint,this.map.terrain.groundHeight(fakePoint)+1.3,false,4)){
-          const decoyTarget={id:`decoy:${p.id}`,team:other(p.team),x:fakePoint.x,z:fakePoint.z,yaw:0,hp:100,blinded:0,lastShot:-100,channel:0,flashedBy:undefined,crouch:false,jumpY:this.map.terrain.groundHeight(fakePoint),speed:0} as Actor;
-          this.fire(p,decoyTarget);
-          openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake pressure at ${offSite} — strike ${this.site}!`);
-          this.radio(p,`Making noise at ${offSite} to pull their rotators!`);
-          return `Fire decoy bursts toward ${offSite}`;
-        }
+        candidates.push({id:'fake_decoy_shot',score:(this.fakeSite?.95:.65)+fakeUtilBias*.5,execute:()=>{
+          p.aimFocus={point:{...fakePoint},source:'contact',until:this.time+.6,from:{x:p.x,z:p.z}};
+          this.turn(p,heading(p,fakePoint));
+          if(Math.abs(angle(heading(p,fakePoint)-p.yaw))<.35&&this.manualAimPoint(p,`decoy:${p.id}`,fakePoint,this.map.terrain.groundHeight(fakePoint)+1.3,false,4)){
+            const decoyTarget={id:`decoy:${p.id}`,team:other(p.team),x:fakePoint.x,z:fakePoint.z,yaw:0,hp:100,blinded:0,lastShot:-100,channel:0,flashedBy:undefined,crouch:false,jumpY:this.map.terrain.groundHeight(fakePoint),speed:0} as Actor;
+            this.fire(p,decoyTarget);
+            openRotationExploitWindow(this.timing[p.team],this.map,this.site,'fake',this.time,`Fake pressure at ${offSite} — strike ${this.site}!`);
+            this.radio(p,`Making noise at ${offSite} to pull their rotators!`);
+            return `Fire decoy bursts toward ${offSite}`;
+          }
+          return;
+        }});
       }
     }
     const siteEntries=tactical[this.site].entries;
-    const entry=allies.find(a=>a!==p&&!a.bomb&&this.duty(a)==='entry'&&distance(p,a)<18&&(distance(a,sites[this.site])<22||siteEntries.some(e=>distance(a,e)<18)))
-      ??(p.attacking&&!p.bomb&&this.liveElapsed<48?allies.find(a=>a!==p&&!a.bomb&&distance(p,a)<16&&siteEntries.some(e=>distance(a,e)<16)):undefined);
+    const entry=allies.find(a=>a!==p&&!a.bomb&&this.duty(a)==='entry'&&(distance(a,sites[this.site])<24||siteEntries.some(e=>distance(a,e)<20)))
+      ??(p.attacking&&!p.bomb&&this.liveElapsed<48?allies.find(a=>a!==p&&!a.bomb&&siteEntries.some(e=>distance(a,e)<18)):undefined);
     const support=allies.filter(a=>a!==entry&&!a.bomb&&(a.flash>0||a.incendiary>0||a.he>0)).sort((a,b)=>Number(this.duty(b)==='support')-Number(this.duty(a)==='support')||Number(b.role==='caller')-Number(a.role==='caller')||a.slot-b.slot)[0];
     const entryAdvancing=entry&&(entry.speed>.35||!!entry.goal&&(distance(entry.goal,sites[this.site])+1<distance(entry,sites[this.site])||siteEntries.some(e=>distance(entry.goal!,e)<10))
       ||!!known&&known.age<2&&distance(known,entry)<20||execute.mode==='execute'&&execute.executePhase==='breach'&&liveOrderActive(execute,this.time));
-    if(p.attacking&&!p.bomb&&entry&&entryAdvancing&&(p===support||this.duty(p)==='support'||p.flash>0||p.incendiary>0||p.he>0)&&this.skill(p,'coordination',p.skills.teamwork)>.25){
+    if(p.attacking&&!p.bomb&&entry&&entryAdvancing&&(p===support||this.duty(p)==='support'||p.flash>0||p.incendiary>0||p.he>0)){
       const nearChoke=siteEntries.slice().sort((a,b)=>distance(entry,a)-distance(entry,b))[0]??sites[this.site];
       const hold=tactical[this.site].holds.filter(h=>distance(p,h)<28&&(!reserved('incendiary',h))).sort((a,b)=>distance(nearChoke,a)-distance(nearChoke,b)||distance(entry,a)-distance(entry,b))[0];
-      if(hold&&p.incendiary&&!fireAt(hold)&&!smokeAt(hold)&&distance(entry,nearChoke)<18&&this.skill(p,'decisionMaking',p.skills.gameSense)>.42&&this.throwUtility(p,'incendiary',hold)){
-        const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='incendiary');
-        if(planItem){planItem.completed=true;planItem.actorId=p.id;}
-        return 'Clear a common anchor hold with fire; enemy presence unconfirmed';
+      if(hold&&p.incendiary&&!fireAt(hold)&&!smokeAt(hold)&&distance(entry,nearChoke)<18){
+        candidates.push({id:'entry_clear_molly',score:.82+decisionSkill*.45+coordSkill*.35+displaceUtilBias*.3,execute:()=>{
+          if(!this.throwUtility(p,'incendiary',hold))return;
+          const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='incendiary');
+          if(planItem){planItem.completed=true;planItem.actorId=p.id;}
+          return 'Clear a common anchor hold with fire; enemy presence unconfirmed';
+        }});
       }
-      const heHoldEvidence=!!hold&&!!known&&known.age<1.6&&known.radius<3.5
-        &&(known.source==='sight'||known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=2.5))
-        &&distance(known,hold)<5.5&&distance(p,hold)<20;
-      if(hold&&p.he&&p.retreatUntil<=this.time&&heHoldEvidence&&this.liveElapsed>=10&&!reserved('he',hold)&&distance(entry,nearChoke)<16&&this.map.sightline(hold,nearChoke)&&this.throwUtility(p,'he',hold)){
-        const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='he');
-        if(planItem){planItem.completed=true;planItem.actorId=p.id;}
-        return 'HE a contested lane angle before swinging';
+      const heHoldEvidence=!!hold&&!!known&&known.age<2.2&&known.radius<4.5
+        &&(known.source==='sight'||known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=2.8))
+        &&distance(known,hold)<6.5&&distance(p,hold)<=24.5;
+      if(hold&&p.he&&p.retreatUntil<=this.time&&heHoldEvidence&&this.liveElapsed>=8&&!reserved('he',hold)&&distance(entry,nearChoke)<18&&this.map.sightline(hold,nearChoke)){
+        candidates.push({id:'entry_lane_he',score:1.22+damageUtilBias*.45+coordSkill*.25,execute:()=>{
+          if(!this.throwUtility(p,'he',hold))return;
+          const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='he');
+          if(planItem){planItem.completed=true;planItem.actorId=p.id;}
+          return 'HE a contested lane angle before swinging';
+        }});
       }
       const entryThreat=this.siteFlashThreats(p,this.site,entry)[0];
       const recentTeamEntryFlash=this.utilityLog.some(e=>e.team===p.team&&e.round===this.round&&e.intent.grenade==='flash'&&this.time-e.at<3.2);
-      const threatUnclearOrLive=!!entryThreat&&(sampleInfluenceUncertainty(this.influenceGrid(p.team),entryThreat,this.time)>=.48
-        ||liveIntelBeliefs(p.intel,this.time).some(b=>b.age<3&&distance(b,entryThreat)<7));
+      const liveEntryIntel=!!entryThreat&&liveIntelBeliefs(p.intel,this.time).some(b=>b.age<3.5&&b.certainty>=.4&&distance(b,entryThreat)<8);
+      const habitEntryIntel=!!entryThreat&&p.patterns.some(h=>distance(h,entryThreat)<7&&h.rounds.some(r=>r<this.round&&r>=this.round-5));
+      const threatUnclearOrLive=!!entryThreat&&(liveEntryIntel||habitEntryIntel||sampleInfluenceUncertainty(this.influenceGrid(p.team),entryThreat,this.time)>=.48);
       const entryPushingChoke=(distance(entry,nearChoke)>=2.5&&distance(entry,nearChoke)<15)||(!!known&&known.age<2.5&&distance(known,sites[this.site])<22);
-      if(p.flash&&p.retreatUntil<=this.time&&!recentTeamEntryFlash&&p===this.supportFlasher(entry,allies)&&entryThreat&&threatUnclearOrLive&&entryPushingChoke
-        &&distance(p,entryThreat)>=8.5&&distance(p,entryThreat)<=31&&!reserved('flash',entryThreat,6)&&this.throwUtility(p,'flash',entryThreat,undefined,undefined,entry)){
-        const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='flash');
-        if(planItem){planItem.completed=true;planItem.actorId=p.id;}
-        return 'Pop-flash the known entry angles for the advancing entry';
+      if(p.flash&&p.retreatUntil<=this.time&&!recentTeamEntryFlash&&entryThreat&&p===this.supportFlasher(entry,allies,entryThreat)&&threatUnclearOrLive&&entryPushingChoke
+        &&distance(p,entryThreat)>=8.5&&distance(p,entryThreat)<=31&&!reserved('flash',entryThreat,6)){
+        const intelEvidenceBonus=liveEntryIntel?.45:habitEntryIntel?.16:-.45;
+        candidates.push({id:'entry_pop_flash',score:.92+intelEvidenceBonus+popFlashBias*.38+coordSkill*.30,execute:()=>{
+          if(!this.throwUtility(p,'flash',entryThreat,undefined,undefined,entry))return;
+          const planItem=execute.utilityPlan?.find(u=>!u.completed&&u.kind==='flash');
+          if(planItem){planItem.completed=true;planItem.actorId=p.id;}
+          return 'Pop-flash the known entry angles for the advancing entry';
+        }});
       }
     }
-    const reconFlash=():string|undefined=>{
-      const selfFlashBias=this.tVal(p,'selfFlash');
-      const clutchUtilBias=allies.length===1?this.tVal(p,'clutchUtility'):.5;
-      // Never recon-flash during opening rollout (<12s), while rotating across the map, or on CTs' own empty site.
-      if(p.flash<=0||p.target||p.bomb||this.liveElapsed<12||p.retreatUntil>this.time||execute.mode==='rotate'||(p.attacking&&this.remaining<=28)||(entry&&!entryAdvancing)
-        ||(!p.attacking&&p.decision!=='probe'&&execute.mode!=='probe'&&!p.territoryTask)
-        ||(p.decision!=='probe'&&!(this.duty(p)==='lurker'&&!entry)&&!(p.attacking&&!entry&&p.flash>=2)&&!(selfFlashBias>.68&&clutchUtilBias>.52)))return;
-      const inferred=this.inferRemainingOpponentLocations(p,allies).map(c=>({key:`inferred:${c.area}`,point:c.point,bonus:c.likelihood*.25}));
-      const candidates=[...liveAssaultApproaches(this.site,p,this.map).map(c=>({...c,bonus:0})),{key:'mid:control',point:tactical.mid.control,bonus:0},...inferred];
-      // A recon flash is for space this player is about to take, and only where someone could plausibly be:
-      // an inferred remaining-opponent spot, a remembered danger spot or a common hold (map knowledge and own
-      // sightings only). Flashes thrown into empty lanes nobody walks into blinded nobody and left the team
-      // without flashes for the execute or the retake (2026-11-20 audit: 8 of 68 achieved anything).
-      const route=[...p.path.slice(0,8),...(p.goal?[p.goal]:[])];
-      const dangerSpots=knownFpsDangerSpots(p.patterns,this.round,this.map.intelArea);
-      const holds=[...tactical.A.holds,...tactical.B.holds];
-      const plausible=(c:{point:FpsPoint;bonus:number})=>c.bonus>=.075||dangerSpots.some(s=>distance(s,c.point)<6)||holds.some(h=>distance(h,c.point)<5);
-      const stale=candidates
-        .filter(c=>distance(p,c.point)>8&&distance(p,c.point)<20&&!allies.some(a=>distance(a,c.point)<6)
-          &&route.some(w=>distance(w,c.point)<7)&&plausible(c))
-        .map(c=>({c,u:sampleInfluenceUncertainty(this.influenceGrid(p.team),c.point,this.time)+c.bonus}))
-        .filter(item=>item.u>=.78)
-        .sort((a,b)=>b.u-a.u)[0];
-      if(!stale||reserved('flash',stale.c.point,7))return;
-      const burst={x:stale.c.point.x,z:stale.c.point.z};
-      const pop=this.flashPopSpot(p,burst,p);
-      if(!pop||!this.flashThrowAvailable(p,pop))return;
-      // No teammate (the thrower excepted: they throw it) may be facing the pop in sight of it.
-      const popEye={x:pop.x,y:this.map.terrain.groundHeight(pop)+1.6,z:pop.z};
-      const exposed=allies.some(a=>a!==p&&distance(a,pop)<LIVE_UTILITY_RULES.flashRadius&&Math.cos(angle(heading(a,pop)-a.yaw))>0
-        &&liveGrenadeSightline(popEye,{x:a.x,y:(a.crouch?1.08:1.6)+a.jumpY,z:a.z},this.map));
-      if(!exposed&&this.throwUtility(p,'flash',pop,undefined,undefined,false)){
-        this.radio(p,`Pop-flashing ${this.map.callout(burst)} before I take it — nobody cleared it recently.`);
-        return 'Throw a recon flash into stale uncleared space';
-      }
-      return;
-    };
-    // Choke smoke-clearing HE (works even when the smoke hides enemy intel so `known` is stale/empty):
-    // if an active smoke blocks our attack choke and a ready teammate is lined up to swing the gap, blow it open.
-    if(p.attacking&&p.he&&p.retreatUntil<=this.time&&this.remaining>18&&this.tVal(p,'smokeClearing')>=.32){
+    // Choke smoke-clearing HE.
+    if(p.attacking&&p.he&&p.retreatUntil<=this.time&&this.remaining>18){
       const chokeSmoke=p.knownSmokes.find(s=>s.expires>this.time+4&&distance(p,s)>=4&&distance(p,s)<21
         &&siteEntries.some(e=>distance(s,e)<s.radius+2));
       const readySwinger=chokeSmoke&&allies.some(a=>a!==p&&a.ammo>0&&a.reload<=0&&a.blinded<.2&&a.weaponReady<=0&&a.equipped===a.weapon
-        &&distance(a,chokeSmoke)<15&&Math.cos(angle(heading(a,chokeSmoke)-a.yaw))>.35&&this.map.sightline(a,chokeSmoke));
-      if(chokeSmoke&&readySwinger&&!reserved('he',chokeSmoke)&&this.throwUtility(p,'he',{x:chokeSmoke.x,z:chokeSmoke.z})){
-        this.radio(p,`Nading the ${this.map.callout(chokeSmoke)} choke smoke — swing through the gap!`);
-        return 'Clear choke smoke with HE for a coordinated entry';
+        &&distance(a,chokeSmoke)<18&&Math.cos(angle(heading(a,chokeSmoke)-a.yaw))>.30&&this.map.sightline(a,chokeSmoke));
+      if(chokeSmoke&&readySwinger&&!reserved('he',chokeSmoke)){
+        candidates.push({id:'choke_smoke_he',score:.92+smokeClearBias*.75,execute:()=>{
+          if(!this.throwUtility(p,'he',{x:chokeSmoke.x,z:chokeSmoke.z}))return;
+          this.radio(p,`Nading the ${this.map.callout(chokeSmoke)} choke smoke — swing through the gap!`);
+          return 'Clear choke smoke with HE for a coordinated entry';
+        }});
       }
     }
-    if(!known||known.age>3||known.certainty<.48){
-      if(p.attacking&&!this.diagnostics.staticRoles&&this.tVal(p,'opponentAdaptation')>.38){
-        const dangerSpot=knownFpsDangerSpots(p.patterns,this.round,this.map.intelArea)
-          .find(s=>(s.lethal||s.danger>=2)&&distance(p,s)>6&&distance(p,s)<22&&!allies.some(a=>distance(a,s)<5.5));
-        if(dangerSpot){
-          const spotPt={x:dangerSpot.x,z:dangerSpot.z};
-          // Pre-clear habitual holds with area-denial fire only; reserve HEs for live cues (0/7 blind pre-HEs).
-          if(p.incendiary>0&&!fireAt(spotPt)&&!smokeAt(spotPt)&&this.throwUtility(p,'incendiary',spotPt)){
-            if(p.behavior)observeFpsBehavior(p.behavior,'opponentAdjustment',true);
-            this.radio(p,`Pre-mollying ${this.map.callout(spotPt)} — they held that angle in previous rounds!`);
-            return `Pre-clear observed danger spot at ${dangerSpot.area} with incendiary`;
+    // Space-taking & recon pop-flash candidate: continuously values popping a wide flash into stale/contested space ahead.
+    if(p.flash>0&&!p.target&&!p.bomb&&this.liveElapsed>=8&&p.retreatUntil<=this.time&&execute.mode!=='rotate'&&!(entry&&!entryAdvancing)){
+      const inferred=this.inferRemainingOpponentLocations(p,allies).map(c=>({key:`inferred:${c.lane}`,point:c.point,bonus:c.confidence*.31+c.likelihood*.3}));
+      const siteFocus:'A'|'B'=p.attacking?this.site:this.defenseHome(p);
+      const rCands=[
+        ...liveAssaultApproaches(siteFocus,p,this.map).map(c=>({...c,bonus:0})),
+        ...tactical[siteFocus].holds.map((h,i)=>({key:`hold:${siteFocus}:${i}`,point:h,bonus:.10})),
+        {key:'mid:control',point:tactical.mid.control,bonus:.05},
+        ...inferred,
+      ];
+      const route=[...p.path.slice(0,10),...(p.goal?[p.goal]:[])];
+      const holds=[...tactical.A.holds,...tactical.B.holds];
+      const plausible=(c:{point:FpsPoint;bonus:number})=>c.bonus>=.075||dangerSpots.some(s=>distance(s,c.point)<6.5)||holds.some(h=>distance(h,c.point)<5.5);
+      const stale=rCands
+        .filter(c=>distance(p,c.point)>7.5&&distance(p,c.point)<27&&!allies.some(a=>distance(a,c.point)<6)
+          &&route.some(w=>distance(w,c.point)<10)&&plausible(c))
+        .map(c=>({c,u:sampleInfluenceUncertainty(grid,c.point,this.time)+c.bonus}))
+        .filter(item=>item.u>=.62)
+        .sort((a,b)=>b.u-a.u)[0];
+      if(stale&&!reserved('flash',stale.c.point,7)){
+        const burst={x:stale.c.point.x,z:stale.c.point.z};
+        const pop=this.flashPopSpot(p,burst,p);
+        if(pop&&this.flashThrowAvailable(p,pop)&&!this.flashAlliesExposed(p,allies,pop)){
+          const clutchUtilBias=allies.length===1?this.tVal(p,'clutchUtility'):.5;
+          const hasObservedDanger=(stale.c.key.startsWith('inferred:')&&stale.c.bonus>=.12)||dangerSpots.some(s=>distance(s,stale.c.point)<6.5);
+          if(hasObservedDanger){
+            const shortRangeBoost=liveWeaponRangeFit(p.weapon,distance(p,burst))<.62?.24:0;
+            const roleFit=(p.decision==='probe'?.28:0)+(this.duty(p)==='lurker'&&!entry?.22:0)+(p.attacking&&!entry&&p.flash>=2?.18:0)+(!p.attacking&&!p.territoryTask&&p.decision!=='probe'?-.35:0);
+            const score=.46+stale.u*.34+.28+shortRangeBoost+selfFlashBias*.34+popFlashBias*.22+clutchUtilBias*.18+roleFit;
+            candidates.push({id:'recon_flash',score,execute:()=>{
+              if(!this.throwUtility(p,'flash',pop,undefined,undefined,false))return;
+              this.radio(p,`Pop-flashing ${this.map.callout(burst)} before taking space!`);
+              return 'Throw a space-taking pop-flash into uncleared angle';
+            }});
           }
         }
       }
-      return reconFlash();
     }
-    // Escape / counter-flash when retreating under direct fire from a freshly SEEN close pursuer.
-    // Never blind-flash on unseen near-misses or into teammates' faces (2026-11-22: Spillway 2/11 retreat flashes).
-    if(p.flash&&p.retreatUntil>this.time&&this.time-p.damageAt<1.8&&distance(p,known)<13&&known.age<1.0&&known.certainty>=.65
-      &&known.source==='sight'){
-      // The chaser looks toward the retreating player: pop between them, in the chaser's view.
+    if(!known||known.age>3||known.certainty<.48){
+      if(p.attacking&&!this.diagnostics.staticRoles){
+        const dangerSpot=dangerSpots
+          .find(s=>(s.lethal||s.danger>=2)&&distance(p,s)>6&&distance(p,s)<22&&!allies.some(a=>distance(a,s)<5.5));
+        if(dangerSpot){
+          const spotPt={x:dangerSpot.x,z:dangerSpot.z};
+          if(p.incendiary>0&&!fireAt(spotPt)&&!smokeAt(spotPt)){
+            candidates.push({id:'danger_pre_molly',score:.75+oppAdapt*.65+displaceUtilBias*.25,execute:()=>{
+              if(!this.throwUtility(p,'incendiary',spotPt))return;
+              if(p.behavior)observeFpsBehavior(p.behavior,'opponentAdjustment',true);
+              this.radio(p,`Pre-mollying ${this.map.callout(spotPt)} — they held that angle in previous rounds!`);
+              return `Pre-clear observed danger spot at ${dangerSpot.area} with incendiary`;
+            }});
+          }
+        }
+      }
+      // Even before personal intel refreshes, a teammate actively firing has lawful target coordinates to support with HE/molly.
+      const activeFightMate=allies.find(a=>a!==p&&!a.bomb&&(!!a.target||!!a.peek)&&!!(a.aimPoint??a.contact));
+      if(activeFightMate&&!p.target&&!p.bomb&&(p.he>0||p.incendiary>0)){
+        const fPt=(activeFightMate.aimPoint??activeFightMate.contact)!;
+        if(distance(p,fPt)>=5.5&&distance(p,fPt)<=30.0&&(p.retreatUntil<=this.time||distance(p,fPt)>=10)){
+          const spHe=this.findUtilityCornerSplash(p,fPt,4.2);
+          if(p.he>0&&heAllySafe(spHe)&&!reserved('he',spHe)){
+            candidates.push({id:'early_support_fight_he',score:1.68+damageUtilBias*.42+coordSkill*.22,execute:()=>{
+              if(!this.throwUtility(p,'he',spHe))return;
+              this.radio(p,`Nading ${activeFightMate.name}'s fight at ${this.map.callout(spHe)}!`);
+              return 'Support teammate firefight with corner-splash HE';
+            }});
+          }
+          const spFire=this.findUtilityCornerSplash(p,fPt,3.4);
+          if(p.incendiary>0&&!fireAt(spFire)&&!smokeAt(spFire)&&!allies.some(a=>distance(a,spFire)<4.5)&&!reserved('incendiary',spFire)){
+            candidates.push({id:'early_support_fight_molly',score:1.48+displaceUtilBias*.40+coordSkill*.20,execute:()=>{
+              if(!this.throwUtility(p,'incendiary',spFire))return;
+              this.radio(p,`Mollying ${activeFightMate.name}'s fight at ${this.map.callout(spFire)}!`);
+              return 'Flush enemy in teammate firefight with incendiary';
+            }});
+          }
+        }
+      }
+      return selectBestUtilityCandidate(candidates,keepWeaponScore);
+    }
+
+    // Intel-driven mid-round candidates (known is fresh and confident).
+    if(p.flash&&p.retreatUntil>this.time&&this.time-p.damageAt<1.8&&distance(p,known)<15&&known.age<1.0&&known.certainty>=.65&&known.source==='sight'){
       const escapeBurst=this.flashPopSpot(p,known,p);
-      const escapeExposed=escapeBurst&&allies.some(a=>a!==p&&distance(a,escapeBurst)<LIVE_UTILITY_RULES.flashRadius
-        &&Math.cos(angle(heading(a,escapeBurst)-a.yaw))>0
-        &&liveGrenadeSightline({x:escapeBurst.x,y:this.map.terrain.groundHeight(escapeBurst)+1.6,z:escapeBurst.z},{x:a.x,y:(a.crouch?1.08:1.6)+a.jumpY,z:a.z},this.map));
-      if(escapeBurst&&!escapeExposed&&this.throwUtility(p,'flash',escapeBurst,undefined,undefined,false)){
-        this.radio(p,'Flashing off my retreat — resetting angle!');
-        return 'Escape flash while disengaging from pressure';
+      if(escapeBurst&&!this.flashAlliesExposed(p,allies,escapeBurst)){
+        candidates.push({id:'escape_flash',score:1.65+selfFlashBias*.35,execute:()=>{
+          if(!this.throwUtility(p,'flash',escapeBurst,undefined,undefined,false))return;
+          this.radio(p,'Flashing off my retreat — resetting angle!');
+          return 'Escape flash while disengaging from pressure';
+        }});
       }
     }
     const area=liveIntelArea(known,this.map.intelArea);
     if(area==='Mid'){
       const lineup=this.roundSmokes.find(l=>l.attacking===p.attacking&&l.site==='Mid');
-      if(lineup&&this.duty(p)!=='anchor'&&!p.bomb&&p.smoke>0&&distance(p,lineup.position)<14
-        &&this.skill(p,'informationReading',p.skills.gameSense)>.4&&this.assignSmokeLineup(p,lineup))return `Deny the reported Mid angle with ${lineup.name}`;
+      if(lineup&&this.duty(p)!=='anchor'&&!p.bomb&&p.smoke>0&&distance(p,lineup.position)<14){
+        candidates.push({id:'mid_smoke_lineup',score:.85+infoSkill*.55+visionDenialBias*.25,execute:()=>this.assignSmokeLineup(p,lineup)?`Deny the reported Mid angle with ${lineup.name}`:undefined});
+      }
     }
     const threat=assessLiveWeaponThreat(known.weaponHint,distance(p,known));
     if(known.age<2.8&&known.certainty>=.5&&threat.avoidDryPeek){
       if((known.weaponHint==='sniper'||known.weaponHint==='heavy')&&p.smoke>0&&!p.bomb){
         const lineup=this.roundSmokes.find(l=>l.attacking===p.attacking&&(l.site===area||(area==='Mid'&&l.phase==='control'))&&!this.smokeLineupCovered(p.team,l)&&!reserved('smoke',l.target));
-        if(lineup&&distance(p,lineup.position)<16&&this.assignSmokeLineup(p,lineup)){
-          this.radio(p,`Smoking off the ${known.weaponHint==='sniper'?'AWP':'Negev'} angle at ${this.map.callout(known)}!`);
-          return `Smoke lineup to shut down reported ${known.weaponHint} sightline`;
+        if(lineup&&distance(p,lineup.position)<16){
+          candidates.push({id:'counter_weapon_lineup',score:1.38+counterUtilBias*.35+visionDenialBias*.2,execute:()=>{
+            if(!this.assignSmokeLineup(p,lineup))return;
+            this.radio(p,`Smoking off the ${known.weaponHint==='sniper'?'AWP':'Negev'} angle at ${this.map.callout(known)}!`);
+            return `Smoke lineup to shut down reported ${known.weaponHint} sightline`;
+          }});
         }
         const blockSpot=this.map.safePoint({x:p.x+(known.x-p.x)*.55,z:p.z+(known.z-p.z)*.55,level:p.level});
-        if(p.retreatUntil<=this.time&&distance(p,known)>12&&distance(p,blockSpot)<19&&!smokeAt(blockSpot)&&!reserved('smoke',blockSpot)&&this.throwUtility(p,'smoke',blockSpot)){
-          this.radio(p,`Throwing smoke to cut off the ${known.weaponHint==='sniper'?'sniper':'heavy'} at ${this.map.callout(known)}!`);
-          return `Throw smoke to deny ${known.weaponHint} sightline`;
+        if(p.retreatUntil<=this.time&&distance(p,known)>12&&distance(p,blockSpot)<19&&!smokeAt(blockSpot)&&!reserved('smoke',blockSpot)){
+          candidates.push({id:'counter_weapon_smoke',score:1.32+counterUtilBias*.35+visionDenialBias*.2,execute:()=>{
+            if(!this.throwUtility(p,'smoke',blockSpot))return;
+            this.radio(p,`Throwing smoke to cut off the ${known.weaponHint==='sniper'?'sniper':'heavy'} at ${this.map.callout(known)}!`);
+            return `Throw smoke to deny ${known.weaponHint} sightline`;
+          }});
         }
       }
       if(known.weaponHint==='shotgun'&&distance(p,known)<13){
-        if(p.incendiary>0&&!fireAt(known)&&!smokeAt(known)&&this.throwUtility(p,'incendiary',known)){
-          this.radio(p,`Mollying the shotgun corner at ${this.map.callout(known)}!`);
-          return 'Flush reported shotgun corner with incendiary';
+        if(p.incendiary>0&&!fireAt(known)&&!smokeAt(known)){
+          candidates.push({id:'counter_shotgun_molly',score:1.45+displaceUtilBias*.35,execute:()=>{
+            if(!this.throwUtility(p,'incendiary',known))return;
+            this.radio(p,`Mollying the shotgun corner at ${this.map.callout(known)}!`);
+            return 'Flush reported shotgun corner with incendiary';
+          }});
         }
-        if(p.he>0&&p.retreatUntil<=this.time&&known.age<1.5&&distance(p,known)>=5&&!reserved('he',known)&&this.throwUtility(p,'he',known))return 'Punish reported close-range shotgun hold with HE';
+        if(p.he>0&&p.retreatUntil<=this.time&&known.age<1.5&&distance(p,known)>=5&&!reserved('he',known)){
+          candidates.push({id:'counter_shotgun_he',score:1.4+damageUtilBias*.4,execute:()=>this.throwUtility(p,'he',known)?'Punish reported close-range shotgun hold with HE':undefined});
+        }
       }
-      if(p.flash>0&&p.retreatUntil<=this.time&&distance(p,known)<22&&!reserved('flash',known)){
-        const exposure=allies.filter(a=>a!==p&&distance(a,known)<12&&this.map.sightline(a,known)&&Math.cos(angle(heading(a,known)-a.yaw))>.25).length;
-        if(exposure===0&&this.throwUtility(p,'flash',known)){
-          this.radio(p,`Flashing the ${known.weaponHint} angle at ${this.map.callout(known)} — don't dry peek!`);
-          return `Flash reported ${known.weaponHint} threat before peeking`;
+      if(p.flash>0&&p.retreatUntil<=this.time&&distance(p,known)<28&&!reserved('flash',known)){
+        if(!this.flashAlliesExposed(p,allies,known)){
+          candidates.push({id:'counter_weapon_flash',score:1.25+counterUtilBias*.3+popFlashBias*.3,execute:()=>{
+            if(!this.throwUtility(p,'flash',known))return;
+            this.radio(p,`Flashing the ${known.weaponHint} angle at ${this.map.callout(known)} — don't dry peek!`);
+            return `Flash reported ${known.weaponHint} threat before peeking`;
+          }});
         }
       }
     }
     const evidence=assessLiveIntel(p.intel,this.time,this.map.intelArea)[area];
     const gate=area==='Mid'?tactical.mid.control:tactical[area].entries[p.slot%2];
-    const totalUtility=p.flash+p.smoke+p.incendiary+p.he;
-    const utilConserve=this.tVal(p,'utilityConservation');
-    const conserveLate=this.remaining<(32+utilConserve*16)&&totalUtility===1&&this.knownEnemyCount(p.team)>=3&&known.source==='footstep'&&evidence.identified===0&&!evidence.corroborated;
-    const smokeClearBias=this.tVal(p,'smokeClearing'),damageUtilBias=this.tVal(p,'damageUtility');
-    const displaceUtilBias=this.tVal(p,'displacementUtility'),delayUtilBias=this.tVal(p,'delayUtility');
-    const visionDenialBias=this.tVal(p,'visionDenial'),counterUtilBias=this.tVal(p,'counterUtility');
-    const smokeExtinguishBias=this.tVal(p,'smokeExtinguish');
-    // Counter-utility: extinguish active enemy fire blocking an advancing lane or bomb when holding smoke.
-    if(!conserveLate&&p.smoke>0&&smokeExtinguishBias>.48&&!p.bomb&&this.fires.length){
+    const conservePenalty=this.remaining<(32+utilConserve*16)&&totalUtility===1&&this.knownEnemyCount(p.team)>=3&&known.source==='footstep'&&evidence.identified===0&&!evidence.corroborated?.55:0;
+    if(p.smoke>0&&!p.bomb&&this.fires.length){
       const blockingFire=this.fires.find(f=>f.team!==p.team&&f.expires>this.time+2&&distance(p,f)<20&&distance(p,f)>4&&!reserved('smoke',f,4));
-      if(blockingFire&&this.throwUtility(p,'smoke',{x:blockingFire.x,z:blockingFire.z,level:blockingFire.level})){
-        this.radio(p,`Smoking out their molly at ${this.map.callout(blockingFire)}!`);
-        return 'Extinguish enemy incendiary with counter-smoke';
+      if(blockingFire){
+        candidates.push({id:'extinguish_fire',score:.72+smokeExtinguishBias*.85-conservePenalty,execute:()=>{
+          if(!this.throwUtility(p,'smoke',{x:blockingFire.x,z:blockingFire.z,level:blockingFire.level}))return;
+          this.radio(p,`Smoking out their molly at ${this.map.callout(blockingFire)}!`);
+          return 'Extinguish enemy incendiary with counter-smoke';
+        }});
       }
     }
-    // Closed-loop utility outcome discipline: if recent team HEs repeatedly missed, require direct sight/lit evidence.
     const recentTeamHes=this.utilityLog.filter(e=>e.team===p.team&&e.intent.grenade==='he'&&e.outcome).slice(-4);
     const heColdStreak=recentTeamHes.length>=3&&recentTeamHes.every(e=>!e.outcome!.achieved);
-    // 0. Smoke-clearing HE: clear an active smoke blocking a recent contact or the active attack choke when a ready teammate can swing the gap.
-    if(p.he&&p.retreatUntil<=this.time&&smokeClearBias>=.32){
+    if(p.he&&p.retreatUntil<=this.time){
       const smokeToClear=p.knownSmokes.find(s=>{
         if(s.expires<=this.time+4||distance(p,s)<4||distance(p,s)>=22)return false;
         const blocksContact=known.age<6.0&&known.certainty>=.35&&distance(s,known)<10
@@ -4714,132 +5523,168 @@ export class FpsLiveSimulation {
       const readyPeek=smokeToClear&&allies.some(a=>a!==p&&a.ammo>0&&a.reload<=0&&a.blinded<.2&&a.weaponReady<=0&&a.equipped===a.weapon
         &&distance(a,smokeToClear)<16&&(a.target||a.decision==='pressure'||(p.attacking&&distance(smokeToClear,gate)<5.5))
         &&Math.cos(angle(heading(a,smokeToClear)-a.yaw))>.35&&this.map.sightline(a,smokeToClear));
-      if(smokeToClear&&readyPeek&&!reserved('he',smokeToClear)&&this.throwUtility(p,'he',{x:smokeToClear.x,z:smokeToClear.z})){
-        this.radio(p,`Nading the ${this.map.callout(smokeToClear)} smoke — swing through the gap!`);
-        return 'Clear smoke with HE for a coordinated peek';
+      if(smokeToClear&&readyPeek&&!reserved('he',smokeToClear)){
+        candidates.push({id:'smoke_clear_he',score:.9+smokeClearBias*.75,execute:()=>{
+          if(!this.throwUtility(p,'he',{x:smokeToClear.x,z:smokeToClear.z}))return;
+          this.radio(p,`Nading the ${this.map.callout(smokeToClear)} smoke — swing through the gap!`);
+          return 'Clear smoke with HE for a coordinated peek';
+        }});
       }
     }
-    // Reserve damaging HEs for high-value lawful cues: finishing a lit enemy behind cover, combining with active fire,
-    // punishing a stationary/cover-tucked contact <= 18m, or stacking a corroborated choke rush.
-    const litTarget=!!known.lit&&known.age<2.4&&known.radius<4.0&&distance(p,known)>=5&&distance(p,known)<=18;
-    if(p.he&&p.retreatUntil<=this.time&&distance(p,known)>=5&&distance(p,known)<=18&&(litTarget||(known.age<1.65&&known.certainty>=.55-(damageUtilBias-.5)*.08&&known.radius<3.3))){
+    const litTarget=!!known.lit&&known.age<2.8&&known.radius<5.5&&distance(p,known)>=5&&distance(p,known)<=30;
+    const concealedKnown=!this.map.sightline(p,known)||p.knownSmokes.some(s=>s.expires>this.time+1&&liveSmokeOccludes(p,known,(p.crouch?1.08:1.6)+p.jumpY,this.map.terrain.groundHeight(known)+1.3,s,this.time));
+    if(p.he&&(p.retreatUntil<=this.time||(concealedKnown&&distance(p,known)>=10))&&distance(p,known)>=5&&distance(p,known)<=30&&(litTarget||(known.age<2.8&&known.certainty>=.38-(damageUtilBias-.5)*.08&&known.radius<5.8))){
       const nearFire=this.fires.find(f=>f.expires>this.time+1&&distance(f,known)<5.5&&(f.team===p.team||this.observablePoint(p,f)));
       if(nearFire&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5))){
         const d=distance(p,nearFire)||1,flush={x:nearFire.x+(nearFire.x-p.x)/d*1.8,z:nearFire.z+(nearFire.z-p.z)/d*1.8};
-        if(!reserved('he',flush)&&this.throwUtility(p,'he',flush))return 'Combine HE behind active fire to punish retreat';
+        if(!reserved('he',flush)){
+          candidates.push({id:'fire_combo_he',score:1.52+damageUtilBias*.4,execute:()=>this.throwUtility(p,'he',flush)?'Combine HE behind active fire to punish retreat':undefined});
+        }
       }
       const sample=known.enemyId?p.motionSamples.get(known.enemyId):undefined;
       const sampleSpd=sample&&sample.samples>=2&&Math.abs(sample.at-known.observed)<.4?Math.hypot(sample.vx,sample.vz):0;
-      const behindCoverOrHolding=(!this.map.sightline(p,known)||sampleSpd<1.6)&&distance(p,known)<=15.5;
-      // Reject noisy unseen near-miss damage cues (uncertainty > 2.4), lone footsteps, and fast open-lane sprinters.
-      const tightSight=known.source==='sight'&&known.age<1.5&&known.radius<3.0&&behindCoverOrHolding;
-      const tightAudio=!heColdStreak&&(known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=2.4))
-        &&known.age<1.2&&known.radius<2.9&&behindCoverOrHolding&&(evidence.identified>=1||evidence.corroborated);
-      const chokeStack=!heColdStreak&&(evidence.identified>=2||evidence.corroborated)&&known.age<1.5
-        &&distance(known,gate)<7&&distance(p,gate)>=5.5&&distance(p,gate)<=18;
-      if(litTarget||((tightSight||tightAudio||chokeStack)&&damageUtilBias>=.25)){
-        const heTarget:FpsPoint=chokeStack&&!litTarget&&!tightSight?{x:gate.x,z:gate.z,level:gate.level}:{x:known.x,z:known.z,level:known.level};
-        if(!reserved('he',heTarget)&&this.throwUtility(p,'he',heTarget))return litTarget?`Finish lit enemy at ${this.map.callout(heTarget)} with HE`:chokeStack?'Stack HE on corroborated choke pressure':`HE the recent ${area} contact`;
+      const behindCoverOrHolding=(!this.map.sightline(p,known)||sampleSpd<2.1)&&distance(p,known)<=30.0;
+      const tightSight=known.source==='sight'&&known.age<2.2&&known.radius<4.4&&behindCoverOrHolding;
+      const tightAudio=!heColdStreak&&(known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=3.2))
+        &&known.age<2.0&&known.radius<4.8&&behindCoverOrHolding&&(evidence.identified>=1||evidence.corroborated);
+      const chokeStack=!heColdStreak&&(evidence.identified>=1||evidence.corroborated)&&known.age<2.2
+        &&distance(known,gate)<9.0&&distance(p,gate)>=5.5&&distance(p,gate)<=30.0;
+      if(litTarget||tightSight||tightAudio||chokeStack){
+        const rawTarget:FpsPoint=chokeStack&&!litTarget&&!tightSight?{x:gate.x,z:gate.z,level:gate.level}:this.predictUtilityLanding(p,known,LIVE_UTILITY_FUSES.heFuse*.60);
+        const heTarget=this.findUtilityCornerSplash(p,rawTarget,4.0);
+        if(heAllySafe(heTarget)&&!reserved('he',heTarget)){
+          const score=(litTarget?1.72:chokeStack?(evidence.identified>=2?1.52:1.32):1.56)+damageUtilBias*.48+known.certainty*.18-(heColdStreak?.28:0);
+          candidates.push({id:'damage_he',score,execute:()=>this.throwUtility(p,'he',heTarget)?(litTarget?`Finish lit enemy at ${this.map.callout(heTarget)} with HE`:chokeStack?'Stack HE on corroborated choke pressure':`HE the predicted ${area} contact`):undefined});
+        }
       }
     }
-
-    // Incendiary fire expands into a broad, damaging denial zone over its first seconds.
-    if(!conserveLate&&p.incendiary&&displaceUtilBias>=.25&&known.age<2.2&&known.certainty>=.55-(counterUtilBias-.5)*.08&&known.radius<4&&distance(p,known)<22&&!fireAt(known)&&!smokeAt(known)
-      &&(p.attacking?distance(p,sites[this.site])<24:evidence.identified>=1||evidence.strength>.45-(delayUtilBias-.5)*.1)){
-      if(this.throwUtility(p,'incendiary',{x:known.x,z:known.z}))return `Burn the reported ${area} crossing`;
+    if(p.incendiary&&known.age<2.6&&known.certainty>=.44-(counterUtilBias-.5)*.08&&known.radius<5.5&&distance(p,known)<27.5&&!fireAt(known)&&!smokeAt(known)
+      &&(p.attacking?distance(p,sites[this.site])<24:evidence.identified>=1||evidence.strength>.42-(delayUtilBias-.5)*.1)){
+      const burnLead=this.findUtilityCornerSplash(p,this.predictUtilityLanding(p,known,.75),3.2);
+      candidates.push({id:'burn_crossing',score:1.28+displaceUtilBias*.45+known.certainty*.25-conservePenalty,execute:()=>this.throwUtility(p,'incendiary',burnLead)?`Burn the predicted ${area} crossing`:undefined});
     }
-
-    // 1. Defenders delay reported area pressure at entries / chokes
-    if(!conserveLate&&!p.attacking&&p.smoke&&p.retreatUntil<=this.time&&visionDenialBias>=.25&&evidence.identified>=2&&distance(p,gate)<18&&!smokeAt(gate)&&!fireAt(gate)){
-      if(this.throwUtility(p,'smoke',gate))return `Delay reported ${area} pressure while support arrives`;
+    if(!p.attacking&&p.smoke&&p.retreatUntil<=this.time&&evidence.identified>=2&&distance(p,gate)<18&&!smokeAt(gate)&&!fireAt(gate)){
+      candidates.push({id:'ct_delay_pressure_smoke',score:1.18+visionDenialBias*.4+delayUtilBias*.25-conservePenalty,execute:()=>this.throwUtility(p,'smoke',gate)?`Delay reported ${area} pressure while support arrives`:undefined});
     }
-
-    // 2. Early choke delay smokes upon rush audio / sight evidence
-    if(!conserveLate&&!p.attacking && !p.tradeContext && !p.tradeSwing && p.smoke && p.retreatUntil<=this.time && delayUtilBias>=.25) {
+    if(!p.attacking&&!p.tradeContext&&!p.tradeSwing&&p.smoke&&p.retreatUntil<=this.time){
       const chokes=[{name:tactical.chokes[0]?.name??'B entry',area:'B' as const,point:tactical.B.entries[0]},{name:tactical.chokes[1]?.name??'A entry',area:'A' as const,point:tactical.A.entries[0]}];
-      for(const choke of chokes) {
-        if(distance(p,choke.point)<19&&!smokeAt(choke.point)&&!fireAt(choke.point)) {
+      for(const choke of chokes){
+        if(distance(p,choke.point)<19&&!smokeAt(choke.point)&&!fireAt(choke.point)){
           const earlyRound=this.remaining>45&&this.bomb.status==='carried';
           const threatened=area===choke.area&&(earlyRound?(evidence.identified>=2||evidence.corroborated||evidence.strength>0.56-(delayUtilBias-.5)*.1):(evidence.identified>=1||evidence.strength>0.4));
-          if(threatened && this.throwUtility(p,'smoke',choke.point)) {
-            this.radio(p,`Smoking ${choke.name} to stall the rush — hold cross bro!`,true);
-            return `Delay reported ${choke.area} pressure while support arrives`;
+          if(threatened){
+            candidates.push({id:`ct_choke_smoke_${choke.area}`,score:1.12+delayUtilBias*.4+visionDenialBias*.2-conservePenalty,execute:()=>{
+              if(!this.throwUtility(p,'smoke',choke.point))return;
+              this.radio(p,`Smoking ${choke.name} to stall the rush — hold cross bro!`,true);
+              return `Delay reported ${choke.area} pressure while support arrives`;
+            }});
           }
         }
       }
     }
-
-    // 4. Support pop-flashes for entries (require valid pop geometry facing the threat, no blind feet-flashes)
-    const entryTeammate=allies.find(a=>a!==p&&this.duty(a)==='entry'&&a.attacking&&a.hp>0&&distance(p,a)<16);
-    if(entryTeammate&&p.retreatUntil<=this.time&&p===this.supportFlasher(entryTeammate,allies)&&p.flash&&this.tVal(p,'popFlashPreference')>=.25&&distance(entryTeammate,gate)<17){
-      const flashTarget=known.age<1.8&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5)||known.source==='gunfire')&&distance(entryTeammate,known)>=4.5&&distance(known,gate)<18
+    // Support flashes are driven by physical throw reach & tactical line to the threat — never by standing in an arbitrary proximity circle next to a teammate.
+    const entryTeammate=allies.find(a=>a!==p&&this.duty(a)==='entry'&&a.attacking&&a.hp>0&&distance(a,gate)<24);
+    if(entryTeammate&&p.retreatUntil<=this.time&&p.flash){
+      const flashTarget=known.age<1.8&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5)||known.source==='gunfire')&&distance(entryTeammate,known)>=4.5&&distance(known,gate)<22
         ?{x:known.x,z:known.z,level:known.level}
-        :(area==='A'||area==='B')&&distance(p,gate)<=20?this.siteFlashThreats(p,area,entryTeammate)[0]:undefined;
-      const burst=flashTarget&&distance(p,flashTarget)<=23?this.flashPopSpot(p,flashTarget,entryTeammate):undefined;
-      const planned=burst?this.flashThrowAvailable(p,burst):false;
-      const exposure=burst?allies.filter(a=>a!==p&&distance(a,burst)<11&&this.map.sightline(a,burst)&&Math.cos(angle(heading(a,burst)-a.yaw))>.3).length:99;
-      if(burst&&distance(p,burst)<=23&&exposure===0&&!reserved('flash',burst)&&this.throwUtility(p,'flash',burst,undefined,undefined,false)){
-        this.radio(p,`Flashing for you ${entryTeammate.name}, swing on the pop!`,true);
-        entryTeammate.watchPoint={x:burst.x,z:burst.z};
-        entryTeammate.nextThink=this.time;
-        return `Pop-flash for ${entryTeammate.name}'s entry`;
+        :(area==='A'||area==='B')&&distance(p,gate)<=28?this.siteFlashThreats(p,area,entryTeammate)[0]:undefined;
+      if(flashTarget&&distance(p,flashTarget)<=29&&p===this.supportFlasher(entryTeammate,allies,flashTarget)){
+        const burst=this.flashPopSpot(p,flashTarget,entryTeammate);
+        if(burst&&distance(p,burst)<=29&&!this.flashAlliesExposed(p,allies,burst)&&!reserved('flash',burst)){
+          const hasLiveKnown=known.age<1.8&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5)||known.source==='gunfire')&&distance(known,gate)<22;
+          candidates.push({id:'support_entry_flash',score:(hasLiveKnown?1.22:.88)+popFlashBias*.42+coordSkill*.25,execute:()=>{
+            if(!this.throwUtility(p,'flash',burst,undefined,undefined,false))return;
+            this.radio(p,`Flashing for you ${entryTeammate.name}, swing on the pop!`,true);
+            entryTeammate.nextThink=this.time;
+            return `Pop-flash for ${entryTeammate.name}'s entry`;
+          }});
+        }
       }
     }
-    const fighting=allies.find(a=>a!==p&&!a.bomb&&(!!a.target||!!a.peek||(!!a.tradeContext&&this.time<a.tradeContext.until)||(a.decision==='pressure'&&distance(a,known)<13))&&distance(a,known)<16&&distance(a,p)<18);
+    const fighting=allies.find(a=>a!==p&&!a.bomb&&(!!a.target||!!a.peek||(!!a.tradeContext&&this.time<a.tradeContext.until)||(a.decision==='pressure'&&distance(a,known)<18))&&distance(a,known)<24);
+    if(fighting&&!p.target&&!p.bomb&&(p.he>0||p.incendiary>0)){
+      const fightPt=fighting.aimPoint??(known.age<2.4?known:fighting.contact);
+      if(fightPt&&distance(p,fightPt)>=5.5&&distance(p,fightPt)<=30.0&&(p.retreatUntil<=this.time||distance(p,fightPt)>=10)){
+        const splashHe=this.findUtilityCornerSplash(p,fightPt,4.2);
+        if(p.he>0&&heAllySafe(splashHe)&&!reserved('he',splashHe)){
+          candidates.push({id:'support_fight_he',score:1.72+damageUtilBias*.42+coordSkill*.22,execute:()=>{
+            if(!this.throwUtility(p,'he',splashHe))return;
+            this.radio(p,`Nading ${fighting.name}'s fight at ${this.map.callout(splashHe)}!`);
+            return 'Support teammate firefight with corner-splash HE';
+          }});
+        }
+        const splashFire=this.findUtilityCornerSplash(p,fightPt,3.2);
+        if(p.incendiary>0&&!fireAt(splashFire)&&!smokeAt(splashFire)&&!allies.some(a=>distance(a,splashFire)<4.8)&&!reserved('incendiary',splashFire)){
+          candidates.push({id:'support_fight_molly',score:1.62+displaceUtilBias*.40+coordSkill*.20,execute:()=>{
+            if(!this.throwUtility(p,'incendiary',splashFire))return;
+            this.radio(p,`Mollying ${fighting.name}'s fight at ${this.map.callout(splashFire)}!`);
+            return 'Flush enemy in teammate firefight with incendiary';
+          }});
+        }
+      }
+    }
     const recentSupportFlash=this.utilityLog.some(e=>e.team===p.team&&e.round===this.round&&e.intent.grenade==='flash'&&this.time-e.at<3.2);
     const concealedFlash=!this.map.sightline(p,known)||p.knownSmokes.some(s=>s.expires>this.time+1&&liveSmokeOccludes(p,known,(p.crouch?1.08:1.6)+p.jumpY,this.map.terrain.groundHeight(known)+1.3,s,this.time));
-    if(fighting&&!recentSupportFlash&&!p.tradeContext&&!p.tradeSwing&&p.retreatUntil<=this.time&&p===this.supportFlasher(fighting,allies)&&p.flash&&known.age<1.8&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5)||known.source==='gunfire')&&distance(p,known)<=22&&(!!fighting.target||(distance(p,known)>=9&&concealedFlash))){
+    if(fighting&&!recentSupportFlash&&!p.tradeContext&&!p.tradeSwing&&p.retreatUntil<=this.time&&p.flash&&known.age<1.8&&(known.source==='sight'||(known.source==='damage'&&known.uncertainty<=2.5)||known.source==='gunfire')&&distance(p,known)<=29&&p===this.supportFlasher(fighting,allies,known)&&(!!fighting.target||(distance(p,known)>=8&&concealedFlash))){
       const flashPoint=this.flashPopSpot(p,known,fighting);
-      const planned=flashPoint?this.flashThrowAvailable(p,flashPoint):false;
-      const exposure=flashPoint?allies.filter(a=>a!==p&&distance(a,flashPoint)<11&&this.map.sightline(a,flashPoint)&&Math.cos(angle(heading(a,flashPoint)-a.yaw))>.3).length:99;
-      const safeForMates=exposure===0;
-      if(flashPoint&&distance(p,flashPoint)<=22&&safeForMates&&!reserved('flash',flashPoint)&&this.throwUtility(p,'flash',flashPoint,undefined,undefined,false)) {
-        this.radio(p,`Flashing for you ${fighting.name}, swing him now!`,true);
-        return 'Flash the reported fight for a teammate';
+      if(flashPoint&&distance(p,flashPoint)<=29&&!this.flashAlliesExposed(p,allies,flashPoint)&&!reserved('flash',flashPoint)){
+        candidates.push({id:'support_fight_flash',score:1.28+popFlashBias*.4+coordSkill*.25,execute:()=>{
+          if(!this.throwUtility(p,'flash',flashPoint,undefined,undefined,false))return;
+          this.radio(p,`Flashing for you ${fighting.name}, swing him now!`,true);
+          return 'Flash the reported fight for a teammate';
+        }});
       }
     }
     if(!p.attacking&&!p.tradeContext&&!p.tradeSwing&&concealedFlash&&p.flash>0&&p.retreatUntil<=this.time&&!p.target&&!recentSupportFlash
       &&known.age<1.8&&(known.source==='sight'||known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=2.4))
-      &&distance(p,known)>=8&&distance(p,known)<=22){
+      &&distance(p,known)>=7&&distance(p,known)<=29){
       const siteHome=this.defenseHome(p);
-      const sitePartner=allies.find(a=>a!==p&&!a.attacking&&this.defenseHome(a)===siteHome&&distance(p,a)<18
+      const sitePartner=allies.find(a=>a!==p&&!a.attacking&&this.defenseHome(a)===siteHome
         &&(!!a.target||this.time-a.damageAt<1.8||(!!a.contact&&this.time-a.contactAt<1.8)));
-      if(sitePartner){
-        const pop=this.flashPopSpot(p,known,sitePartner);
-        const planned=pop?this.flashThrowAvailable(p,pop):false;
-        const exposure=pop?allies.filter(a=>a!==p&&distance(a,pop)<12&&this.map.sightline(a,pop)&&Math.cos(angle(heading(a,pop)-a.yaw))>.22).length:99;
-        if(pop&&planned&&distance(p,pop)<=23&&exposure===0&&!reserved('flash',pop,6)&&this.throwUtility(p,'flash',pop,undefined,undefined,false)){
-          this.radio(p,`Counter-flashing ${this.map.callout(known)} for ${sitePartner.name}!`,true);
-          return 'Counter-flash contested site for teammate';
-        }
+      const flashWatcher=sitePartner??p;
+      const pop=this.flashPopSpot(p,known,flashWatcher);
+      const planned=pop?this.flashThrowAvailable(p,pop):false;
+      if(pop&&planned&&distance(p,pop)<=29&&!this.flashAlliesExposed(p,allies,pop)&&!reserved('flash',pop,6)){
+        const soloScale=sitePartner?1:.88+selfFlashBias*.22;
+        candidates.push({id:'ct_counter_flash',score:(1.20+popFlashBias*.35+counterUtilBias*.3)*soloScale,execute:()=>{
+          if(!this.throwUtility(p,'flash',pop,undefined,undefined,false))return;
+          this.radio(p,sitePartner?`Counter-flashing ${this.map.callout(known)} for ${sitePartner.name}!`:`Pop-flashing ${this.map.callout(known)} to contest!`,true);
+          return sitePartner?'Counter-flash contested site for teammate':'Self pop-flash contested angle';
+        }});
       }
     }
-    if(!conserveLate&&!p.target&&p.retreatUntil<=this.time&&known.age<1.8&&known.certainty>=.52&&known.radius<=3.5
-      &&(known.source==='sight'||known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=2.2))
-      &&distance(p,known)>=8&&distance(p,known)<=20&&!allies.some(a=>distance(a,known)<5.5)){
+    if(!p.target&&known.age<2.8&&known.certainty>=.38&&known.radius<=6.0
+      &&(known.source==='sight'||known.source==='gunfire'||(known.source==='damage'&&known.uncertainty<=3.2))
+      &&distance(p,known)>=5.5&&distance(p,known)<=30&&(p.retreatUntil<=this.time||distance(p,known)>=10)&&!allies.some(a=>distance(a,known)<5.2)){
       const concealedFromContact=!this.map.sightline(p,known)||p.knownSmokes.some(s=>s.expires>this.time+1&&liveSmokeOccludes(p,known,(p.crouch?1.08:1.6)+p.jumpY,this.map.terrain.groundHeight(known)+1.3,s,this.time));
       if(concealedFromContact){
-        if(!heColdStreak&&p.he>0&&!reserved('he',known)&&this.throwUtility(p,'he',{x:known.x,z:known.z,level:known.level})){
-          return 'HE confirmed mid-round contact';
+        const heLead=this.findUtilityCornerSplash(p,this.predictUtilityLanding(p,known,LIVE_UTILITY_FUSES.heFuse*.60),4.0);
+        if(!heColdStreak&&p.he>0&&heAllySafe(heLead)&&!reserved('he',heLead)){
+          candidates.push({id:'mid_contact_he',score:1.92+damageUtilBias*.42-conservePenalty,execute:()=>this.throwUtility(p,'he',heLead)?'HE predicted mid-round contact':undefined});
         }
-        if(p.incendiary>0&&!fireAt(known)&&!smokeAt(known)&&!reserved('incendiary',known)&&this.throwUtility(p,'incendiary',{x:known.x,z:known.z,level:known.level})){
-          return 'Flush confirmed mid-round contact with fire';
+        const fireLead=this.findUtilityCornerSplash(p,this.predictUtilityLanding(p,known,.75),3.2);
+        if(p.incendiary>0&&!fireAt(fireLead)&&!smokeAt(fireLead)&&!reserved('incendiary',fireLead)){
+          candidates.push({id:'mid_contact_molly',score:1.34+displaceUtilBias*.4-conservePenalty,execute:()=>this.throwUtility(p,'incendiary',fireLead)?'Flush predicted mid-round contact with fire':undefined});
         }
       }
     }
-    return reconFlash();
+    return selectBestUtilityCandidate(candidates,keepWeaponScore);
   }
   /**
-   * Who flashes for a teammate taking a fight: the support job when he is placed for it, otherwise
-   * the best-placed teammate with a flash, whatever his job. An aggressive rifler still flashes.
+   * Who flashes for a teammate taking a fight: ranked by physical throw reach to the threat/pop area,
+   * concealment, utility execution, and support tendency — never gated by standing inside a proximity bubble.
    */
-  private supportFlasher(mate:Actor,allies:readonly Actor[]):Actor|undefined {
-    if(this.diagnostics.staticRoles)return allies.find(a=>a!==mate&&a.role==='support'&&a.flash>0&&distance(a,mate)<16);
+  private supportFlasher(mate:Actor,allies:readonly Actor[],threatPoint?:FpsPoint):Actor|undefined {
+    const ref=threatPoint??mate;
+    if(this.diagnostics.staticRoles)return allies.find(a=>a!==mate&&a.role==='support'&&a.flash>0&&distance(a,ref)<=29);
     let best:Actor|undefined,bestScore=-Infinity;
     for(const a of allies){
-      if(a===mate||a.hp<=0||a.flash<=0||a.bomb||distance(a,mate)>=16||this.duelCommitted(a)||this.duty(a)==='lurker')continue;
-      if(a.tradeFor===mate.id&&distance(a,mate)<5.5&&allies.some(o=>o!==mate&&o!==a&&o.hp>0&&o.flash>0&&!o.bomb&&distance(o,mate)<16))continue;
-      const score=(this.duty(a)==='support'?1.2:0)+(a.tradeFor===mate.id?-.55:0)+this.tVal(a,'supportFlash')*.8+this.tVal(a,'teammateCover')*.3-distance(a,mate)/10;
+      if(a===mate||a.hp<=0||a.flash<=0||a.bomb||this.duelCommitted(a)||distance(a,ref)>29)continue;
+      const concealed=threatPoint?!this.map.sightline(a,threatPoint):true;
+      const throwDist=distance(a,ref);
+      const lurkDiscount=this.duty(a)==='lurker'?-.55:0;
+      const score=(this.duty(a)==='support'?.95:0)+(concealed?.42:-.25)+(a.tradeFor===mate.id?-.42:0)+lurkDiscount
+        +this.tVal(a,'supportFlash')*.75+this.tVal(a,'teammateCover')*.28+this.skill(a,'utilityExecution',a.skills.teamwork)*.35-throwDist*.022;
       if(score>bestScore||score===bestScore&&best&&a.slot<best.slot){best=a;bestScore=score;}
     }
     return best;
@@ -4862,6 +5707,9 @@ export class FpsLiveSimulation {
     if(p.blinded<.2){
       const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0);
       const activeSmokes=this.smokes.filter(s=>s.expires>this.time);
+      const clearances=this.tacticalClears[p.team],level=p.level??'street';
+      let clearance=clearances.get(level);
+      if(!clearance){clearance=new Float32Array(grid.lastClearedAt.length);clearances.set(level,clearance);}
       stampInfluenceFov(grid,p,p.yaw,this.time,28,(orig,dx,dz,maxR)=>{
         // Single wall raycast per FOV ray instead of marching 7 sightline() calls.
         const end={x:orig.x+dx*maxR,y:eyeY,z:orig.z+dz*maxR};
@@ -4878,7 +5726,7 @@ export class FpsLiveSimulation {
           clearDist=smokeClip;
         }
         return Math.max(2,clearDist);
-      });
+      },clearance);
     }
     for(const corpse of this.corpses){
       if(corpse.attacking!==p.attacking)continue;
@@ -4928,9 +5776,9 @@ export class FpsLiveSimulation {
         recordProDuelSample(this.proTracker,p.id,visible.length===1,visible.length>=2);
       }
       // Spray transfer: a new enemy taken while the spray is still running keeps the pattern index.
-      const spraying=!!target&&!liveBoltAction(p.weapon)&&(p.sprayIndex??0)>=1&&this.time-p.lastShot<liveSprayRecovery(p.weapon).delay+.05;
+      const spraying=!!target&&!liveBoltAction(p.weapon)&&p.burst>0&&(p.sprayIndex??0)>=1&&this.time-p.lastShot<liveSprayRecovery(p.weapon).delay+.05;
       p.sprayTransferUntil=spraying?this.time+.25+this.skill(p,'recoilControl',p.skills.recoilControl)*.25+(this.tVal(p,'sprayTransfer')-.5)*.16:undefined;
-      this.movementLearner(p.team)?.close(p.id);p.target=target?.id;p.targetCommitUntil=this.time+clamp(.65-(this.tVal(p,'targetSwitching')-.5)*.35,.35,.9);p.shotCommitUntil=0;if(!target)p.pitch=0;p.acquired=this.time;p.strafeUntil=0;p.strafeSettleUntil=this.time+.3;p.triggerDisciplineUntil=undefined;p.engagementShots=0;p.engagementDamaged=false;p.aimPoint=undefined;p.previousSight=undefined;p.trackingPoint=undefined;
+      this.movementLearner(p.team)?.close(p.id);p.target=target?.id;p.targetCommitUntil=this.time+clamp(.65-(this.tVal(p,'targetSwitching')-.5)*.35,.35,.9);p.shotCommitUntil=0;if(!target){p.pitch=0;p.sprayAnchor=undefined;p.sprayBias=undefined;}else if(!spraying){p.sprayAnchor=undefined;p.sprayBias=undefined;}p.acquired=this.time;p.strafeUntil=0;p.strafeSettleUntil=this.time+.3;p.triggerDisciplineUntil=undefined;p.engagementShots=0;p.engagementDamaged=false;p.aimPoint=undefined;p.previousSight=undefined;p.trackingPoint=undefined;
       // Wake immediately when a target disappears behind cover, or wake nearby allies within 18m when entering combat.
       if(prevTarget&&!target){
         p.nextThink=this.time;
@@ -5039,15 +5887,18 @@ export class FpsLiveSimulation {
     const retakeCall=this.informationOrders[p.team];
     const savingRetake=retakeCall.opportunityId?.startsWith('save:')&&liveOrderActive(retakeCall,this.time)&&p.channel===0;
     const cannotDefuse=!p.attacking&&this.bomb.status==='planted'&&(!defuseAssignment||savingRetake);
+    let canEvacuate=false;
     if(this.bomb.status==='planted'&&(p.attacking||cannotDefuse)){
       const perched=this.perchUnder(p),escOrigin=perched?perched.approaches[0]:p;
-      if(!p.bombEscape&&this.bomb.remaining<=20&&this.time>=(p.escapeCheckAt??0)){
+      if(!p.bombEscape&&this.bomb.remaining<=24&&this.time>=(p.escapeCheckAt??0)){
         p.escapePlan=planLiveBombEscape(escOrigin,this.bomb,p.slot,this.map);p.escapeCheckAt=this.time+.8;
       }
       const margin=1.5+this.skill(p,'decisionMaking',p.skills.gameSense)*1.1;
+      const retakeActivityNearBomb=seen.length>0||beliefs.some(b=>b.age<15&&distance(b,this.bomb)<34)||(this.time-p.contactAt<12&&!!p.contact&&distance(p.contact,this.bomb)<34)||this.time-p.damageAt<12||this.grenades.some(g=>g.team!==p.team&&distance(g,this.bomb)<28)||this.fires.some(f=>f.team!==p.team&&f.expires>this.time&&distance(f,this.bomb)<24);
       // Attackers do not abandon the site to escape C4 blast while a living defender can still start a 5s kit defuse.
-      const canEvacuate=cannotDefuse||(!p.attacking?false:(p.enemyRemaining===0||(this.bomb.remaining<=4.8&&!this.heardBombDefuseActive(p))));
-      if(!p.bombEscape&&p.escapePlan&&(cannotDefuse||(canEvacuate&&this.bomb.remaining<=p.escapePlan.seconds+margin))){
+      canEvacuate=cannotDefuse||(p.attacking&&(p.enemyRemaining===0||(!this.heardBombDefuseActive(p)&&(this.bomb.remaining<=4.8||(!retakeActivityNearBomb&&this.bomb.remaining<=Math.min(10.5,(p.escapePlan?.seconds??8)+margin))))));
+      const needsEscapeMove=distance(p,this.bomb)<LIVE_C4_RULES.safeDistance;
+      if(!p.bombEscape&&needsEscapeMove&&p.escapePlan&&(cannotDefuse||(canEvacuate&&this.bomb.remaining<=p.escapePlan.seconds+margin))){
         const escPath=p.escapePlan.path.map(point=>({...point}));
         p.bombEscape={point:{...p.escapePlan.point}};p.goal=p.bombEscape.point;
         p.path=perched?[{...perched.approaches[0]},...escPath]:escPath;
@@ -5056,12 +5907,15 @@ export class FpsLiveSimulation {
         p.peek=undefined;p.channel=0;p.clearUntil=0;p.retreatUntil=0;
         this.radio(p,p.attacking?'Bomb timer is low; fall back beyond the blast and keep the weapons.':'No reachable defuse in time; get clear and save.',true);
       }
+      if(!needsEscapeMove)p.bombEscape=undefined;
       if(p.bombEscape){
         if(cannotDefuse)p.decision='save';
         p.tradeSwing=undefined;p.tradeContext=undefined;p.peek=undefined;p.baitSwitch=undefined;
         return;
       }
     }
+    const lateBombFree=this.bomb.status==='planted'&&distance(p,this.bomb)>=LIVE_C4_RULES.safeDistance
+      &&(cannotDefuse||(p.attacking&&canEvacuate));
     const standingFire=this.activeFireAt(p,.5,p.jumpY);
     if(standingFire&&!this.stickingFinalDefuse(p,allies)){
       if(p.utilityPreparation)this.cancelUtilityPreparation(p);
@@ -5094,33 +5948,64 @@ export class FpsLiveSimulation {
     const livingEnemies=this.knownEnemyCount(p.team),prefs=fpsBehaviorPreferences(identity.personality);
     if(livingEnemies===0){p.peek=undefined;p.clearUntil=0;p.retreatUntil=0;if(p.channel===0)p.crouch=false;if(p.smokeLineupId)this.clearSmokeLineup(p);}
     const isSniperWeapon=LIVE_WEAPONS[p.weapon].category==='sniper';
-    const awpPreserve=isSniperWeapon&&this.tVal(p,'sniperPreservation')>.62&&allies.length<=2&&livingEnemies>=3&&p.hp<55;
     const outnumRisk=this.tVal(p,'outnumberedRisk'),advProtect=this.tVal(p,'advantageProtection');
-    const savePrePlant=this.bomb.status!=='planted'&&!p.bomb&&((allies.length===1&&livingEnemies>=4&&this.remaining<42
-      &&LIVE_WEAPONS[p.weapon].cost>=2700&&(team.plan.economy>.52||prefs.deliberation>.52||this.tVal(p,'savePreference')>.65)&&outnumRisk<.72)||awpPreserve);
     const oppExploit=knownFpsOpponentExploit(this.opponentHabits[p.team],p.patterns,this.round,this.map.intelArea);
     if(oppExploit&&p.behavior)observeFpsBehavior(p.behavior,'opponentAdjustment',this.tVal(p,'opponentAdaptation')>.42);
     const huntSaves=oppExploit?.kind==='hunt_saves'&&this.tVal(p,'saveHunting')>.55;
-    const huntSurvivors=this.bomb.status!=='planted'&&allies.length>=(huntSaves?3:4)&&livingEnemies<=2&&this.remaining>18&&!p.bomb&&advProtect<.72;
-    const postPlantPlayTime=this.bomb.status==='planted'&&p.attacking&&this.bomb.remaining<10&&livingEnemies>=1&&!this.heardBombDefuseActive(p)&&(allies.length<=2||allies.length<=livingEnemies);
-    const postPlantTendency=this.bomb.status==='planted'&&p.attacking?(postPlantPlayTime?-.45:(this.tVal(p,'postPlantHunt')-this.tVal(p,'postPlantHide'))*.25):0;
+    const huntDrive=this.bomb.status!=='planted'&&!p.bomb&&livingEnemies>0
+      ?clamp((allies.length-livingEnemies-(huntSaves?1:2))*.3+(this.remaining>18?.2:-.2)+(1-advProtect)*.35,0,.55):0;
+    const plantedNow=this.bomb.status==='planted';
+    const heardDefuseNow=plantedNow&&p.attacking&&this.heardBombDefuseActive(p);
+    const activeObjective=plantedNow?this.bomb:this.map.definition.sites[this.site];
+    const objectiveDist=distance(p,activeObjective);
+    const matchTarget=this.round<=30?16:19+3*Math.floor((this.round-31)/6);
+    const highStakes=this.round===1||this.round===16||this.round===15||this.round===30
+      ||(this.round>30&&(this.round-30)%3===0)||this.score[other(p.team)]>=matchTarget-1;
+    const roundStakes=highStakes?2.2:1;
+    const sideBrief=evaluateSidePhaseBrief({
+      attacking:p.attacking,planted:plantedNow,remaining:plantedNow?this.bomb.remaining:this.remaining,
+      alive:allies.length,enemies:livingEnemies,heardDefuse:heardDefuseNow,saving:Boolean(cannotDefuse),
+      distanceToObjective:objectiveDist,travelSeconds:objectiveDist/LIVE_RUN_SPEED,
+      defuseSeconds:defuseAssignment?.seconds,
+      postPlantHunt:this.tVal(p,'postPlantHunt'),postPlantHide:this.tVal(p,'postPlantHide'),
+    });
+    const postPlantTendency=plantedNow&&p.attacking?(heardDefuseNow?.35:-sideBrief.clockPlayValue*.45+(this.tVal(p,'postPlantHunt')-this.tVal(p,'postPlantHide'))*.18):0;
     const clutchBias=allies.length===1&&livingEnemies>=2?((this.tVal(p,'clutchIsolation')-.5)*.2+(this.tVal(p,'clutchReposition')-.5)*.15):0;
     const awpAggr=isSniperWeapon?(this.tVal(p,'aggressiveAWP')-.5)*.25:0;
     const flashFollowBias=!!p.flashWindow&&this.time>=p.flashWindow.opens&&this.time<p.flashWindow.expires?(this.tVal(p,'flashFollowup')-.4)*.35:0;
     const punishWindow=!!relevant&&!p.target&&p.hp>=48&&relevant.age<1.2&&distance(p,relevant)<(relevant.weaponHint==='sniper'?20:15)
       &&(relevant.source==='reload'||(relevant.weaponHint==='sniper'&&relevant.source==='gunfire'));
-    const partnerFighting=allies.find(a=>a!==p&&!p.bomb&&p.hp>=45&&distance(p,a)<14&&this.duelCommitted(a)&&(a.aimPoint||a.contact));
-    const cannotReach=cannotDefuse||savePrePlant;
+    const partnerFighting=allies.find(a=>{
+      if(a===p||p.bomb||p.hp<40||!this.duelCommitted(a))return false;
+      const pt=a.aimPoint??a.contact;
+      return !!pt&&(this.map.sightline(p,pt)||this.map.pathLength(p,a)<=18);
+    });
+    const saveValue=evaluateActionSaveValue({
+      attacking:p.attacking,planted:plantedNow,carryingBomb:p.bomb,
+      teamCalledSave:Boolean(savingRetake),defuseImpossible:!p.attacking&&plantedNow&&!defuseAssignment,
+      alive:allies.length,enemies:livingEnemies,remaining:plantedNow?this.bomb.remaining:this.remaining,
+      hp:p.hp,weaponCost:LIVE_WEAPONS[p.weapon].cost,isSniper:isSniperWeapon,roundStakes,
+      teamEconomy:team.plan.economy,savePreference:this.tVal(p,'savePreference'),
+      sniperPreservation:this.tVal(p,'sniperPreservation'),outnumberedRisk:outnumRisk,
+      exitFrag:this.tVal(p,'exitFrag'),seenEnemies:seen.length,
+    });
+    // When saving is strongly favored, downweight combat options continuously instead of hard-banning them.
+    const savePull=cannotDefuse?1.4:0;
     const pressureCommit=seen.some(t=>{const actor=this.actors.find(a=>a.id===t.id&&a.hp>0);return !!actor&&this.computeDuelCommitment(p,actor,seen.length,knownNearby).score>=.6;});
     const bias=this.dutyActionBias(p,allies,seen.length>0,executing);
+    // Goal-driven phase weights: every non-physical action stays legal and competes by continuous utility + identity.
+    const basePressure=sideBrief.pressure;
+    const basePrepare=sideBrief.prepare;
+    const basePostCoord=sideBrief.coordinate;
+    const probePenalty=(seen.length?1.2:0)+(plantedNow?.95:0)+(!p.attacking&&this.duty(p)==='anchor'?.55:0);
     const decision=evaluatePlayerAction(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04,.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
-      {action:'pressure',legal:!cannotReach,tacticalValue:(p.attacking?.5:.05)+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+(huntSurvivors?.45:0)+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
-      {action:'prepare',legal:!cannotReach,tacticalValue:(p.attacking?.2:.5)+(p.hp<50?judgment*.3:0)+(postPlantPlayTime?.45:0)-postPlantTendency*.6+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
-      {action:'coordinate',legal:!cannotReach,tacticalValue:.35+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
-      {action:'improvise',legal:!cannotReach&&memoryFresh&&!p.target,tacticalValue:.25+(allies.length===1?clutchBias*.6:0),instruction:team.plan.freedom},
-      {action:'react',legal:!cannotReach,tacticalValue:memoryFresh?.3+judgment*.3:.1,instruction:team.plan.freedom},
-      {action:'probe',legal:!cannotReach&&!seen.length&&(p.attacking||this.duty(p)!=='anchor'),tacticalValue:.45+informationSeeking*.35+awpAggr*.5+bias.probe,instruction:team.plan.freedom},
-      {action:'save',legal:cannotReach,tacticalValue:savePrePlant?.9:1-(this.tVal(p,'exitFrag')-.5)*.15,instruction:team.plan.economy},
+      {action:'pressure',legal:true,tacticalValue:basePressure-savePull+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
+      {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
+      {action:'coordinate',legal:true,tacticalValue:.35+basePostCoord-savePull+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
+      {action:'improvise',legal:true,tacticalValue:(memoryFresh&&!p.target?.28:-.45)-savePull+(allies.length===1?clutchBias*.6:0),instruction:team.plan.freedom},
+      {action:'react',legal:true,tacticalValue:(memoryFresh?.3+judgment*.3:.1)-savePull,instruction:team.plan.freedom},
+      {action:'probe',legal:true,tacticalValue:.45+informationSeeking*.35+awpAggr*.5+bias.probe-probePenalty-savePull,instruction:team.plan.freedom},
+      {action:'save',legal:true,tacticalValue:saveValue,instruction:team.plan.economy},
     ],this.random).action;
     if(this.time>=(p.shotCommitUntil??0)||p.hp<35||p.reload>0)p.decision=decision;
     if(punishWindow&&decision==='pressure'&&relevant){p.contact={x:relevant.x,z:relevant.z,level:relevant.level};p.contactAt=relevant.observed;}
@@ -5143,14 +6028,14 @@ export class FpsLiveSimulation {
 
     if(p.target && this.time>=p.utilityAt) this.useUtility(p);
     if(p===this.activeCaller(allies))this.callFromInformation(p,allies);
-    if(seen.length&&p.smokeLineupId)this.clearSmokeLineup(p);
-    const assignedLineup=livingEnemies>0?this.roundSmokes.find(l=>l.id===p.smokeLineupId):undefined;
-    const openingLineup=livingEnemies>0&&!seen.length?(assignedLineup?this.workSmokeLineup(p,assignedLineup):this.openingUtility(p)):false;
+    if((seen.length||plantedNow)&&p.smokeLineupId)this.clearSmokeLineup(p);
+    const assignedLineup=!plantedNow&&livingEnemies>0?this.roundSmokes.find(l=>l.id===p.smokeLineupId):undefined;
+    const openingLineup=!plantedNow&&livingEnemies>0&&!seen.length?(assignedLineup?this.workSmokeLineup(p,assignedLineup):this.openingUtility(p)):false;
     const utilityIntent=livingEnemies>0&&openingLineup?'Set up the authored opening smoke':livingEnemies>0&&!seen.length
       ?this.bomb.status==='planted'?this.usePostPlantUtility(p,allies):this.useInformationUtility(p,allies)
       :undefined;
     if(p.decision==='save'||p.bombEscape){p.tradeSwing=undefined;p.tradeContext=undefined;p.peek=undefined;p.baitSwitch=undefined;}
-    let goal:FpsPoint,windowHold=false;
+    let goal:FpsPoint,windowHold=false,scoredWatch:FpsPoint|undefined;
     const primary=this.map.definition.sites[this.site];
     const sharedHeatAt=this.heatSampler(p.team),sharedUncertaintyAt=this.uncertaintySampler(p.team);
     const sharedRouteTo=createLiveRoutePlanner(p,beliefs,0,sharedHeatAt,this.map);
@@ -5159,13 +6044,53 @@ export class FpsLiveSimulation {
     const prevPerch=p.perchGoal;
     p.perchGoal=undefined;
     p.intent=p.attacking?'Act on personal information':'Hold the assigned angle';
-    if(p.decision==='save'&&!(p.attacking&&this.bomb.status==='planted')) {
+    let safeZoneAnchor:FpsPoint|undefined;
+    if(lateBombFree) {
+      const tactical=this.map.definition.tactical;
+      const spawn=this.map.definition.spawns[p.attacking?'attackers':'defenders'];
+      const minDist=LIVE_C4_RULES.safeDistance+1.5;
+      const upgrade=this.droppedWeapons.filter(w=>w.ammo+w.reserve>0&&(!w.reservedFor||w.reservedFor===p.id)&&distance(w,this.bomb)>=LIVE_C4_RULES.safeDistance&&distance(p,w)<28&&!this.activeFireAt(w,.4)&&this.isWeaponUpgradeFor(p,w))
+        .sort((a,b)=>LIVE_WEAPON_TIERS[b.weapon]-LIVE_WEAPON_TIERS[a.weapon]||distance(p,a)-distance(p,b))[0];
+      const dropKit=!upgrade&&!p.attacking&&!p.kit?this.droppedKits.filter(k=>distance(k,this.bomb)>=LIVE_C4_RULES.safeDistance&&distance(p,k)<22&&!this.activeFireAt(k,.4)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:undefined;
+      const safePool=[
+        ...tactical.A.staging,...tactical.B.staging,...tactical.A.holds,...tactical.B.holds,
+        tactical.mid.approach,tactical.mid.control,
+        {x:spawn.x+(p.slot-2)*3.2,z:spawn.z,level:spawn.level},
+      ].map(pt=>this.map.safePoint(pt)).filter(pt=>distance(pt,this.bomb)>=minDist&&!this.activeFireAt(pt,.4)).sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,5);
+      const exitLanes=[...tactical.A.entries,...tactical.B.entries,...tactical.A.staging,...tactical.B.staging,tactical.mid.control];
+      const wantsHunt=livingEnemies>0&&p.hp>=35&&(p.attacking||(allies.length>=livingEnemies?this.tVal(p,'exitFrag')>.42:(livingEnemies<=2&&this.tVal(p,'exitFrag')>.58)));
+      const safeContact=wantsHunt&&relevant&&relevant.age<6&&distance(relevant,this.bomb)>=minDist?{x:relevant.x,z:relevant.z,level:relevant.level}:undefined;
+      const scored=safePool.map(pt=>{
+        const watchesLane=exitLanes.find(l=>distance(pt,l)>5&&distance(pt,l)<34&&this.map.sightline(pt,l));
+        const watchesContact=safeContact&&distance(pt,safeContact)<34&&this.map.sightline(pt,safeContact);
+        const r=sharedRouteTo(pt);
+        const allyCrowd=allies.filter(a=>a!==p&&distance(a,pt)<3.5).length*2.5;
+        return {pt,watchesLane:watchesContact?safeContact:watchesLane,
+          score:(Number.isFinite(r.seconds)?r.seconds*.35:40)+r.exposure*(wantsHunt?1.8:4.2)+allyCrowd-(watchesContact?4.0:watchesLane?2.6:0)};
+      }).sort((a,b)=>a.score-b.score)[0];
+      if(upgrade){
+        goal={x:upgrade.x,z:upgrade.z,level:upgrade.level};
+        if(!cannotDefuse)p.decision='improvise';
+        p.intent=`Scavenge dropped ${LIVE_WEAPONS[upgrade.weapon].name} safely outside blast`;
+      }else if(dropKit){
+        goal={x:dropKit.x,z:dropKit.z,level:dropKit.level};
+        if(!cannotDefuse)p.decision='improvise';
+        p.intent='Grab dropped defuse kit safely outside blast';
+      }else{
+        goal=scored?.pt??this.map.safePoint({x:spawn.x+(p.slot-2)*3.2,z:spawn.z,level:spawn.level});
+        if(!cannotDefuse)p.decision=wantsHunt&&scored?.watchesLane?'pressure':'improvise';
+        if(scored?.watchesLane)p.watchPoint={...scored.watchesLane};
+        p.intent=wantsHunt&&scored?.watchesLane?'Clear of blast — hunt exit frags on escape lane':'Reposition safely in deep cover outside blast';
+      }
+      safeZoneAnchor=goal;
+    } else if(p.decision==='save'&&!(p.attacking&&this.bomb.status==='planted')) {
       const tactical=this.map.definition.tactical,dangerSite=this.bomb.status==='planted'?this.bomb:primary;
+      const minDangerDist=this.bomb.status==='planted'?LIVE_C4_RULES.safeDistance:24;
       const spawn=this.map.definition.spawns[p.attacking?'attackers':'defenders'];
       const savePool=[
         ...tactical.A.staging,...tactical.B.staging,...tactical.A.holds,...tactical.B.holds,
         {x:spawn.x+(p.slot-2)*3,z:spawn.z,level:spawn.level},
-      ].map(pt=>this.map.safePoint(pt)).filter(pt=>distance(pt,dangerSite)>=24&&!this.activeFireAt(pt,.4));
+      ].map(pt=>this.map.safePoint(pt)).filter(pt=>distance(pt,dangerSite)>=minDangerDist&&!this.activeFireAt(pt,.4));
       const exitLanes=[...tactical.A.entries,...tactical.B.entries,tactical.mid.control];
       const scoredSave=savePool.map(pt=>{
         const watchesLane=exitLanes.find(l=>distance(pt,l)>6&&distance(pt,l)<32&&this.map.sightline(pt,l));
@@ -5181,42 +6106,53 @@ export class FpsLiveSimulation {
         const heardDefuse=this.heardBombDefuseActive(p);
         const bombSmoked=!!this.activeBombSmoke(p);
         const assignment=this.postPlantAssignment(p,site);
-        if(heardDefuse){
+        const meleeRush=heardDefuse&&this.shouldMeleeBombDefuse(p);
+        const spamSmoke=heardDefuse&&this.canSpamBombSmoke(p);
+        const defuseStick=heardDefuse&&(this.time-(p.heardDefuseAt??-100)>=2.2||this.bomb.remaining<=8.5);
+        const bombVisible=this.map.sightline(p,this.bomb);
+        const postureChoice=evaluatePostPlantPosture({
+          heardDefuse,defuseStick,bombSmoked,meleeRush,spamSmoke,
+          clockPlayValue:sideBrief.clockPlayValue,allies:allies.length,enemies:livingEnemies,
+          remaining:this.bomb.remaining,distanceToBomb:distance(p,this.bomb),
+          hasSightlineToBomb:bombVisible,ammo:p.ammo,
+          postPlantHunt:this.tVal(p,'postPlantHunt'),postPlantHide:this.tVal(p,'postPlantHide'),
+        });
+        if(heardDefuse&&postureChoice.posture==='contest'){
           p.watchPoint={...this.bomb};
-          const meleeRush=this.shouldMeleeBombDefuse(p);
-          const spamSmoke=this.canSpamBombSmoke(p);
           if(meleeRush||spamSmoke)p.retreatUntil=0;
-          const manAdvantagePostPlant=allies.length>livingEnemies&&livingEnemies>=1&&this.bomb.remaining>10;
-          if(meleeRush||(!spamSmoke&&!manAdvantagePostPlant&&distance(p,this.bomb)<=13&&(bombSmoked||p.ammo<=3||!this.map.sightline(p,this.bomb)))){
-            goal={...this.bomb};
-            p.decision='pressure';
-            p.retreatUntil=0;
-            p.intent=meleeRush?'Defuse heard in smoke — rush bomb with knife to stop ninja defuse':bombSmoked?'Defuse heard in smoke — spam and charge bomb to stop sneaky defuse':'Defuse sound heard — contest the bomb closely';
-          }else if(spamSmoke){
+          if(spamSmoke&&!meleeRush){
             goal={x:p.x,z:p.z,level:p.level};
             p.decision='pressure';
             p.intent='Defuse heard in smoke — spam the planted bomb footprint';
           }else{
-            goal=assignment.point;
-            p.intent=manAdvantagePostPlant?'Man advantage — hold post-plant crossfire and make CT stick it':'Defuse sound heard — orient toward bomb';
+            goal=defuseStick&&bombVisible&&!meleeRush?{x:p.x,z:p.z,level:p.level}:{...this.bomb};
+            p.decision='pressure';
+            p.retreatUntil=0;
+            p.intent=meleeRush?'Defuse heard in smoke — rush bomb with knife to stop ninja defuse':bombSmoked?'Defuse heard in smoke — spam and charge bomb to stop sneaky defuse':defuseStick?'CT sticking defuse — swing and contest the bomb now':'Defuse sound heard — contest the bomb closely';
           }
-        }else if(postPlantPlayTime){
-          // Post-plant clock discipline (<10s left, no defuse heard, especially 1v1/1v2): play time in cover
-          // near the bomb instead of taking dry 50/50 peeks; shoulder-jiggle briefly only while >6.2s remains.
+        }else if(postureChoice.posture==='play_time'&&livingEnemies>=1){
           const threatRef:FpsPoint=(memoryFresh&&p.contact)?p.contact:(this.map.definition.tactical[site].retakeEntrances[0]??assignment.watch);
           const exposedToThreat=this.map.sightline(p,threatRef,(p.crouch?1.08:1.6)+p.jumpY,this.map.terrain.groundHeight(threatRef)+1.55);
           const timeCover=exposedToThreat
             ?this.map.findCover(p,threatRef,allies.filter(a=>a!==p),this.skill(p,'positioning',p.skills.gameSense),beliefs.filter(c=>c.certainty>.35),sharedHeatAt)
             :undefined;
+          const pickHiddenWatch=(fromPt:FpsPoint):FpsPoint=>{
+            const fromEye=this.map.terrain.groundHeight(fromPt)+1.55;
+            if(this.map.sightline(fromPt,this.bomb,fromEye,this.map.terrain.groundHeight(this.bomb)+1.2))return {...this.bomb};
+            const visibleLane=[assignment.watch,...this.map.definition.tactical[site].retakeEntrances,...this.map.definition.tactical[site].entries]
+              .find(w=>distance(fromPt,w)>1.8&&this.map.sightline(fromPt,w,fromEye,this.map.terrain.groundHeight(w)+1.55));
+            if(visibleLane)return {...visibleLane};
+            const projected=this.resolveVisibleContactAim(p,threatRef,fromEye)??this.resolveVisibleContactAim(p,this.bomb,fromEye);
+            return projected?{...projected}:{...this.bomb};
+          };
           if(timeCover&&distance(timeCover,this.bomb)<13.5){
-            goal=timeCover;p.watchPoint={...this.bomb};p.decision='prepare';
+            goal=timeCover;p.watchPoint=pickHiddenWatch(timeCover);p.decision='prepare';
             p.intent='Play time — tuck into cover near bomb until defuse sound';
           }else{
             goal=distance(p,this.bomb)<13.5&&!exposedToThreat?{x:p.x,z:p.z,level:p.level}:assignment.point;
-            p.watchPoint={...this.bomb};p.decision='prepare';
+            p.watchPoint=pickHiddenWatch(goal);p.decision='prepare';
             p.intent='Play time — hold hidden until defuse sound';
-            // Optional brief shoulder-jiggle info check while >6.2s remains (never a dry wide swing).
-            if(!exposedToThreat&&!seen.length&&!p.target&&!p.peek&&this.bomb.remaining>6.2&&p.hp>=40&&this.time>=p.nextPeek){
+            if(!exposedToThreat&&!seen.length&&!p.target&&!p.peek&&this.bomb.remaining>5.0&&p.hp>=40&&this.time>=p.nextPeek){
               const jiggleOut=this.map.findPeek(p,this.bomb);
               if(jiggleOut&&distance(p,jiggleOut)<=2.6){
                 p.nextPeek=this.time+3.2;
@@ -5226,14 +6162,23 @@ export class FpsLiveSimulation {
             }
           }
         }else{
-          goal=assignment.point;p.watchPoint=assignment.watch;p.intent=this.postPlantIntent(p)+'. '+assignment.reason;
+          goal=assignment.point;
+          const rawPostWatch=heardDefuse?{...this.bomb}:assignment.watch;
+          const postEye=this.map.terrain.groundHeight(goal)+1.55;
+          p.watchPoint=this.map.sightline(goal,rawPostWatch,postEye,this.map.terrain.groundHeight(rawPostWatch)+1.5)
+            ?rawPostWatch
+            :(this.resolveVisibleContactAim(p,rawPostWatch,postEye)??rawPostWatch);
+          p.intent=heardDefuse?'Man advantage — hold post-plant crossfire and make CT stick it':this.postPlantIntent(p)+'. '+assignment.reason;
           const postPerch=this.selectPerchForHold(p,this.bomb,allies,prevPerch);
           if(postPerch&&!p.bomb&&((prevPerch?.id===postPerch.id)||(((this.round+p.slot)%4===1||p.decision==='improvise')&&distance(p,postPerch.top)<11))){
             p.perchGoal=postPerch;
             goal=this.isOnPerch(p,postPerch)&&Math.abs(p.jumpY-postPerch.height)<.12
               ?{...postPerch.top}
               :postPerch.approaches.slice().sort((a,b)=>distance(p,a)-distance(p,b))[0];
-            p.watchPoint={...this.bomb};
+            const perchEye=this.map.terrain.groundHeight(goal)+postPerch.height+1.55;
+            p.watchPoint=this.map.sightline(goal,this.bomb,perchEye,this.map.terrain.groundHeight(this.bomb)+1.2)
+              ?{...this.bomb}
+              :(this.map.definition.tactical[site].retakeEntrances.find(e=>this.map.sightline(goal,e,perchEye,this.map.terrain.groundHeight(e)+1.55))??assignment.watch);
             p.intent=`Hold elevated post-plant off-angle on ${postPerch.name}`;
           }
         }
@@ -5243,16 +6188,27 @@ export class FpsLiveSimulation {
         if(p===defuser) {
           const nearKit=!p.kit&&this.bomb.remaining>=6.5?this.droppedKits.filter(k=>distance(p,k)<12&&this.map.pathLength(p,k)<14&&!this.activeFireAt(k,.4)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:undefined;
           const defuseSlack=this.bomb.remaining-(defuseAssignment?.seconds??(p.kit?5:10));
-          const rotatingIn=allies.some(a=>a!==p&&distance(a,this.bomb)>=14&&distance(a,this.bomb)<38);
-          const readyNear=allies.filter(a=>a!==p&&distance(a,this.bomb)<14).length;
-          const canWait=livingEnemies>0&&allies.length>=2&&distance(p,this.bomb)>5&&defuseSlack>10&&!this.duelCommitted(p)&&(rotatingIn||allies.some(a=>a!==p&&distance(a,p)<14));
-          if(livingEnemies>0&&p.retakeWaitUntil===undefined)p.retakeWaitUntil=this.time+(rotatingIn?3.8:2.2);
-          const covered=readyNear>=1;
+          const inStagingZone=distance(p,this.bomb)>5&&distance(p,this.bomb)<22;
+          const safeDistTo=(from:FpsPoint,to:FpsPoint)=>{
+            const len=this.map.pathLength(from,to);
+            return Number.isFinite(len)?len:distance(from,to);
+          };
+          const rotatingIn=allies.some(a=>{
+            if(a===p||this.map.sightline(a,this.bomb))return false;
+            const len=safeDistTo(a,this.bomb);
+            return len>=14&&len<62;
+          });
+          const readyNear=allies.filter(a=>a!==p&&(this.map.sightline(a,this.bomb)||safeDistTo(a,this.bomb)<14)).length;
+          const mateWithinTrade=allies.some(a=>a!==p&&(this.map.sightline(a,this.bomb)||safeDistTo(a,p)<13));
+          const canWait=livingEnemies>0&&allies.length>=2&&inStagingZone&&defuseSlack>9.5&&!this.duelCommitted(p)&&rotatingIn;
+          if(canWait&&p.retakeWaitUntil===undefined)p.retakeWaitUntil=this.time+4.5;
+          const covered=mateWithinTrade||readyNear>=Math.min(2,allies.length-1);
           const wait=canWait&&!covered&&this.time<(p.retakeWaitUntil??0);
-          const stagePt=wait&&distance(p,this.bomb)<14?[...this.map.definition.tactical[site].retakeStaging].sort((a,b)=>distance(p,a)-distance(p,b))[0]:undefined;
+          const stagePt=wait?[...this.map.definition.tactical[site].retakeStaging].sort((a,b)=>distance(p,a)-distance(p,b))[0]:undefined;
           goal=nearKit?{...nearKit}:wait?(stagePt??{x:p.x,z:p.z,level:p.level}):this.bomb;
           p.intent=nearKit?'Grab dropped defuse kit before sticking bomb':livingEnemies===0?'All opponents eliminated — stick the defuse':wait?'Stage with retake group before pushing onto bomb':'Reach and defuse the device';
-          p.watchPoint=livingEnemies>0&&relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:{...this.bomb};
+          const defRawWatch=livingEnemies>0&&relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:{...this.bomb};
+          p.watchPoint={...(this.resolveVisibleContactAim(p,defRawWatch)??defRawWatch)};
         } else if(livingEnemies===0) {
           const upgrade=this.droppedWeapons.filter(w=>this.isWeaponUpgradeFor(p,w)&&distance(p,w)<26&&!this.activeFireAt(w,.4)
             &&!allies.some(a=>a!==p&&a.goal&&distance(a.goal,w)<.6))
@@ -5282,12 +6238,13 @@ export class FpsLiveSimulation {
           },this.map):{shouldStage:false};
           if(cohesion.shouldStage&&cohesion.point){
             goal=cohesion.point;
-            p.watchPoint=relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:cohesion.watch??{...this.bomb};
+            const stageRawWatch=relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:cohesion.watch??{...this.bomb};
+            p.watchPoint={...(this.resolveVisibleContactAim(p,stageRawWatch)??stageRawWatch)};
             p.intent=cohesion.intent??'Stage for coordinated retake — wait for rotating teammates';
           }else if(defuser&&defuser.channel>0&&distance(p,this.bomb)>3&&distance(p,this.bomb)<16
             &&!this.activeFireAt(p,.5,p.jumpY)&&this.map.sightline(p,this.bomb,p.jumpY+(p.crouch?1.08:1.6),this.map.terrain.groundHeight(this.bomb)+.6)){
             goal={x:p.x,z:p.z,level:p.level};
-            p.watchPoint=relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:selectComplementaryWatchPoint({
+            p.watchPoint=relevant?{...(this.resolveVisibleContactAim(p,relevant)??{x:relevant.x,z:relevant.z,level:relevant.level})}:selectComplementaryWatchPoint({
               actor:p,site,entries:this.map.definition.tactical[site].postPlant,
               mates:allies.filter(a=>a!==p&&a!==defuser),beliefs,knownSmokes:p.knownSmokes,now:this.time,
             },this.map);
@@ -5296,7 +6253,8 @@ export class FpsLiveSimulation {
             const selected=this.selectTacticalApproach(p,liveRetakeApproaches(site,this.bomb,this.map),allies,'retake',this.bomb,
               Math.max(10,this.bomb.remaining),sharedRouteTo);
             goal=selected?.point??this.bomb;
-            p.watchPoint=relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:{...this.bomb};
+            const retakeRawWatch=relevant?{x:relevant.x,z:relevant.z,level:relevant.level}:{...this.bomb};
+            p.watchPoint={...(this.resolveVisibleContactAim(p,retakeRawWatch)??retakeRawWatch)};
             p.intent=slack<5?'Cover the defuser: clear the reachable angle immediately'
               :selected?`Cover the defuser through ${selected.key}; clear known threats`:'Converge on the planted device to contest the post-plant';
           }
@@ -5334,35 +6292,45 @@ export class FpsLiveSimulation {
         const escorted=p.escortId?allies.find(a=>a.id===p.escortId&&a.bomb):undefined;
         if(p.bomb) {
           p.plantStyle=plantPlan?.style;
-          // Human bomb-carrier pacing: early/mid-round, trail behind the entry pack or hold the site rally instead
-          // of sprinting ahead of teammates onto a contested choke and dropping the bomb first.
+          // Continuous carrier risk-vs-urgency: weigh delivering C4 to site against leading unprotected into uncleared space.
           const order=this.informationOrders[p.team];
           const breaching=order.mode==='execute'&&order.executePhase==='breach'&&liveOrderActive(order,this.time);
-          const packMates=allies.filter(a=>a!==p&&a.escortId!==p.id&&a.hp>=42&&this.duty(a)!=='lurker'&&!a.flankTiming&&(!a.holdingSince||this.time-a.holdingSince<4)&&!this.followWouldCycle(p,a,allies));
-          const allyAhead=packMates.some(a=>distance(a,primary)<distance(p,primary)-2);
+          const rotating=order.mode==='rotate'&&liveOrderActive(order,this.time);
+          const packMates=allies.filter(a=>a!==p&&a.escortId!==p.id&&a.hp>=35&&this.duty(a)!=='lurker'&&!a.flankTiming&&(!a.holdingSince||this.time-a.holdingSince<4)&&!this.followWouldCycle(p,a,allies));
+          const siteAlreadyEntered=allies.some(a=>a!==p&&distance(a,primary)<11);
+          const alliesClearedAhead=siteAlreadyEntered||packMates.some(a=>distance(a,primary)<distance(p,primary)-5&&distance(a,p)<14);
           const lead=packMates.slice().sort((a,b)=>(Number(this.duty(b)==='entry')-Number(this.duty(a)==='entry'))||distance(a,primary)-distance(b,primary))[0];
-          const trailLeadInChoke=breaching&&!!lead&&lead.speed>.35&&!livePlantSite(p,this.map)&&!livePlantSite(lead,this.map)
-            &&this.remaining>24&&distance(lead,primary)<distance(p,primary)&&distance(lead,primary)>8&&distance(p,lead)<5.2;
-          if(trailLeadInChoke){
+          const leadActive=!!lead&&(lead.speed>.25||!!lead.target||!!lead.peek||!!lead.utilityPreparation||this.time-lead.lastShot<2);
+          const committedAdvance=p.tacticalChoice?.phase==='carrier-advance'&&this.time<p.tacticalChoice.until&&!seen.length&&distance(p,primary)<26&&(alliesClearedAhead||siteAlreadyEntered||!lead||this.remaining<28);
+          const carrierChoice=livePlantSite(p,this.map)||committedAdvance?{mode:'advance' as const}:evaluateCarrierAdvanceDecision({
+            remaining:this.remaining,distanceToSite:distance(p,primary),siteTravelSeconds:this.siteTravelSeconds(p,this.site),
+            siteAlreadyEntered,alliesClearedAhead,packAvailable:!!lead&&!livePlantSite(lead,this.map),
+            leadMoving:leadActive,leadDistanceToSite:lead?distance(lead,primary):Infinity,
+            rotating,breaching,bombProtection:this.tVal(p,'bombProtection'),
+            aggression:clamp(team.plan.aggression*.5+prefs.initiative*.5,0,1),
+          });
+          if(carrierChoice.mode==='pack'&&lead){
             const dx=lead.x-primary.x,dz=lead.z-primary.z,len=Math.hypot(dx,dz)||1;
-            goal=distance(p,lead)>=3.2?{x:p.x,z:p.z,level:p.level}:this.map.safePoint({x:lead.x+dx/len*4.6,z:lead.z+dz/len*4.6,level:lead.level});
+            const packTarget=this.map.safePoint({x:lead.x+dx/len*3.6,z:lead.z+dz/len*3.6,level:lead.level});
+            const keepCarrierGoal=previousFollow?.id===lead.id&&!!p.goal&&(p.goal.level??'street')===(lead.level??'street')
+              &&distance(p.goal,lead)>=2.8&&distance(p.goal,lead)<=7.8&&distance(p.goal,packTarget)<3.6&&this.map.walkable(p.goal);
+            goal=keepCarrierGoal?p.goal!:packTarget;
             p.follow={id:lead.id,until:this.time+8};followGoal=goal;
-            p.intent=`Trail ${lead.name} through the choke before planting`;
-          }else if(!breaching&&order.mode!=='rotate'&&packMates.length>=1&&!allyAhead&&this.remaining>45&&distance(p,primary)>18&&lead){
+            p.intent=`Carry the device behind ${lead.name}'s entry pack`;
+          }else if(carrierChoice.mode==='rally'&&lead){
             const rally=[...this.map.definition.tactical[this.site].rally].sort((a,b)=>distance(a,lead)-distance(b,lead))[0];
-            if(distance(lead,primary)<distance(p,primary)+10&&distance(lead,primary)>12){
-              const dx=lead.x-primary.x,dz=lead.z-primary.z,len=Math.hypot(dx,dz)||1;
-              goal=this.map.safePoint({x:lead.x+dx/len*5.2,z:lead.z+dz/len*5.2,level:lead.level});
-              p.follow={id:lead.id,until:this.time+8};followGoal=goal;
-              p.intent=`Carry the device behind ${lead.name}'s entry pack`;
-            }else if(rally&&distance(rally,primary)<27){
+            if(rally&&distance(rally,primary)<27){
               goal=rally;
               p.intent=`Hold ${this.site} rally with the device while teammates take space`;
             }else{
-              goal=plantPlan?.point??this.map.safePoint(primary);p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
+              goal=plantPlan?.point??this.map.safePoint(primary);
+              p.tacticalChoice={key:'carrier:advance',phase:'carrier-advance',until:this.time+3.5,point:{...goal}};
+              p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
             }
           }else{
-            goal=plantPlan?.point??this.map.safePoint(primary);p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
+            goal=plantPlan?.point??this.map.safePoint(primary);
+            p.tacticalChoice={key:'carrier:advance',phase:'carrier-advance',until:this.time+3.5,point:{...goal}};
+            p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
           }
         } else if(planter) {
           const site=livePlantSite(planter,this.map)!;
@@ -5371,13 +6339,13 @@ export class FpsLiveSimulation {
           const dToSite=distance(escorted,primary)||1;
           goal=this.map.safePoint({x:escorted.x+(primary.x-escorted.x)/dToSite*4.2,z:escorted.z+(primary.z-escorted.z)/dToSite*4.2,level:escorted.level});
           p.intent=`Cover ${escorted.name}: lead the bomb toward ${this.site}`;
-        } else if(memoryFresh&&p.contact&&p.target===undefined&&canInvestigateLiveContact(p,relevant,this.remaining,this.duty(p)==='lurker')) {
+        } else if(memoryFresh&&p.contact&&p.target===undefined&&canInvestigateLiveContact(p,relevant,this.remaining,this.duty(p)==='lurker',{initiative:prefs.initiative,hp:p.hp,infoReading:informationSeeking})) {
           goal=this.map.findPeek(p,p.contact)??p.contact;
           p.intent='Investigate the last reported contact';
         } else {
           const tactical=this.map.definition.tactical;
           const midZ=(this.map.definition.spawns.attackers.z+this.map.definition.spawns.defenders.z)*.5;
-          const candidates:LiveApproach[]=[
+          let candidates:LiveApproach[]=[
             ...liveAssaultApproaches(this.site,p,this.map),
             ...(this.remaining>35&&p.z<midZ?[
               {key:'mid:control',point:tactical.mid.control,purpose:'control' as const},
@@ -5389,6 +6357,68 @@ export class FpsLiveSimulation {
           const execute=order.mode==='execute'&&liveOrderActive(order,this.time);
           const heatAt=sharedHeatAt,uncertaintyAt=sharedUncertaintyAt;
           const routeTo=sharedRouteTo;
+          let tacticalScores:ReadonlyMap<string,number>|undefined;
+          if(!this.diagnostics.staticRoles){
+            const belief=this.tacticalBeliefFor(p),plays=liveTacticalPlays(this.map,p,belief);
+            const otherSite=this.site==='A'?'B':'A';
+            for(const site of [this.site,otherSite] as const){
+              for(const approach of liveAssaultApproaches(site,p,this.map,true)){
+                plays.push({key:approach.key,point:approach.point,watch:this.map.definition.sites[site],
+                  area:site,kind:approach.purpose==='flank'?'split':approach.purpose==='control'?'control':
+                    approach.purpose==='entry'?'information':'objective',intent:`Open a reachable approach to ${site}`});
+              }
+            }
+            const injury=1-p.hp/100,discipline=this.tVal(p,'playDiscipline');
+            const initiative=prefs.initiative,scout=this.tVal(p,'activeInformation'),lurk=this.tVal(p,'lurkFlank');
+            const urgent=Math.exp(-this.remaining/24),carrierCommit=p.bomb?1.05:0;
+            const activeSite=this.site;
+            const entryReadiness=tactical[activeSite].entries.reduce((best,point)=>
+              Math.max(best,Math.exp(-distance(p,point)/10)),0);
+            const midOpportunity=(this.tacticArchetype.startsWith('split')?.72:.1)
+              +.48*Math.exp(-distance(p,tactical.mid.control)/15);
+            const completed=plays.find(play=>play.key===p.probeGoal&&distance(p,play.point)<2.6);
+            if(completed){p.probeVisited.add(completed.key);p.approachUntil=0;}
+            const mates=allies.filter(a=>a!==p),partner=mates.find(a=>a.id===p.tradeFor);
+            const tradeDrive=this.tVal(p,'tradeSupport');
+            if(partner){
+              const lead=partner.goal??partner;
+              const bearing=heading(lead,primary);
+              const flank=Math.sin(heading(lead,p)-bearing)>=0?1:-1;
+              const point=this.map.safePoint({x:lead.x-Math.sin(bearing)*3.5+Math.cos(bearing)*1.8*flank,
+                z:lead.z-Math.cos(bearing)*3.5-Math.sin(bearing)*1.8*flank,level:lead.level});
+              plays.push({key:'cover:trade',kind:'assigned',point,watch:partner.watchPoint??primary,
+                area:this.map.intelArea(point),intent:`Cover ${partner.name} from a separate angle`});
+            }
+            const carrier=!p.bomb?mates.find(a=>a.bomb):undefined;
+            const baseValue=(play:LiveTacticalPlay)=>{
+              const progress=(distance(p,primary)-distance(play.point,primary))/18;
+              const relevant=play.area===activeSite?(execute?.8:.46)+carrierCommit:0;
+              const lag=play.area===otherSite?carrierCommit+.35*discipline:0;
+              const local=play.kind==='information'||play.kind==='objective';
+              const nearestSupport=mates.reduce((best,a)=>Math.max(best,Math.exp(-distance(play.point,a.goal??a)/14)),0);
+              const independentKind=this.duty(p)==='lurker'||play.kind==='split'||play.kind==='control'||play.kind==='fake'||play.kind==='anti_flank';
+              const spaceValue=(1-nearestSupport)*(.12+(independentKind?.42:.18)*scout)*(1-urgent)*(1-.65*Number(p.bomb));
+              const carrierGap=carrier?distance(play.point,carrier.goal??carrier):Infinity;
+              const carrierCover=carrier&&this.duty(p)!=='lurker'&&play.kind!=='fake'
+                ?Math.exp(-Math.pow((carrierGap-7.5)/5.5,2))*(.38+.26*tradeDrive):0;
+              const kindBias={
+                hold:-.55,off_angle:-.28,control:.16+.66*scout+midOpportunity*(1-urgent),
+                information:.74+.48*initiative,
+                intercept:.16+.64*lurk,split:.29+.75*lurk,fake:-.52+.6*lurk+.55*Number(play.area===otherSite),anti_flank:.18+.53*lurk,
+                fallback:-.65+1.1*injury,objective:.32+.9*entryReadiness+.88*urgent,retake:-.65,save:-2.4+urgent*injury,assigned:.65+.55*tradeDrive,
+              }[play.kind];
+              const checked=p.probeVisited.has(play.key)?1.26:0;
+              return kindBias+relevant-lag+progress*(.4+.65*urgent+.4*carrierCommit)-checked+spaceValue+carrierCover
+                +(local&&this.duty(p)==='entry'?.36:0)-belief.signal[play.area]*(.18+.39*injury);
+            };
+            const ranked=rankLiveTacticalPlays(plays,{actor:p,allies:mates,belief,routeTo,
+              baseValue,remaining:this.remaining,initiative,discipline,crossfire:this.tVal(p,'crossfirePreference'),tradeFor:p.tradeFor,retainedKey:p.probeGoal},this.map);
+            tacticalScores=new Map(ranked.map(({play,score})=>[play.key,score]));
+            if(ranked.length)candidates=ranked.map(({play})=>({key:play.key,point:play.point,watch:play.watch,intent:play.intent,
+              purpose:play.kind==='split'||play.kind==='fake'||play.kind==='intercept'||play.kind==='anti_flank'?'flank':
+                play.kind==='control'||play.kind==='off_angle'?'control':play.kind==='information'?'entry':'clear'}));
+            else tacticalScores=undefined;
+          }
           const weaponCat=LIVE_WEAPONS[p.weapon].category,weaponProfile=inferEnemyWeaponProfile(p.intel,this.time);
           const preferredRange=(weaponCat==='sniper'?18:weaponCat==='shotgun'?4.5:weaponCat==='smg'?6:this.duty(p)==='entry'?6:p.hp<45?12:10)
             +(weaponProfile.ecoSignal>=.8&&weaponCat!=='shotgun'?4:0)
@@ -5400,14 +6430,14 @@ export class FpsLiveSimulation {
           const caller=this.activeCaller(allies);
           const selected=chooseLiveApproach(candidates,{position:p,role:this.duty(p),remaining:this.remaining,judgment,behavior:fpsBehaviorPreferences(identity.personality),tendencies:p.tendencies,decision:p.decision,
             allies:allies.filter(a=>a!==p),alliedGoals:[...allies.filter(a=>a!==p&&a.goal).map(a=>a.goal!),...claimedGoals],routeTo,
-            beliefs,previous:p.probeGoal,committed:this.time<(p.approachUntil??0),visited:p.probeVisited,execute,
+            beliefs,stalledSeconds:p.stuckFor,previous:p.probeGoal,committed:this.time<(p.approachUntil??0),visited:p.probeVisited,execute,
             objective:primary,health:p.hp,entrySkill:this.skill(p,'peeking',p.skills.mechanics),utilitySkill:this.skill(p,'utilityExecution',p.skills.teamwork),preferredRange,
             entryAheadDist:entryActor&&entryActor!==p?distance(entryActor,primary):undefined,
             sniperPriority:caller?this.tVal(caller,'sniperPriority'):undefined,
-            heatAt,uncertaintyAt},this.worldRandom);
+            heatAt,uncertaintyAt,tacticalScores},this.worldRandom);
           // Every approach on this side has already been walked: hold briefly for the call, then advance into site
           // entries or reopen probes rather than standing still indefinitely.
-          const exhausted=!execute&&candidates.length>0&&candidates.every(c=>p.probeVisited.has(c.key))&&!memoryFresh;
+          const exhausted=!tacticalScores&&!execute&&candidates.length>0&&candidates.every(c=>p.probeVisited.has(c.key))&&!memoryFresh;
           if(exhausted){
             if(p.holdingSince&&this.time-p.holdingSince>1.2){
               p.probeVisited.clear();
@@ -5425,33 +6455,64 @@ export class FpsLiveSimulation {
             if(p.probeGoal!==selected.key)p.approachUntil=this.time+2+adapt+Math.min(10,distance(p,selected.point)/LIVE_RUN_SPEED);
             else p.approachUntil=Math.max(p.approachUntil??0,this.time+1.5);
             goal=selected.point;p.probeGoal=selected.key;
-            p.intent=selected.purpose==='control'?'Gather information through Mid':selected.purpose==='flank'?'Create a second approach for the team':p.decision==='probe'?'Probe an angle for information':'Take the least crowded known approach';
+            scoredWatch=selected.watch;
+            p.intent=selected.intent??(selected.purpose==='control'?'Gather information through Mid':selected.purpose==='flank'?'Create a second approach for the team':p.decision==='probe'?'Probe an angle for information':'Take the least crowded known approach');
           }else{
             goal={x:p.x,z:p.z,level:p.level};p.probeGoal=undefined;p.intent='Reassess the blocked approach';
           }
-          // Trade spacing keeps the same teammate while that teammate is alive, near and still ahead.
-          // A paired trader stays glued to their entry even when team reports enter memory (no abandoning
-          // the entry at first sound), keeping 3.2-5.0 m spacing with primary ready and lane pre-aimed.
-          const pairEntry=p.tradeFor&&!seen.length&&!p.target?allies.find(a=>a.id===p.tradeFor&&a!==p&&this.duty(a)==='entry'&&!this.followWouldCycle(p,a,allies)&&distance(a,p)<30&&distance(a,primary)<distance(p,primary)+2):undefined;
-          const followed=pairEntry??(previousFollow&&this.time<previousFollow.until?allies.find(a=>a.id===previousFollow.id&&a!==p&&!this.followWouldCycle(p,a,allies)&&distance(a,p)<20&&distance(a,primary)<distance(p,primary)+1):undefined);
+          // Dynamic trade-spacing vs. independent lane/split competition (replaces hardcoded proximity conga-lines).
+          const pairEntry=p.tradeFor&&!seen.length&&!p.target?allies.find(a=>a.id===p.tradeFor&&a!==p&&this.duty(a)==='entry'&&!this.followWouldCycle(p,a,allies)&&distance(a,primary)<distance(p,primary)+2):undefined;
+          const followed=pairEntry??(previousFollow&&this.time<previousFollow.until?allies.find(a=>a.id===previousFollow.id&&a!==p&&!this.followWouldCycle(p,a,allies)&&distance(a,primary)<distance(p,primary)+1):undefined);
           const front=followed??allies.filter(a=>a!==p&&a.attacking&&!this.followWouldCycle(p,a,allies)&&distance(a,primary)+2<distance(p,primary))
-            .sort((a,b)=>distance(p,a)-distance(b,a)||a.slot-b.slot)[0];
+            .sort((a,b)=>this.map.pathLength(p,a)-this.map.pathLength(p,b)||a.slot-b.slot)[0];
           if(!followed)p.follow=undefined;
-          if(!p.bomb&&front&&(followed||selected?.purpose!=='flank'&&p.decision!=='pressure'&&p.decision!=='improvise'&&['trade','support'].includes(this.duty(p))&&distance(p,front)<16)) {
+          const wantsFollow=!p.bomb&&!!front&&(()=>{
+            if(this.diagnostics.staticRoles)return Boolean(followed||['trade','support'].includes(this.duty(p))&&distance(p,front)<16);
+            const rawGap=this.map.pathLength(p,front);
+            const routeGap=(Number.isFinite(rawGap)?rawGap:distance(p,front))/LIVE_RUN_SPEED;
+            const dP=distance(p,primary)||1,dF=distance(front,primary)||1;
+            const sameLaneAlignment=((primary.x-p.x)*(primary.x-front.x)+(primary.z-p.z)*(primary.z-front.z))/(dP*dF);
+            const crowdingAtFront=allies.filter(a=>a!==p&&a!==front&&a.hp>0&&distance(a,front)<6.5).length;
+            const frontActive=front.speed>.3||!!front.target||!!front.peek||this.time-front.lastShot<2.0;
+            return evaluateFollowVsSpread({
+              isPairedEntry:front===pairEntry,
+              isTradeDuty:this.duty(p)==='trade',
+              frontActive,
+              sameLaneAlignment,
+              routeGapSeconds:routeGap,
+              crowdingAtFront,
+              selectedIsSplitOrFlank:selected?.purpose==='flank'||selected?.purpose==='control',
+              executing:execute,
+              currentlyFollowing:!!previousFollow&&previousFollow.id===front.id&&this.time<previousFollow.until,
+              tradingSkill:this.skill(p,'trading',p.skills.teamwork),
+              packSpacing:this.tVal(p,'packSpacing'),
+              coordination:this.skill(p,'coordination',p.skills.teamwork),
+              soloInitiative:this.tVal(p,'soloInitiative'),
+              freedom:team.plan.freedom,
+            }).follow;
+          })();
+          if(!p.bomb&&front&&wantsFollow) {
             p.follow={id:front.id,until:followed&&previousFollow?.id===front.id?previousFollow.until:this.time+8};
             const dx=front.x-primary.x,dz=front.z-primary.z,length=Math.hypot(dx,dz)||1;
             const spacing=front===pairEntry
               ?clamp(3.0+(1-this.skill(p,'trading',p.skills.teamwork))*1.4+(1-this.tVal(p,'packSpacing'))*.6,2.9,5.2)
               :3.5+(this.duty(p)==='support'?2:0)+(1-this.skill(p,'trading',p.skills.teamwork))*1.5+(1-this.skill(p,'coordination',p.skills.teamwork))*.5;
-            goal=this.map.safePoint({x:front.x+dx/length*spacing,z:front.z+dz/length*spacing,level:front.level});
+            const baseFollow=this.map.safePoint({x:front.x+dx/length*spacing,z:front.z+dz/length*spacing,level:front.level});
+            goal=baseFollow;
             // Straight behind the entry is often behind the same corner: take the first spacing point (behind,
             // then offset to either side) that can see where the entry is looking, so a trade has a line.
             if(!this.diagnostics.staticRoles){
               const look=front.aimFocus&&front.aimFocus.until>this.time?front.aimFocus.point:{x:front.x+Math.sin(front.yaw)*8,z:front.z+Math.cos(front.yaw)*8,level:front.level};
-              const side=p.slot%2?-1:1,px=-dz/length,pz=dx/length;
-              for(const lateral of [0,1.6*side,-1.6*side,2.8*side,-2.8*side]){
-                const q=this.map.safePoint({x:front.x+dx/length*spacing+px*lateral,z:front.z+dz/length*spacing+pz*lateral,level:front.level});
-                if(this.map.walkable(q)&&this.map.sightline(q,look)){goal=q;break;}
+              const keepPrevFollow=!!previousFollow&&previousFollow.id===front.id&&!!p.goal&&(p.goal.level??'street')===(front.level??'street')
+                &&distance(p.goal,baseFollow)<3.4&&distance(p.goal,front)>=1.8&&distance(p.goal,front)<=spacing+3.2&&this.map.walkable(p.goal);
+              if(keepPrevFollow){
+                goal=p.goal!;
+              }else{
+                const side=p.slot%2?-1:1,px=-dz/length,pz=dx/length;
+                for(const lateral of [0,1.6*side,2.8*side,-1.6*side,-2.8*side]){
+                  const q=this.map.safePoint({x:front.x+dx/length*spacing+px*lateral,z:front.z+dz/length*spacing+pz*lateral,level:front.level});
+                  if(this.map.walkable(q)&&this.map.sightline(q,look)){goal=q;break;}
+                }
               }
               if(front===pairEntry&&!memoryFresh)p.watchPoint={...look};
             }
@@ -5459,17 +6520,28 @@ export class FpsLiveSimulation {
             if(p.profile)p.motor.followSpacing=spacing;
             p.intent=front===pairEntry?`Trade ${front.name}: keep spacing behind the entry`:'Keep trade spacing behind the teammate taking space';
           }
-          // The entry does not take first contact with nobody in trade range: a brief hold (own patience,
-          // bounded per round) while the paired trader closes in, then the entry goes regardless.
-          if(this.duty(p)==='entry'&&!p.bomb&&!memoryFresh&&!seen.length&&!execute&&this.remaining>40&&(p.entryWaited??0)<5){
+          // Continuous entry wait-for-trader vs. take-space evaluation driven by player discipline, patience & clock.
+          if(this.duty(p)==='entry'&&!p.bomb&&!memoryFresh&&!seen.length){
             const partner=allies.find(a=>a.tradeFor===p.id&&a.hp>0&&!a.smokeLineupId&&!a.utilityPreparation&&!this.inImmediateFight(a));
-            const patience=this.tVal(p,'synchronizedPeek')*.5+this.tVal(p,'playDiscipline')*.3+(1-this.tVal(p,'sacrificialEntry'))*.2;
-            if(partner&&distance(partner,p)>12+(1-patience)*8&&distance(p,primary)<distance(partner,primary)){
-              p.entryWaited=(p.entryWaited??0)+(p.profile?.55+(1-this.skill(p,'decisionMaking',p.skills.gameSense))*.55:liveDecisionInterval(p.skills));
-              goal=this.microShiftGoal(p,{x:p.x,z:p.z,level:p.level},primary,1.4,3.2);p.intent=`Hold for ${partner.name}: no trade in range yet`;
+            if(partner&&distance(p,primary)<distance(partner,primary)){
+              const waitChoice=evaluateEntryWaitTradeoff({
+                remaining:this.remaining,partnerDistance:distance(partner,p),entryWaited:p.entryWaited??0,
+                synchronizedPeek:this.tVal(p,'synchronizedPeek'),playDiscipline:this.tVal(p,'playDiscipline'),
+                sacrificialEntry:this.tVal(p,'sacrificialEntry'),executing:execute,
+              });
+              if(waitChoice.shouldWait){
+                p.entryWaited=(p.entryWaited??0)+(p.profile?.55+(1-this.skill(p,'decisionMaking',p.skills.gameSense))*.55:liveDecisionInterval(p.skills));
+                goal=this.microShiftGoal(p,{x:p.x,z:p.z,level:p.level},primary,1.4,3.2);p.intent=`Hold for ${partner.name}: no trade in range yet`;
+              }
             }
           }
-          if(p.holdingSince && this.time - p.holdingSince > (this.remaining<20?2:4) && !seen.length && !p.target && !memoryFresh&&this.remaining<32) {
+          const waitAge=Math.max(0,this.time-(p.holdingSince??this.time));
+          const clockPressure=this.phase==='live'?clamp((42-this.remaining)/42,0,1):0;
+          const freshIntelWeight=relevant?relevant.certainty*Math.exp(-Math.max(0,relevant.age)/4.5):0;
+          const advanceValue=.28+.8*clockPressure+.46*(1-Math.exp(-waitAge/4.5))+.18*team.plan.aggression;
+          const holdValue=.54+.74*freshIntelWeight+.3*Math.min(1,seen.length);
+          const committedMove=!p.holdingSince&&((!!selected&&distance(p,selected.point)>3)||!!followGoal)&&this.remaining>26;
+          if(advanceValue>holdValue&&!committedMove) {
             goal=primary;
             p.intent=p.bomb?'Advance to plant on site':'Push onto site to establish control';
           }
@@ -5478,31 +6550,14 @@ export class FpsLiveSimulation {
     } else {
       const home=this.defenseHome(p);
       const tactical=this.map.definition.tactical,positions=tactical[home];
-      const mates=allies.filter(a=>a!==p&&this.defenseHome(a)===home);
+      const mates=allies.filter(a=>a!==p);
       const defensePerch=this.selectPerchForHold(p,this.map.definition.sites[home],allies,prevPerch);
-      const wantsPerch=!!defensePerch&&(prevPerch?.id===defensePerch.id||p.decision==='improvise'||this.tVal(p,'elevationSeeking')>.58||this.tVal(p,'offAnglePreference')>.62||(LIVE_WEAPONS[p.weapon].category==='sniper'&&this.tVal(p,'sniperOffAngle')>.58));
-      if(wantsPerch&&defensePerch){
-        p.perchGoal=defensePerch;
-        goal=this.isOnPerch(p,defensePerch)&&Math.abs(p.jumpY-defensePerch.height)<.12
-          ?{...defensePerch.top}
-          :defensePerch.approaches.slice().sort((a,b)=>distance(p,a)-distance(p,b))[0];
-        p.watchPoint={...this.map.definition.sites[home]};
-        p.intent=`Hold elevated cover off-angle (${defensePerch.name}) at ${home}`;
-      }else if(this.duty(p)==='anchor'&&this.anchorPlaysDeep(p)) {
-        const anchors=tactical.anchorPoints[home];
-        // Anti-repeat off-angle memory: skip deep anchor spots where this defender recently died.
-        const recentDeaths=(p.recentDeathSpots??[]).filter(d=>this.round-d.round<=3);
-        const freshAnchors=anchors.filter(pt=>!recentDeaths.some(d=>distance(d,pt)<4.8));
-        const pool=freshAnchors.length?freshAnchors:anchors;
-        const deepHold=pool[(this.round+p.slot)%pool.length]??positions.holds[positions.holds.length-1];
-        const homeEntry=positions.entries[0]??this.map.definition.sites[home];
-        goal=this.microShiftGoal(p,deepHold,homeEntry,1.5,5.5);p.intent=`Anchor deep site hold at ${home}`;
-      } else if(!this.diagnostics.staticRoles) {
+      if(!this.diagnostics.staticRoles) {
         const boardHolds=blackboardClaimedPoints(this.teamBlackboard(p.team),this.time,p.id,['hold_lane']);
         const baseHold=selectSmartDefenseHold({
           actor:{id:p.id,slot:p.slot,x:p.x,z:p.z,level:p.level,weaponCategory:LIVE_WEAPONS[p.weapon].category,currentGoal:p.goal},
           site:home,round:this.round,holds:positions.holds,entries:positions.entries,
-          mates:mates.map(m=>({id:m.id,slot:m.slot,x:m.x,z:m.z,goal:m.goal,watchPoint:m.watchPoint})),
+          mates,
           claimedHolds:boardHolds,beliefs,patterns:p.patterns,
           recentDeathPoints:(p.recentDeathSpots??[]).filter(d=>this.round-d.round<=4),
           traits:{
@@ -5515,7 +6570,38 @@ export class FpsLiveSimulation {
             teamUnderstanding:team.chemistry.understanding,
           },
         },this.map);
-        goal=this.microShiftGoal(p,baseHold,positions.entries[0]??this.map.definition.sites[home],1.4,6);
+        const homeEntry=positions.entries[0]??this.map.definition.sites[home];
+        const holdOptions:{kind:'smart'|'perch'|'deep';point:FpsPoint;watch?:FpsPoint;perch?:LiveJumpablePerch;intent:string;score:number}[]=[
+          {kind:'smart',point:this.microShiftGoal(p,baseHold,homeEntry,1.4,6),intent:`Hold ${home} site crossfire`,score:.62+.22*this.skill(p,'positioning',p.skills.gameSense)},
+        ];
+        if(defensePerch){
+          const perchPoint=this.isOnPerch(p,defensePerch)&&Math.abs(p.jumpY-defensePerch.height)<.12
+            ?{...defensePerch.top}
+            :defensePerch.approaches.slice().sort((a,b)=>distance(p,a)-distance(p,b))[0];
+          const perchDrive=(prevPerch?.id===defensePerch.id?.42:0)+(p.decision==='improvise'?.26:0)
+            +this.tVal(p,'elevationSeeking')*.48+this.tVal(p,'offAnglePreference')*.32
+            +(LIVE_WEAPONS[p.weapon].category==='sniper'?this.tVal(p,'sniperOffAngle')*.32:0);
+          const perchEye=this.map.terrain.groundHeight(perchPoint)+defensePerch.height+1.55;
+          const perchWatch=positions.entries.find(e=>this.map.sightline(perchPoint,e,perchEye,this.map.terrain.groundHeight(e)+1.55));
+          holdOptions.push({kind:'perch',point:perchPoint,...(perchWatch?{watch:{...perchWatch}}:{}),perch:defensePerch,
+            intent:`Hold elevated cover off-angle (${defensePerch.name}) at ${home}`,score:.24+perchDrive});
+        }
+        const anchors=tactical.anchorPoints[home];
+        if(anchors.length){
+          const recentDeaths=(p.recentDeathSpots??[]).filter(d=>this.round-d.round<=3);
+          const freshAnchors=anchors.filter(pt=>!recentDeaths.some(d=>distance(d,pt)<4.8));
+          const pool=freshAnchors.length?freshAnchors:anchors;
+          const deepHold=pool[(this.round+p.slot)%pool.length]??positions.holds[positions.holds.length-1];
+          const deepScore=.26+(this.duty(p)==='anchor'?.34:0)+(this.anchorPlaysDeep(p)?.36:0)
+            +(1-this.tVal(p,'forwardPositioning'))*.26+this.tVal(p,'positionConcealment')*.18;
+          holdOptions.push({kind:'deep',point:this.microShiftGoal(p,deepHold,homeEntry,1.5,5.5),
+            intent:`Anchor deep site hold at ${home}`,score:deepScore});
+        }
+        const chosenHold=selectLivePosition(holdOptions)??holdOptions[0];
+        goal=chosenHold.point;
+        if(chosenHold.perch)p.perchGoal=chosenHold.perch;
+        if(chosenHold.watch)p.watchPoint=chosenHold.watch;
+        p.intent=chosenHold.intent;
       } else {
         const startIdx=(this.round*3+p.slot)%positions.holds.length;
         const rotatedHolds=positions.holds.slice(startIdx).concat(positions.holds.slice(0,startIdx));
@@ -5527,48 +6613,60 @@ export class FpsLiveSimulation {
         const hold=keep?current:rotatedHolds.find(h=>mates.every(a=>!a.goal||distance(a.goal,h)>=3.5)&&boardHolds.every(c=>distance(c,h)>=3.5))??rotatedHolds[0];
         goal=hold;
       }
+      let holdGoal=goal;
       const order=this.informationOrders[p.team];
       const activeOrder=liveOrderActive(order,this.time);
-      if(activeOrder&&order.mode==='probe'&&order.point&&order.responders.includes(p.id)){
+      let response:{key:string;point:FpsPoint;watch:FpsPoint;intent:string}|undefined;
+      if(activeOrder&&order.crossing&&order.site&&order.point&&(order.responders.includes(p.id)||order.crossing.guardId===p.id)){
+        const coverSite=order.crossing.guardId===p.id?(order.site==='A'?'B':'A'):order.site;
+        const lead=order.responders[0]===p.id;
+        if(order.responders.includes(p.id))this.acknowledge(p,order);
+        goal=lead?order.point:tactical[coverSite].holds[0]??this.map.definition.sites[coverSite];
+        p.intent=lead?order.reason:`Cover ${coverSite} while we check the crossing`;
+        response={key:lead?'assigned:crossing':'assigned:coverage',point:goal,
+          watch:lead?order.crossing.watch:tactical[coverSite].entries[0]??this.map.definition.sites[coverSite],intent:p.intent};
+      }else if(activeOrder&&order.mode==='probe'&&order.point&&order.responders.includes(p.id)){
         this.acknowledge(p,order);
         const index=order.responders.indexOf(p.id);
         goal=index===0?order.point:this.map.safePoint({x:order.point.x+(home==='A'?-2:2),z:order.point.z+4,level:order.point.level});
         p.intent=index===0?'IGL: probe for information, then fall back':'IGL: cover and trade the information peek';
+        response={key:'assigned:probe',point:goal,watch:order.point,intent:p.intent};
       }else if(activeOrder&&order.site&&order.responders.includes(p.id)&&this.rotationHesitation(p,order,home,beliefs)){
         p.intent=this.rotationHesitation(p,order,home,beliefs)!;
       }else if(activeOrder&&order.site&&order.responders.includes(p.id)){
         this.acknowledge(p,order);
         const support=tactical[order.site].retakeStaging;
         goal=support[order.responders.indexOf(p.id)%support.length];p.intent=`${order.mode==='rotate'?'Rotate':'Reinforce'} ${order.site}: ${order.reason}`;
+        response={key:'assigned:response',point:goal,watch:beliefs.find(b=>liveIntelArea(b,this.map.intelArea)===order.site)
+          ??tactical[order.site].entries[0]??this.map.definition.sites[order.site],intent:p.intent};
       }else if(activeOrder&&order.site&&order.site!==home)p.intent=`Keep ${home} covered; ${order.reason}`;
       else if(activeOrder&&order.mode==='watch')p.intent=`Hold ${home} and check the cue; ${order.reason}`;
       else if(order.mode==='recheck')p.intent='Reports faded — recheck the assigned lane';
-      // Only CTs explicitly tasked as responders to a probe/rotate/reinforce order pause free-flow territory control;
-      // non-responders (and everyone under watch/hold/recheck) keep taking empty space and flanking quiet lanes.
-      const orderedToRespond=activeOrder&&order.responders.includes(p.id)&&(order.mode==='probe'||order.mode==='rotate'||order.mode==='reinforce');
-      const soleSiteGuard=activeOrder&&(order.mode==='rotate'||order.mode==='reinforce')&&!!order.site&&order.site!==home
-        &&allies.filter(a=>this.defenseHome(a)===home&&!order.responders.includes(a.id)).length<=1;
-      if(soleSiteGuard&&p.territoryTask){p.territoryTask=undefined;this.territory[p.team].assignments.delete(p.id);}
-      const freeFlow=!this.diagnostics.staticRoles&&!seen.length&&!orderedToRespond&&!soleSiteGuard;
+      const otherSiteOrderActive=activeOrder&&(order.mode==='rotate'||order.mode==='reinforce'||!!order.crossing)&&!!order.site&&order.site!==home;
+      const freeFlow=!this.diagnostics.staticRoles&&!seen.length;
       const defAssessment=freeFlow?assessLiveIntel(p.intel,this.time,this.map.intelArea):undefined;
       // Chain FORWARD -> DEEP -> FLANK_WRAP immediately once a CT physically reaches & clears their forward zone.
       const taskZoneCleared=!!p.territoryTask
         &&p.territoryTask.role!=='deep_flank'
         &&this.territory[p.team].zones[p.territoryTask.zoneId].status==='cleared'
         &&distance(p,p.territoryTask.point)<8.5;
-      if(freeFlow&&defAssessment&&(!p.territoryTask||this.time>=p.territoryTask.until||taskZoneCleared)){
+      const needsReeval=freeFlow&&defAssessment&&(!p.territoryTask||this.time>=p.territoryTask.until||taskZoneCleared);
+      if(needsReeval&&defAssessment){
         const prevTask=p.territoryTask;
         if(taskZoneCleared)this.territory[p.team].assignments.delete(p.id);
         const expanded=evaluateEmptySpaceExpansion({
           zones:this.mapZones,
           state:this.territory[p.team],
-          actor:{id:p.id,home,position:p.position,duty:this.duty(p),hp:p.hp,weaponCategory:LIVE_WEAPONS[p.weapon].category??'pistol',x:p.x,z:p.z,forward:this.tVal(p,'forwardPositioning'),lurking:this.tVal(p,'lurkTiming'),initiative:fpsBehaviorPreferences(identity.personality).initiative},
+          actor:{id:p.id,home,position:p.position,duty:this.duty(p),hp:p.hp,weaponCategory:LIVE_WEAPONS[p.weapon].category??'pistol',x:p.x,z:p.z,forward:this.tVal(p,'forwardPositioning'),lurking:this.tVal(p,'lurkTiming'),initiative:fpsBehaviorPreferences(identity.personality).initiative,aggressiveAwp:this.tVal(p,'aggressiveAWP')},
           allies:allies.map(a=>({id:a.id,home:this.defenseHome(a),x:a.x,z:a.z})),
           assessment:defAssessment,
           advantage:allies.length-livingEnemies,
           liveElapsed:this.liveElapsed,
           remaining:this.remaining,
           now:this.time,
+          teamStructure:team.plan.structure,
+          otherSiteOrderActive,
+          coverageCommitment:response?.key==='assigned:coverage'?.45+order.strength*.55:0,
         });
         if(expanded){
           p.territoryTask=expanded;
@@ -5586,8 +6684,9 @@ export class FpsLiveSimulation {
         const isPairTask=task.role==='pair_lead'||task.role==='pair_trade';
         const partnerAlive=task.partnerId?allies.find(a=>a.id===task.partnerId):undefined;
         const pairSupported=isPairTask&&!!partnerAlive&&distance(p,partnerAlive)<10;
-        const heavyContact=p.hp<52||defAssessment[zoneArea].confirmed>=3||(!pairSupported&&defAssessment[zoneArea].confirmed>=2);
-        if(heavyContact){
+        const contactRisk=(1-clamp(p.hp/100,0,1))*.95+defAssessment[zoneArea].confirmed*(pairSupported?.34:.58)+defAssessment[zoneArea].strength*.35;
+        const pushDrive=.58+this.tVal(p,'forwardPositioning')*.35+this.tVal(p,'earlyAggression')*.22+(pairSupported?.28:0);
+        if(contactRisk>pushDrive){
           goal=task.fallback;
           p.intent='Contact on map-control push — falling back safely to site crossfire';
           p.territoryTask=undefined;
@@ -5604,8 +6703,17 @@ export class FpsLiveSimulation {
             p.flankTiming={holdPoint:{x:p.x,z:p.z,level:p.level},targetPoint:task.point,armedAt:this.time,releaseUntil:0,triggered:false,reason:task.reason};
           }
           if(p.flankTiming){
-            const triggered=shouldReleaseFlankTiming(p.flankTiming,this.timing[p.team],zoneArea,false,this.remaining,this.time);
-            if(triggered){
+            const timing=this.timing[p.team];
+            const freshChaos=timing.lastChaosAt>=p.flankTiming.armedAt+.6&&this.time-timing.lastChaosAt<3.5&&timing.lastChaosArea!==zoneArea;
+            const otherSiteArea:('A'|'B')=home==='A'?'B':'A';
+            const flankEval=evaluateFlankReleaseScore({
+              alreadyTriggered:p.flankTiming.triggered&&this.time<p.flankTiming.releaseUntil,
+              bombPlanted:false,remaining:this.remaining,freshOppositeChaos:freshChaos,
+              armedAge:Math.max(0,this.time-p.flankTiming.armedAt),
+              oppositePressure:Math.max(defAssessment[otherSiteArea].strength,defAssessment.Mid.strength*.5),
+              lurkPatience:this.tVal(p,'lurkTiming'),aggression:this.tVal(p,'earlyAggression'),
+            });
+            if(flankEval.release){
               if(!p.flankTiming.triggered){p.flankTiming.triggered=true;p.flankTiming.releaseUntil=this.time+6.5;this.radio(p,'Site fight started — pinching behind them now!',true);}
               // The wrap anchor is a waypoint. Continue toward the pressured site
               // after reaching it instead of camping the same Mid approach.
@@ -5624,31 +6732,37 @@ export class FpsLiveSimulation {
           windowHold=distance(goal,tactical.mid.window.hold)<2;
         }
       }else{
-        const opening=(!activeOrder||order.mode==='hold'||order.mode==='recheck')&&!seen.length?this.openingDefenseAssignment(p):undefined;
+        const opening=this.diagnostics.staticRoles&&(!activeOrder||order.mode==='hold'||order.mode==='recheck')&&!seen.length?this.openingDefenseAssignment(p):undefined;
         if(opening){goal=opening.point;p.intent=opening.intent;windowHold=opening.point===tactical.mid.window.hold;}
       }
       const fallback=!seen.length?this.anchorFallback(p,allies,beliefs):undefined;
-      if(fallback){goal=fallback.point;p.intent=fallback.intent;}
+      if(fallback){goal=fallback.point;holdGoal=fallback.point;p.intent=fallback.intent;}
+      if(!this.diagnostics.staticRoles){
+        const position=this.chooseDefensePosition(p,home,allies,holdGoal,goal,p.intent,response,sharedRouteTo);
+        if(position){
+          const prevChoice=p.tacticalChoice;
+          goal=position.point;scoredWatch=position.watch;p.intent=position.intent;
+          windowHold=position.point===tactical.mid.window.hold;
+          const keepUntil=prevChoice?.phase==='defense'&&prevChoice.key===position.key&&this.time<prevChoice.until
+            ?Math.max(prevChoice.until,this.time+2.6)
+            :this.time+4.2+prefs.deliberation*2.4;
+          p.tacticalChoice={key:position.key,phase:'defense',point:position.point,until:keepUntil};
+        }
+      }
     }
     if(!seen.length){
       const coordinated=this.attackLurkGoal(p,allies,sharedRouteTo)??this.regroupGoal(p,allies)??this.executeGoal(p,allies,sharedRouteTo);
-      if(coordinated&&!openingLineup){goal=coordinated;p.smokeLineupGoal=undefined;}
+      const keepActiveLineup=openingLineup||(!!p.smokeLineupGoal&&!!p.smokeLineupId&&!executing&&!memoryFresh);
+      if(coordinated&&!keepActiveLineup){goal=coordinated;p.smokeLineupGoal=undefined;}
     }
     const isRecoveringBomb=p.attacking&&this.bomb.status==='dropped'&&p.intent==='Recover the dropped device';
     const objectiveUrgent=this.bomb.status==='planted'?(p.attacking?this.bomb.remaining<6:this.bomb.remaining<(defuseAssignment?.seconds??(p.kit?5:10))+4)
       :p.attacking&&(this.remaining<12||!!plantPlan&&this.remaining<plantPlan.seconds+8||(isRecoveringBomb&&(this.remaining<45||this.time-p.damageAt>2.2&&!seen.length)));
     // After a short recovery, an unengaged carrier advances cautiously instead of
     // refreshing a low-HP retreat forever from old reports.
-    const carrierCanAdvance=!!plantPlan&&!seen.length&&this.time-p.damageAt>2&&p.reload<=0&&p.ammo>0;
     const targetActor=p.target&&seen.some(e=>e.id===p.target)?this.actors.find(a=>a.id===p.target&&a.hp>0):undefined;
     const duelCommit=targetActor?this.computeDuelCommitment(p,targetActor,seen.length,knownNearby):undefined;
-    const committedSpray=!!duelCommit&&duelCommit.score>=.6;
-    const hpRetreatLimit=committedSpray?(duelCommit!.targetExposed?18:28):38;
-    const finishBurst=this.time<(p.shotCommitUntil??0)&&p.hp>=hpRetreatLimit&&p.ammo>0&&p.reload===0;
-    // A healthy, loaded player who has an enemy in view takes the duel before thinking about cover:
-    // backing off without firing a shot gives the opponent a free first shot on the next peek.
     const duelOpen=!!p.target&&seen.some(e=>e.id===p.target)&&p.ammo>0&&p.reload===0;
-    const firstContactCommit=duelOpen&&p.hp>=12&&p.engagementShots===0&&this.time-p.acquired<p.reaction+(p.hp>=40?1.6:1);
     // Outnumbered repositioning needs a real trade first (shots fired or damage taken), and sees
     // the enemies rather than only remembering reports of them.
     const traded=p.engagementShots>0||this.time-p.damageAt<1.5;
@@ -5656,1159 +6770,2037 @@ export class FpsLiveSimulation {
     const underFireFresh=this.time-(p.underFireAt??-100)<1.5&&!!p.underFireFrom;
     const pinnedUnderFire=underFireFresh&&((p.underFireCount??0)>=2||p.underFireKind==='hit');
     const directNearThreat=!!relevant&&relevant.age<1.2&&distance(p,relevant)<14&&this.map.sightline(p,relevant);
-    const hurtAndThreatened=p.hp<hpRetreatLimit&&(this.time-p.damageAt<2.2||underFireFresh||(seen.length>0&&p.engagementShots>0));
-    const lowHpPrepareCover=p.hp<55&&p.decision==='prepare'&&!duelOpen&&(this.time-p.damageAt<2.4||underFireFresh||directNearThreat);
-    const lowHpCommit=p.hp<42&&this.time-p.damageAt>=2.2&&!underFireFresh&&!seen.length
-      &&((p.attacking&&(executing&&activeCall.executePhase==='breach'||this.remaining<32))||isRecoveringBomb);
     const contestingDefuse=this.canSpamBombSmoke(p)||this.shouldMeleeBombDefuse(p);
-    const needCover=livingEnemies>0&&!finishBurst&&!firstContactCommit&&!objectiveUrgent&&!contestingDefuse&&!carrierCanAdvance&&!lowHpCommit&&((memoryFresh&&p.contact&&(p.reload>0||p.ammo===0||hurtAndThreatened||lowHpPrepareCover||(outnumbered&&!duelCommit?.targetExposed&&this.skill(p,'positioning',p.skills.gameSense)>.45)||(!committedSpray&&this.tVal(p,'postShotReposition')>.66&&p.engagementShots>=2&&this.time-p.lastShot<1.2&&this.time-p.acquired>.6)))||(underFireFresh&&!duelOpen&&!seen.length&&(pinnedUnderFire&&p.hp<68||p.hp<48||p.reload>0||p.ammo===0)));
+    const coverEval=evaluateCombatCoverTradeoff({
+      hp:p.hp,ammo:p.ammo,reloading:p.reload>0,duelOpen,
+      duelCommitScore:duelCommit?.score??0,seenCount:seen.length,knownNearby,
+      underFireFresh,pinnedUnderFire,recentDamageAge:this.time-p.damageAt,directNearThreat,
+      objectiveUrgent,contestingDefuse,postPlantDefending:plantedNow&&p.attacking,
+      decision:p.decision,positioningSkill:this.skill(p,'positioning',p.skills.gameSense),
+      outnumberedRisk:outnumRisk,postShotReposition:this.tVal(p,'postShotReposition'),
+      engagementShots:p.engagementShots,lastShotAge:this.time-p.lastShot,acquiredAge:this.time-p.acquired,
+    });
+    const hasThreatPoint=Boolean((underFireFresh&&!duelOpen&&p.underFireFrom)||(memoryFresh&&p.contact));
+    const contactScore=this.scoreContactPosition(p,duelOpen?1:0,relevant?.certainty??0,0,targetActor);
+    const firstOpportunity=duelOpen&&p.engagementShots===0?Math.exp(-Math.max(0,this.time-p.acquired-p.reaction)/.85)*p.hp/100:0;
+    const carrierMomentum=plantPlan&&!seen.length?(1-Math.exp(-Math.max(0,this.time-p.damageAt)/2))*Math.exp(-p.reload):0;
+    const fightValue=coverEval.fightScore+.85*contactScore.fight+.72*firstOpportunity+.62*carrierMomentum;
+    const resetValue=coverEval.coverScore+.65*contactScore.reset;
+    const needCover=livingEnemies>0&&hasThreatPoint&&resetValue>fightValue;
     if(needCover && p.decision!=='save') {
       const threatPoint=(underFireFresh&&!duelOpen&&p.underFireFrom)||p.contact!;
-      const cover=this.map.findCover(p,threatPoint,allies.filter(a=>a!==p),p.profile?this.skill(p,'positioning',p.skills.gameSense):undefined,beliefs.filter(c=>c.certainty>.35),this.heatSampler(p.team));
+      const mustReload=p.reload>0||p.ammo===0;
+      const canStartReset=mustReload||!duelOpen||p.retreatUntil===0||this.time-p.retreatUntil>=2.0;
+      const cover=canStartReset?this.map.findCover(p,threatPoint,allies.filter(a=>a!==p),p.profile?this.skill(p,'positioning',p.skills.gameSense):undefined,beliefs.filter(c=>c.certainty>.35),this.heatSampler(p.team)):undefined;
       const staysNearPostPlant=!p.attacking||this.bomb.status!=='planted'||!!cover&&distance(cover,this.bomb)<9;
-      if(cover&&staysNearPostPlant){
-        goal=cover;p.retreatUntil=this.time+(p.reload>0||p.ammo===0?1.35:1.0);p.intent=p.ammo===0||p.reload>0?'Break sight before reloading':p.hp<38?'Low HP — break sight briefly':'Taking fire — seeking cover';
+      const coverRouteLen=duelOpen&&!mustReload&&cover?this.map.pathLength(p,cover):0;
+      const reachableUnderFire=!duelOpen||mustReload||(!!cover&&distance(p,cover)<=6.2&&coverRouteLen<=6.4&&!this.map.sightline(cover,threatPoint));
+      if(cover&&staysNearPostPlant&&reachableUnderFire){
+        goal=cover;p.retreatUntil=this.time+(mustReload?1.35:duelOpen?clamp(coverRouteLen/LIVE_RUN_SPEED+.18,.45,.95):1.0);p.intent=mustReload?'Break sight before reloading':p.hp<38?'Low HP — break sight briefly':'Taking fire — seeking cover';
         if(p.profile){p.motor.coverChoices++;p.motor.coverExposureSum+=beliefs.filter(c=>c.certainty>.35&&this.map.sightline(c,cover)).length;}
         if(p.hp<62&&(p.engagementShots>=2||this.time-p.damageAt<.7)){
-          const swingMate=allies.find(a=>a!==p&&!a.bomb&&a.hp>=50&&a.ammo>=4&&!a.reload&&!a.target&&distance(p,a)<13&&(!a.baitSwitch||this.time>=a.baitSwitch.until));
-          if(swingMate){
-            swingMate.baitSwitch={partnerId:p.id,point:{...threatPoint},until:this.time+2.1,role:'swing'};
-            swingMate.nextThink=this.time;
+          const swingMate=allies
+            .filter(a=>a!==p&&!a.bomb&&a.hp>=38&&a.ammo>=4&&!a.reload&&!a.target&&(!a.baitSwitch||this.time>=a.baitSwitch.until))
+            .map(a=>({a,ev:this.scoreTradeCandidate(a,p,threatPoint,false)}))
+            .filter(c=>c.ev.shouldRespond)
+            .sort((a, b) => b.ev.score - a.ev.score)[0]?.a;
+          if (swingMate) {
+            swingMate.baitSwitch = {
+              partnerId: p.id,
+              point: { ...threatPoint },
+              until: this.time + 2.1,
+              role: "swing"
+            };
+            swingMate.nextThink = this.time;
           }
         }
       }
-    } else if(!objectiveUrgent && !isRecoveringBomb && !lowHpCommit && p.retreatUntil>this.time && p.goal)goal=p.goal;
-    else if(p.hp<42&&!seen.length&&!underFireFresh&&this.time-p.damageAt>=2.2&&p.reload===0&&p.ammo>0&&!objectiveUrgent&&!p.bomb&&!isRecoveringBomb&&p.retreatUntil<=this.time&&this.bomb.status!=='planted'){
-      // Human low-HP adaptation: after surviving a duel, support with remaining utility or hold a smart close
-      // off-angle / bait crossfire for a nearby healthy teammate instead of hiding passively.
-      const healthyMate=allies.find(a=>a!==p&&a.hp>=55&&!a.bomb&&distance(p,a)<14&&distance(p,a)>2.5&&(!p.attacking?this.defenseHome(a)===this.defenseHome(p):true));
-      const hasUtil=p.flash+p.smoke+p.incendiary+p.he>0;
-      if(hasUtil&&healthyMate&&!executing&&p.attacking&&this.remaining>36&&allies.length>=2&&this.duty(p)!=='entry'){
-        const dx=healthyMate.x-primary.x,dz=healthyMate.z-primary.z,len=Math.hypot(dx,dz)||1;
-        if(distance(p,healthyMate)>5.5)goal=this.map.safePoint({x:healthyMate.x+dx/len*4.2,z:healthyMate.z+dz/len*4.2,level:healthyMate.level});
-        p.intent=`Low HP — play utility support behind ${healthyMate.name}`;
-      }else if(healthyMate&&memoryFresh&&p.contact&&!executing&&this.remaining>32){
-        const dx=p.contact.x-healthyMate.x,dz=p.contact.z-healthyMate.z,len=Math.hypot(dx,dz)||1;
-        const side=p.slot%2?1:-1;
-        const offAngle=this.map.safePoint({x:healthyMate.x-dz/len*side*4.2-dx/len*2.0,z:healthyMate.z+dx/len*side*4.2-dz/len*2.0,level:healthyMate.level});
-        if(this.map.walkable(offAngle)&&distance(offAngle,healthyMate)>=3&&distance(offAngle,healthyMate)<=7.5){
-          goal=offAngle;p.watchPoint={...p.contact};
-          p.intent=`Low HP — hold bait crossfire off-angle with ${healthyMate.name}`;
+    } else if (!objectiveUrgent && !isRecoveringBomb && p.retreatUntil > this.time && p.goal) goal = p.goal;
+    if (!plantedNow && !objectiveUrgent && (openingLineup || !!p.smokeLineupId || p.attacking && !executing) && !seen.length && !p.target && p.smokeLineupGoal) {
+      goal = p.smokeLineupGoal;
+      p.intent = `Setting up a smoke at ${this.map.callout(p.smokeLineupGoal)}`;
+    }
+    if (!(this.bomb.status === "planted" && !p.attacking && p.id === defuseAssignment?.id && livingEnemies === 0) && !objectiveUrgent && !p.bomb && !p.channel && !seen.length && !p.utilityPreparation && !this.duelCommitted(p) && p.retreatUntil <= this.time) {
+      const reservedStock = this.droppedUtility.filter((w) => w.reservedFor === p.id && distance(p, w) < 16 && canCarryLiveUtility(p, w.kind) && (!executing || this.time >= (w.airUntil ?? 0))).sort((a, b) => distance(p, a) - distance(p, b))[0];
+      const looseStock = !memoryFresh && !executing && !p.smokeLineupGoal && p.flash + p.smoke + p.incendiary + p.he < 3 ? this.droppedUtility.filter((w) => !w.reservedFor && distance(p, w) < (this.liveElapsed < 12 ? 10 : 11) && canCarryLiveUtility(p, w.kind) && this.map.sightline(p, w)).sort((a, b) => distance(p, a) - distance(p, b))[0] : undefined;
+      const stock = reservedStock ?? looseStock;
+      if (stock && (this.liveElapsed < 12 || !!reservedStock || !p.attacking || this.bomb.status !== "planted" || distance(stock, this.bomb) < 18)) {
+        goal = stock;
+        p.intent = reservedStock ? "Pick up teammate-staged utility at throw spot" : "Collect dropped utility for late-round fights";
+      } else if (!memoryFresh && !p.holsteredPrimary && !p.smokeLineupGoal) {
+        const tier = LIVE_WEAPON_TIERS;
+        const sideW = p.sidearmLoadout?.weapon;
+        const upgrade = this.droppedWeapons.filter((w) => w.ammo + w.reserve > 0 && (!w.reservedFor || w.reservedFor === p.id) && !(w.droppedBy === p.id && this.time - (w.at ?? 0) < 2.5) && distance(p, w) < (w.reservedFor === p.id ? 12 : executing ? 5.5 : 7.5 + this.tVal(p, "weaponScavenge") * 5) && (tier[w.weapon] > tier[p.weapon] || LIVE_WEAPONS[p.weapon].category !== "pistol" && LIVE_WEAPONS[w.weapon].category === "pistol" && !!sideW && tier[w.weapon] > tier[sideW]) && this.map.sightline(p, w)).sort((a, b) => tier[b.weapon] - tier[a.weapon] || distance(p, a) - distance(p, b))[0];
+        const canScavengePlanted = this.bomb.status !== "planted" || (p.attacking ? distance(upgrade ?? p, this.bomb) < 14 : livingEnemies === 0 || LIVE_WEAPONS[p.weapon].category === "pistol" && !!upgrade && distance(p, upgrade) < 3.5);
+        if (upgrade && canScavengePlanted) {
+          goal = {
+            x: upgrade.x,
+            z: upgrade.z,
+            level: upgrade.level
+          };
+          p.intent = upgrade.reservedFor === p.id ? "Catch teammate-dropped weapon" : `Scavenge dropped ${LIVE_WEAPONS[upgrade.weapon].name}`;
         }
       }
     }
-    if(!objectiveUrgent&&(openingLineup||p.attacking&&!executing)&&!seen.length&&!memoryFresh&&p.smokeLineupGoal){
-      goal=p.smokeLineupGoal;p.intent=`Setting up a smoke at ${this.map.callout(p.smokeLineupGoal)}`;
+    p.objectiveUrgent = objectiveUrgent;
+    if (objectiveUrgent) {
+      p.retreatUntil = 0;
+      p.peek = undefined;
+      this.movementLearner(p.team)?.close(p.id);
+      p.clearUntil = 0;
     }
-    // An uncontested defuser finishes the objective before optional scavenging, even with ample clock.
-    const uncontestedDefuser=this.bomb.status==='planted'&&!p.attacking&&p.id===defuseAssignment?.id&&livingEnemies===0;
-    if(!uncontestedDefuser&&!objectiveUrgent&&!p.bomb&&!p.channel&&!seen.length&&!p.utilityPreparation&&!this.duelCommitted(p)&&p.retreatUntil<=this.time){
-      const reservedStock=this.droppedUtility.filter(w=>w.reservedFor===p.id&&distance(p,w)<16&&canCarryLiveUtility(p,w.kind)&&(!executing||this.time>=(w.airUntil??0)))
-        .sort((a,b)=>distance(p,a)-distance(p,b))[0];
-      const looseStock=!memoryFresh&&!executing&&!p.smokeLineupGoal&&p.flash+p.smoke+p.incendiary+p.he<3
-        ?this.droppedUtility.filter(w=>!w.reservedFor&&distance(p,w)<(this.liveElapsed<12?10:11)&&canCarryLiveUtility(p,w.kind)&&this.map.sightline(p,w)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
-        :undefined;
-      const stock=reservedStock??looseStock;
-      if(stock&&(this.liveElapsed<12||!!reservedStock||!p.attacking||this.bomb.status!=='planted'||distance(stock,this.bomb)<18)){
-        goal=stock;p.intent=reservedStock?'Pick up teammate-staged utility at throw spot':'Collect dropped utility for late-round fights';
-      }else if(!memoryFresh&&!p.holsteredPrimary&&!p.smokeLineupGoal){
-        const tier=LIVE_WEAPON_TIERS;
-        const sideW=p.sidearmLoadout?.weapon;
-        const upgrade=this.droppedWeapons.filter(w=>w.ammo+w.reserve>0&&(!w.reservedFor||w.reservedFor===p.id)
-          &&!(w.droppedBy===p.id&&this.time-(w.at??0)<2.5)&&distance(p,w)<(w.reservedFor===p.id?12:executing?5.5:7.5+this.tVal(p,'weaponScavenge')*5)
-          &&(tier[w.weapon]>tier[p.weapon]||(LIVE_WEAPONS[p.weapon].category!=='pistol'&&LIVE_WEAPONS[w.weapon].category==='pistol'&&!!sideW&&tier[w.weapon]>tier[sideW]))
-          &&this.map.sightline(p,w))
-          .sort((a,b)=>(tier[b.weapon]-tier[a.weapon])||distance(p,a)-distance(p,b))[0];
-        const canScavengePlanted=this.bomb.status!=='planted'||(p.attacking?distance(upgrade??p,this.bomb)<14:(livingEnemies===0||LIVE_WEAPONS[p.weapon].category==='pistol'&&!!upgrade&&distance(p,upgrade)<3.5));
-        if(upgrade&&canScavengePlanted){
-          goal={x:upgrade.x,z:upgrade.z,level:upgrade.level};
-          p.intent=upgrade.reservedFor===p.id?'Catch teammate-dropped weapon':`Scavenge dropped ${LIVE_WEAPONS[upgrade.weapon].name}`;
-        }
+    if (!this.diagnostics.staticRoles && this.bomb.status === "carried" && this.liveElapsed < 7.5 && !p.bomb && !p.smokeLineupId && !seen.length && !p.target && !p.utilityPreparation && !allies.some((a) => a.bomb && a.channel > 0)) {
+      const peekPoint = this.map.definition.tactical.mid.control;
+      if (allies.filter((a) => !a.bomb && !a.smokeLineupId).slice().sort((a, b) => distance(a, peekPoint) - distance(b, peekPoint))[0] === p && (LIVE_WEAPONS[p.weapon].category === "sniper" && this.tVal(p, "aggressiveAWP") >= .54 || this.tVal(p, "earlyAggression") >= .62)) {
+        p.watchPoint = { ...peekPoint };
+        p.intent = "Spawn-timed opening peek";
       }
     }
-    p.objectiveUrgent=objectiveUrgent;
-    if(objectiveUrgent){p.retreatUntil=0;p.peek=undefined;this.movementLearner(p.team)?.close(p.id);p.clearUntil=0;}
-    if(!this.diagnostics.staticRoles&&this.bomb.status==='carried'&&this.liveElapsed<7.5&&!p.bomb&&!p.smokeLineupId&&!seen.length&&!p.target&&!p.utilityPreparation&&!allies.some(a=>a.bomb&&a.channel>0)){
-      const peekPoint=this.map.definition.tactical.mid.control;
-      const closestSpawner=allies.filter(a=>!a.bomb&&!a.smokeLineupId).slice().sort((a,b)=>distance(a,peekPoint)-distance(b,peekPoint))[0];
-      const wantsSpawnPeek=closestSpawner===p&&((LIVE_WEAPONS[p.weapon].category==='sniper'&&this.tVal(p,'aggressiveAWP')>=.54)||this.tVal(p,'earlyAggression')>=.62);
-      if(wantsSpawnPeek){
-        p.watchPoint={...peekPoint};
-        p.intent='Spawn-timed opening peek';
-      }
-    }
-    if(allies.length===1&&livingEnemies>=2&&!p.bombEscape&&!objectiveUrgent&&!p.target&&p.decision!=='save'){
-      const distinctThreats:FpsPoint[]=[];
-      for(const b of beliefs.filter(c=>c.age<10&&c.certainty>.35).sort((a,b)=>a.age-b.age||b.certainty-a.certainty)){
-        if(!distinctThreats.some(t=>distance(t,b)<4))distinctThreats.push(b);
-      }
-      if(distinctThreats.length>=2){
-        const tac=this.map.definition.tactical;
-        const coverIso=this.map.findCover(p,distinctThreats[1],[],this.skill(p,'positioning',p.skills.gameSense),[],sharedHeatAt);
-        const candidates=[...tac.A.holds,...tac.B.holds,...tac.A.entries,...tac.B.entries,...tac.A.postPlant,...tac.B.postPlant,...(coverIso?[coverIso]:[])];
-        const iso=selectClutchIsolationPoint(p,distinctThreats,candidates,this.map);
-        if(iso){
-          goal=iso.point;p.watchPoint={...iso.watch};
-          p.intent='Clutch isolation — force 1v1 angle';
-        }
-      }
-    }
-    if(livingEnemies>0 && !objectiveUrgent && !p.smokeLineupId && this.duty(p)==='entry' && p.attacking && !p.target && !p.bomb && this.time>=p.nextPeek
-      && (distance(p,primary)<28||this.map.definition.tactical[this.site].entries.some(e=>distance(p,e)<12))) {
-      const tactical=this.map.definition.tactical;
-      const lookAhead=liveRouteLookAhead(p,p.path)??goal;
-      const dynamicAngles=p.path.length?this.map.clearAngles(p,lookAhead):[];
-      const tacticalAngles=[...tactical[this.site].holds,...tactical[this.site].entries].slice(0,5)
-        .map((pt,idx)=>({id:`${this.site}-clear-${idx}`,point:pt,label:this.map.callout(pt)}));
-      const corners=[...dynamicAngles.map(a=>({id:a.id,point:a.point,label:this.map.callout(a.point)})),...tacticalAngles];
-      const uncleared=corners.find(c=>!p.cleared.has(c.id)&&distance(p,c.point)<18&&this.map.sightline(p,c.point));
-      if(uncleared) {
-        p.cleared.add(uncleared.id);p.clearPoint=uncleared.point;p.clearUntil=this.time+0.35;
-        p.aimFocus={point:{...uncleared.point},source:'clear',until:p.clearUntil+0.5,from:{x:p.x,z:p.z}};
-        p.intent=`Check and clear ${uncleared.label}`;p.action='Clearing an angle';
-      }
-    }
-    if(this.duty(p)==='entry' && p.attacking && seen.some(t=>t.blinded>.2)) {
-      p.decision='pressure';
-      this.syncTradePartner(p,seen.find(t=>t.blinded>.2)??p,"They're blind — swinging wide, trade for me bro!");
-    }
-    if(livingEnemies>0&&!p.target&&!memoryFresh&&!p.watchPoint){
-      const inferred=this.inferRemainingOpponentLocations(p,allies)[0];
-      if(inferred&&distance(p,inferred.point)>3){p.watchPoint={...inferred.point};}
-    }
-    if(p.perchGoal && distance(goal,p.perchGoal.top)>.85 && !p.perchGoal.approaches.some(a=>distance(goal,a)<.6))p.perchGoal=undefined;
-    const perchedOnTarget=!!p.perchGoal && distance(goal,p.perchGoal.top)<.85 && this.isOnPerch(p,p.perchGoal);
-    if(!perchedOnTarget)goal=this.map.safePoint(goal);
-    if(!objectiveUrgent&&!this.stickingFinalDefuse(p,allies)){
-      const goalFire=this.activeFireAt(goal,.45);
-      if(goalFire)goal=this.escapeFirePoint(p,goalFire,goal);
-    }
-    if(p.tradeSwing&&(this.time>=p.tradeSwing.until||p.hp<20))p.tradeSwing=undefined;
-    if(p.tradeContext&&this.time>p.tradeContext.until)p.tradeContext=undefined;
-    if(p.punishWindow&&this.time>=p.punishWindow.until)p.punishWindow=undefined;
-    // Track 9 Utility-Fade Pre-Staging: stage safely 1.35 m behind an expiring choke smoke/fire and burst as it clears.
-    if(!objectiveUrgent&&!p.bomb&&!seen.length&&!p.tradeSwing&&livingEnemies>0){
-      const fadeStage=findExpiringBarrierStage(p,goal,p.knownSmokes,this.fires,this.time);
-      if(fadeStage&&distance(p,fadeStage.point)<6.5){
-        goal=this.map.safePoint(fadeStage.point);
-        p.intent=fadeStage.kind==='smoke'?'Pre-stage on expiring smoke edge — swing the fade tick':'Pre-stage behind fading molly — push as flames drop';
-        if(fadeStage.expiresAt-this.time<=0.45)p.nextThink=Math.min(p.nextThink,fadeStage.expiresAt+LIVE_FPS_STEP);
-      }
-    }
-    const canTrade=this.bomb.status==='planted'&&!p.attacking
-      ?p.channel===0&&p.id!==defuseAssignment?.id
-      :!objectiveUrgent;
-    const tradeSwing=p.tradeSwing&&this.time>=p.tradeSwing.at&&(!p.peek||p.peek.back)&&!p.target&&!seen.length&&livingEnemies>0&&canTrade&&!p.bomb?p.tradeSwing:undefined;
-    // Track 9 Audio Vulnerability Punish: swing a close-range enemy heard reloading, pulling a nade pin, or cycling an AWP bolt.
-    const audioPunish=!tradeSwing&&!p.target&&!seen.length&&!objectiveUrgent&&!p.bomb&&p.punishWindow&&this.time>=p.punishWindow.at&&this.time<p.punishWindow.until&&!p.peek?p.punishWindow:undefined;
-    if(audioPunish){
-      const out=this.map.findPeek(p,audioPunish.point);
-      p.contact={...audioPunish.point};p.contactAt=this.time;p.decision='pressure';
-      p.intent=audioPunish.reason;p.action='Timing punish';
-      if(out){
-        const style:FpsPeekMovementAction=this.tVal(p,'crouchPeek')>.62?'crouch-swing':'ferrari';
-        p.peek={home:{x:p.x,z:p.z,level:p.level},out,back:false,until:this.time+1.8,pause:0,style,pumps:0,prefired:0};
-      }else{
-        goal=this.map.safePoint(audioPunish.point);
-      }
-    }
-    if(p.baitSwitch&&this.time>=p.baitSwitch.until)p.baitSwitch=undefined;
-    if(!tradeSwing&&!p.target&&!seen.length&&!p.bomb&&!objectiveUrgent&&p.decision!=='save'&&p.hp>=42&&p.ammo>=4&&!p.reload&&livingEnemies>0){
-      const activeBait=p.baitSwitch?.role==='swing'?p.baitSwitch:undefined;
-      const fightingPartner=!activeBait?allies.find(mate=>mate!==p&&distance(p,mate)<(p.attacking?12:9.5)&&(p.tradeFor===mate.id||p.attacking||distance(mate,primary)<24)
-        &&mate.engagementShots>=1&&this.time-mate.lastShot<.65&&(mate.aimPoint||mate.contact)
-        &&!allies.some(a=>a!==p&&a.tradeContext?.victim===mate.id&&this.time<a.tradeContext.until)):undefined;
-      const contactPt=activeBait?activeBait.point:(fightingPartner?(fightingPartner.aimPoint??fightingPartner.contact):undefined);
-      if(contactPt&&distance(p,contactPt)<24){
-        p.contact={...contactPt};p.contactAt=this.time;p.decision='pressure';p.retreatUntil=0;
-        p.aimFocus={point:{...contactPt},source:'contact',until:this.time+1.6,from:{x:p.x,z:p.z}};
-        p.watchPoint={...contactPt};
-        this.turn(p,heading(p,contactPt));
-        if(p.equipped!==p.weapon&&p.weaponReady===0&&p.reload===0)this.equip(p,p.weapon);
-        const swingTargetId=activeBait?activeBait.partnerId:fightingPartner!.id;
-        p.tradeContext={point:{...contactPt},until:this.time+2.2,victim:swingTargetId};
-        const swingOut=this.map.findPeek(p,contactPt);
-        p.peek=undefined;
-        goal=this.map.sightline(p,contactPt)?{x:p.x,z:p.z,level:p.level}:(swingOut??this.map.safePoint(contactPt));
-        p.intent=activeBait?'Bait-and-switch crossfire swing':'Double-swing off teammate contact';
-        p.action='Trading';
-        if(activeBait)p.baitSwitch=undefined;
-      }
-    }
-    if(tradeSwing){
-      // The called position is lawful team information by now (the death call has landed).
-      p.contact={...tradeSwing.point};p.contactAt=this.time;p.decision='pressure';
-      p.retreatUntil=0;
-      p.aimFocus={point:{...tradeSwing.point},source:'contact',until:this.time+1.8,from:{x:p.x,z:p.z}};
-      p.watchPoint={...tradeSwing.point};
-      this.turn(p,heading(p,tradeSwing.point));
-      if(p.equipped!==p.weapon&&p.weaponReady===0&&p.reload===0)this.equip(p,p.weapon);
-      p.tradeContext={point:{...tradeSwing.point},until:this.time+2.8,victim:tradeSwing.victim};
-      if(p.utilityPreparation)this.cancelUtilityPreparation(p);
-      if(p.smokeLineupId)this.clearSmokeLineup(p);p.smokeLineupGoal=undefined;
-      if(this.map.sightline(p,tradeSwing.point)){
-        // Already have a clear line to the killer's called spot (e.g. CT crossfire partner):
-        // hold steady and turn naturally onto the called angle instead of walking sideways toward the dead body.
-        goal={x:p.x,z:p.z,level:p.level};p.tradeSwing=undefined;
-        p.intent='Hold crossfire onto the called position to trade';p.action='Trading';
-      }else{
-        const out=tradeSwing.take?undefined:this.map.findPeek(p,tradeSwing.point);p.nextPeek=this.time+2.2;
-        if(out)p.tradeSwing=undefined;
-        if(out){
-          // Use fast ferrari swing past 5 m so the trade lands within the 3 s trade window instead of slow-crouching out.
-          const style:FpsPeekMovementAction=distance(p,out)<=2.2&&distance(p,tradeSwing.point)<=5&&this.tVal(p,'crouchPeek')>this.tVal(p,'wideSwing')+.15?'crouch-swing':'ferrari';
-          p.peek={home:{x:p.x,z:p.z,level:p.level},out,back:false,until:this.time+2.4,pause:0,style,pumps:0,prefired:0};
-          p.intent='Swing the called position to trade';p.action='Trading';
-        }else if(distance(p,tradeSwing.via)>1.2){
-          // No step-out spot here: retake the angle the teammate died on (it had sight of the killer), stopping
-          // at the first point on the way that already sees the called position.
-          let take:FpsPoint=tradeSwing.take??this.map.safePoint(tradeSwing.via);
-          if(!tradeSwing.take)for(let t=.25;t<1;t+=.25){
-            const q=this.map.safePoint({x:p.x+(tradeSwing.via.x-p.x)*t,z:p.z+(tradeSwing.via.z-p.z)*t,level:tradeSwing.via.level});
-            if(this.map.sightline(q,tradeSwing.point)){take=q;break;}
-          }
-          tradeSwing.take=take;goal=take;p.intent='Swing the called position to trade';p.action='Trading';
-        }else if(!this.map.sightline(p,tradeSwing.point)&&distance(p,tradeSwing.point)>2.5){
-          goal=this.map.safePoint(tradeSwing.point);p.tradeSwing=undefined;
-          p.intent='Advance onto the called position to trade';p.action='Trading';
-        }else p.tradeSwing=undefined;
-      }
-    }
-    if(!tradeSwing&&livingEnemies>0 && !perchedOnTarget && !objectiveUrgent && !p.smokeLineupId && !p.bomb && !p.reload && p.contact && memoryFresh && !this.map.sightline(p,p.contact) && this.time>=p.nextPeek && this.bomb.status!=='planted' && (p.decision==='prepare'||p.decision==='react'||p.decision==='probe')) {
-      const out=this.map.findPeek(p,p.contact);p.nextPeek=this.time+5;
-      if(out){
-        const error=p.profile?(this.executionRandom()*2-1)*(.05+(1-this.skill(p,'peeking',1))*.7):0;
-        const dx=out.x-p.x,dz=out.z-p.z,d=Math.hypot(dx,dz)||1;
-        if(p.profile)p.motor.peekError=Math.abs(error);
-        const peekWeights:[FpsPeekMovementAction,number][]=[
-          ['ferrari',Math.max(.08,this.tVal(p,'wideSwing')*(this.duty(p)==='entry'?1.35:1)*(p.speed>2.4?1.2:.85))],
-          ['crouch-swing',Math.max(.08,(this.tVal(p,'wideSwing')*.55+this.tVal(p,'crouchPeek')*.65)*(this.duty(p)==='trade'?1.25:1))],
-          ['shoulder',Math.max(.12,this.tVal(p,'jigglePeek')*(LIVE_WEAPONS[p.weapon].category==='sniper'?1.4:1))],
-          ['double-pump',Math.max(.06,this.tVal(p,'jigglePeek')*.5+this.tVal(p,'shoulderBait')*.6)],
-          ['bait',Math.max(.06,this.tVal(p,'shoulderBait')*.8+this.tVal(p,'distractionPeek')*.4)],
-          ['fake',Math.max(.05,this.tVal(p,'fakePeek')*.9)],
+    if (allies.length === 1 && livingEnemies >= 2 && !p.bombEscape && !objectiveUrgent && !p.target && p.decision !== "save") {
+      const distinctThreats: FpsPoint[] = [];
+      for (const b of beliefs.filter((c) => c.age < 10 && c.certainty > .35).sort((a, b) => a.age - b.age || b.certainty - a.certainty)) if (!distinctThreats.some((t) => distance(t, b) < 4)) distinctThreats.push(b);
+      if (distinctThreats.length >= 2) {
+        const tac = this.map.definition.tactical;
+        const coverIso = this.map.findCover(p, distinctThreats[1], [], this.skill(p, "positioning", p.skills.gameSense), [], sharedHeatAt);
+        const candidates = [
+          ...tac.A.holds,
+          ...tac.B.holds,
+          ...tac.A.entries,
+          ...tac.B.entries,
+          ...tac.A.postPlant,
+          ...tac.B.postPlant,
+          ...coverIso ? [coverIso] : []
         ];
-        const totalPW=peekWeights.reduce((s,[,w])=>s+w,0);
-        let pRoll=this.executionRandom()*totalPW;
-        const preferred:FpsMovementAction=(peekWeights.find(([,w])=>(pRoll-=w)<=0)??peekWeights[0])[0];
-        const targetKey=`peek:${this.round}:${Math.round(p.contact.x*2)}:${Math.round(p.contact.z*2)}:${Math.round(this.time*2)}`;
-        const style:FpsPeekMovementAction=this.movementLearner(p.team)
-          ?.choose(p.id,targetKey,p.team,fpsMovementContext('peek',distance(p,p.contact),p.hp),this.movementRandom,preferred) as FpsPeekMovementAction??preferred;
-        p.peek={home:{x:p.x,z:p.z,level:p.level},out:p.profile?this.map.safePoint({x:out.x+dx/d*error,z:out.z+dz/d*error,level:p.level}):out,back:false,until:this.time+3,pause:0,style,pumps:0,prefired:0};
-        if(style==='ferrari'||style==='crouch-swing')this.syncTradePartner(p,p.contact,"Trade for me bro, I'm swinging wide!");
-      }
-    }
-    // A known map angle is a world position, not an angle measured from a future goal.
-    // Post-plant attackers watch the retake routes rather than turning back to the site centre.
-    const tacticalMap=this.map.definition.tactical,sitesMap=this.map.definition.sites;
-    const watchedSite=this.bomb.status==='planted'?(this.bomb.site??this.site):p.attacking?this.site:distance(goal,sitesMap.A)<distance(goal,sitesMap.B)?'A':'B';
-    const watch=p.attacking
-      ?this.bomb.status==='planted'?tacticalMap[watchedSite].postPlant[p.slot%5]:tacticalMap[watchedSite].holds[p.slot%tacticalMap[watchedSite].holds.length]
-      :this.bomb.status==='planted'?tacticalMap[watchedSite].postPlant[p.slot%5]
-      :!this.diagnostics.staticRoles
-        ?selectComplementaryWatchPoint({
-            actor:{id:p.id,slot:p.slot,x:p.x,z:p.z,level:p.level,crouch:p.crouch,jumpY:p.jumpY,goal},
-            site:watchedSite,
-            entries:tacticalMap[watchedSite].entries,
-            midSplit:tacticalMap.mid.splits[watchedSite],
-            mates:allies.filter(a=>a!==p).map(a=>({id:a.id,x:a.x,z:a.z,level:a.level,watchPoint:a.watchPoint})),
-            beliefs,
-            knownSmokes:LIVE_WEAPONS[p.weapon].category==='sniper'?[]:p.knownSmokes,
-            patterns:p.patterns,
-            now:this.time,
-            round:this.round,
-            traits:{
-              communication:team.chemistry.communication,
-              teammateCover:this.tVal(p,'teammateCover'),
-              informationReading:this.skill(p,'informationReading',p.skills.gameSense),
-              awareness:this.skill(p,'awareness',p.skills.gameSense),
-            },
-          },this.map)
-        :tacticalMap[watchedSite].entries[p.slot%tacticalMap[watchedSite].entries.length];
-    if(this.bomb.status!=='planted'&&!(p.attacking&&allies.some(a=>a.bomb&&(a.channel>0||a.equipped==='bomb'))))p.watchPoint={...watch};
-    if(windowHold)p.watchPoint={...tacticalMap.mid.window.watch};
-    const aimingLineup=this.roundSmokes.find(l=>l.id===p.smokeLineupId);
-    if(aimingLineup&&distance(p,aimingLineup.position)<1)p.watchPoint={...aimingLineup.target};
-    // Vitality / Spirit AWP doctrine: if current sniper sightline is smoked, pivot off-angle to an open crossfire
-    if(livingEnemies>0&&LIVE_WEAPONS[p.weapon].category==='sniper'&&!seen.length&&!objectiveUrgent&&!p.smokeLineupId&&!p.bomb&&p.watchPoint){
-      const eyeY=(p.crouch?1.08:1.6)+p.jumpY;
-      const smokedLine=p.knownSmokes.some(s=>s.expires>this.time+2&&liveSmokeOccludes(p,p.watchPoint!,eyeY,this.map.terrain.groundHeight(p.watchPoint!)+1.4,s,this.time));
-      if(smokedLine){
-        const siteKey=watchedSite;
-        const vantages=p.attacking?[...tacticalMap[siteKey].postPlant,...tacticalMap[siteKey].holds]:[...tacticalMap[siteKey].holds,...tacticalMap[siteKey].entries];
-        const watches=[...tacticalMap[siteKey].entries,...tacticalMap[siteKey].holds];
-        let bestPos:FpsPoint|undefined,bestWatch:FpsPoint|undefined;
-        for(const v of vantages){
-          if(distance(p,v)<1.5)continue;
-          const openWatch=watches.find(w=>distance(v,w)>4&&this.map.sightline(v,w,1.6+this.map.terrain.groundHeight(v),1.5+this.map.terrain.groundHeight(w))&&!p.knownSmokes.some(s=>s.expires>this.time+2&&liveSmokeOccludes(v,w,1.6+this.map.terrain.groundHeight(v),1.5+this.map.terrain.groundHeight(w),s,this.time)));
-          if(openWatch){bestPos=v;bestWatch=openWatch;break;}
+        const iso = selectClutchIsolationPoint(p, distinctThreats, candidates, this.map);
+        if (iso) {
+          goal = iso.point;
+          p.watchPoint = { ...iso.watch };
+          p.intent = "Clutch isolation — force 1v1 angle";
         }
-        if(bestPos&&bestWatch){goal=bestPos;p.watchPoint={...bestWatch};p.intent='Reposition AWP around smoke to open crossfire';p.action='Repositioning AWP';}
       }
     }
-    if(!p.target&&p.anticipation&&p.anticipation.until>this.time&&p.anticipation.confidence>.3){p.watchPoint={x:p.anticipation.x,z:p.anticipation.z,level:p.anticipation.level};p.intent=p.anticipation.reason;}
-    if(p.profile){const pattern=knownFpsPattern(p.patterns,p,this.round);if(pattern&&this.skill(p,'informationReading',0)>.5&&this.map.sightline(p,pattern)&&Math.abs(angle(heading(p,pattern)-heading(p,watch)))<.7){p.watchPoint={x:pattern.x,z:pattern.z};p.intent+=' · prepare for a previously observed hold';}}
-    if(utilityIntent&&!tradeSwing)p.intent=utilityIntent;
-    this.postDecisionClaim(p,goal,defuseAssignment?.id);
-    // Later tactical/objective choices replace the formation dependency immediately.
-    if(!followGoal||distance(goal,followGoal)>.1||goal.level!==followGoal.level)p.follow=undefined;
-    if(p.perchGoal && distance(goal,p.perchGoal.top)>.85 && !p.perchGoal.approaches.some(a=>distance(goal,a)<.6))p.perchGoal=undefined;
-    const cautious=memoryFresh&&p.contact&&(p.reload>0||p.hp<55||p.bomb||p.decision==='prepare'||knownNearby>1);
-    const evidence=cautious?liveRouteEvidenceKey(beliefs):'';
-    const evidenceChanged=evidence!==p.routeEvidence&&this.time-(p.routeUpdatedAt??-100)>=.8;
-    if(p.perchGoal && distance(goal,p.perchGoal.top)<.85 && this.isOnPerch(p,p.perchGoal) && Math.abs(p.jumpY-p.perchGoal.height)<.12){
-      this.routeLearner(p.team)?.close(p,this.time);
-      p.goal={...p.perchGoal.top};p.path=[];p.stuckFor=0;p.routeEvidence=evidence;p.routeUpdatedAt=this.time;
+    if (livingEnemies > 0 && !objectiveUrgent && !p.smokeLineupId && this.duty(p) === "entry" && p.attacking && !p.target && !p.bomb && this.time >= p.nextPeek && (distance(p, primary) < 28 || this.map.definition.tactical[this.site].entries.some((e) => distance(p, e) < 12))) {
+      const tactical = this.map.definition.tactical;
+      const lookAhead = liveRouteLookAhead(p, p.path) ?? goal;
+      const dynamicAngles = p.path.length ? this.map.clearAngles(p, lookAhead) : [];
+      const tacticalAngles = [...tactical[this.site].holds, ...tactical[this.site].entries].slice(0, 5).map((pt, idx) => ({
+        id: `${this.site}-clear-${idx}`,
+        point: pt,
+        label: this.map.callout(pt)
+      }));
+      const uncleared = [...dynamicAngles.map((a) => ({
+        id: a.id,
+        point: a.point,
+        label: this.map.callout(a.point)
+      })), ...tacticalAngles].find((c) => !p.cleared.has(c.id) && distance(p, c.point) < 18 && this.map.sightline(p, c.point));
+      if (uncleared) {
+        p.cleared.add(uncleared.id);
+        p.clearPoint = uncleared.point;
+        p.clearUntil = this.time + .35;
+        p.aimFocus = {
+          point: { ...uncleared.point },
+          source: "clear",
+          until: p.clearUntil + .5,
+          from: {
+            x: p.x,
+            z: p.z
+          }
+        };
+        p.intent = `Check and clear ${uncleared.label}`;
+        p.action = "Clearing an angle";
+      }
+    }
+    if (this.duty(p) === "entry" && p.attacking && seen.some((t) => t.blinded > .2)) {
+      p.decision = "pressure";
+      this.syncTradePartner(p, seen.find((t) => t.blinded > .2) ?? p, "They're blind — swinging wide, trade for me bro!");
+    }
+    if (livingEnemies > 0 && !p.target && !memoryFresh && !p.watchPoint) {
+      const inferred = this.inferRemainingOpponentLocations(p, allies)[0];
+      if (inferred && distance(p, inferred.point) > 3) p.watchPoint = { ...inferred.point };
+    }
+    if (p.perchGoal && distance(goal, p.perchGoal.top) > .85 && !p.perchGoal.approaches.some((a) => distance(goal, a) < .6)) p.perchGoal = undefined;
+    const perchedOnTarget = !!p.perchGoal && distance(goal, p.perchGoal.top) < .85 && this.isOnPerch(p, p.perchGoal);
+    if (!perchedOnTarget) goal = this.map.safePoint(goal);
+    if (!objectiveUrgent && !this.stickingFinalDefuse(p, allies)) {
+      const goalFire = this.activeFireAt(goal, .45);
+      if (goalFire) goal = this.escapeFirePoint(p, goalFire, goal);
+    }
+    if (p.tradeSwing && (this.time >= p.tradeSwing.until || p.hp < 20)) p.tradeSwing = undefined;
+    if (p.tradeContext && this.time > p.tradeContext.until) p.tradeContext = undefined;
+    if (p.punishWindow && this.time >= p.punishWindow.until) p.punishWindow = undefined;
+    if (!objectiveUrgent && !p.bomb && !seen.length && !p.tradeSwing && livingEnemies > 0) {
+      const fadeStage = findExpiringBarrierStage(p, goal, p.knownSmokes, this.fires, this.time);
+      if (fadeStage && distance(p, fadeStage.point) < 6.5) {
+        goal = this.map.safePoint(fadeStage.point);
+        p.intent = fadeStage.kind === "smoke" ? "Pre-stage on expiring smoke edge — swing the fade tick" : "Pre-stage behind fading molly — push as flames drop";
+        if (fadeStage.expiresAt - this.time <= .45) p.nextThink = Math.min(p.nextThink, fadeStage.expiresAt + LIVE_FPS_STEP);
+      }
+    }
+    const canTrade = this.bomb.status === "planted" && !p.attacking ? p.channel === 0 && p.id !== defuseAssignment?.id : !objectiveUrgent;
+    const tradeSwing = p.tradeSwing && this.time >= p.tradeSwing.at && (!p.peek || p.peek.back) && !p.target && !seen.length && livingEnemies > 0 && canTrade && !p.bomb ? p.tradeSwing : undefined;
+    const audioPunish = !tradeSwing && !p.target && !seen.length && !objectiveUrgent && !p.bomb && p.punishWindow && this.time >= p.punishWindow.at && this.time < p.punishWindow.until && !p.peek ? p.punishWindow : undefined;
+    if (audioPunish) {
+      const out = this.map.findPeek(p, audioPunish.point);
+      p.contact = { ...audioPunish.point };
+      p.contactAt = this.time;
+      p.decision = "pressure";
+      p.intent = audioPunish.reason;
+      p.action = "Timing punish";
+      if (out) {
+        const style = this.tVal(p, "crouchPeek") > .62 ? "crouch-swing" : "ferrari";
+        p.peek = {
+          home: {
+            x: p.x,
+            z: p.z,
+            level: p.level
+          },
+          out,
+          back: false,
+          until: this.time + 1.8,
+          pause: 0,
+          style,
+          pumps: 0,
+          prefired: 0
+        };
+      } else goal = this.map.safePoint(audioPunish.point);
+    }
+    if (p.baitSwitch && this.time >= p.baitSwitch.until) p.baitSwitch = undefined;
+    if (!tradeSwing && !p.target && !seen.length && !p.bomb && !objectiveUrgent && p.decision !== "save" && p.hp >= 34 && p.ammo >= 4 && !p.reload && livingEnemies > 0) {
+      const activeBait = p.baitSwitch?.role === "swing" ? p.baitSwitch : undefined;
+      const fightingPartner = !activeBait ? allies.filter((mate) => mate !== p && mate.engagementShots >= 1 && this.time - mate.lastShot < .75 && (mate.aimPoint || mate.contact) && !allies.some((a) => a !== p && a.tradeContext?.victim === mate.id && this.time < a.tradeContext.until)).map((mate) => {
+        const pt = (mate.aimPoint ?? mate.contact)!;
+        return {
+          mate,
+          pt,
+          ev: this.scoreTradeCandidate(p, mate, pt, false)
+        };
+      }).filter((c) => c.ev.shouldRespond).sort((a, b) => b.ev.score - a.ev.score)[0]?.mate : undefined;
+      const contactPt = activeBait ? activeBait.point : fightingPartner ? fightingPartner.aimPoint ?? fightingPartner.contact : undefined;
+      if (contactPt && distance(p, contactPt) < (this.map.sightline(p, contactPt) ? 46 : 34)) {
+        p.contact = { ...contactPt };
+        p.contactAt = this.time;
+        p.decision = "pressure";
+        p.retreatUntil = 0;
+        p.aimFocus = {
+          point: { ...contactPt },
+          source: "contact",
+          until: this.time + 1.6,
+          from: {
+            x: p.x,
+            z: p.z
+          }
+        };
+        p.watchPoint = { ...contactPt };
+        if (!this.shouldTurnFromFlash(p)) this.turn(p, heading(p, contactPt));
+        if (p.equipped !== p.weapon && p.weaponReady === 0 && p.reload === 0) this.equip(p, p.weapon);
+        const swingTargetId = activeBait ? activeBait.partnerId : fightingPartner!.id;
+        p.tradeContext = {
+          point: { ...contactPt },
+          until: this.time + 2.2,
+          victim: swingTargetId
+        };
+        const swingOut = this.map.findPeek(p, contactPt);
+        p.peek = undefined;
+        goal = this.map.sightline(p, contactPt) ? {
+          x: p.x,
+          z: p.z,
+          level: p.level
+        } : swingOut ?? this.map.safePoint(contactPt);
+        p.intent = activeBait ? "Bait-and-switch crossfire swing" : "Double-swing off teammate contact";
+        p.action = "Trading";
+        if (activeBait) p.baitSwitch = undefined;
+      } else if (p.tradeContext && this.time < p.tradeContext.until && p.goal) {
+        const ctxPt = p.tradeContext.point;
+        p.watchPoint = { ...ctxPt };
+        goal = this.map.sightline(p, ctxPt) ? { x: p.x, z: p.z, level: p.level } : p.goal;
+        p.intent = "Hold active trade swing onto teammate contact";
+      }
+    }
+    if (tradeSwing) {
+      p.contact = { ...tradeSwing.point };
+      p.contactAt = this.time;
+      p.decision = "pressure";
+      p.retreatUntil = 0;
+      p.aimFocus = {
+        point: { ...tradeSwing.point },
+        source: "contact",
+        until: this.time + 1.8,
+        from: {
+          x: p.x,
+          z: p.z
+        }
+      };
+      p.watchPoint = { ...tradeSwing.point };
+      if (!this.shouldTurnFromFlash(p)) this.turn(p, heading(p, tradeSwing.point));
+      if (p.equipped !== p.weapon && p.weaponReady === 0 && p.reload === 0) this.equip(p, p.weapon);
+      p.tradeContext = {
+        point: { ...tradeSwing.point },
+        until: this.time + 2.8,
+        victim: tradeSwing.victim
+      };
+      if (p.utilityPreparation) this.cancelUtilityPreparation(p);
+      if (p.smokeLineupId) this.clearSmokeLineup(p);
+      p.smokeLineupGoal = undefined;
+      if (this.map.sightline(p, tradeSwing.point)) {
+        p.peek = undefined;
+        goal = {
+          x: p.x,
+          z: p.z,
+          level: p.level
+        };
+        p.tradeSwing = undefined;
+        p.intent = "Hold crossfire onto the called position to trade";
+        p.action = "Trading";
+      } else {
+        const out = tradeSwing.take ? undefined : this.map.findPeek(p, tradeSwing.point);
+        p.nextPeek = this.time + 2.2;
+        if (out) p.tradeSwing = undefined;
+        if (out) {
+          const style = distance(p, out) <= 2.2 && distance(p, tradeSwing.point) <= 5 && this.tVal(p, "crouchPeek") > this.tVal(p, "wideSwing") + .15 ? "crouch-swing" : "ferrari";
+          p.peek = {
+            home: {
+              x: p.x,
+              z: p.z,
+              level: p.level
+            },
+            out,
+            back: false,
+            until: this.time + 2.4,
+            pause: 0,
+            style,
+            pumps: 0,
+            prefired: 0
+          };
+          p.intent = "Swing the called position to trade";
+          p.action = "Trading";
+        } else if (distance(p, tradeSwing.via) > 1.2) {
+          let take = tradeSwing.take ?? this.map.safePoint(tradeSwing.via);
+          if (!tradeSwing.take) for (let t = .25; t < 1; t += .25) {
+            const q = this.map.safePoint({
+              x: p.x + (tradeSwing.via.x - p.x) * t,
+              z: p.z + (tradeSwing.via.z - p.z) * t,
+              level: tradeSwing.via.level
+            });
+            if (this.map.sightline(q, tradeSwing.point)) {
+              take = q;
+              break;
+            }
+          }
+          tradeSwing.take = take;
+          goal = take;
+          p.intent = "Swing the called position to trade";
+          p.action = "Trading";
+        } else if (!this.map.sightline(p, tradeSwing.point) && distance(p, tradeSwing.point) > 2.5) {
+          goal = this.map.safePoint(tradeSwing.point);
+          p.tradeSwing = undefined;
+          p.intent = "Advance onto the called position to trade";
+          p.action = "Trading";
+        } else p.tradeSwing = undefined;
+      }
+    }
+    const peekValue = this.scoreContactPosition(p, seen.length ? 1 : 0, relevant?.certainty ?? 0);
+    const continueRouteValue = .53 + (objectiveUrgent ? .38 : 0) + (p.decision === "save" ? .54 : 0) + (perchedOnTarget ? .23 : 0);
+    if (!tradeSwing && !p.peek && livingEnemies > 0 && p.contact && !this.map.sightline(p, p.contact) && peekValue.peek > Math.max(peekValue.reset, peekValue.fight, continueRouteValue)) {
+      const out = this.map.findPeek(p, p.contact);
+      p.nextPeek = this.time + 5;
+      if (out) {
+        const error = p.profile ? (this.executionRandom() * 2 - 1) * (.05 + (1 - this.skill(p, "peeking", 1)) * .7) : 0;
+        const dx = out.x - p.x, dz = out.z - p.z, d = Math.hypot(dx, dz) || 1;
+        if (p.profile) p.motor.peekError = Math.abs(error);
+        const peekWeights: [FpsPeekMovementAction, number][] = [
+          ["ferrari", Math.max(.08, this.tVal(p, "wideSwing") * (this.duty(p) === "entry" ? 1.35 : 1) * (p.speed > 2.4 ? 1.2 : .85))],
+          ["crouch-swing", Math.max(.08, (this.tVal(p, "wideSwing") * .55 + this.tVal(p, "crouchPeek") * .65) * (this.duty(p) === "trade" ? 1.25 : 1))],
+          ["shoulder", Math.max(.12, this.tVal(p, "jigglePeek") * (LIVE_WEAPONS[p.weapon].category === "sniper" ? 1.4 : 1))],
+          ["double-pump", Math.max(.06, this.tVal(p, "jigglePeek") * .5 + this.tVal(p, "shoulderBait") * .6)],
+          ["bait", Math.max(.06, this.tVal(p, "shoulderBait") * .8 + this.tVal(p, "distractionPeek") * .4)],
+          ["fake", Math.max(.05, this.tVal(p, "fakePeek") * .9)]
+        ];
+        const totalPW = peekWeights.reduce((s, [, w]) => s + w, 0);
+        let pRoll = this.executionRandom() * totalPW;
+        const preferred: FpsPeekMovementAction = (peekWeights.find(([, w]) => (pRoll -= w) <= 0) ?? peekWeights[0])[0];
+        const targetKey = `peek:${this.round}:${Math.round(p.contact.x * 2)}:${Math.round(p.contact.z * 2)}:${Math.round(this.time * 2)}`;
+        const style: FpsPeekMovementAction = (this.movementLearner(p.team)?.choose(p.id, targetKey, p.team, fpsMovementContext("peek", distance(p, p.contact), p.hp), this.movementRandom, preferred) as FpsPeekMovementAction | undefined) ?? preferred;
+        p.peek = {
+          home: {
+            x: p.x,
+            z: p.z,
+            level: p.level
+          },
+          out: p.profile ? this.map.safePoint({
+            x: out.x + dx / d * error,
+            z: out.z + dz / d * error,
+            level: p.level
+          }) : out,
+          back: false,
+          until: this.time + 3,
+          pause: 0,
+          style,
+          pumps: 0,
+          prefired: 0
+        };
+        if (style === "ferrari" || style === "crouch-swing") this.syncTradePartner(p, p.contact, "Trade for me bro, I'm swinging wide!");
+      }
+    }
+    const tacticalMap = this.map.definition.tactical, sitesMap = this.map.definition.sites;
+    const nearGoalSite: "A" | "B" = distance(goal, sitesMap.A) < distance(goal, sitesMap.B) ? "A" : "B";
+    const watchedSite = this.bomb.status === "planted" ? this.bomb.site ?? this.site : p.attacking ? nearGoalSite : nearGoalSite;
+    const watchEntries: readonly FpsPoint[] = this.bomb.status === "planted"
+      ? p.attacking
+        ? [...tacticalMap[watchedSite].retakeEntrances, ...tacticalMap[watchedSite].retakeStaging, ...tacticalMap[watchedSite].entries, this.bomb]
+        : [...tacticalMap[watchedSite].postPlant, ...tacticalMap[watchedSite].holds, this.bomb]
+      : p.attacking
+        ? [...tacticalMap[watchedSite].holds, ...tacticalMap[watchedSite].entries, ...tacticalMap.chokes.map((c) => c.center), tacticalMap.mid.control, tacticalMap.mid.window.hold, tacticalMap.mid.splits.A, tacticalMap.mid.splits.B]
+        : [...tacticalMap[watchedSite].entries, tacticalMap.mid.control, ...tacticalMap.chokes.map((c) => c.center)];
+    const watch = !this.diagnostics.staticRoles ? selectComplementaryWatchPoint({
+      actor: {
+        id: p.id,
+        slot: p.slot,
+        x: p.x,
+        z: p.z,
+        level: p.level,
+        crouch: p.crouch,
+        jumpY: p.jumpY,
+        goal
+      },
+      site: watchedSite,
+      entries: watchEntries,
+      midSplit: tacticalMap.mid.splits[watchedSite],
+      mates: allies.filter((a) => a !== p).map((a) => ({
+        id: a.id,
+        x: a.x,
+        z: a.z,
+        level: a.level,
+        watchPoint: a.watchPoint
+      })),
+      beliefs,
+      knownSmokes: LIVE_WEAPONS[p.weapon].category === "sniper" ? [] : p.knownSmokes,
+      patterns: p.patterns,
+      now: this.time,
+      round: this.round,
+      traits: {
+        communication: team.chemistry.communication,
+        teammateCover: this.tVal(p, "teammateCover"),
+        informationReading: this.skill(p, "informationReading", p.skills.gameSense),
+        awareness: this.skill(p, "awareness", p.skills.gameSense)
+      }
+    }, this.map) : p.attacking ? this.bomb.status === "planted" ? tacticalMap[watchedSite].postPlant[p.slot % 5] : tacticalMap[watchedSite].holds[p.slot % tacticalMap[watchedSite].holds.length] : this.bomb.status === "planted" ? tacticalMap[watchedSite].postPlant[p.slot % 5] : tacticalMap[watchedSite].entries[p.slot % tacticalMap[watchedSite].entries.length];
+    const watchVisibleFromActorOrGoal = (pt: FpsPoint) => {
+      const ptEye = this.map.terrain.groundHeight(pt) + 1.55;
+      const pEye = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+      if (distance(p, pt) > 1.2 && this.map.sightline(p, pt, pEye, ptEye)) return true;
+      const gEye = this.map.terrain.groundHeight(goal) + 1.55;
+      return distance(goal, pt) > 1.2 && this.map.sightline(goal, pt, gEye, ptEye);
+    };
+    const projectDeepWatch = (raw: FpsPoint): FpsPoint | undefined => {
+      const proj = this.resolveVisibleContactAim(p, raw);
+      return proj && distance(p, proj) >= 3.0 ? proj : undefined;
+    };
+    if (!tradeSwing && !(p.tradeContext && this.time < p.tradeContext.until) && this.bomb.status !== "planted" && !(p.attacking && allies.some((a) => a.bomb && (a.channel > 0 || a.equipped === "bomb")))) {
+      let chosenWatch = scoredWatch ?? watch;
+      if (scoredWatch && !watchVisibleFromActorOrGoal(scoredWatch)) {
+        chosenWatch = watchVisibleFromActorOrGoal(watch) ? watch : projectDeepWatch(scoredWatch) ?? watch;
+      } else if (!watchVisibleFromActorOrGoal(chosenWatch)) {
+        chosenWatch = projectDeepWatch(chosenWatch) ?? chosenWatch;
+      }
+      p.watchPoint = { ...chosenWatch };
+    }
+    if (windowHold) p.watchPoint = { ...tacticalMap.mid.window.watch };
+    const aimingLineup = this.roundSmokes.find((l) => l.id === p.smokeLineupId);
+    if (aimingLineup && distance(p, aimingLineup.position) < 1) p.watchPoint = { ...aimingLineup.target };
+    if (livingEnemies > 0 && LIVE_WEAPONS[p.weapon].category === "sniper" && !seen.length && !objectiveUrgent && !p.smokeLineupId && !p.bomb && p.watchPoint) {
+      const eyeY = (p.crouch ? 1.08 : 1.6) + p.jumpY;
+      if (p.knownSmokes.some((s) => s.expires > this.time + 2 && liveSmokeOccludes(p, p.watchPoint!, eyeY, this.map.terrain.groundHeight(p.watchPoint!) + 1.4, s, this.time))) {
+        const siteKey = watchedSite;
+        const vantages = p.attacking ? [...tacticalMap[siteKey].postPlant, ...tacticalMap[siteKey].holds] : [...tacticalMap[siteKey].holds, ...tacticalMap[siteKey].entries];
+        const watches = [...tacticalMap[siteKey].entries, ...tacticalMap[siteKey].holds];
+        let bestPos, bestWatch;
+        for (const v of vantages) {
+          if (distance(p, v) < 1.5) continue;
+          const openWatch = watches.find((w) => distance(v, w) > 4 && this.map.sightline(v, w, 1.6 + this.map.terrain.groundHeight(v), 1.5 + this.map.terrain.groundHeight(w)) && !p.knownSmokes.some((s) => s.expires > this.time + 2 && liveSmokeOccludes(v, w, 1.6 + this.map.terrain.groundHeight(v), 1.5 + this.map.terrain.groundHeight(w), s, this.time)));
+          if (openWatch) {
+            bestPos = v;
+            bestWatch = openWatch;
+            break;
+          }
+        }
+        if (bestPos && bestWatch) {
+          goal = bestPos;
+          p.watchPoint = { ...bestWatch };
+          p.intent = "Reposition AWP around smoke to open crossfire";
+          p.action = "Repositioning AWP";
+        }
+      }
+    }
+    if (!p.target && !tradeSwing && !(p.tradeContext && this.time < p.tradeContext.until) && p.anticipation && p.anticipation.until > this.time && p.anticipation.confidence > .3) {
+      const antWatch = this.resolveVisibleContactAim(p, p.anticipation) ?? p.anticipation;
+      p.watchPoint = {
+        x: antWatch.x,
+        z: antWatch.z,
+        level: antWatch.level
+      };
+      p.intent = p.anticipation.reason;
+    }
+    if (p.profile) {
+      const pattern = knownFpsPattern(p.patterns, p, this.round);
+      if (pattern && this.skill(p, "informationReading", 0) > .5 && this.map.sightline(p, pattern) && Math.abs(angle(heading(p, pattern) - heading(p, watch))) < .7) {
+        p.watchPoint = {
+          x: pattern.x,
+          z: pattern.z
+        };
+        p.intent += " · prepare for a previously observed hold";
+      }
+    }
+    if (safeZoneAnchor && distance(goal, this.bomb) < LIVE_C4_RULES.safeDistance) {
+      goal = safeZoneAnchor;
+      p.perchGoal = undefined;
+    }
+    if (utilityIntent && !tradeSwing) p.intent = utilityIntent;
+    this.postDecisionClaim(p, goal, defuseAssignment?.id);
+    if (!followGoal || distance(goal, followGoal) > .1 || goal.level !== followGoal.level) p.follow = undefined;
+    if (p.perchGoal && distance(goal, p.perchGoal.top) > .85 && !p.perchGoal.approaches.some((a) => distance(goal, a) < .6)) p.perchGoal = undefined;
+    const cautious = memoryFresh && p.contact && (p.reload > 0 || p.hp < 55 || p.bomb || p.decision === "prepare" || knownNearby > 1);
+    const evidence = cautious ? liveRouteEvidenceKey(beliefs) : "";
+    const evidenceChanged = evidence !== p.routeEvidence && this.time - (p.routeUpdatedAt ?? -100) >= .8;
+    if (p.perchGoal && distance(goal, p.perchGoal.top) < .85 && this.isOnPerch(p, p.perchGoal) && Math.abs(p.jumpY - p.perchGoal.height) < .12) {
+      this.routeLearner(p.team)?.close(p, this.time);
+      p.goal = { ...p.perchGoal.top };
+      p.path = [];
+      p.stuckFor = 0;
+      p.routeEvidence = evidence;
+      p.routeUpdatedAt = this.time;
       return;
     }
-    const perchedUnder=this.perchUnder(p);
-    const fireThreats=this.fires.filter(f=>f.expires>this.time);
-    const learner=this.routeLearner(p.team);
-    if(!perchedUnder&&learner&&!fireThreats.length&&this.phase==='live'&&!p.smokeLineupId&&!objectiveUrgent&&!p.target&&!p.channel&&!p.peek
-      &&p.clearUntil<=this.time&&p.retreatUntil<=this.time&&distance(p,goal)>4){
-      if(p.stuckFor>1.5)learner.close(p,this.time);
-      const learned=learner.route({actor:p,goal,remaining:this.bomb.status==='planted'?this.bomb.remaining:this.remaining,
-        planted:this.bomb.status==='planted',time:this.time,beliefs,allies:allies.filter(a=>a!==p),
-        caution:cautious?this.skill(p,'positioning',p.skills.gameSense):0,evidence},this.learningRandom,this.learningPlansRemaining>0);
-      if(learned){
-        if(!learned.retained)this.learningPlansRemaining--;
-        p.goal={...goal};
-        if(!learned.retained||!p.path.length){p.path=learned.choice.path.map(point=>({...point}));p.stuckFor=0;}
-        p.routeEvidence=evidence;p.routeUpdatedAt=this.time;
-        if(learned.exploring)p.intent+=' · trying another approach';
+    const perchedUnder = this.perchUnder(p);
+    const fireThreats = this.fires.filter((f) => f.expires > this.time);
+    const learner = this.routeLearner(p.team);
+    if (!perchedUnder && learner && !fireThreats.length && this.phase === "live" && !p.smokeLineupId && !objectiveUrgent && !p.target && !p.channel && !p.peek && p.clearUntil <= this.time && p.retreatUntil <= this.time && distance(p, goal) > 4) {
+      if (p.stuckFor > 1.5) learner.close(p, this.time);
+      const learned = learner.route({
+        actor: p,
+        goal,
+        remaining: this.bomb.status === "planted" ? this.bomb.remaining : this.remaining,
+        planted: this.bomb.status === "planted",
+        time: this.time,
+        beliefs,
+        allies: allies.filter((a) => a !== p),
+        caution: cautious ? this.skill(p, "positioning", p.skills.gameSense) : 0,
+        evidence
+      }, this.learningRandom, this.learningPlansRemaining > 0);
+      if (learned) {
+        if (!learned.retained) this.learningPlansRemaining--;
+        p.goal = { ...goal };
+        if (!learned.retained || !p.path.length) {
+          p.path = learned.choice.path.map((point) => ({ ...point }));
+          p.stuckFor = 0;
+        }
+        p.routeEvidence = evidence;
+        p.routeUpdatedAt = this.time;
+        if (learned.exploring) p.intent += " · trying another approach";
         return;
       }
     }
-    this.routeLearner(p.team)?.close(p,this.time);
-    const fireOnPath=fireThreats.length>0&&p.path.some(w=>!!this.activeFireAt(w,.35));
-    if(!p.goal || (p.goal.level??'street')!==(goal.level??'street') || distance(p.goal,goal)>1 || (!p.path.length&&distance(p,goal)>.8) || p.stuckFor>1.5 || evidenceChanged || fireOnPath){
-      const threats=cautious?beliefs.filter(c=>c.certainty>.35&&c.radius<16):[];
-      const baseThreats=threats.length?threats:cautious?[p.contact!]:[];
-      const combinedThreats=fireThreats.length?[...baseThreats,...fireThreats]:baseThreats;
-      const baseCaution=this.skill(p,'positioning',p.skills.gameSense);
-      p.goal=goal;p.path=this.routeGoalPath(p,goal,combinedThreats,fireThreats.length?Math.max(.85,baseCaution):baseCaution);p.stuckFor=0;
-      p.routeEvidence=evidence;p.routeUpdatedAt=this.time;
+    this.routeLearner(p.team)?.close(p, this.time);
+    const fireOnPath = fireThreats.length > 0 && p.path.some((w) => !!this.activeFireAt(w, .35));
+    if (!p.goal || (p.goal.level ?? "street") !== (goal.level ?? "street") || distance(p.goal, goal) > 1 || !p.path.length && distance(p, goal) > .8 || p.stuckFor > 1.5 || evidenceChanged || fireOnPath) {
+      const threats = cautious ? beliefs.filter((c) => c.certainty > .35 && c.radius < 16) : [];
+      const baseThreats: FpsPoint[] = threats.length ? threats : cautious && p.contact ? [p.contact] : [];
+      const combinedThreats = fireThreats.length ? [...baseThreats, ...fireThreats] : baseThreats;
+      const baseCaution = this.skill(p, "positioning", p.skills.gameSense);
+      p.goal = goal;
+      p.path = this.routeGoalPath(p, goal, combinedThreats, fireThreats.length ? Math.max(.85, baseCaution) : baseCaution);
+      p.stuckFor = 0;
+      p.routeEvidence = evidence;
+      p.routeUpdatedAt = this.time;
     }
   }
-  private isOnPerch(p:FpsPoint,perch:LiveJumpablePerch):boolean {
-    return p.x>=perch.minX-LIVE_ACTOR_RADIUS*.85&&p.x<=perch.maxX+LIVE_ACTOR_RADIUS*.85
-      &&p.z>=perch.minZ-LIVE_ACTOR_RADIUS*.85&&p.z<=perch.maxZ+LIVE_ACTOR_RADIUS*.85;
+  private isOnPerch(p:FpsPoint,perch:LiveJumpablePerch):boolean  {
+    return p.x >= perch.minX - .35 * .85 && p.x <= perch.maxX + .35 * .85 && p.z >= perch.minZ - .35 * .85 && p.z <= perch.maxZ + .35 * .85;
   }
-  private perchUnder(p:Actor):LiveJumpablePerch|undefined {
-    if(p.jump||p.jumpY<=this.map.terrain.groundHeight(p)+.12)return undefined;
-    return this.map.jumpablePerches.find(perch=>Math.abs(p.jumpY-perch.height)<.12&&this.isOnPerch(p,perch));
+  private perchUnder(p:Actor):LiveJumpablePerch|undefined  {
+    if (p.jump || p.jumpY <= this.map.terrain.groundHeight(p) + .12) return undefined;
+    return this.map.jumpablePerches.find((perch) => Math.abs(p.jumpY - perch.height) < .12 && this.isOnPerch(p, perch));
   }
-  private postDecisionClaim(p:Actor,goal:FpsPoint,defuserId?:string):void {
-    let kind:LiveBlackboardKind=p.attacking?'entry_space':'hold_lane';
-    let key=p.probeGoal??`${kind}:${Math.round(goal.x/4)}:${Math.round(goal.z/4)}`;
-    let priority=1;
-    if(this.bomb.status==='planted'){
-      if(!p.attacking){
-        const isDefuser=p.id===defuserId;
-        kind=isDefuser?'defuse_bomb':'cover_defuser';
-        key=isDefuser?'bomb':(p.tacticalChoice?.key??`retake:${Math.round(goal.x/4)}:${Math.round(goal.z/4)}`);
-        priority=isDefuser?3:2;
-      }else{
-        kind='cover_plant';
-        key=`post:${p.role}:${Math.round(goal.x/4)}:${Math.round(goal.z/4)}`;
-        priority=p.id===this.postPlantPlanterId?3:2;
+  private postDecisionClaim(p:Actor,goal:FpsPoint,defuserId?:string):void  {
+    let kind: LiveBlackboardKind = p.attacking ? "entry_space" : "hold_lane";
+    let key = p.probeGoal ?? `${kind}:${Math.round(goal.x / 4)}:${Math.round(goal.z / 4)}`;
+    let priority = 1;
+    if (this.bomb.status === "planted") {
+      if (!p.attacking) {
+        const isDefuser = p.id === defuserId;
+        kind = isDefuser ? "defuse_bomb" : "cover_defuser";
+        key = isDefuser ? "bomb" : p.tacticalChoice?.key ?? `retake:${Math.round(goal.x / 4)}:${Math.round(goal.z / 4)}`;
+        priority = isDefuser ? 3 : 2;
+      } else {
+        kind = "cover_plant";
+        key = `post:${p.role}:${Math.round(goal.x / 4)}:${Math.round(goal.z / 4)}`;
+        priority = p.id === this.postPlantPlanterId ? 3 : 2;
       }
-    }else if(p.attacking){
-      kind=this.duty(p)==='lurker'?'lurk_cut':p.decision==='probe'?'probe_lane':this.duty(p)==='trade'?'trade_follow':'entry_space';
-      priority=p.bomb?3:this.duty(p)==='entry'?2:1;
+    } else if (p.attacking) {
+      kind = this.duty(p) === "lurker" ? "lurk_cut" : p.decision === "probe" ? "probe_lane" : this.duty(p) === "trade" ? "trade_follow" : "entry_space";
+      priority = p.bomb ? 3 : this.duty(p) === "entry" ? 2 : 1;
     }
-    postBlackboardClaim(this.teamBlackboard(p.team),{actorId:p.id,kind,key,point:goal,until:this.time+2.8,priority},this.time,kind==='defuse_bomb');
+    postBlackboardClaim(this.teamBlackboard(p.team), {
+      actorId: p.id,
+      kind,
+      key,
+      point: goal,
+      until: this.time + 2.8,
+      priority
+    }, this.time, kind === "defuse_bomb");
   }
-  private routeGoalPath(p:Actor,goal:FpsPoint,threats:readonly FpsPoint[]=[],caution=0):FpsPoint[] {
-    const heat=this.heatSampler(p.team);
-    const perched=this.perchUnder(p);
-    if(perched){
-      const exit=perched.approaches.slice().sort((a,b)=>distance(a,goal)-distance(b,goal))[0];
-      if(exit)return [exit,...this.map.findPath(exit,goal,threats,caution,heat)];
+  private routeGoalPath(p:Actor,goal:FpsPoint,threats:readonly FpsPoint[]=[],caution=0):FpsPoint[]  {
+    const heat = this.heatSampler(p.team);
+    const perched = this.perchUnder(p);
+    if (perched) {
+      const exit = perched.approaches.slice().sort((a, b) => distance(a, goal) - distance(b, goal))[0];
+      if (exit) return [exit, ...this.map.findPath(exit, goal, threats, caution, heat)];
     }
-    return this.map.findPath(p,goal,threats,caution,heat);
+    return this.map.findPath(p, goal, threats, caution, heat);
   }
-  private selectPerchForHold(p:Actor,watchPoint:FpsPoint,allies:readonly Actor[],preferred?:LiveJumpablePerch):LiveJumpablePerch|undefined {
-    const recentDeaths=(p.recentDeathSpots??[]).filter(d=>this.round-d.round<=3);
-    const valid=(perch:LiveJumpablePerch)=>distance(perch.top,watchPoint)<16&&!this.activeFireAt(perch.top,.5)
-      &&!recentDeaths.some(d=>distance(d,perch.top)<3.5)
-      &&!allies.some(a=>a!==p&&(a.perchGoal?.id===perch.id||distance(a,perch.top)<1.35))
-      &&this.map.sightline(perch.top,watchPoint,perch.height+1.55,this.map.terrain.groundHeight(watchPoint)+1.2);
-    if(preferred&&valid(preferred))return preferred;
-    const candidates=this.map.jumpablePerches.filter(valid);
-    if(!candidates.length)return undefined;
-    candidates.sort((a,b)=>distance(p,a.top)-distance(p,b.top));
-    return candidates[(this.round+p.slot)%candidates.length];
+  private selectPerchForHold(p:Actor,watchPoint:FpsPoint,allies:readonly Actor[],preferred?:LiveJumpablePerch):LiveJumpablePerch|undefined  {
+    const recentDeaths = (p.recentDeathSpots ?? []).filter((d) => this.round - d.round <= 3);
+    const valid = (perch: LiveJumpablePerch) => distance(perch.top, watchPoint) < 16 && !this.activeFireAt(perch.top, .5) && !recentDeaths.some((d) => distance(d, perch.top) < 3.5) && !allies.some((a) => a !== p && (a.perchGoal?.id === perch.id || distance(a, perch.top) < 1.35)) && this.map.sightline(perch.top, watchPoint, perch.height + 1.55, this.map.terrain.groundHeight(watchPoint) + 1.2);
+    if (preferred && valid(preferred)) return preferred;
+    const candidates = this.map.jumpablePerches.filter(valid);
+    if (!candidates.length) return undefined;
+    candidates.sort((a, b) => distance(p, a.top) - distance(p, b.top));
+    return candidates[(this.round + p.slot) % candidates.length];
   }
-  private heardBombDefuseActive(p:Actor):boolean {
-    return p.attacking&&this.bomb.status==='planted'&&this.time-(p.heardDefuseAt??-100)<4.5&&distance(p,this.bomb)<28;
+  private heardBombDefuseActive(p:Actor):boolean  {
+    return p.attacking && this.bomb.status === "planted" && this.time - (p.heardDefuseAt ?? -100) < 4.5 && distance(p, this.bomb) < 28;
   }
-  private activeBombSmoke(p:Actor):LiveSmoke|undefined {
-    if(!this.heardBombDefuseActive(p)||distance(p,this.bomb)>32)return undefined;
-    const smoke=this.smokes.find(s=>s.expires>this.time&&distance(s,this.bomb)<s.radius+1.5);
-    if(smoke){
-      const existing=p.knownSmokes.find(s=>s.id===smoke.id);
-      if(existing)Object.assign(existing,smoke);else p.knownSmokes.push({...smoke});
+  private activeBombSmoke(p:Actor):LiveSmoke|undefined  {
+    if (!this.heardBombDefuseActive(p) || distance(p, this.bomb) > 32) return undefined;
+    const smoke = this.smokes.find((s) => s.expires > this.time && distance(s, this.bomb) < s.radius + 1.5);
+    if (smoke) {
+      const existing = p.knownSmokes.find((s) => s.id === smoke.id);
+      if (existing) Object.assign(existing, smoke);
+      else p.knownSmokes.push({ ...smoke });
       return smoke;
     }
-    return p.knownSmokes.find(s=>s.expires>this.time&&distance(s,this.bomb)<s.radius+1.5);
+    return p.knownSmokes.find((s) => s.expires > this.time && distance(s, this.bomb) < s.radius + 1.5);
   }
-  private hasClearBombSpamLine(p:Actor):boolean {
-    const from={x:p.x,y:(p.crouch?1.08:1.6)+p.jumpY,z:p.z},to={x:this.bomb.x,y:this.map.terrain.groundHeight(this.bomb)+.52,z:this.bomb.z};
-    return !this.map.wallIntersections(from,to).some(h=>!h.wall.bulletPenetration);
+  private hasClearBombSpamLine(p:Actor):boolean  {
+    const from = {
+      x: p.x,
+      y: (p.crouch ? 1.08 : 1.6) + p.jumpY,
+      z: p.z
+    }, to = {
+      x: this.bomb.x,
+      y: this.map.terrain.groundHeight(this.bomb) + .52,
+      z: this.bomb.z
+    };
+    return !this.map.wallIntersections(from, to).some((h) => !h.wall.bulletPenetration);
   }
-  private shouldMeleeBombDefuse(p:Actor):boolean {
-    if(!this.heardBombDefuseActive(p))return false;
-    const d=distance(p,this.bomb),cat=LIVE_WEAPONS[p.weapon].category;
-    if(d>12)return false;
-    const bombSmoked=!!this.activeBombSmoke(p);
-    if(d<=3.6||p.ammo<=0||cat==='sniper'||(p.reload>0&&d<=8))return true;
-    if(p.equipped==='knife'&&d<=8&&(bombSmoked||p.ammo<=3))return true;
-    if(bombSmoked&&d<=8&&!this.hasClearBombSpamLine(p))return true;
-    const allySpamming=bombSmoked&&d<=8&&this.actors.some(ally=>ally!==p&&ally.team===p.team&&ally.hp>0
-      &&this.heardBombDefuseActive(ally)&&distance(ally,this.bomb)>d+.5&&ally.ammo>=4&&LIVE_WEAPONS[ally.weapon].category!=='sniper');
-    if(allySpamming&&(p.ammo<=5||this.tVal(p,'knifeMobility')>=.45))return true;
+  private shouldMeleeBombDefuse(p:Actor):boolean  {
+    if (!this.heardBombDefuseActive(p)) return false;
+    const d = distance(p, this.bomb), cat = LIVE_WEAPONS[p.weapon].category;
+    if (d > 12) return false;
+    const bombSmoked = !!this.activeBombSmoke(p);
+    if (d <= 3.6 || p.ammo <= 0 || cat === "sniper" || p.reload > 0 && d <= 8) return true;
+    if (p.equipped === "knife" && d <= 8 && (bombSmoked || p.ammo <= 3)) return true;
+    if (bombSmoked && d <= 8 && !this.hasClearBombSpamLine(p)) return true;
+    if (bombSmoked && d <= 8 && this.actors.some((ally) => ally !== p && ally.team === p.team && ally.hp > 0 && this.heardBombDefuseActive(ally) && distance(ally, this.bomb) > d + .5 && ally.ammo >= 4 && LIVE_WEAPONS[ally.weapon].category !== "sniper") && (p.ammo <= 5 || this.tVal(p, "knifeMobility") >= .45)) return true;
     return false;
   }
-  private canSpamBombSmoke(p:Actor):boolean {
-    if(!this.heardBombDefuseActive(p)||p.ammo<1||this.shouldMeleeBombDefuse(p))return false;
-    const cat=LIVE_WEAPONS[p.weapon].category,d=distance(p,this.bomb);
-    if(cat==='sniper'||(cat==='shotgun'&&d>12)||d<=3.6)return false;
-    if(!this.activeBombSmoke(p))return false;
-    const maxSpam=cat==='heavy'?25:this.tVal(p,'suppressiveFire')>.5?20:15;
-    if(p.suppression&&p.suppression.key==='bomb:defuse'&&p.suppression.shots>=maxSpam)return false;
+  private canSpamBombSmoke(p:Actor):boolean  {
+    if (!this.heardBombDefuseActive(p) || p.ammo < 1 || this.shouldMeleeBombDefuse(p)) return false;
+    const cat = LIVE_WEAPONS[p.weapon].category, d = distance(p, this.bomb);
+    if (cat === "sniper" || cat === "shotgun" && d > 12 || d <= 3.6) return false;
+    if (!this.activeBombSmoke(p)) return false;
+    const maxSpam = cat === "heavy" ? 25 : this.tVal(p, "suppressiveFire") > .5 ? 20 : 15;
+    if (p.suppression && p.suppression.key === "bomb:defuse" && p.suppression.shots >= maxSpam) return false;
     return this.hasClearBombSpamLine(p);
   }
   /** A remembered position or heard defuse authorizes a short probe, never tracking a body inside a cloud. */
   /** Pre-fire a predicted crossing from lawful memory. The view reaches the spot by hand, never by a snap. */
-  private tryPredictionPrefire(p:Actor):boolean {
-    const prediction=p.anticipation;
-    if(!(prediction&&prediction.prefire&&this.tVal(p,'prefire')>=.25&&prediction.until>this.time&&prediction.shots<2&&this.time>=(p.prefireAt??0)
-      &&!p.target&&!p.bomb&&!p.reload&&!p.channel&&p.equipped===p.weapon&&p.weaponReady===0&&p.blinded<.2
-      &&p.ammo>Math.max(3,LIVE_WEAPONS[p.weapon].magazine*.2)
-      &&p.intel.contacts.some(contact=>contact.key===prediction.key&&contact.observed===prediction.observed)
-      &&liveAccurateShotReady(p.weapon,p.speed,p.jump,this.time-p.stillSince,p.crouch,distance(p,prediction))
-      &&p.speed<=liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch)&&this.time>=p.nextShot
-      &&this.map.sightline(p,prediction)))return false;
-    // The pre-aimed angle is already close; the last part (including height) is moved by hand.
-    const ghostId=`prediction:${p.id}`,aiming=p.manualAim?.targetId===ghostId;
-    if(!aiming&&Math.abs(angle(heading(p,prediction)-p.yaw))>=.12)return false;
-    if(!this.manualAimPoint(p,ghostId,prediction,1.3+this.map.terrain.groundHeight(prediction),false)){p.action='Lining up the predicted crossing';return false;}
-    const ghost={id:ghostId,team:other(p.team),x:prediction.x,z:prediction.z,hp:100,yaw:0,blinded:0,lastShot:-100,channel:0,crouch:false,jumpY:this.map.terrain.groundHeight(prediction),speed:0} as Actor;
-    prediction.shots++;p.prefireAt=this.time+.35+(1-this.skill(p,'timing',p.skills.gameSense))*.65;
-    this.fire(p,ghost);p.action='Pre-firing the predicted crossing';
+  private tryPredictionPrefire(p:Actor):boolean  {
+    const prediction = p.anticipation;
+    if (!(prediction && prediction.prefire && this.tVal(p, "prefire") >= .25 && prediction.until > this.time && prediction.shots < 2 && this.time >= (p.prefireAt ?? 0) && !p.target && !p.bomb && !p.reload && !p.channel && p.equipped === p.weapon && p.weaponReady === 0 && p.blinded < .2 && p.ammo > Math.max(3, LIVE_WEAPONS[p.weapon].magazine * .2) && p.intel.contacts.some((contact) => contact.key === prediction.key && contact.observed === prediction.observed) && liveAccurateShotReady(p.weapon, p.speed, p.jump, this.time - p.stillSince, p.crouch, distance(p, prediction)) && p.speed <= liveShotSpeedLimit(p.weapon, this.moveSkill(p), p.crouch) && this.time >= p.nextShot && this.map.sightline(p, prediction))) return false;
+    const ghostId = `prediction:${p.id}`;
+    if (!(p.manualAim?.targetId === ghostId) && Math.abs(angle(heading(p, prediction) - p.yaw)) >= .12) return false;
+    if (!this.manualAimPoint(p, ghostId, prediction, 1.3 + this.map.terrain.groundHeight(prediction), false)) {
+      p.action = "Lining up the predicted crossing";
+      return false;
+    }
+    const ghost = {
+      id: ghostId,
+      team: other(p.team),
+      x: prediction.x,
+      z: prediction.z,
+      hp: 100,
+      yaw: 0,
+      blinded: 0,
+      lastShot: -100,
+      channel: 0,
+      crouch: false,
+      jumpY: this.map.terrain.groundHeight(prediction),
+      speed: 0
+    };
+    prediction.shots++;
+    p.prefireAt = this.time + .35 + (1 - this.skill(p, "timing", p.skills.gameSense)) * .65;
+    this.fire(p, ghost as Actor);
+    p.action = "Pre-firing the predicted crossing";
     return true;
   }
-  private tryInformationFire(p:Actor):boolean {
-    const heardBombDefuse=this.heardBombDefuseActive(p);
-    const fromY=(p.crouch?1.08:1.6)+p.jumpY;
-    const bombSmoke=heardBombDefuse?this.activeBombSmoke(p):undefined;
-    if(p.target||p.bombEscape||(p.objectiveUrgent&&!bombSmoke)||p.utilityPreparation||p.equipped!==p.weapon||p.weaponReady>0||p.reload>0||p.channel>0
-      ||p.blinded>=.2||this.shouldTurnFromFlash(p)||this.time<p.nextShot)return false;
-    const belief=strongestLiveIntel(p.intel,p,this.time),weapon=LIVE_WEAPONS[p.weapon];
-    const validIntel=!!belief&&belief.age<2.25&&belief.certainty>=.4&&belief.radius<=4.5
-      &&(belief.source==='sight'||belief.source==='damage'||belief.source==='gunfire'&&belief.age<1.35);
-    const isDefuseProbe=!!bombSmoke&&!this.shouldMeleeBombDefuse(p)&&(!validIntel||belief!.source!=='sight'||belief!.age>.75);
-    const shotIdx=isDefuseProbe&&p.suppression?.key==='bomb:defuse'?p.suppression.shots:0;
-    const bDx=this.bomb.x-p.x,bDz=this.bomb.z-p.z,bDist=Math.hypot(bDx,bDz)||1;
-    const ux=bDx/bDist,uz=bDz/bDist;
-    const sweepOffsets=[0,.14,-.14,.22,-.22,.08,-.08];
-    const lateral=isDefuseProbe?sweepOffsets[shotIdx%sweepOffsets.length]:0;
-    const depth=isDefuseProbe?((shotIdx%3)-1)*.1:0;
-    const probeTarget=isDefuseProbe
-      ?{x:this.bomb.x-uz*lateral+ux*depth,z:this.bomb.z+ux*lateral+uz*depth,level:this.bomb.level,key:'bomb:defuse'}
-      :validIntel?belief:undefined;
-    if(!probeTarget)return false;
-    const d=distance(p,probeTarget),toY=isDefuseProbe?this.map.terrain.groundHeight(this.bomb)+.52+(shotIdx%2)*.12:this.map.terrain.groundHeight(probeTarget)+1.25;
-    const smoke=isDefuseProbe?bombSmoke:p.knownSmokes.find(s=>s.expires>this.time&&liveSmokeOccludes(p,probeTarget,fromY,toY,s,this.time));
-    const peek=!isDefuseProbe&&!!p.peek&&!p.peek.back&&p.peek.prefired<3;
-    if(!smoke&&!peek)return false;
-    if(smoke&&!isDefuseProbe&&this.tVal(p,'smokeSpam')<(validIntel&&(belief!.source==='gunfire'||belief!.source==='sight')&&belief!.age<1.8?.15:.22))return false;
-    // Preserve enough ammunition for the next real duel unless spamming an active bomb defuse in smoke.
-    if(isDefuseProbe){
-      if(weapon.category==='sniper'||(weapon.category==='shotgun'&&d>12)||d<=3.6||p.ammo<1)return false;
-    }else if(weapon.category==='sniper'||weapon.category==='shotgun'&&d>10
-      ||weapon.category==='smg'&&d>23||weapon.category==='pistol'&&d>18
-      ||p.ammo<=Math.max(3,Math.ceil(weapon.magazine*.3)))return false;
-    if(!isDefuseProbe&&(p.speed>liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch)
-      ||!liveAccurateShotReady(p.weapon,p.speed,p.jump,this.time-p.stillSince,p.crouch,d)
-      ||p.manualAim?.targetId!==`known:${probeTarget.key}`&&Math.abs(angle(heading(p,probeTarget)-p.yaw))>=.1))return false;
-    const from={x:p.x,y:fromY,z:p.z},to={x:probeTarget.x,y:toY,z:probeTarget.z};
-    if(this.map.wallIntersections(from,to).some(hit=>!hit.wall.bulletPenetration))return false;
-    const pitch=Math.atan2(toY-fromY,d||1),direction=liveRayDirection(heading(p,probeTarget),pitch);
-    const far={x:from.x+direction.x*65,y:from.y+direction.y*65,z:from.z+direction.z*65};
-    const blocking=this.map.wallIntersections(from,far).find(hit=>!hit.wall.bulletPenetration),range=blocking?blocking.t*65:65;
-    // The remembered body may have left. A miss still travels past its last position.
-    if(this.actors.some(ally=>ally!==p&&ally.team===p.team&&ally.hp>0&&traceLiveActorHit(from,direction,range,ally)))return false;
-    let suppression=p.suppression;
-    if(smoke){
-      const episodeWindow=isDefuseProbe?4.5:3;
-      if(!suppression||suppression.key!==probeTarget.key||this.time-suppression.startedAt>=episodeWindow){
-        suppression={smokeId:smoke.id,key:probeTarget.key,startedAt:this.time,shots:0,burstShots:0,nextBurstAt:this.time};
-        p.suppression=suppression;
+  private tryInformationFire(p:Actor):boolean  {
+    const heardBombDefuse = this.heardBombDefuseActive(p);
+    const fromY = (p.crouch ? 1.08 : 1.6) + p.jumpY;
+    const bombSmoke = heardBombDefuse ? this.activeBombSmoke(p) : undefined;
+    if (p.target || p.bombEscape || p.objectiveUrgent && !bombSmoke || p.utilityPreparation || p.equipped !== p.weapon || p.weaponReady > 0 || p.reload > 0 || p.channel > 0 || p.blinded >= .2 || this.shouldTurnFromFlash(p) || this.time < p.nextShot) return false;
+    const belief = strongestLiveIntel(p.intel, p, this.time), weapon = LIVE_WEAPONS[p.weapon];
+    const validIntel = !!belief && belief.age < 2.25 && belief.certainty >= .4 && belief.radius <= 4.5 && (belief.source === "sight" || belief.source === "damage" || belief.source === "gunfire" && belief.age < 1.35);
+    const isDefuseProbe = !!bombSmoke && !this.shouldMeleeBombDefuse(p) && (!validIntel || belief.source !== "sight" || belief.age > .75);
+    const shotIdx = isDefuseProbe && p.suppression?.key === "bomb:defuse" ? p.suppression.shots : 0;
+    const bDx = this.bomb.x - p.x, bDz = this.bomb.z - p.z, bDist = Math.hypot(bDx, bDz) || 1;
+    const ux = bDx / bDist, uz = bDz / bDist;
+    const sweepOffsets = [
+      0,
+      .14,
+      -.14,
+      .22,
+      -.22,
+      .08,
+      -.08
+    ];
+    const lateral = isDefuseProbe ? sweepOffsets[shotIdx % sweepOffsets.length] : 0;
+    const depth = isDefuseProbe ? (shotIdx % 3 - 1) * .1 : 0;
+    const probeTarget = isDefuseProbe ? {
+      x: this.bomb.x - uz * lateral + ux * depth,
+      z: this.bomb.z + ux * lateral + uz * depth,
+      level: this.bomb.level,
+      key: "bomb:defuse"
+    } : validIntel ? belief : undefined;
+    if (!probeTarget) return false;
+    const d = distance(p, probeTarget), toY = isDefuseProbe ? this.map.terrain.groundHeight(this.bomb) + .52 + shotIdx % 2 * .12 : this.map.terrain.groundHeight(probeTarget) + 1.25;
+    const smoke = isDefuseProbe ? bombSmoke : p.knownSmokes.find((s) => s.expires > this.time && liveSmokeOccludes(p, probeTarget, fromY, toY, s, this.time));
+    const peek = p.peek;
+    const peeking = !isDefuseProbe && !!peek && !peek.back && peek.prefired < 3;
+    if (!smoke && !peeking) return false;
+    if (smoke && !isDefuseProbe && this.tVal(p, "smokeSpam") < (validIntel && (belief.source === "gunfire" || belief.source === "sight") && belief.age < 1.8 ? .15 : .22)) return false;
+    if (isDefuseProbe) {
+      if (weapon.category === "sniper" || weapon.category === "shotgun" && d > 12 || d <= 3.6 || p.ammo < 1) return false;
+    } else if (weapon.category === "sniper" || weapon.category === "shotgun" && d > 10 || weapon.category === "smg" && d > 23 || weapon.category === "pistol" && d > 18 || p.ammo <= Math.max(3, Math.ceil(weapon.magazine * .3))) return false;
+    if (!isDefuseProbe && (p.speed > liveShotSpeedLimit(p.weapon, this.moveSkill(p), p.crouch) || !liveAccurateShotReady(p.weapon, p.speed, p.jump, this.time - p.stillSince, p.crouch, d) || p.manualAim?.targetId !== `known:${probeTarget.key}` && Math.abs(angle(heading(p, probeTarget) - p.yaw)) >= .1)) return false;
+    const from = {
+      x: p.x,
+      y: fromY,
+      z: p.z
+    }, to = {
+      x: probeTarget.x,
+      y: toY,
+      z: probeTarget.z
+    };
+    if (this.map.wallIntersections(from, to).some((hit) => !hit.wall.bulletPenetration)) return false;
+    const pitch = Math.atan2(toY - fromY, d || 1), direction = liveRayDirection(heading(p, probeTarget), pitch);
+    const far = {
+      x: from.x + direction.x * 65,
+      y: from.y + direction.y * 65,
+      z: from.z + direction.z * 65
+    };
+    const blocking = this.map.wallIntersections(from, far).find((hit) => !hit.wall.bulletPenetration), range = blocking ? blocking.t * 65 : 65;
+    if (this.actors.some((ally) => ally !== p && ally.team === p.team && ally.hp > 0 && traceLiveActorHit(from, direction, range, ally))) return false;
+    let suppression = p.suppression;
+    if (smoke) {
+      const episodeWindow = isDefuseProbe ? 4.5 : 3;
+      if (!suppression || suppression.key !== probeTarget.key || this.time - suppression.startedAt >= episodeWindow) {
+        suppression = {
+          smokeId: smoke.id,
+          key: probeTarget.key,
+          startedAt: this.time,
+          shots: 0,
+          burstShots: 0,
+          nextBurstAt: this.time
+        };
+        p.suppression = suppression;
       }
-      const budget=isDefuseProbe
-        ?(weapon.category==='heavy'?25:this.tVal(p,'suppressiveFire')>.5?20:15)
-        :(weapon.category==='heavy'?9:weapon.category==='pistol'||weapon.category==='shotgun'?2:8);
-      if(suppression.shots>=budget)return false;
-      // Keep swinging the crosshair onto the bomb smoke while braking or waiting out a micro-pause.
-      const onTarget=this.manualAimPoint(p,`known:${probeTarget.key}`,probeTarget,toY,false,isDefuseProbe?2.2:1.5,isDefuseProbe&&suppression.shots>0);
-      if(!onTarget||this.time<suppression.nextBurstAt)return false;
-    }else{
-      if(!this.manualAimPoint(p,`known:${probeTarget.key}`,probeTarget,toY,false,1))return false;
-    }
-    if(isDefuseProbe&&(p.speed>liveShotSpeedLimit(p.weapon,this.moveSkill(p),p.crouch)
-      ||!liveAccurateShotReady(p.weapon,p.speed,p.jump,this.time-p.stillSince,p.crouch,d)))return false;
-    const ghost={id:`known:${p.id}`,team:other(p.team),x:probeTarget.x,z:probeTarget.z,level:probeTarget.level,
-      yaw:0,hp:100,blinded:0,lastShot:-100,channel:0,crouch:isDefuseProbe,jumpY:this.map.terrain.groundHeight(probeTarget),speed:0} as Actor;
-    const before=p.ammo;
-    this.fire(p,ghost);
-    if(p.ammo===before)return false;
-    if(smoke&&suppression){
-      suppression.shots++;suppression.burstShots++;
-      const burst=isDefuseProbe?5:(weapon.category==='heavy'?4:3);
-      if(suppression.burstShots>=burst){
-        suppression.burstShots=0;
-        suppression.nextBurstAt=this.time+(isDefuseProbe?.18:.38);
-        p.nextShot=Math.max(p.nextShot,suppression.nextBurstAt);
-        if(isDefuseProbe){p.burst=0;p.sprayIndex=Math.max(0,(p.sprayIndex??0)-3);}
+      const budget = isDefuseProbe ? weapon.category === "heavy" ? 25 : this.tVal(p, "suppressiveFire") > .5 ? 20 : 15 : weapon.category === "heavy" ? 9 : weapon.category === "pistol" || weapon.category === "shotgun" ? 2 : 8;
+      if (suppression.shots >= budget) return false;
+      if (!this.manualAimPoint(p, `known:${probeTarget.key}`, probeTarget, toY, false, isDefuseProbe ? 2.2 : 1.5, isDefuseProbe && suppression.shots > 0) || this.time < suppression.nextBurstAt) return false;
+    } else if (!this.manualAimPoint(p, `known:${probeTarget.key}`, probeTarget, toY, false, 1)) return false;
+    if (isDefuseProbe && (p.speed > liveShotSpeedLimit(p.weapon, this.moveSkill(p), p.crouch) || !liveAccurateShotReady(p.weapon, p.speed, p.jump, this.time - p.stillSince, p.crouch, d))) return false;
+    const ghost = {
+      id: `known:${p.id}`,
+      team: other(p.team),
+      x: probeTarget.x,
+      z: probeTarget.z,
+      level: probeTarget.level,
+      yaw: 0,
+      hp: 100,
+      blinded: 0,
+      lastShot: -100,
+      channel: 0,
+      crouch: isDefuseProbe,
+      jumpY: this.map.terrain.groundHeight(probeTarget),
+      speed: 0
+    };
+    const before = p.ammo;
+    this.fire(p, ghost as Actor);
+    if (p.ammo === before) return false;
+    if (smoke && suppression) {
+      suppression.shots++;
+      suppression.burstShots++;
+      const burst = isDefuseProbe ? 5 : weapon.category === "heavy" ? 4 : 3;
+      if (suppression.burstShots >= burst) {
+        suppression.burstShots = 0;
+        suppression.nextBurstAt = this.time + (isDefuseProbe ? .18 : .38);
+        p.nextShot = Math.max(p.nextShot, suppression.nextBurstAt);
+        if (isDefuseProbe) {
+          p.burst = 0;
+          p.sprayIndex = Math.max(0, (p.sprayIndex ?? 0) - 3);
+        }
       }
     }
-    if(peek)p.peek!.prefired++;
-    p.action=isDefuseProbe?'Spamming bomb defuse smoke':smoke?'Controlled smoke spam':p.peek!.prefired>1?'Pre-fire spray':'Pre-firing the reported angle';
+    if (peeking) peek.prefired++;
+    p.action = isDefuseProbe ? "Spamming bomb defuse smoke" : smoke ? "Controlled smoke spam" : (peek?.prefired ?? 0) > 1 ? "Pre-fire spray" : "Pre-firing the reported angle";
     return true;
   }
   private equip(p:Actor,weapon:LiveEquippedWeapon) {
-    if(p.equipped===weapon)return;
+    if (p.equipped === weapon) return;
     this.cancelReload(p);
-    p.equipped=weapon;p.weaponReady=liveDrawTime(weapon);p.equipUntil=this.time+1;
-    p.reload=0;p.reloadDuration=0;p.reloadSilent=false;p.reloadRounds=0;p.swingAt=undefined;p.burst=0;p.glockBurstRemaining=0;p.shotCommitUntil=0;
+    p.equipped = weapon;
+    p.weaponReady = liveDrawTime(weapon);
+    p.equipUntil = this.time + 1;
+    p.reload = 0;
+    p.reloadDuration = 0;
+    p.reloadSilent = false;
+    p.reloadRounds = 0;
+    p.swingAt = undefined;
+    p.burst = 0;
+    p.glockBurstRemaining = 0;
+    p.shotCommitUntil = 0;
   }
-  private drawSidearm(p:Actor):void {
-    if(p.holsteredPrimary||LIVE_WEAPONS[p.weapon].category==='pistol')return;
-    const weapon=p.attacking?'glock':'usp_s';
-    const sidearm=p.sidearmLoadout??{weapon,ammo:LIVE_WEAPONS[weapon].magazine,reserve:LIVE_WEAPONS[weapon].reserve};
-    if(sidearm.ammo<=0)return;
+  private drawSidearm(p:Actor):void  {
+    if (p.holsteredPrimary || LIVE_WEAPONS[p.weapon].category === "pistol") return;
+    const weapon = p.attacking ? "glock" : "usp_s";
+    const sidearm = p.sidearmLoadout ?? {
+      weapon,
+      ammo: LIVE_WEAPONS[weapon].magazine,
+      reserve: LIVE_WEAPONS[weapon].reserve
+    };
+    if (sidearm.ammo <= 0) return;
     this.cancelReload(p);
-    p.sidearmUntil=this.time+2;
-    p.holsteredPrimary={weapon:p.weapon,ammo:p.ammo,reserve:p.reserve,nextShot:p.nextShot};
-    p.weapon=sidearm.weapon;p.ammo=sidearm.ammo;p.reserve=sidearm.reserve;
-    p.nextShot=Math.max(this.time,sidearm.nextShot??this.time);
-    p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;
-    this.equip(p,p.weapon);
+    p.sidearmUntil = this.time + 2;
+    p.holsteredPrimary = {
+      weapon: p.weapon,
+      ammo: p.ammo,
+      reserve: p.reserve,
+      nextShot: p.nextShot
+    };
+    p.weapon = sidearm.weapon;
+    p.ammo = sidearm.ammo;
+    p.reserve = sidearm.reserve;
+    p.nextShot = Math.max(this.time, sidearm.nextShot ?? this.time);
+    p.scopeState = "hip";
+    p.scopeLevel = 0;
+    p.scopeUntil = 0;
+    this.equip(p, p.weapon);
   }
-  private restorePrimary(p:Actor):void {
-    if(!p.holsteredPrimary)return;
+  private restorePrimary(p:Actor):void  {
+    if (!p.holsteredPrimary) return;
     this.cancelReload(p);
-    p.sidearmLoadout={weapon:p.weapon,ammo:p.ammo,reserve:p.reserve,nextShot:p.nextShot};
-    const primary=p.holsteredPrimary;p.holsteredPrimary=undefined;
-    p.weapon=primary.weapon;p.ammo=primary.ammo;p.reserve=primary.reserve;
-    p.nextShot=Math.max(this.time,primary.nextShot??this.time);
-    p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;
-    this.equip(p,p.weapon);
+    p.sidearmLoadout = {
+      weapon: p.weapon,
+      ammo: p.ammo,
+      reserve: p.reserve,
+      nextShot: p.nextShot
+    };
+    const primary = p.holsteredPrimary;
+    p.holsteredPrimary = undefined;
+    p.weapon = primary.weapon;
+    p.ammo = primary.ammo;
+    p.reserve = primary.reserve;
+    p.nextShot = Math.max(this.time, primary.nextShot ?? this.time);
+    p.scopeState = "hip";
+    p.scopeLevel = 0;
+    p.scopeUntil = 0;
+    this.equip(p, p.weapon);
   }
   private chooseEquipment(p:Actor,target?:Actor) {
-    if(p.utilityPreparation||p.throwAt!==undefined&&this.time<p.equipUntil)return;
-    if(p.equipped==='bomb'&&p.bomb&&(p.channel>0||!target||this.time-p.damageAt>.5&&distance(p,target)>10))return;
-    if(p.profile&&target&&this.time-p.acquired<p.reaction)return;
-    const threat=target&&this.visible(p,target,false);
-    const heardDefuse=this.heardBombDefuseActive(p);
-    if(threat){
-      const d=distance(p,target),category=LIVE_WEAPONS[p.weapon].category;
-      if((p.equipped==='knife'||this.shouldMeleeBombDefuse(p))&&heardDefuse&&distance(p,this.bomb)<=3.8&&d<3.2&&(p.ammo===0||category==='sniper'||this.time<p.nextShot||this.bomb.remaining<6.5||p.equipped==='knife'))return;
-      const upgradedSidearm=p.sidearmLoadout&&p.sidearmLoadout.weapon!=='glock'&&p.sidearmLoadout.weapon!=='usp_s'&&p.sidearmLoadout.weapon!=='pistol';
-      const cycleFallback=category==='sniper'&&p.nextShot-this.time>liveDrawTime(p.sidearmLoadout?.weapon??(p.attacking?'glock':'usp_s'))+.15&&d<8;
-      const rangeFallback=category==='shotgun'&&d>(upgradedSidearm?13:17);
-      const allowCloseNoScope=category==='sniper'&&p.ammo>0&&d>2.2&&this.tVal(p,'closeRangeAWP')>.72&&this.tVal(p,'noScopeAttempt')>.65;
-      const lowMagCloseSwap=p.ammo<=2&&d<9&&this.tVal(p,'sidearmTransition')>.68;
-      if(!p.holsteredPrimary&&category!=='pistol'&&(p.sidearmLoadout?.ammo??1)>0
-        &&(p.ammo===0||lowMagCloseSwap||(category==='sniper'&&d<(upgradedSidearm?5.5:4.5)&&!allowCloseNoScope)||cycleFallback||rangeFallback)){
-        if(p.ammo===0)this.radio(p,'Out of ammo — switching to pistol!');
-        this.drawSidearm(p);return;
+    if (p.utilityPreparation || p.throwAt !== undefined && this.time < p.equipUntil) return;
+    if (p.equipped === "bomb" && p.bomb && (p.channel > 0 || !target || this.time - p.damageAt > .5 && distance(p, target) > 10)) return;
+    if (p.profile && target && this.time - p.acquired < p.reaction) return;
+    const threat = target && this.visible(p, target, false);
+    const heardDefuse = this.heardBombDefuseActive(p);
+    if (threat) {
+      const d = distance(p, target), category = LIVE_WEAPONS[p.weapon].category;
+      if ((p.equipped === "knife" || this.shouldMeleeBombDefuse(p)) && heardDefuse && distance(p, this.bomb) <= 3.8 && d < 3.2 && (p.ammo === 0 || category === "sniper" || this.time < p.nextShot || this.bomb.remaining < 6.5 || p.equipped === "knife")) return;
+      const upgradedSidearm = p.sidearmLoadout && p.sidearmLoadout.weapon !== "glock" && p.sidearmLoadout.weapon !== "usp_s" && p.sidearmLoadout.weapon !== "pistol";
+      const cycleFallback = category === "sniper" && p.nextShot - this.time > liveDrawTime(p.sidearmLoadout?.weapon ?? (p.attacking ? "glock" : "usp_s")) + .15 && d < 8;
+      const rangeFallback = category === "shotgun" && d > (upgradedSidearm ? 13 : 17);
+      const allowCloseNoScope = category === "sniper" && p.ammo > 0 && d > 2.2 && this.tVal(p, "closeRangeAWP") > .72 && this.tVal(p, "noScopeAttempt") > .65;
+      const lowMagCloseSwap = p.ammo <= 2 && d < 9 && this.tVal(p, "sidearmTransition") > .68;
+      if (!p.holsteredPrimary && category !== "pistol" && (p.sidearmLoadout?.ammo ?? 1) > 0 && (p.ammo === 0 || lowMagCloseSwap || category === "sniper" && d < (upgradedSidearm ? 5.5 : 4.5) && !allowCloseNoScope || cycleFallback || rangeFallback)) {
+        if (p.ammo === 0) this.radio(p, "Out of ammo — switching to pistol!");
+        this.drawSidearm(p);
+        return;
       }
-      const primary=p.holsteredPrimary;
-      const primaryReady=primary&&primary.ammo>0&&this.time>=(primary.nextShot??0);
-      const primaryPreferred=primaryReady&&(LIVE_WEAPONS[primary.weapon].category==='sniper'?d>10:LIVE_WEAPONS[primary.weapon].category==='shotgun'?d<10:true);
-      if(primaryReady&&p.weaponReady===0&&(p.ammo===0||primaryPreferred&&this.time>=(p.sidearmUntil??0)&&this.time-p.lastShot>.55)){
-        this.restorePrimary(p);return;
+      const primary = p.holsteredPrimary;
+      const primaryReady = primary && primary.ammo > 0 && this.time >= (primary.nextShot ?? 0);
+      const primaryPreferred = primaryReady && (LIVE_WEAPONS[primary.weapon].category === "sniper" ? d > 10 : LIVE_WEAPONS[primary.weapon].category === "shotgun" ? d < 10 : true);
+      if (primaryReady && p.weaponReady === 0 && (p.ammo === 0 || primaryPreferred && this.time >= (p.sidearmUntil ?? 0) && this.time - p.lastShot > .55)) {
+        this.restorePrimary(p);
+        return;
       }
-      if(p.ammo+p.reserve===0&&(!primary||primary.ammo+primary.reserve===0)&&d<2.2){this.equip(p,'knife');return;}
-      this.equip(p,p.weapon);return;
-    }
-    if(p.holsteredPrimary&&p.reload===0&&this.time>=Math.max(p.equipUntil,p.sidearmUntil??0)&&this.time-p.seenAt>1.25&&this.time-p.damageAt>1.25)this.restorePrimary(p);
-    const livingEnemies=this.knownEnemyCount(p.team);
-    if(heardDefuse){
-      if(this.canSpamBombSmoke(p)){this.equip(p,p.weapon);return;}
-      if(this.shouldMeleeBombDefuse(p)){
-        this.equip(p,'knife');return;
+      if (p.ammo + p.reserve === 0 && (!primary || primary.ammo + primary.reserve === 0) && d < 2.2) {
+        this.equip(p, "knife");
+        return;
       }
-    }
-    if(p.reload>0||p.channel>0||p.peek||p.clearUntil>this.time){this.equip(p,p.weapon);return;}
-    if(livingEnemies>0&&this.time-Math.max(p.contactAt,p.underFireAt??-100)<8){this.equip(p,p.weapon);return;}
-    if(this.time<p.equipUntil||p.weaponReady>0)return;
-    if(livingEnemies===0&&p.goal&&distance(p,p.goal)>3.2){this.equip(p,'knife');return;}
-    const leg=p.path[0],finalTarget=p.path[p.path.length-1];
-    const longLeg=(!!leg&&distance(p,leg)>10)||(!!finalTarget&&distance(p,finalTarget)>14);
-    const midZ=(this.map.definition.spawns.attackers.z+this.map.definition.spawns.defenders.z)*.5;
-    const spawnDir=Math.sign(this.map.definition.spawns.defenders.z-this.map.definition.spawns.attackers.z)||1;
-    const onEnemyHalf=!p.attacking
-      ?((p.z-midZ)*(this.map.definition.spawns.attackers.z-midZ)>=0)
-      :((p.z-midZ)*(this.map.definition.spawns.defenders.z-midZ)>=0);
-    const inOwnDeepHalf=p.attacking?(p.z-midZ)*spawnDir<-10:(p.z-midZ)*spawnDir>12;
-    const awayFromSite=Math.min(distance(p,this.map.definition.sites.A),distance(p,this.map.definition.sites.B))>24;
-    const nearChoke=this.map.definition.tactical.chokes.some(c=>distance(p,c.center)<15)||distance(p,this.map.definition.tactical.mid.control)<16;
-    const isContestingPair=p.territoryTask?.role==='pair_lead'||p.territoryTask?.role==='pair_trade';
-    const pairedNearEntry=!!p.tradeFor&&this.actors.some(a=>a.id===p.tradeFor&&a.hp>0&&distance(p,a)<14);
-    const openingKnifeLimit=this.duty(p)==='entry'||LIVE_WEAPONS[p.weapon].category==='sniper'?4.5:6.8;
-    const safeOpeningKnife=this.liveElapsed<openingKnifeLimit&&!isContestingPair&&!pairedNearEntry&&inOwnDeepHalf&&!p.smokeLineupId&&!nearChoke&&longLeg;
-    const order=this.informationOrders[p.team];
-    const unknownAngle=liveIntelBeliefs(p.intel,this.time).some(c=>c.certainty>.25&&c.age<9&&distance(p,c)<32);
-    const slowDraw=liveDrawTime(p.weapon)>=.75;
-    const safeMidRoundKnife=!(this.liveElapsed>=openingKnifeLimit&&(nearChoke||onEnemyHalf))&&!(p.anticipation&&p.anticipation.until>this.time)
-      &&(!slowDraw||(!!finalTarget&&distance(p,finalTarget)>22&&this.time-Math.max(p.contactAt,p.underFireAt??-100)>10));
-    const knifeMob=this.tVal(p,'knifeMobility'),readyTravel=this.tVal(p,'weaponReadyTravel');
-    const travel=(longLeg||(knifeMob>=.65&&!!finalTarget&&distance(p,finalTarget)>10))&&awayFromSite&&!unknownAngle&&!pairedNearEntry&&!p.tradeSwing&&this.bomb.status!=='planted'&&this.time-Math.max(p.damageAt,p.underFireAt??-100)>7&&this.time-p.lastShot>6
-      &&(safeOpeningKnife||(safeMidRoundKnife&&(readyTravel<.85||knifeMob>.15)&&order.mode!=='execute'&&p.decision!=='prepare'&&this.duty(p)!=='lurker'));
-    this.equip(p,travel?'knife':p.weapon);
-  }
-  private forwardClearance(p:Actor,maxDist=12):number {
-    const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0);
-    const from={x:p.x,y:eyeY,z:p.z},to={x:p.x+Math.sin(p.yaw)*maxDist,y:eyeY,z:p.z+Math.cos(p.yaw)*maxDist};
-    const hits=this.map.wallIntersections(from,to);
-    return hits.length?hits[0].t*maxDist:maxDist;
-  }
-  /** Scope transitions are mechanical, independent of reaction skill or magnification spam. */
-  private updateAiming(p:Actor,target?:Actor):void {
-    const sniper=LIVE_WEAPONS[p.weapon].category==='sniper';
-    if((p.scopeState==='raising'||p.scopeState==='lowering'||p.scopeState==='cycling')&&this.time>=(p.scopeUntil??0)){
-      p.scopeState=p.scopeState==='raising'?'scoped':'hip';p.scopeLevel=p.scopeState==='scoped'?Math.max(1,p.scopeLevel??1):0;
-    }
-    // A zoom-level change keeps looking through the optic; leaving the scope restarts the settle.
-    if(p.scopeState==='scoped'){if(p.scopedAt===undefined)p.scopedAt=this.time;}
-    else if(p.scopeState!=='raising'||(p.scopeLevel??0)<2)p.scopedAt=undefined;
-    if(!sniper){
-      if(p.scopeState==='scoped'||p.scopeState==='raising'){p.scopeState='lowering';p.scopeUntil=this.time+.24;p.scopeHoldUntil=this.time+.55;}
+      this.equip(p, p.weapon);
       return;
     }
-    const d=target?distance(p,p.aimPoint??target):distance(p,p.watchPoint??p);
-    const weaponUp=p.equipped===p.weapon&&p.weaponReady===0&&!p.reload&&!p.utilityPreparation&&p.channel===0;
-    const hasVisibleTarget=!!target&&this.visible(p,target,false);
-    const viewTarget=target?(p.aimPoint??target):p.watchPoint;
-    const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0);
-    const clearance=this.forwardClearance(p,12);
-    const blockedByWall=clearance<(hasVisibleTarget?1.8:5.5);
-    const smokedOut=!hasVisibleTarget&&!!viewTarget&&this.smokes.some(s=>s.expires>this.time&&liveSmokeOccludes(p,viewTarget,eyeY,this.map.terrain.groundHeight(viewTarget)+1.3,s,this.time));
-    const aimObstructed=!hasVisibleTarget&&(!viewTarget||!this.map.sightline(p,viewTarget,eyeY,this.map.terrain.groundHeight(viewTarget)+1.3));
-    const wantScope=weaponUp&&!p.jump&&(hasVisibleTarget?p.speed<1.8:p.speed<1.1)&&d>7&&!blockedByWall&&!smokedOut&&!aimObstructed&&(hasVisibleTarget||p.stance==='hold'||p.crouch);
-    if(wantScope&&p.scopeState==='hip'&&this.time>=(p.scopeHoldUntil??0)){
-      const raiseTime=p.weapon==='scout'?.28:.30;
-      p.scopeState='raising';p.scopeLevel=1;p.scopeUntil=this.time+raiseTime;p.scopeHoldUntil=this.time+1.05;
-    }else if(!wantScope&&(p.scopeState==='scoped'||p.scopeState==='raising')&&(!weaponUp||blockedByWall||smokedOut||aimObstructed||this.time>=(p.scopeHoldUntil??0))){
-      p.scopeState='lowering';p.scopeUntil=this.time+.24;p.scopeHoldUntil=this.time+.55;
-    }else if(p.scopeState==='scoped'&&this.time>=(p.scopeHoldUntil??0)){
-      const level=d>32?2:1;if(level!==p.scopeLevel){p.scopeLevel=level;p.scopeState='raising';p.scopeUntil=this.time+.22;p.scopeHoldUntil=this.time+.85;}
+    if (p.holsteredPrimary && p.reload === 0 && this.time >= Math.max(p.equipUntil, p.sidearmUntil ?? 0) && this.time - p.seenAt > 1.25 && this.time - p.damageAt > 1.25) this.restorePrimary(p);
+    const livingEnemies = this.knownEnemyCount(p.team);
+    if (heardDefuse) {
+      if (this.canSpamBombSmoke(p)) {
+        this.equip(p, p.weapon);
+        return;
+      }
+      if (this.shouldMeleeBombDefuse(p)) {
+        this.equip(p, "knife");
+        return;
+      }
+    }
+    if (p.reload > 0 || p.channel > 0 || p.peek || p.clearUntil > this.time) {
+      this.equip(p, p.weapon);
+      return;
+    }
+    if (livingEnemies > 0 && this.time - Math.max(p.contactAt, p.underFireAt ?? -100) < 8) {
+      this.equip(p, p.weapon);
+      return;
+    }
+    if (this.time < p.equipUntil || p.weaponReady > 0) return;
+    if (livingEnemies === 0 && p.goal && distance(p, p.goal) > 3.2) {
+      this.equip(p, "knife");
+      return;
+    }
+    const leg = p.path[0], finalTarget = p.path[p.path.length - 1];
+    const longLeg = !!leg && distance(p, leg) > 10 || !!finalTarget && distance(p, finalTarget) > 14;
+    const midZ = (this.map.definition.spawns.attackers.z + this.map.definition.spawns.defenders.z) * .5;
+    const spawnDir = Math.sign(this.map.definition.spawns.defenders.z - this.map.definition.spawns.attackers.z) || 1;
+    const onEnemyHalf = !p.attacking ? (p.z - midZ) * (this.map.definition.spawns.attackers.z - midZ) >= 0 : (p.z - midZ) * (this.map.definition.spawns.defenders.z - midZ) >= 0;
+    const inOwnDeepHalf = p.attacking ? (p.z - midZ) * spawnDir < -10 : (p.z - midZ) * spawnDir > 12;
+    const pairedNearEntry = !!p.tradeFor && this.actors.some((a) => a.id === p.tradeFor && a.hp > 0 && distance(p, a) < 14);
+    const order = this.informationOrders[p.team];
+    const activeObj = this.bomb.status === "planted" ? this.bomb : this.map.definition.sites[order.site ?? this.site];
+    const objDist = distance(p, activeObj);
+    const recentThreats = liveIntelBeliefs(p.intel, this.time).filter((c) => c.certainty > .25 && c.age < 8);
+    const nearestThreatDist = recentThreats.length ? Math.min(...recentThreats.map((c) => distance(p, c))) : undefined;
+    const objBrief = evaluateSidePhaseBrief({
+      attacking: p.attacking,
+      planted: this.bomb.status === "planted",
+      remaining: this.bomb.status === "planted" ? this.bomb.remaining : this.remaining,
+      alive: 1,
+      enemies: livingEnemies,
+      heardDefuse: false,
+      saving: p.decision === "save" || !!p.bombEscape,
+      distanceToObjective: objDist,
+      travelSeconds: objDist / LIVE_RUN_SPEED,
+      defuseSeconds: p.kit ? 5 : 10
+    });
+    const nextStepPt = leg ?? p;
+    const grid = this.influenceGrid(p.team);
+    const rawUncert = inOwnDeepHalf && !onEnemyHalf && this.liveElapsed < 6 ? 0 : sampleInfluenceUncertainty(grid, nextStepPt, this.time);
+    const plantedRetake = this.bomb.status === "planted" && !p.attacking;
+    const safeRetakeKnifeZone = plantedRetake && !onEnemyHalf && objDist > 26 && (!nearestThreatDist || nearestThreatDist > 22);
+    const retakeTimePressure = plantedRetake ? clamp((objDist / LIVE_RUN_SPEED + (p.kit ? 5 : 10) + 6 - this.bomb.remaining) / 14, 0, 1) : 0;
+    const localUncert = safeRetakeKnifeZone ? rawUncert * .40 : rawUncert;
+    const minChokeDist = Math.min(distance(p, this.map.definition.tactical.mid.control), ...this.map.definition.tactical.chokes.map((c) => distance(p, c.center)));
+    const chokeProximity = plantedRetake ? Math.max(clamp(1 - minChokeDist / 16, 0, 1) * .72, clamp(1 - objDist / 24, 0, 1)) : clamp(1 - minChokeDist / 18, 0, 1);
+    const effectiveUrgency = safeRetakeKnifeZone
+      ? objBrief.travelUrgency
+      : plantedRetake
+        ? Math.min(objBrief.travelUrgency, .32 + retakeTimePressure * .68)
+        : objBrief.travelUrgency + (this.liveElapsed < 6 && inOwnDeepHalf ? .55 : 0);
+    const moveUrgency = evaluateMovementUrgency({
+      objectiveUrgency: effectiveUrgency,
+      distanceToObjective: objDist,
+      onEnemyHalf,
+      nearestThreatDistance: nearestThreatDist,
+      recentCombatAge: this.time - Math.max(p.damageAt, p.underFireAt ?? -100, p.lastShot),
+      silentPreference: this.tVal(p, "silentMovement"),
+      knifeMobility: this.tVal(p, "knifeMobility"),
+      weaponReadyTravel: this.tVal(p, "weaponReadyTravel"),
+      uncertainty: localUncert,
+      chokeProximity,
+      slowDrawPenalty: Math.max(0, (liveDrawTime(p.weapon) - .5) / .5),
+      inOwnDeepHalf,
+      longTravelLeg: longLeg,
+      pairedNearEntry,
+      isLurker: this.duty(p) === "lurker",
+      decision: p.decision
+    });
+    const travel = !p.tradeSwing && !p.smokeLineupId && !(p.anticipation && p.anticipation.until > this.time) && moveUrgency.preferKnife;
+    this.equip(p, travel ? "knife" : p.weapon);
+  }
+  private forwardClearance(p:Actor,maxDist=12):number  {
+    const eyeY = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+    const from = {
+      x: p.x,
+      y: eyeY,
+      z: p.z
+    }, to = {
+      x: p.x + Math.sin(p.yaw) * maxDist,
+      y: eyeY,
+      z: p.z + Math.cos(p.yaw) * maxDist
+    };
+    const hits = this.map.wallIntersections(from, to);
+    return hits.length ? hits[0].t * maxDist : maxDist;
+  }
+  /** Scope transitions are mechanical, independent of reaction skill or magnification spam. */
+  private updateAiming(p:Actor,target?:Actor):void  {
+    const sniper = LIVE_WEAPONS[p.weapon].category === "sniper";
+    if ((p.scopeState === "raising" || p.scopeState === "lowering" || p.scopeState === "cycling") && this.time >= (p.scopeUntil ?? 0)) {
+      p.scopeState = p.scopeState === "raising" ? "scoped" : "hip";
+      p.scopeLevel = p.scopeState === "scoped" ? Math.max(1, p.scopeLevel ?? 1) : 0;
+    }
+    if (p.scopeState === "scoped") {
+      if (p.scopedAt === undefined) p.scopedAt = this.time;
+    } else if (p.scopeState !== "raising" || (p.scopeLevel ?? 0) < 2) p.scopedAt = undefined;
+    if (!sniper) {
+      if (p.scopeState === "scoped" || p.scopeState === "raising") {
+        p.scopeState = "lowering";
+        p.scopeUntil = this.time + .24;
+        p.scopeHoldUntil = this.time + .55;
+      }
+      return;
+    }
+    const d = target ? distance(p, p.aimPoint ?? target) : distance(p, p.watchPoint ?? p);
+    const weaponUp = p.equipped === p.weapon && p.weaponReady === 0 && !p.reload && !p.utilityPreparation && p.channel === 0;
+    const hasVisibleTarget = !!target && this.visible(p, target, false);
+    const viewTarget = target ? p.aimPoint ?? target : p.watchPoint;
+    const eyeY = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+    const blockedByWall = this.forwardClearance(p, 12) < (hasVisibleTarget ? 1.8 : 5.5);
+    const smokedOut = !hasVisibleTarget && !!viewTarget && this.smokes.some((s) => s.expires > this.time && liveSmokeOccludes(p, viewTarget, eyeY, this.map.terrain.groundHeight(viewTarget) + 1.3, s, this.time));
+    const aimObstructed = !hasVisibleTarget && (!viewTarget || !this.map.sightline(p, viewTarget, eyeY, this.map.terrain.groundHeight(viewTarget) + 1.3));
+    const wantScope = weaponUp && !p.jump && (hasVisibleTarget ? p.speed < 1.8 : p.speed < 1.1) && d > 7 && !blockedByWall && !smokedOut && !aimObstructed && (hasVisibleTarget || p.stance === "hold" || p.crouch);
+    if (wantScope && p.scopeState === "hip" && this.time >= (p.scopeHoldUntil ?? 0)) {
+      const raiseTime = p.weapon === "scout" ? .28 : .3;
+      p.scopeState = "raising";
+      p.scopeLevel = 1;
+      p.scopeUntil = this.time + raiseTime;
+      p.scopeHoldUntil = this.time + 1.05;
+    } else if (!wantScope && (p.scopeState === "scoped" || p.scopeState === "raising") && (!weaponUp || blockedByWall || smokedOut || aimObstructed || this.time >= (p.scopeHoldUntil ?? 0))) {
+      p.scopeState = "lowering";
+      p.scopeUntil = this.time + .24;
+      p.scopeHoldUntil = this.time + .55;
+    } else if (p.scopeState === "scoped" && this.time >= (p.scopeHoldUntil ?? 0)) {
+      const level = d > 32 ? 2 : 1;
+      if (level !== p.scopeLevel) {
+        p.scopeLevel = level;
+        p.scopeState = "raising";
+        p.scopeUntil = this.time + .22;
+        p.scopeHoldUntil = this.time + .85;
+      }
     }
   }
   private strikeKnife(p:Actor) {
-    const ray={x:Math.sin(p.yaw),z:Math.cos(p.yaw)};
-    const slashingBomb=this.heardBombDefuseActive(p)&&distance(p,this.bomb)<=LIVE_KNIFE.reach+.85;
-    let closest:number=slashingBomb?LIVE_KNIFE.reach+.25:LIVE_KNIFE.reach,victim:Actor|undefined;
-    const hitRadius=slashingBomb?LIVE_ACTOR_RADIUS+.22:LIVE_ACTOR_RADIUS;
-    for(const actor of this.actors.filter(a=>a!==p&&a.hp>0)) {
-      const dx=actor.x-p.x,dz=actor.z-p.z,along=dx*ray.x+dz*ray.z,side=dx*dx+dz*dz-along*along;
-      if(along<0||side>hitRadius**2||!this.map.sightline(p,actor))continue;
-      const hit=Math.max(0,along-Math.sqrt(Math.max(0,hitRadius**2-side)));
-      if(hit<closest){closest=hit;victim=actor;}
+    const ray = {
+      x: Math.sin(p.yaw),
+      z: Math.cos(p.yaw)
+    };
+    const slashingBomb = this.heardBombDefuseActive(p) && distance(p, this.bomb) <= LIVE_KNIFE.reach + .85;
+    let closest = slashingBomb ? LIVE_KNIFE.reach + .25 : LIVE_KNIFE.reach, victim;
+    const hitRadius = slashingBomb ? LIVE_ACTOR_RADIUS + .22 : LIVE_ACTOR_RADIUS;
+    for (const actor of this.actors.filter((a) => a !== p && a.hp > 0)) {
+      const dx = actor.x - p.x, dz = actor.z - p.z, along = dx * ray.x + dz * ray.z, side = dx * dx + dz * dz - along * along;
+      if (along < 0 || side > hitRadius ** 2 || !this.map.sightline(p, actor)) continue;
+      const hit = Math.max(0, along - Math.sqrt(Math.max(0, hitRadius ** 2 - side)));
+      if (hit < closest) {
+        closest = hit;
+        victim = actor;
+      }
     }
-    if(!victim&&slashingBomb){
-      victim=this.actors.filter(a=>a.team!==p.team&&a.hp>0&&(a.channel>0||distance(a,this.bomb)<=1.5)&&distance(p,a)<=LIVE_KNIFE.reach+.25&&this.map.sightline(p,a))
-        .sort((a,b)=>distance(p,a)-distance(p,b))[0];
+    if (!victim && slashingBomb) victim = this.actors.filter((a) => a.team !== p.team && a.hp > 0 && (a.channel > 0 || distance(a, this.bomb) <= 1.5) && distance(p, a) <= LIVE_KNIFE.reach + .25 && this.map.sightline(p, a)).sort((a, b) => distance(p, a) - distance(p, b))[0];
+    if (victim && victim.team !== p.team) {
+      const behind = Math.cos(angle(heading(p, victim) - victim.yaw)) > .65;
+      this.damage(p, victim, behind ? LIVE_KNIFE.backDamage : LIVE_KNIFE.damage, false, "knife", false);
     }
-    // The nearest body blocks the blade, including a teammate. Resolve at impact, not windup.
-    if(victim&&victim.team!==p.team){
-      const behind=Math.cos(angle(heading(p,victim)-victim.yaw))>.65;
-      this.damage(p,victim,behind?LIVE_KNIFE.backDamage:LIVE_KNIFE.damage,false,'knife',false);
-    }
-    this.hear(p,5);
+    this.hear(p, 5);
   }
   private turn(p:Actor,yaw:number) {
-    const prevYaw=p.yaw;
-    if(p.target){
-      const rawOvershoot=p.flickOvershoot??0;
-      const useOvershoot=Math.abs(rawOvershoot)>.002&&this.time-p.acquired<.75?rawOvershoot:0;
-      if(p.profile){
-        const before=Math.abs(angle(yaw-p.yaw)),phase=before>.18&&this.time-p.acquired<1?'flick':before>.07?'track':'fine';
-        const bias=phase==='flick'||(phase==='track'&&useOvershoot)?useOvershoot:0;
-        p.yaw=detailedAimYaw(p.yaw,yaw,p.profile,phase,LIVE_FPS_STEP,LIVE_WEAPONS[p.weapon].category==='sniper',bias);
-        if(phase==='flick')p.motor.flickAngleRemoved+=before-Math.abs(angle(yaw-p.yaw));
-        if(phase==='fine')p.motor.fineAngleRemoved+=before-Math.abs(angle(yaw-p.yaw));
-      }else{
-        const targetYaw=useOvershoot&&Math.abs(angle(yaw-p.yaw))>.08?angle(yaw+useOvershoot):yaw;
-        p.yaw=advanceLiveAimYaw(p.yaw,targetYaw,p.skills.mechanics,LIVE_FPS_STEP);
+    const prevYaw = p.yaw;
+    const sensFactor = p.mouseSensFactor ?? 1;
+    if (p.target) {
+      const rawOvershoot = p.flickOvershoot ?? 0;
+      const useOvershoot = Math.abs(rawOvershoot) > .002 && this.time - p.acquired < .75 ? rawOvershoot : 0;
+      if (p.profile) {
+        const before = Math.abs(angle(yaw - p.yaw)), phase = before > .18 && this.time - p.acquired < 1 ? "flick" : before > .07 ? "track" : "fine";
+        const bias = phase === "flick" || phase === "track" && useOvershoot ? useOvershoot : 0;
+        p.yaw = detailedAimYaw(p.yaw, yaw, p.profile, phase, LIVE_FPS_STEP, LIVE_WEAPONS[p.weapon].category === "sniper", bias, sensFactor);
+        if (phase === "flick") p.motor.flickAngleRemoved += before - Math.abs(angle(yaw - p.yaw));
+        if (phase === "fine") p.motor.fineAngleRemoved += before - Math.abs(angle(yaw - p.yaw));
+      } else {
+        const targetYaw = useOvershoot && Math.abs(angle(yaw - p.yaw)) > .08 ? angle(yaw + useOvershoot) : yaw;
+        p.yaw = advanceLiveAimYaw(p.yaw, targetYaw, p.skills.mechanics, LIVE_FPS_STEP, sensFactor);
       }
-      if(rawOvershoot){
-        if(Math.sign(angle(p.yaw-yaw))===Math.sign(rawOvershoot))p.flickOvershoot=rawOvershoot*.35;
-        else p.flickOvershoot=rawOvershoot*Math.exp(-5.5*LIVE_FPS_STEP);
-        if(Math.abs(p.flickOvershoot)<.002)p.flickOvershoot=0;
+      if (rawOvershoot) {
+        if (Math.sign(angle(p.yaw - yaw)) === Math.sign(rawOvershoot)) p.flickOvershoot = rawOvershoot * .35;
+        else p.flickOvershoot = rawOvershoot * Math.exp(-5.5 * LIVE_FPS_STEP);
+        if (Math.abs(p.flickOvershoot) < .002) p.flickOvershoot = 0;
       }
-      if(p.yaw!==prevYaw)this.visTickCache.clear();
+      if (p.yaw !== prevYaw) this.visTickCache.clear();
       return;
     }
-    p.flickOvershoot=0;
-    p.yaw=advanceLiveAimYaw(p.yaw,yaw,p.profile?.7:p.skills.mechanics,LIVE_FPS_STEP);
-    if(p.yaw!==prevYaw)this.visTickCache.clear();
+    p.flickOvershoot = 0;
+    const dodgeBoost = this.shouldTurnFromFlash(p) ? 1.85 : 1;
+    p.yaw = advanceLiveAimYaw(p.yaw, yaw, p.profile ? .7 : p.skills.mechanics, LIVE_FPS_STEP, sensFactor * dodgeBoost);
+    if (p.yaw !== prevYaw) this.visTickCache.clear();
   }
-  private preAim(p:Actor,holding:boolean) {
-    if(this.shouldTurnFromFlash(p)){this.turn(p,this.flashSafeYaw(p));p.aimFocus=undefined;return;}
-    const ahead=liveRouteLookAhead(p,p.path,12),watch=p.watchPoint;
-    const routeYaw=ahead?heading(p,ahead):p.yaw;
-    const underFire=this.time-(p.underFireAt??-100)<1.6&&p.underFireFrom?p.underFireFrom:undefined;
-    const anticipation=p.anticipation&&p.anticipation.until>this.time&&p.anticipation.confidence>.4&&Math.abs(angle(heading(p,p.anticipation)-p.yaw))<.75?p.anticipation:undefined;
-    const mateOrientation=!underFire&&!anticipation&&!this.diagnostics.staticRoles
-      ?evaluateTeammateCombatOrientation(p,this.actors.filter(a=>a.team===p.team&&a.hp>0),this.time,this.map)
-      :undefined;
-    const contact=underFire??anticipation??(p.contact&&this.time-p.contactAt<4&&distance(p,p.contact)<24
-      &&(holding||distance(p,p.contact)<8||Math.abs(angle(heading(p,p.contact)-routeYaw))<Math.PI*.6)?p.contact:undefined)
-      ??mateOrientation?.point;
-    const source:'contact'|'route'|'hold'=contact?'contact':holding?'hold':'route';
-    const focus=p.aimFocus;
-    const passed=focus&&(!holding&&distance(p,focus.point)<1.5||distance(p,focus.from)>3);
-    const needPoint=!focus||passed||this.time>=focus.until||(source==='contact'&&focus.source!=='contact')||focus.source!==source;
-    let point:FpsPoint|undefined=needPoint?undefined:focus?.point;
-    if(needPoint){
-      if(contact){point=contact;}
-      else if(holding){
-        const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0);
-        if(watch && distance(p,watch)>1.5 && this.map.sightline(p,watch,eyeY,this.map.terrain.groundHeight(watch)+1.55)) {
-          point=watch;
+  /** Project a wall-blocked contact onto the furthest visible emergence corner along the lawful nav path. */
+  private resolveVisibleContactAim(p:Actor,contact:FpsPoint,eyeY?:number):FpsPoint|undefined {
+    const obsEye = eyeY ?? (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+    const contactEye = this.map.terrain.groundHeight(contact) + 1.55;
+    if (distance(p, contact) > 1.2 && this.map.sightline(p, contact, obsEye, contactEye)) return contact;
+    const path = this.map.findPath(p, contact);
+    if (!path.length) return undefined;
+    let lastVisible: FpsPoint = { x: p.x, z: p.z, level: p.level };
+    let bestVisible: FpsPoint | undefined;
+    for (const wp of path) {
+      const wpEye = this.map.terrain.groundHeight(wp) + 1.55;
+      if (distance(p, wp) >= 1.5 && this.map.sightline(p, wp, obsEye, wpEye)) {
+        bestVisible = wp;
+        lastVisible = wp;
+        continue;
+      }
+      if (distance(p, wp) < 1.5 && this.map.sightline(p, wp, obsEye, wpEye)) {
+        lastVisible = wp;
+        continue;
+      }
+      // Binary-search along the segment that crosses around the corner to hold the exact corner lip.
+      let lo = 0, hi = 1;
+      for (let step = 0; step < 3; step++) {
+        const midT = (lo + hi) * .5;
+        const mid: FpsPoint = {
+          x: lastVisible.x + (wp.x - lastVisible.x) * midT,
+          z: lastVisible.z + (wp.z - lastVisible.z) * midT,
+          level: wp.level ?? lastVisible.level
+        };
+        const midEye = this.map.terrain.groundHeight(mid) + 1.55;
+        if (this.map.sightline(p, mid, obsEye, midEye)) {
+          lo = midT;
+          if (distance(p, mid) >= 1.6) bestVisible = mid;
         } else {
-          const tactical=this.map.definition.tactical,sites=this.map.definition.sites;
-          const clearAngles=[...tactical.A.entries,...tactical.B.entries,...tactical.chokes.map(c=>c.center),sites.A,sites.B]
-            .filter(pt=>distance(p,pt)>2&&distance(p,pt)<35&&this.map.sightline(p,pt,eyeY,this.map.terrain.groundHeight(pt)+1.55));
-          point=clearAngles.sort((a,b)=>distance(p,a)-distance(p,b))[0];
-          if(!point){
-            let bestDist=-1;
-            for(let k=0;k<8;k++){
-              const a=p.yaw+k*Math.PI/4;
-              const probe={x:p.x+Math.sin(a)*10,z:p.z+Math.cos(a)*10};
-              const hits=this.map.wallIntersections({x:p.x,y:eyeY,z:p.z},{x:probe.x,y:eyeY,z:probe.z});
-              const clearD=hits.length?hits[0].t*10:10;
-              if(clearD>bestDist){bestDist=clearD;point=probe;}
-            }
-          }
+          hi = midT;
         }
       }
-      else {
-        // Soft pro crosshair placement: prioritize visible corner watch angles, else upcoming corner apex without staring into close walls.
-        const watchVisible=watch&&distance(p,watch)>1.5&&distance(p,watch)<26&&Math.abs(angle(heading(p,watch)-routeYaw))<.7&&this.map.sightline(p,watch)?watch:undefined;
-        const cornerApex=!watchVisible&&p.path.length>1&&distance(p,p.path[0])<6.5&&Math.abs(angle(heading(p,p.path[1])-routeYaw))<.72
-          &&this.map.sightline(p,p.path[1])?p.path[1]:undefined;
-        point=watchVisible??cornerApex??ahead;
+      break;
+    }
+    return bestVisible && distance(p, bestVisible) >= 1.5 ? bestVisible : undefined;
+  }
+  /** Fallback open-corridor ray search biased toward the lawful threat/objective path instead of dead walls or own spawn. */
+  private pickOpenCorridorPoint(p:Actor,eyeY:number,prefTarget?:FpsPoint):FpsPoint|undefined {
+    const maxProbe = 14;
+    const enemySpawn = this.map.definition.spawns[p.attacking ? "defenders" : "attackers"];
+    const ownSpawn = this.map.definition.spawns[p.attacking ? "attackers" : "defenders"];
+    const targetRef = prefTarget && distance(p, prefTarget) > 1.5 ? prefTarget : this.bomb.status === "planted" || this.bomb.status === "dropped" ? this.bomb : enemySpawn;
+    let prefHeading: number | undefined;
+    if (targetRef && distance(p, targetRef) > 1.5) {
+      if (this.map.sightline(p, targetRef, eyeY, this.map.terrain.groundHeight(targetRef) + 1.55)) {
+        prefHeading = heading(p, targetRef);
+      } else {
+        const escPath = this.map.findPath(p, targetRef);
+        const exitWp = escPath.find((wp) => distance(p, wp) >= .8);
+        prefHeading = heading(p, exitWp ?? targetRef);
       }
     }
-    if(!point||distance(p,point)<.5)return;
-    const changed=focus&&distance(focus.point,point)>1.5;
-    // Nearby/new contact interrupts a map hold, but changing reports cannot whip the aim every tick.
-    if(!focus||passed||(source==='contact'&&focus.source!=='contact')
-      ||(this.time>=focus.until&&(focus.source!==source||changed))){
-      p.aimFocus={point:{...point},eyeY:this.map.terrain.groundHeight(point)+1.56,source,until:this.time+(source==='contact'?.65:.9),from:{x:p.x,z:p.z}};
-      if(p.profile){p.preparedError=preparedAngleError(p.profile,this.executionRandom,LIVE_WEAPONS[p.weapon].category==='sniper');p.motor.preAimError=Math.abs(p.preparedError);}
-      if(p.preparedPitch===undefined||source==='contact')p.preparedPitch=(this.executionRandom()*2-1)*(.0015+Math.pow(1-this.skill(p,'crosshairPlacement',p.skills.mechanics),1.4)*.038);
+    const awayFromOwnSpawn = distance(p, ownSpawn) > 10;
+    const ownSpawnHeading = heading(p, ownSpawn);
+    let bestScore = -Infinity;
+    let bestPoint: FpsPoint | undefined;
+    for (let k = 0; k < 16; k++) {
+      const a = p.yaw + k * Math.PI / 8;
+      const hits = this.map.wallIntersections({
+        x: p.x,
+        y: eyeY,
+        z: p.z
+      }, {
+        x: p.x + Math.sin(a) * maxProbe,
+        y: eyeY,
+        z: p.z + Math.cos(a) * maxProbe
+      });
+      const clearD = hits.length ? hits[0].t * maxProbe : maxProbe;
+      const wallPen = clearD < 5.0 ? -(5.0 - clearD) * 1.9 : 0;
+      const spawnBackPen = awayFromOwnSpawn ? Math.max(0, Math.cos(angle(a - ownSpawnHeading)) - .45) * 1.4 : 0;
+      const score = Math.min(clearD, 12) * .34 + (prefHeading !== undefined ? Math.cos(angle(a - prefHeading)) * 1.25 : 0) + wallPen - spawnBackPen;
+      if (score > bestScore) {
+        bestScore = score;
+        const placeD = Math.min(10, Math.max(1.6, clearD - .35));
+        bestPoint = {
+          x: p.x + Math.sin(a) * placeD,
+          z: p.z + Math.cos(a) * placeD,
+          level: p.level
+        };
+      }
     }
-    this.turn(p,heading(p,p.aimFocus!.point)+(p.profile?p.preparedError:0));
-    const crosshair=this.skill(p,'crosshairPlacement',p.skills.mechanics),at=p.aimFocus!.point;
-    const d=distance(p,at),eye=(p.crouch?1.08:1.6)+p.jumpY;
-    const focusY=p.aimFocus!.eyeY??this.map.terrain.groundHeight(at)+1.55;
-    // Tiny stair/route endpoints are movement targets, not points under the muzzle; elevated holds pitch accurately to head level.
-    const vertical=p.aimFocus!.source==='route'&&d<8?0:Math.atan2(focusY-eye,Math.max(p.aimFocus!.source==='route'?8:2.5,d));
-    const limit=p.aimFocus!.source==='route'?.12:.42;
-    const prePitch=Math.max(-limit,Math.min(limit,vertical))+(p.preparedPitch??0);
-    const correction=(prePitch-p.pitch)*(1-Math.exp(-(3+crosshair*10)*LIVE_FPS_STEP));
-    p.pitch+=Math.max(-.7*LIVE_FPS_STEP,Math.min(.7*LIVE_FPS_STEP,correction));
+    return bestPoint;
+  }
+  private preAim(p:Actor,holding:boolean) {
+    if (this.shouldTurnFromFlash(p)) {
+      this.turn(p, this.flashSafeYaw(p));
+      p.aimFocus = undefined;
+      return;
+    }
+    const ahead = liveRouteLookAhead(p, p.path, 12), watch = p.watchPoint;
+    const routeYaw = ahead ? heading(p, ahead) : p.yaw;
+    const underFire = this.time - (p.underFireAt ?? -100) < 1.6 && p.underFireFrom ? p.underFireFrom : undefined;
+    const anticipation = p.anticipation && p.anticipation.until > this.time && p.anticipation.confidence > .4 && Math.abs(angle(heading(p, p.anticipation) - p.yaw)) < .75 ? p.anticipation : undefined;
+    const mateOrientation = !underFire && !anticipation && !this.diagnostics.staticRoles ? evaluateTeammateCombatOrientation(p, this.actors.filter((a) => a.team === p.team && a.hp > 0), this.time, this.map) : undefined;
+    const contact = underFire ?? anticipation ?? (p.contact && this.time - p.contactAt < 4 && distance(p, p.contact) < 24 && (holding || distance(p, p.contact) < 8 || Math.abs(angle(heading(p, p.contact) - routeYaw)) < Math.PI * .6) ? p.contact : undefined) ?? mateOrientation?.point;
+    const source = contact ? "contact" : holding ? "hold" : "route";
+    const focus = p.aimFocus;
+    const passed = focus && (distance(p, focus.point) < 1.5 || distance(p, focus.from) > (holding ? 1.2 : 3));
+    const sourceTransition = !!focus && focus.source !== source;
+    const needPoint = !focus || passed || this.time >= focus.until || sourceTransition;
+    let point = needPoint ? undefined : focus?.point;
+    if (needPoint) {
+      const eyeY = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+      if (contact) {
+        point = holding ? this.resolveVisibleContactAim(p, contact, eyeY) : contact;
+      }
+      if (!point && holding) {
+        const tactical = this.map.definition.tactical, sites = this.map.definition.sites;
+        const ownSpawn = this.map.definition.spawns[p.attacking ? "attackers" : "defenders"];
+        const ownSpawnDist = distance(p, ownSpawn);
+        const assessment = assessLiveIntel(p.intel, this.time, this.map.intelArea);
+        const grid = this.influenceGrid(p.team);
+        const belief = this.diagnostics.staticRoles ? undefined : this.tacticalBeliefFor(p);
+        const predictions = belief?.pockets.filter((h) => h.confidence > .13 && distance(p, h.point) < 30).slice(0, 3) ?? [];
+        const plantedSite = this.bomb.status === "planted" ? this.bomb.site ?? this.site : undefined;
+        const otherSite: "A" | "B" = plantedSite === "A" ? "B" : "A";
+        const rawCandidates: { point: FpsPoint; roleBonus: number; isWatch?: boolean; isBomb?: boolean }[] = [
+          ...watch ? [{ point: watch, roleBonus: 0, isWatch: true }] : [],
+          ...predictions.map((h) => ({ point: h.point, roleBonus: .16 })),
+          ...tactical.chokes.map((c) => ({ point: c.center, roleBonus: .16 })),
+          { point: tactical.mid.control, roleBonus: .15 },
+          { point: tactical.mid.window.hold, roleBonus: .14 },
+          { point: tactical.mid.splits.A, roleBonus: .15 },
+          { point: tactical.mid.splits.B, roleBonus: .15 }
+        ];
+        if (plantedSite) {
+          rawCandidates.push({ point: this.bomb, roleBonus: .2, isBomb: true });
+          if (p.attacking) {
+            for (const pt of tactical[plantedSite].retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .24 });
+            for (const pt of tactical[plantedSite].retakeStaging) rawCandidates.push({ point: pt, roleBonus: .18 });
+            for (const pt of tactical[plantedSite].entries) rawCandidates.push({ point: pt, roleBonus: .16 });
+            for (const pt of tactical[otherSite].entries) rawCandidates.push({ point: pt, roleBonus: .08 });
+          } else {
+            for (const pt of tactical[plantedSite].postPlant) rawCandidates.push({ point: pt, roleBonus: .22 });
+            for (const pt of tactical[plantedSite].holds) rawCandidates.push({ point: pt, roleBonus: .18 });
+            for (const pt of tactical[plantedSite].postPlantCheeky) rawCandidates.push({ point: pt, roleBonus: .16 });
+            for (const pt of tactical[plantedSite].entries) rawCandidates.push({ point: pt, roleBonus: .12 });
+          }
+        } else {
+          if (this.bomb.status === "dropped") rawCandidates.push({ point: this.bomb, roleBonus: .22, isBomb: true });
+          if (!p.attacking) {
+            rawCandidates.push(
+              { point: tactical.mid.approach, roleBonus: .12 },
+              { point: tactical.mid.underpass.west, roleBonus: .12 },
+              { point: tactical.mid.underpass.east, roleBonus: .12 }
+            );
+            for (const pt of tactical.A.entries) rawCandidates.push({ point: pt, roleBonus: .2 });
+            for (const pt of tactical.B.entries) rawCandidates.push({ point: pt, roleBonus: .2 });
+            for (const pt of tactical.A.staging) rawCandidates.push({ point: pt, roleBonus: .12 });
+            for (const pt of tactical.B.staging) rawCandidates.push({ point: pt, roleBonus: .12 });
+            for (const pt of tactical.A.holds) rawCandidates.push({ point: pt, roleBonus: -.18 });
+            for (const pt of tactical.B.holds) rawCandidates.push({ point: pt, roleBonus: -.18 });
+          } else {
+            for (const pt of tactical.A.holds) rawCandidates.push({ point: pt, roleBonus: .22 });
+            for (const pt of tactical.B.holds) rawCandidates.push({ point: pt, roleBonus: .22 });
+            for (const pt of tactical.A.entries) rawCandidates.push({ point: pt, roleBonus: .18 });
+            for (const pt of tactical.B.entries) rawCandidates.push({ point: pt, roleBonus: .18 });
+            for (const pt of tactical.A.retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .14 });
+            for (const pt of tactical.B.retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .14 });
+          }
+          rawCandidates.push({ point: sites.A, roleBonus: -.2 }, { point: sites.B, roleBonus: -.2 });
+        }
+        const deduped: typeof rawCandidates = [];
+        for (const item of rawCandidates) {
+          const existing = deduped.find((d) => distance(d.point, item.point) < 1.2 && (d.point.level ?? "street") === (item.point.level ?? "street"));
+          if (existing) {
+            if (item.isWatch) existing.isWatch = true;
+            if (item.isBomb) existing.isBomb = true;
+            if (item.roleBonus > existing.roleBonus) existing.roleBonus = item.roleBonus;
+          } else {
+            deduped.push({ ...item });
+          }
+        }
+        const ranked = deduped.flatMap((entry) => {
+          const candidate = entry.point;
+          const range = distance(p, candidate), eye = this.map.terrain.groundHeight(candidate) + 1.55;
+          if (range <= 1.5 || !this.map.sightline(p, candidate, eyeY, eye)) return [];
+          const area = this.map.intelArea(candidate);
+          const zone = area === "A" ? "A_FORWARD" : area === "B" ? "B_FORWARD" : "MID_CONTROL";
+          const clear = Math.exp(-Math.max(0, this.time - this.territory[p.team].zones[zone].clearedAt) / 10);
+          const unchecked = sampleInfluenceUncertainty(grid, candidate, this.time);
+          const smoke = p.knownSmokes.some((s) => liveSmokeOccludes(p, candidate, eyeY, eye, s, this.time));
+          const predicted = predictions.find((h) => distance(h.point, candidate) < 1.2)?.confidence ?? 0;
+          const intelStrength = assessment[area]?.strength ?? 0;
+          let spawnBackPen = 0;
+          if (ownSpawnDist > 10 && !entry.isBomb && predicted < .25 && intelStrength < .2 && distance(candidate, ownSpawn) < ownSpawnDist - 3) {
+            const alignOwn = Math.cos(angle(heading(p, candidate) - heading(p, ownSpawn)));
+            if (alignOwn > .65) spawnBackPen = (entry.isWatch ? .35 : .68) * (alignOwn - .4);
+          }
+          const contactBias = contact ? Math.cos(angle(heading(p, candidate) - heading(p, contact))) * .22 : 0;
+          return [{
+            point: candidate,
+            score: .77 * intelStrength + .22 * unchecked - .35 * clear - .88 * (smoke ? 1 : 0) + (entry.isWatch ? .62 : 0) + entry.roleBonus + predicted * .72 + (belief?.pressureAt(candidate, 2) ?? 0) * .18 + contactBias + .07 * Math.cos(angle(heading(p, candidate) - p.yaw)) - .19 * range / (range + 15) - spawnBackPen
+          }];
+        });
+        point = selectLivePosition(ranked)?.point ?? this.pickOpenCorridorPoint(p, eyeY, contact ?? watch);
+      } else if (!point) {
+        const watchVisible = watch && distance(p, watch) > 1.5 && distance(p, watch) < 26 && Math.abs(angle(heading(p, watch) - routeYaw)) < .7 && this.map.sightline(p, watch) ? watch : undefined;
+        const cornerApex = !watchVisible && p.path.length > 1 && distance(p, p.path[0]) < 6.5 && Math.abs(angle(heading(p, p.path[1]) - routeYaw)) < .72 && this.map.sightline(p, p.path[1]) ? p.path[1] : undefined;
+        point = watchVisible ?? cornerApex ?? ahead;
+      }
+    }
+    if (!point || distance(p, point) < .5) return;
+    const changed = focus && distance(focus.point, point) > 1.5;
+    if (!focus || passed || sourceTransition || this.time >= focus.until && changed) {
+      p.aimFocus = {
+        point: { ...point },
+        eyeY: this.map.terrain.groundHeight(point) + 1.56,
+        source,
+        until: this.time + (source === "contact" ? .65 : .9),
+        from: {
+          x: p.x,
+          z: p.z
+        }
+      };
+      if (p.profile) {
+        p.preparedError = preparedAngleError(p.profile, this.executionRandom, LIVE_WEAPONS[p.weapon].category === "sniper");
+        // Keep exact human |preparedError| magnitude, but bias sign toward the open side of a corner rather than inside a door jamb.
+        if (Math.abs(p.preparedError) > .004 && distance(p, point) > 2.5) {
+          const checkDist = Math.min(4.5, distance(p, point) - .3);
+          const eyeCheck = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
+          const baseYaw = heading(p, point);
+          const clearAlong = (yawTest: number) => {
+            const h = this.map.wallIntersections({ x: p.x, y: eyeCheck, z: p.z }, { x: p.x + Math.sin(yawTest) * checkDist, y: eyeCheck, z: p.z + Math.cos(yawTest) * checkDist });
+            return h.length ? h[0].t * checkDist : checkDist;
+          };
+          const errClear = clearAlong(baseYaw + p.preparedError);
+          if (errClear < checkDist - .05 && clearAlong(baseYaw - p.preparedError) > errClear + .25) {
+            p.preparedError = -p.preparedError;
+          }
+        }
+        p.motor.preAimError = Math.abs(p.preparedError);
+      }
+      if (p.preparedPitch === undefined || source === "contact") p.preparedPitch = (this.executionRandom() * 2 - 1) * (.0015 + Math.pow(1 - this.skill(p, "crosshairPlacement", p.skills.mechanics), 1.4) * .038);
+    } else if (needPoint) focus.until = this.time + (source === "contact" ? .65 : .9);
+    const curFocus = p.aimFocus!;
+    this.turn(p, heading(p, curFocus.point) + (p.profile ? p.preparedError : 0));
+    const crosshair = this.skill(p, "crosshairPlacement", p.skills.mechanics), at = curFocus.point;
+    const d = distance(p, at), eye = (p.crouch ? 1.08 : 1.6) + p.jumpY;
+    const focusY = curFocus.eyeY ?? this.map.terrain.groundHeight(at) + 1.55;
+    const vertical = curFocus.source === "route" && d < 8 ? 0 : Math.atan2(focusY - eye, Math.max(curFocus.source === "route" ? 8 : 2.5, d));
+    const limit = curFocus.source === "route" ? .12 : .42;
+    const correction = (Math.max(-limit, Math.min(limit, vertical)) + (p.preparedPitch ?? 0) - p.pitch) * (1 - Math.exp(-(3 + crosshair * 10) * LIVE_FPS_STEP));
+    p.pitch += Math.max(-.7 * LIVE_FPS_STEP, Math.min(.7 * LIVE_FPS_STEP, correction));
   }
   /** Contact starts an outcome-scored movement choice, never an unconditional right-of-way rule. */
-  private learnedContactMotion(p:Actor,wish:FpsPoint,nearby:Actor[]):FpsPoint {
-    const length=Math.hypot(wish.x,wish.z);
-    if(this.phase!=='live'||p.humanControlled||p.target||p.peek||p.channel||p.jump||p.utilityPreparation||length<.1){
-      p.trafficChoice=undefined;p.trafficBlockedAt=undefined;return wish;
+  private learnedContactMotion(p:Actor,wish:FpsPoint,nearby:Actor[]):FpsPoint  {
+    const length = Math.hypot(wish.x, wish.z);
+    if (this.phase !== "live" || p.humanControlled || p.target || p.peek || p.channel || p.jump || p.utilityPreparation || length < .1) {
+      p.trafficChoice = undefined;
+      p.trafficBlockedAt = undefined;
+      return wish;
     }
-    const learner=this.movementLearner(p.team),choice=p.trafficChoice;
-    const elapsedChoice=choice?1.35-(choice.until-this.time):0;
-    const blockerNow=choice?this.actors.find(a=>a.id===choice.blockerId&&a.hp>0):undefined;
-    const blockerCleared=!!choice&&elapsedChoice>=.85&&(!blockerNow||distance(p,blockerNow)>1.75
-      ||((blockerNow.x-p.x)*choice.forward.x+(blockerNow.z-p.z)*choice.forward.z)<.05);
-    if(choice&&(this.time>=choice.until||blockerCleared)){
-      const other=blockerNow;
-      const own=(p.x-choice.from.x)*choice.forward.x+(p.z-choice.from.z)*choice.forward.z;
-      const teammate=other?(other.x-choice.otherFrom.x)*choice.otherForward.x+(other.z-choice.otherFrom.z)*choice.otherForward.z:0;
-      // Reward actual forward progress by either teammate; sideways distance alone earns nothing.
-      const cleared=other&&distance(p,other)>1.5&&teammate>.4?.45:0;
-      learner?.recordTraffic({context:choice.context,action:choice.action,reward:clamp(own*.25+teammate*.4+cleared-.18,-1,1)});
-      p.trafficChoice=undefined;p.trafficBlockedAt=undefined;
+    const learner = this.movementLearner(p.team), choice = p.trafficChoice;
+    const elapsedChoice = choice ? 1.35 - (choice.until - this.time) : 0;
+    const blockerNow = choice ? this.actors.find((a) => a.id === choice.blockerId && a.hp > 0) : undefined;
+    const blockerCleared = !!choice && elapsedChoice >= .26 && (!blockerNow || distance(p, blockerNow) > 1.58 || (blockerNow.x - p.x) * choice.forward.x + (blockerNow.z - p.z) * choice.forward.z < .02 || Math.abs((blockerNow.x - p.x) * choice.forward.z - (blockerNow.z - p.z) * choice.forward.x) > .92);
+    const stepComplete = !!choice && !!choice.point && distance(p, choice.point) < .16 && (choice.action !== "back" || blockerCleared || elapsedChoice >= .65);
+    const stalledPassive = !!choice && (choice.action === "advance" || choice.action === "wait") && elapsedChoice >= .22 && p.speed < .12 && (!blockerNow || blockerNow.speed < .35);
+    if (choice && (this.time >= choice.until || blockerCleared || stepComplete || stalledPassive)) {
+      const other = blockerNow;
+      const own = (p.x - choice.from.x) * choice.forward.x + (p.z - choice.from.z) * choice.forward.z;
+      const teammate = other ? (other.x - choice.otherFrom.x) * choice.otherForward.x + (other.z - choice.otherFrom.z) * choice.otherForward.z : 0;
+      const cleared = other && distance(p, other) > 1.5 && teammate > .4 ? .45 : 0;
+      learner?.recordTraffic({
+        context: choice.context,
+        action: choice.action,
+        reward: clamp(own * .25 + teammate * .4 + cleared - .18, -1, 1)
+      });
+      p.trafficChoice = undefined;
+      if (own > .24 || teammate > .35 || stepComplete) p.trafficBlockedAt = undefined;
     }
-    if(!p.trafficChoice){
-      const forward={x:wish.x/length,z:wish.z/length};
-      const blocker=p.speed<Math.min(.35,length*.3)?nearby.find(a=>a.team===p.team&&distance(p,a)<1.16
-        &&(a.x-p.x)*forward.x+(a.z-p.z)*forward.z>0
-        &&Math.abs((a.x-p.x)*forward.z-(a.z-p.z)*forward.x)<.9):undefined;
-      if(!blocker){p.trafficBlockedAt=undefined;return wish;}
-      p.trafficBlockedAt??=this.time;
-      if(this.time-p.trafficBlockedAt<.2)return wish;
-      const next=blocker.path[0],dx=next?next.x-blocker.x:blocker.vx,dz=next?next.z-blocker.z:blocker.vz,n=Math.hypot(dx,dz)||1;
-      const otherForward={x:dx/n,z:dz/n},dot=forward.x*otherForward.x+forward.z*otherForward.z;
-      const targets:Partial<Record<FpsTrafficAction,FpsPoint>>={
-        left:{x:p.x-forward.z*1.25,z:p.z+forward.x*1.25,level:p.level},
-        right:{x:p.x+forward.z*1.25,z:p.z-forward.x*1.25,level:p.level},
-        back:{x:p.x-forward.x*2.4,z:p.z-forward.z*2.4,level:p.level},
+    if (!p.trafficChoice) {
+      const forward = {
+        x: wish.x / length,
+        z: wish.z / length
       };
-      const candidates:FpsTrafficAction[]=['advance','wait'];
-      for(const action of ['left','right','back'] as const){
-        const point=targets[action]!;
-        if(this.map.movementSegmentClear(p,point)&&nearby.every(a=>{
-          const dx=point.x-p.x,dz=point.z-p.z,den=dx*dx+dz*dz;
-          const t=clamp(((a.x-p.x)*dx+(a.z-p.z)*dz)/den,0,1);
-          return distance(point,a)>.94&&distance({x:p.x+dx*t,z:p.z+dz*t},a)>=Math.min(.91,distance(p,a)-.005);
-        }))candidates.push(action);
+      const slowing = p.speed < Math.min(.75, length * .5);
+      const blocker = nearby.find((a) => {
+        if (a.team !== p.team) return false;
+        const d = distance(p, a);
+        const along = (a.x - p.x) * forward.x + (a.z - p.z) * forward.z;
+        const lateral = Math.abs((a.x - p.x) * forward.z - (a.z - p.z) * forward.x);
+        if (along <= 0 || lateral >= .92) return false;
+        if (slowing && d < 1.24) return true;
+        const aHeadDot = (a.vx * forward.x + a.vz * forward.z) / (a.speed || 1);
+        return d < 1.52 && (a.speed < .45 || a.speed > .3 && aHeadDot < -.25);
+      });
+      if (!blocker) {
+        p.trafficBlockedAt = undefined;
+        return wish;
       }
-      const context:FpsTrafficContext=`${dot>.6?'following':dot<-.6?'opposing':'crossing'}:${candidates.includes('left')||candidates.includes('right')?'open':'tight'}`;
-      const action=learner?learner.chooseTraffic(context,candidates,this.movementRandom)
-        :chooseFpsTrafficAction(this.untrainedTraffic,context,candidates,this.movementRandom);
-      p.trafficChoice={context,action,point:targets[action],until:this.time+1.35,from:{x:p.x,z:p.z},forward,
-        blockerId:blocker.id,otherFrom:{x:blocker.x,z:blocker.z},otherForward};
+      p.trafficBlockedAt ??= this.time;
+      const blockerHeadDot = (blocker.vx * forward.x + blocker.vz * forward.z) / (blocker.speed || 1);
+      const waitDelay = p.speed < .35 || distance(p, blocker) < 1.12 || blocker.speed < .35 || (blocker.speed > .3 && blockerHeadDot < -.25) ? .03 : .10;
+      if (this.time - p.trafficBlockedAt < waitDelay) return wish;
+      const next = blocker.path[0], dx = next ? next.x - blocker.x : blocker.vx, dz = next ? next.z - blocker.z : blocker.vz, n = Math.hypot(dx, dz) || 1;
+      const otherForward = {
+        x: dx / n,
+        z: dz / n
+      }, dot = forward.x * otherForward.x + forward.z * otherForward.z;
+      const pointClear = (point: FpsPoint) => this.map.movementSegmentClear(p, point) && nearby.every((a) => {
+        const sdx = point.x - p.x, sdz = point.z - p.z, den = sdx * sdx + sdz * sdz;
+        const t = den > 1e-6 ? clamp(((a.x - p.x) * sdx + (a.z - p.z) * sdz) / den, 0, 1) : 0;
+        return distance(point, a) > .94 && distance({
+          x: p.x + sdx * t,
+          z: p.z + sdz * t
+        }, a) >= Math.min(.91, distance(p, a) - .005);
+      });
+      const leftDiag: FpsPoint = { x: p.x + forward.x * .72 - forward.z * 1.12, z: p.z + forward.z * .72 + forward.x * 1.12, level: p.level };
+      const leftFlat: FpsPoint = { x: p.x - forward.z * 1.25, z: p.z + forward.x * 1.25, level: p.level };
+      const rightDiag: FpsPoint = { x: p.x + forward.x * .72 + forward.z * 1.12, z: p.z + forward.z * .72 - forward.x * 1.12, level: p.level };
+      const rightFlat: FpsPoint = { x: p.x + forward.z * 1.25, z: p.z - forward.x * 1.25, level: p.level };
+      const targets: Partial<Record<FpsTrafficAction, FpsPoint>> = {
+        left: pointClear(leftDiag) ? leftDiag : leftFlat,
+        right: pointClear(rightDiag) ? rightDiag : rightFlat,
+        back: {
+          x: p.x - forward.x * 2.4,
+          z: p.z - forward.z * 2.4,
+          level: p.level
+        }
+      };
+      const candidates: FpsTrafficAction[] = ["advance", "wait"];
+      for (const action of [
+        "left",
+        "right",
+        "back"
+      ] as const) {
+        const point = targets[action]!;
+        if (pointClear(point)) candidates.push(action);
+      }
+      const context: FpsTrafficContext = `${dot > .6 ? "following" : dot < -.6 ? "opposing" : "crossing"}:${candidates.includes("left") || candidates.includes("right") ? "open" : "tight"}`;
+      const belief = this.tacticalBeliefFor(p);
+      const values = scoreFpsTrafficOptions({
+        blockedSeconds: this.time - p.trafficBlockedAt,
+        blockerFlow: blocker.speed / LIVE_WALK_SPEED,
+        alignment: dot,
+        urgency: clamp(1 - this.remaining / 40, 0, 1),
+        options: candidates.map((action) => {
+          const point = targets[action];
+          const lateralClear = point ? Math.abs((point.x - blocker.x) * forward.z - (point.z - blocker.z) * forward.x) : 0;
+          return {
+            action,
+            progress: point ? ((point.x - p.x) * forward.x + (point.z - p.z) * forward.z) / 2.4 : 0,
+            clearance: point ? clamp(Math.max((distance(point, blocker) - distance(p, blocker)) / 1.5, (lateralClear - .45) / .85), 0, 1) : 0,
+            exposure: point ? Math.max(0, belief.pressureAt(point, 1) - belief.pressureAt(p, 0)) : 0
+          };
+        })
+      });
+      const action = learner ? learner.chooseTraffic(context, candidates, this.movementRandom, values) : chooseFpsTrafficAction(this.untrainedTraffic, context, candidates, this.movementRandom, false, values);
+      p.trafficChoice = {
+        context,
+        action,
+        point: targets[action],
+        until: this.time + 1.35,
+        from: {
+          x: p.x,
+          z: p.z
+        },
+        forward,
+        blockerId: blocker.id,
+        otherFrom: {
+          x: blocker.x,
+          z: blocker.z
+        },
+        otherForward
+      };
     }
-    const active=p.trafficChoice;
-    if(active.action==='advance')return wish;
-    if(!active.point)return {x:0,z:0};
-    const d=distance(p,active.point),speed=Math.min(LIVE_WALK_SPEED,d/LIVE_FPS_STEP);
-    return d<.08?{x:0,z:0}:{x:(active.point.x-p.x)/d*speed,z:(active.point.z-p.z)/d*speed};
+    const active = p.trafficChoice!;
+    if (active.action === "advance") return wish;
+    if (!active.point) return {
+      x: 0,
+      z: 0
+    };
+    const d = distance(p, active.point), stepSpeed = Math.max(LIVE_WALK_SPEED, length * .82), speed = Math.min(stepSpeed, d / LIVE_FPS_STEP);
+    return d < .08 ? {
+      x: 0,
+      z: 0
+    } : {
+      x: (active.point.x - p.x) / d * speed,
+      z: (active.point.z - p.z) / d * speed
+    };
   }
-  private hasStandingHeadroom(p:Actor):boolean {
-    const y=p.jumpY??this.map.terrain.groundHeight(p);
-    return !this.map.collisionSolids.some(w=>
-      (w.baseY??0)>=y+.85
-      &&(w.baseY??0)<y+LIVE_STAND_BODY_HEIGHT
-      &&w.height>y+LIVE_CROUCH_BODY_HEIGHT
-      &&segmentHitsWall(p,p,w,LIVE_ACTOR_RADIUS-.001)
-    );
+  private hasStandingHeadroom(p:Actor):boolean  {
+    const y = p.jumpY ?? this.map.terrain.groundHeight(p);
+    return !this.map.collisionSolids.some((w) => (w.baseY ?? 0) >= y + .85 && (w.baseY ?? 0) < y + 1.72 && w.height > y + 1.3 && segmentHitsWall(p, p, w, .35 - .001));
   }
-  private tryStartJump(p:Actor,jumpVy=LIVE_JUMP_VELOCITY,crouchJump=false,launchWish?:FpsPoint):boolean {
-    if(!canInitiateLiveJump(p,this.time)||p.vaultDrop)return false;
-    p.jump=true;p.jumpVy=jumpVy;
-    const lv=launchWish&&Math.hypot(launchWish.x,launchWish.z)>.05?{vx:launchWish.x,vz:launchWish.z}:{vx:p.vx,vz:p.vz};
-    p.airLaunchVx=lv.vx;p.airLaunchVz=lv.vz;
-    if(crouchJump){p.crouch=true;p.airCrouchTuck=true;}
-    else p.airCrouchTuck=p.crouch;
-    if(p.scopeState==='scoped'||p.scopeState==='raising'){p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;p.scopedAt=undefined;}
-    if(p.channel>0)p.channel=0;
-    this.jumpSound(p,'takeoff');
+  private tryStartJump(p:Actor,jumpVy=LIVE_JUMP_VELOCITY,crouchJump=false,launchWish?:FpsPoint):boolean  {
+    if (!canInitiateLiveJump(p, this.time) || p.vaultDrop) return false;
+    p.jump = true;
+    p.jumpVy = jumpVy;
+    const lv = launchWish && Math.hypot(launchWish.x, launchWish.z) > .05 ? {
+      vx: launchWish.x,
+      vz: launchWish.z
+    } : {
+      vx: p.vx,
+      vz: p.vz
+    };
+    p.airLaunchVx = lv.vx;
+    p.airLaunchVz = lv.vz;
+    if (crouchJump) {
+      p.crouch = true;
+      p.airCrouchTuck = true;
+    } else p.airCrouchTuck = p.crouch;
+    if (p.scopeState === "scoped" || p.scopeState === "raising") {
+      p.scopeState = "hip";
+      p.scopeLevel = 0;
+      p.scopeUntil = 0;
+      p.scopedAt = undefined;
+    }
+    if (p.channel > 0) p.channel = 0;
+    this.jumpSound(p, "takeoff");
+    return true;
+  }
+  private botJumpValue(p: Actor, gain: number, keepAim: boolean): number {
+    const readiness = (p.equipped === p.weapon ? 1 : 0) * Math.exp(-(p.weaponReady + p.reload) * 3) * Math.min(1, p.ammo / 2);
+    const contact = Math.exp(-Math.max(0, this.time - Math.max(p.contactAt, p.damageAt)) / 2.5);
+    const noiseMasked = Math.exp(-Math.max(0, this.time - Math.max(p.lastShot, p.underFireAt ?? -100)) / .8);
+    return scoreLiveBotJump({
+      gain,
+      urgency: p.objectiveUrgent ? 1 : clamp(1 - this.remaining / 35, 0, 1),
+      control: this.moveSkill(p),
+      preference: clamp(.84 * this.tVal(p, "jumpPeek") + .16 * (p.jumpConfidence ?? .5), 0, 1),
+      noiseCost: this.tVal(p, "silentMovement") * contact * (1 - noiseMasked),
+      aimCost: readiness * (keepAim ? 1 : .18 * contact),
+      exposureCost: contact * (.45 + Math.max(0, 1 - p.hp / 100) * .55),
+      taskCost: (p.bomb ? .55 : 0) + (p.smokeLineupId ? .45 : 0),
+      sinceJump: this.time - (p.lastBotJumpAt ?? -Infinity)
+    });
+  }
+  private canChooseBotJump(p: Actor): boolean {
+    return canInitiateLiveJump(p, this.time) && !p.vaultDrop && !p.utilityPreparation;
+  }
+  private startBotJump(p: Actor, jumpVy = LIVE_JUMP_VELOCITY, crouch = false, wish?: FpsPoint): boolean {
+    if (!this.tryStartJump(p, jumpVy, crouch, wish)) return false;
+    p.lastBotJumpAt = this.time;
+    return true;
+  }
+  private freeJumpLanding(p: Actor, wish: FpsPoint) {
+    const duration = 2 * LIVE_JUMP_VELOCITY / LIVE_JUMP_GRAVITY;
+    const pointAt = (t: number) => ({
+      x: p.x + wish.x * t,
+      z: p.z + wish.z * t,
+      level: p.level
+    });
+    const landing = pointAt(duration);
+    if (!this.map.walkable(landing) || this.map.terrain.riverWater(landing) || this.activeFireAt(landing, .35)) return;
+    const floor = this.map.terrain.groundHeight(landing);
+    if (Math.abs(floor - p.jumpY) > .24) return;
+    const bodyHeight = p.crouch ? LIVE_CROUCH_BODY_HEIGHT : LIVE_STAND_BODY_HEIGHT;
+    let previous: FpsPoint = p;
+    for (let i = 1; i <= 6; i++) {
+      const t = duration * i / 6, point = pointAt(t);
+      const feet = Math.max(floor, p.jumpY + LIVE_JUMP_VELOCITY * t - .5 * LIVE_JUMP_GRAVITY * t * t);
+      if (this.map.actorSolids(point, feet, bodyHeight).some((wall) => segmentHitsWall(previous, point, wall, .35))) return;
+      previous = point;
+    }
+    if (this.actors.some((a) => a !== p && a.hp > 0 && Math.abs(a.jumpY - floor) < .85 && distance(a, landing) < 2 * .35)) return;
+    return landing;
+  }
+  private tryBotJumpSpot(p: Actor, dt: number, keepAim: boolean): boolean {
+    const contact = p.contact;
+    if (!contact || !this.canChooseBotJump(p)) return false;
+    const freshness = Math.exp(-Math.max(0, this.time - p.contactAt) / 2.4);
+    const previous = p.lastJumpSpot;
+    const novelty = 1 - .9 * (previous ? Math.exp(-Math.max(0, this.time - previous.at) / 10 - distance(p, previous.from) / 2.5 - distance(contact, previous.watch) / 5) : 0);
+    const routeMomentum = clamp(p.speed / LIVE_RUN_SPEED, 0, 1);
+    const alreadySeen = p.target ? Math.exp(-Math.max(0, this.time - p.seenAt) / 1.4) : 0;
+    const returnFire = Math.exp(-Math.max(0, this.time - (p.underFireAt ?? -100)) / .9);
+    const scoutingGain = freshness * novelty * (.63 + .3 * this.tVal(p, "jumpPeek")) * (1 - .58 * routeMomentum) * (1 - .75 * alreadySeen) * (1 - .62 * returnFire);
+    if (this.botJumpValue(p, scoutingGain, keepAim) <= 0) return false;
+    const eye = (p.crouch ? 1.08 : 1.6) + p.jumpY;
+    const contactEye = this.map.terrain.groundHeight(contact) + 1.6;
+    const wish = {
+      x: p.vx,
+      z: p.vz
+    };
+    const apexTime = LIVE_JUMP_VELOCITY / LIVE_JUMP_GRAVITY;
+    const apex = {
+      x: p.x + wish.x * apexTime,
+      z: p.z + wish.z * apexTime,
+      level: p.level
+    };
+    const apexEye = eye + .5 * LIVE_JUMP_VELOCITY * apexTime;
+    if (this.map.sightline(p, contact, eye, contactEye) || !this.map.sightline(apex, contact, apexEye, contactEye) || p.knownSmokes.some((s: LiveSmoke) => liveSmokeOccludes(apex, contact, apexEye, contactEye, s, this.time))) return false;
+    if (!this.freeJumpLanding(p, wish) || !this.startBotJump(p, 4.2, false, wish)) return false;
+    p.lastJumpSpot = {
+      from: {
+        x: p.x,
+        z: p.z,
+        level: p.level
+      },
+      watch: { ...contact },
+      at: this.time
+    };
+    this.applyMotion(p, wish, dt, "peek");
+    this.turn(p, heading(p, contact));
+    p.action = "Jump peeking";
+    this.radio(p, "Jump-spotting for info — hold my trade bro!");
+    return true;
+  }
+  private tryBotEvasiveJump(p: Actor, target: Actor, dt: number): boolean {
+    if (!this.canChooseBotJump(p)) return false;
+    const danger = Math.exp(-Math.max(0, this.time - p.damageAt) / .55) * (.38 + .44 * (1 - Math.exp(-(p.weaponReady + p.reload) * 3) * Math.min(1, p.ammo / 2)));
+    if (this.botJumpValue(p, danger + .24, true) <= 0) return false;
+    const step = pickClearSidestepDirection(p, target, p.strafeDirection, (candidate) => this.map.movementSegmentClear(p, candidate));
+    if (!step.clear) return false;
+    const wish = {
+      x: step.ux * LIVE_RUN_SPEED * .85,
+      z: step.uz * LIVE_RUN_SPEED * .85
+    };
+    const landing = this.freeJumpLanding(p, wish);
+    const cover = landing && !this.map.sightline(landing, target) ? .24 : 0;
+    if (!landing || this.botJumpValue(p, danger + cover, true) <= 0 || !this.startBotJump(p, 4.2, false, wish)) return false;
+    this.applyMotion(p, wish, dt, "strafe");
+    p.action = cover ? "Jumping for cover" : "Evading with a jump";
     return true;
   }
   private applyMotion(p:Actor,wish:FpsPoint,dt:number,stance:LiveStance) {
-
-    const inCombatBrake=!!p.target&&this.time-p.seenAt<.5;
-    if(p.profile&&!p.humanControlled){
-      if(Math.hypot(wish.x,wish.z)<.1&&p.speed>.03){
-        if(p.brakeAt===undefined){const delay=(1-this.skill(p,'movementControl',0))*(inCombatBrake?.045:.1);p.brakeAt=this.time+delay;p.motor.brakeDelay=delay;}
-        if(this.time<p.brakeAt)wish={x:p.vx,z:p.vz};
-      }else if(Math.hypot(wish.x,wish.z)>.1)p.brakeAt=undefined;
-    }
-    const occupied=(point:FpsPoint)=>this.actors.some(a=>a!==p&&a.hp>0&&Math.abs(a.jumpY-p.jumpY)<.85&&distance(point,a)<0.92&&distance(point,a)<distance(p,a));
-    const nearby=this.actors.filter(a=>a!==p&&a.hp>0&&Math.abs(a.jumpY-p.jumpY)<.85&&distance(p,a)<2.5);
-    wish=this.learnedContactMotion(p,wish,nearby);
-    const overheadClear=!p.wasCrouched||p.crouch||p.jump||this.hasStandingHeadroom(p);
-    const interaction=applyLiveMovementInteractions(p,wish,stance,this.time,dt,overheadClear);
-    wish=interaction.wish;
-    stance=interaction.stance;
-    // Bodies still block movement. There is no continuous repulsion or forced sideways push.
-    const allyMovingAhead=nearby.some(a=>{
-      const d=distance(p,a),n=Math.hypot(wish.x,wish.z);
-      return a.team===p.team&&a.speed>.25&&n>.01&&d<2.4
-        &&((a.x-p.x)*wish.x+(a.z-p.z)*wish.z)/n>0
-        &&Math.abs((a.x-p.x)*wish.z-(a.z-p.z)*wish.x)/n<.85;
-    });
-    const tagScale=liveTagSpeedScale(p.tagSlow,p.tagAt,p.tagUntil,this.time);
-    if(tagScale<1&&Math.hypot(wish.x,wish.z)>.05)wish={x:wish.x*tagScale,z:wish.z*tagScale};
-    const launch=p.jump&&Math.hypot(p.airLaunchVx??0,p.airLaunchVz??0)>=.05?{vx:p.airLaunchVx!,vz:p.airLaunchVz!}:undefined;
-    let velocity=advanceLiveVelocity(p,wish,dt,inCombatBrake?this.moveSkill(p):(p.profile?.5:p.skills.mechanics),p.jump,inCombatBrake,launch);
-    if(tagScale<1&&!p.jump){
-      const maxTagged=(p.crouch?liveEffectiveCrouchSpeed(p.crouchFatigue??0):p.equipped==='knife'?LIVE_KNIFE.runSpeed:LIVE_RUN_SPEED)*tagScale;
-      const vMag=Math.hypot(velocity.vx,velocity.vz);
-      if(vMag>maxTagged&&vMag>1e-6){
-        const clamped=vMag+(maxTagged-vMag)*.65;
-        velocity={vx:velocity.vx/vMag*clamped,vz:velocity.vz/vMag*clamped};
-      }
-    }
-    const span=liveActorCollisionSpan(p.jumpY,p.crouch,p.jump);
-    const floorHere=this.map.terrain.groundHeight(p);
-    const railVaultActive=p.jump&&(p.crouch||p.airCrouchTuck||p.jumpY>=floorHere+.24);
-    let moved:FpsPoint={...moveFpsActor(p,{x:velocity.vx*dt,z:velocity.vz*dt},LIVE_ACTOR_RADIUS,this.map.actorSolids(p,span.footY,span.bodyHeight,railVaultActive)),level:p.level};
-    // Step off a deck or upper platform and cross canal stairs <-> street decks cleanly without snapping through ceilings.
-    if(p.level==='upper'&&!this.map.terrain.levelAllowed(moved)){
-      const canalPt={...moved,level:'canal' as const},streetPt={...moved,level:undefined};
-      moved.level=this.map.terrain.levelAllowed(canalPt)&&this.map.terrain.groundHeight(canalPt)>=this.map.terrain.groundHeight(streetPt)?'canal':undefined;
-    }else if(p.level!=='canal'&&p.level!=='upper'&&this.map.terrain.canalArea(moved)&&!this.map.terrain.levelAllowed(moved)&&p.jumpY>=this.map.terrain.groundHeight({...moved,level:'canal'})-LIVE_STEP_HEIGHT){
-      moved.level='canal';
-    }else if(p.level==='canal'&&!this.map.terrain.canalArea(moved)&&!this.map.terrain.riverWater(moved)){
-      const streetPt={x:moved.x,z:moved.z,level:undefined as FpsPoint['level']};
-      if(this.map.terrain.levelAllowed(streetPt)&&this.map.terrain.groundHeight(streetPt)<=span.footY+LIVE_STEP_HEIGHT){
-        moved.level=undefined;
-      }
-    }
-    if(this.map.terrain.riverWater(moved)){
-      const slideX:FpsPoint={x:moved.x,z:p.z,level:p.level},slideZ:FpsPoint={x:p.x,z:moved.z,level:p.level};
-      moved=!this.map.terrain.riverWater(slideX)&&this.map.terrain.terrainPathClear(p,slideX,span.footY)?slideX
-        :!this.map.terrain.riverWater(slideZ)&&this.map.terrain.terrainPathClear(p,slideZ,span.footY)?slideZ:{x:p.x,z:p.z,level:p.level};
-    }
-    const levelChanged=p.level!==moved.level;
-    const smoothLevelStep=levelChanged&&!this.map.terrain.riverWater(moved)&&this.map.terrain.levelAllowed(moved)
-      &&this.map.terrain.groundHeight(moved)<=span.footY+LIVE_STEP_HEIGHT;
-    const airborneDropOver=p.jump&&!this.map.terrain.riverWater(moved)&&this.map.terrain.levelAllowed(moved)
-      &&this.map.terrain.groundHeight(moved)<=p.jumpY+.05;
-    const fallingToBank=levelChanged&&((moved.level==='canal'&&this.map.terrain.canalArea(moved))||p.level==='upper')&&this.map.terrain.groundHeight(moved)<p.jumpY-LIVE_STEP_HEIGHT;
-    if(!fallingToBank&&!smoothLevelStep&&!airborneDropOver&&!this.map.terrain.terrainPathClear(p,moved,span.footY)){
-      const slideX={x:moved.x,z:p.z,level:p.level},slideZ={x:p.x,z:moved.z,level:p.level};
-      moved=this.map.terrain.terrainPathClear(p,slideX,span.footY)?slideX
-        :this.map.terrain.terrainPathClear(p,slideZ,span.footY)?slideZ:{x:p.x,z:p.z,level:p.level};
-    }
-    if(occupied(moved)){
-      // Pure solid-cylinder tangent slide on oblique grazing contact (zero separation push; head-on stops cleanly).
-      const stepX=moved.x-p.x,stepZ=moved.z-p.z,stepLen=Math.hypot(stepX,stepZ);
-      let slid:FpsPoint|undefined;
-      if(stepLen>1e-5){
-        let blocker:Actor|undefined,bestDist=Infinity;
-        for(const a of nearby){
-          const dm=distance(moved,a),dp=distance(p,a);
-          if(dm<0.92&&dm<dp&&dm<bestDist){bestDist=dm;blocker=a;}
+    const inCombatBrake = !!p.target && this.time - p.seenAt < .5;
+    if (p.profile && !p.humanControlled) {
+      if (Math.hypot(wish.x, wish.z) < .1 && p.speed > .03) {
+        if (p.brakeAt === undefined) {
+          const delay = (1 - this.skill(p, "movementControl", 0)) * (inCombatBrake ? .045 : .1);
+          p.brakeAt = this.time + delay;
+          p.motor.brakeDelay = delay;
         }
-        if(blocker){
-          const dp=distance(p,blocker);
-          if(dp>1e-5){
-            const nx=(blocker.x-p.x)/dp,nz=(blocker.z-p.z)/dp;
-            const tx=-nz,tz=nx;
-            const tang=stepX*tx+stepZ*tz;
-            // Require clearly oblique motion (> ~20° off head-on) so head-on contact still feeds learnedContactMotion.
-            if(Math.abs(tang)>stepLen*.35){
-              const cand:FpsPoint={...moveFpsActor(p,{x:tx*tang,z:tz*tang},LIVE_ACTOR_RADIUS,this.map.actorSolids(p,p.jumpY,p.crouch?1.3:1.72)),level:p.level};
-              if(this.map.terrain.terrainPathClear(p,cand,p.jumpY)&&!occupied(cand)&&distance(cand,blocker)>=Math.max(0.92,dp-1e-4)){
-                slid=cand;
-              }
+        if (this.time < p.brakeAt) wish = {
+          x: p.vx,
+          z: p.vz
+        };
+      } else if (Math.hypot(wish.x, wish.z) > .1) p.brakeAt = undefined;
+    }
+    const occupied = (point: FpsPoint) => this.actors.some((a) => a !== p && a.hp > 0 && Math.abs(a.jumpY - p.jumpY) < .85 && distance(point, a) < .92 && distance(point, a) < distance(p, a));
+    const nearby = this.actors.filter((a) => a !== p && a.hp > 0 && Math.abs(a.jumpY - p.jumpY) < .85 && distance(p, a) < 2.5);
+    wish = this.learnedContactMotion(p, wish, nearby);
+    const overheadClear = !p.wasCrouched || p.crouch || p.jump || this.hasStandingHeadroom(p);
+    const interaction = applyLiveMovementInteractions(p, wish, stance, this.time, dt, overheadClear);
+    wish = interaction.wish;
+    stance = interaction.stance;
+    const allyMovingAhead = nearby.some((a) => {
+      const d = distance(p, a), n = Math.hypot(wish.x, wish.z);
+      return a.team === p.team && a.speed > .25 && n > .01 && d < 2.4 && ((a.x - p.x) * wish.x + (a.z - p.z) * wish.z) / n > 0 && Math.abs((a.x - p.x) * wish.z - (a.z - p.z) * wish.x) / n < .85;
+    });
+    const tagScale = liveTagSpeedScale(p.tagSlow, p.tagAt, p.tagUntil, this.time);
+    if (tagScale < 1 && Math.hypot(wish.x, wish.z) > .05) wish = {
+      x: wish.x * tagScale,
+      z: wish.z * tagScale
+    };
+    const launch = p.jump && Math.hypot(p.airLaunchVx ?? 0, p.airLaunchVz ?? 0) >= .05 ? {
+      vx: p.airLaunchVx ?? 0,
+      vz: p.airLaunchVz ?? 0
+    } : undefined;
+    let velocity = advanceLiveVelocity(p, wish, dt, inCombatBrake ? this.moveSkill(p) : p.profile ? .5 : p.skills.mechanics, p.jump, inCombatBrake, launch);
+    if (tagScale < 1 && !p.jump) {
+      const maxTagged = (p.crouch ? liveEffectiveCrouchSpeed(p.crouchFatigue ?? 0) : p.equipped === "knife" ? LIVE_KNIFE.runSpeed : LIVE_RUN_SPEED) * tagScale;
+      const vMag = Math.hypot(velocity.vx, velocity.vz);
+      if (vMag > maxTagged && vMag > 1e-6) {
+        const clamped = vMag + (maxTagged - vMag) * .65;
+        velocity = {
+          vx: velocity.vx / vMag * clamped,
+          vz: velocity.vz / vMag * clamped
+        };
+      }
+    }
+    const span = liveActorCollisionSpan(p.jumpY, p.crouch, p.jump);
+    const railVaultActive = !p.vaultDrop && p.jump && (p.crouch || p.airCrouchTuck || p.jumpY >= this.map.terrain.groundHeight(p) + .24);
+    let moved = {
+      ...moveFpsActor(p, {
+        x: velocity.vx * dt,
+        z: velocity.vz * dt
+      }, LIVE_ACTOR_RADIUS, this.map.actorSolids(p, span.footY, span.bodyHeight, railVaultActive)),
+      level: p.level
+    };
+    if (p.level === "upper" && !this.map.terrain.levelAllowed(moved)) {
+      const canalPt: FpsPoint = {
+        ...moved,
+        level: "canal"
+      }, streetPt: FpsPoint = {
+        ...moved,
+        level: undefined
+      };
+      moved.level = this.map.terrain.levelAllowed(canalPt) && this.map.terrain.groundHeight(canalPt) >= this.map.terrain.groundHeight(streetPt) ? "canal" : undefined;
+    } else if (p.level !== "canal" && p.level !== "upper" && this.map.terrain.canalArea(moved) && !this.map.terrain.levelAllowed(moved) && p.jumpY >= this.map.terrain.groundHeight({
+      ...moved,
+      level: "canal"
+    }) - .24) moved.level = "canal";
+    else if (p.level === "canal" && !this.map.terrain.canalArea(moved) && !this.map.terrain.riverWater(moved)) {
+      const streetPt = {
+        x: moved.x,
+        z: moved.z,
+        level: undefined
+      };
+      if (this.map.terrain.levelAllowed(streetPt) && this.map.terrain.groundHeight(streetPt) <= span.footY + .24) moved.level = undefined;
+    }
+    if (this.map.terrain.riverWater(moved)) {
+      const slideX = {
+        x: moved.x,
+        z: p.z,
+        level: p.level
+      }, slideZ = {
+        x: p.x,
+        z: moved.z,
+        level: p.level
+      };
+      moved = !this.map.terrain.riverWater(slideX) && this.map.terrain.terrainPathClear(p, slideX, span.footY) ? slideX : !this.map.terrain.riverWater(slideZ) && this.map.terrain.terrainPathClear(p, slideZ, span.footY) ? slideZ : {
+        x: p.x,
+        z: p.z,
+        level: p.level
+      };
+    }
+    const levelChanged = p.level !== moved.level;
+    const smoothLevelStep = levelChanged && !this.map.terrain.riverWater(moved) && this.map.terrain.levelAllowed(moved) && this.map.terrain.groundHeight(moved) <= span.footY + .24;
+    const airborneDropOver = p.jump && !this.map.terrain.riverWater(moved) && this.map.terrain.levelAllowed(moved) && this.map.terrain.groundHeight(moved) <= p.jumpY + .05;
+    if (!(levelChanged && (moved.level === "canal" && this.map.terrain.canalArea(moved) || p.level === "upper") && this.map.terrain.groundHeight(moved) < p.jumpY - .24) && !smoothLevelStep && !airborneDropOver && !this.map.terrain.terrainPathClear(p, moved, span.footY)) {
+      const slideX = {
+        x: moved.x,
+        z: p.z,
+        level: p.level
+      }, slideZ = {
+        x: p.x,
+        z: moved.z,
+        level: p.level
+      };
+      moved = this.map.terrain.terrainPathClear(p, slideX, span.footY) ? slideX : this.map.terrain.terrainPathClear(p, slideZ, span.footY) ? slideZ : {
+        x: p.x,
+        z: p.z,
+        level: p.level
+      };
+    }
+    if (occupied(moved)) {
+      const stepX = moved.x - p.x, stepZ = moved.z - p.z, stepLen = Math.hypot(stepX, stepZ);
+      let slid;
+      if (stepLen > 1e-5) {
+        let blocker, bestDist = Infinity;
+        for (const a of nearby) {
+          const dm = distance(moved, a), dp = distance(p, a);
+          if (dm < .92 && dm < dp && dm < bestDist) {
+            bestDist = dm;
+            blocker = a;
+          }
+        }
+        if (blocker) {
+          const dp = distance(p, blocker);
+          if (dp > 1e-5) {
+            const nx = (blocker.x - p.x) / dp;
+            const tx = -((blocker.z - p.z) / dp), tz = nx;
+            const tang = stepX * tx + stepZ * tz;
+            if (Math.abs(tang) > stepLen * .35) {
+              const cand = {
+                ...moveFpsActor(p, {
+                  x: tx * tang,
+                  z: tz * tang
+                }, LIVE_ACTOR_RADIUS, this.map.actorSolids(p, p.jumpY, p.crouch ? 1.3 : 1.72)),
+                level: p.level
+              };
+              if (this.map.terrain.terrainPathClear(p, cand, p.jumpY) && !occupied(cand) && distance(cand, blocker) >= Math.max(.92, dp - 1e-4)) slid = cand;
             }
           }
         }
       }
-      moved=slid??{x:p.x,z:p.z,level:p.level};
+      moved = slid ?? {
+        x: p.x,
+        z: p.z,
+        level: p.level
+      };
     }
-    const bounds=this.map.definition.bounds;
-    moved.x=Math.max(bounds.clampMinX,Math.min(bounds.clampMaxX,moved.x));
-    moved.z=Math.max(bounds.clampMinZ,Math.min(bounds.clampMaxZ,moved.z));
-    p.vx=(moved.x-p.x)/dt;p.vz=(moved.z-p.z)/dt;p.speed=Math.hypot(p.vx,p.vz);
-    if(p.channel>0&&(p.jump||p.speed>.35))p.channel=0;
-    // Crouching down into a spray stabilizes accuracy immediately (CS2); only standing back up or moving breaks settle.
-    if(p.speed>.12||p.jump||(!p.crouch&&p.wasCrouched))p.stillSince=this.time;
-    p.wasCrouched=p.crouch;
-    if(Math.hypot(wish.x,wish.z)>.15 && !allyMovingAhead){
-      if(!p.progressAnchor || p.progressAt===undefined){
-        p.progressAnchor={x:moved.x,z:moved.z,level:moved.level};
-        p.progressAt=this.time;
-      }else if(distance(moved,p.progressAnchor)>=.28){
-        p.progressAnchor={x:moved.x,z:moved.z,level:moved.level};
-        p.progressAt=this.time;
-        p.stuckFor=0;
-        p.lastMoved=this.time;
-      }else if(this.time-p.progressAt>=.55){
-        p.stuckFor+=dt;
+    const bounds = this.map.definition.bounds;
+    moved.x = Math.max(bounds.clampMinX, Math.min(bounds.clampMaxX, moved.x));
+    moved.z = Math.max(bounds.clampMinZ, Math.min(bounds.clampMaxZ, moved.z));
+    p.vx = (moved.x - p.x) / dt;
+    p.vz = (moved.z - p.z) / dt;
+    p.speed = Math.hypot(p.vx, p.vz);
+    if (p.channel > 0 && (p.jump || p.speed > .35)) p.channel = 0;
+    if (p.speed > .12 || p.jump || !p.crouch && p.wasCrouched) p.stillSince = this.time;
+    p.wasCrouched = p.crouch;
+    if (Math.hypot(wish.x, wish.z) > .15 && !allyMovingAhead) {
+      if (!p.progressAnchor || p.progressAt === undefined) {
+        p.progressAnchor = {
+          x: moved.x,
+          z: moved.z,
+          level: moved.level
+        };
+        p.progressAt = this.time;
+      } else if (distance(moved, p.progressAnchor) >= .28) {
+        p.progressAnchor = {
+          x: moved.x,
+          z: moved.z,
+          level: moved.level
+        };
+        p.progressAt = this.time;
+        p.stuckFor = 0;
+        p.lastMoved = this.time;
+      } else if (this.time - p.progressAt >= .55) p.stuckFor += dt;
+    } else {
+      p.progressAnchor = {
+        x: moved.x,
+        z: moved.z,
+        level: moved.level
+      };
+      p.progressAt = this.time;
+      if (p.speed > .03 || allyMovingAhead) {
+        p.lastMoved = this.time;
+        p.stuckFor = 0;
       }
-    }else{
-      p.progressAnchor={x:moved.x,z:moved.z,level:moved.level};
-      p.progressAt=this.time;
-      if(p.speed>.03 || allyMovingAhead){p.lastMoved=this.time;p.stuckFor=0;}
     }
-    const oldGround=p.jumpY,ground=this.map.supportHeight(moved,span.footY);
-    if(!p.jump){
-      if(oldGround-ground>LIVE_STEP_HEIGHT){
-        p.jump=true;p.jumpVy=0;p.airLaunchVx=p.vx;p.airLaunchVz=p.vz;p.airCrouchTuck=p.crouch;
-        if(p.scopeState==='scoped'||p.scopeState==='raising'){p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;p.scopedAt=undefined;}
-        if(p.channel>0)p.channel=0;
-      }
-      else p.jumpY=ground;
+    const oldGround = p.jumpY, ground = this.map.supportHeight(moved, span.footY);
+    if (!p.jump) {
+      if (oldGround - ground > .24) {
+        p.jump = true;
+        p.jumpVy = 0;
+        p.airLaunchVx = p.vx;
+        p.airLaunchVz = p.vz;
+        p.airCrouchTuck = p.crouch;
+        if (p.scopeState === "scoped" || p.scopeState === "raising") {
+          p.scopeState = "hip";
+          p.scopeLevel = 0;
+          p.scopeUntil = 0;
+          p.scopedAt = undefined;
+        }
+        if (p.channel > 0) p.channel = 0;
+      } else p.jumpY = ground;
     }
-    p.groundY=ground;
-    if(moved.x!==p.x||moved.z!==p.z||moved.level!==p.level||p.jumpY!==oldGround)this.visTickCache.clear();
-    p.x=moved.x;p.z=moved.z;p.level=moved.level;p.stance=Math.hypot(wish.x,wish.z)<.1?(p.speed>.12?'brake':p.crouch?'crouch':'hold'):stance;
-    if(p.bomb&&this.bomb.status==='carried'){this.bomb.x=p.x;this.bomb.z=p.z;this.bomb.level=p.level;}
-    if(p.speed>2.5&&this.time>=p.nextFootstep){p.nextFootstep=this.time+.44;this.hear(p,17);}
-    if(p.speed>.65&&this.time>=p.nextAudioFootstep){
-      const stance=p.crouch?'crouch':p.speed>2.5?'run':'walk';
-      this.audioCues.push({kind:'footstep',stance,x:p.x,y:p.jumpY,level:p.level,surface:this.map.surfaceAt(p,p.jumpY),z:p.z});
-      p.nextAudioFootstep=this.time+(stance==='crouch'?.72:stance==='run'?.34:.52);
+    p.groundY = ground;
+    if (moved.x !== p.x || moved.z !== p.z || moved.level !== p.level || p.jumpY !== oldGround) this.visTickCache.clear();
+    p.x = moved.x;
+    p.z = moved.z;
+    p.level = moved.level;
+    p.stance = Math.hypot(wish.x, wish.z) < .1 ? p.speed > .12 ? "brake" : p.crouch ? "crouch" : "hold" : stance;
+    if (p.bomb && this.bomb.status === "carried") {
+      this.bomb.x = p.x;
+      this.bomb.z = p.z;
+      this.bomb.level = p.level;
+    }
+    if (p.speed > 2.5 && this.time >= p.nextFootstep) {
+      p.nextFootstep = this.time + .44;
+      this.hear(p, 17);
+    }
+    if (p.speed > .65 && this.time >= p.nextAudioFootstep) {
+      const stance = p.crouch ? "crouch" : p.speed > 2.5 ? "run" : "walk";
+      this.audioCues.push({
+        kind: "footstep",
+        stance,
+        x: p.x,
+        y: p.jumpY,
+        level: p.level,
+        surface: this.map.surfaceAt(p, p.jumpY),
+        z: p.z
+      });
+      p.nextAudioFootstep = this.time + (stance === "crouch" ? .72 : stance === "run" ? .34 : .52);
     }
   }
-  private shouldCreep(
-    p:Actor,next:FpsPoint,livingEnemies:number,hasNearbyIntel:boolean,openingRollout:boolean,
-    urgent:boolean,flashGo:boolean,supportedBreach:boolean,isClutch:boolean,inUnderpass:boolean,
-  ):boolean {
-    if(livingEnemies<=0||openingRollout||urgent||flashGo||supportedBreach||!!p.smokeLineupId||this.heardBombDefuseActive(p))return false;
-    if(this.time-(p.underFireAt??-100)<1.8||this.time-(p.lastExposedAt??-100)<2.2)return false;
-    if(p.tradeSwing||p.punishWindow)return false;
-    // A paired trader falling >6.5m behind an advancing/fighting entry sprints to close the trade distance,
-    // and a carrier >24m from the called site during an execute/rotate sprints to join the group in time.
-    if(p.tradeFor){
-      const entry=this.actors.find(a=>a.id===p.tradeFor&&a.hp>0);
-      if(entry&&distance(p,entry)>5.0&&distance(p,entry)<26&&(entry.speed>2.2||!!entry.target||this.time-entry.lastShot<1.5))return false;
+  private shouldCreep(p: Actor, next: FpsPoint, livingEnemies: number, hasNearbyIntel: boolean, openingRollout: boolean, urgent: boolean, flashGo: boolean, supportedBreach: boolean, isClutch: boolean, inUnderpass: boolean): boolean {
+    if (livingEnemies <= 0 || openingRollout || urgent || flashGo || supportedBreach || !!p.smokeLineupId || this.heardBombDefuseActive(p)) return false;
+    if (p.tradeSwing || p.punishWindow || (!!p.tradeContext && this.time < p.tradeContext.until)) return false;
+    const order = this.informationOrders[p.team];
+    if (p.attacking && order.mode === "execute" && order.reason?.startsWith("Quiet contact")) return true;
+    const midZ = (this.map.definition.spawns.attackers.z + this.map.definition.spawns.defenders.z) * .5;
+    const spawnDir = Math.sign(this.map.definition.spawns.defenders.z - this.map.definition.spawns.attackers.z) || 1;
+    const onEnemyHalf = !p.attacking ? (p.z - midZ) * (this.map.definition.spawns.attackers.z - midZ) >= 0 : (p.z - midZ) * (this.map.definition.spawns.defenders.z - midZ) >= 0;
+    const inOwnDeepHalf = p.attacking ? (p.z - midZ) * spawnDir < -10 : (p.z - midZ) * spawnDir > 12;
+    const grid = this.influenceGrid(p.team);
+    const gap = grid.lastClearedAt[influenceCellIndex(grid, next)] <= this.roundLiveAt + .25 ? "gap_danger" : zoneTimingGapCaution(grid, next, this.time);
+    let uncertainty = sampleInfluenceUncertainty(grid, next, this.time) + (gap === "gap_danger" ? .45 : 0);
+    if (gap === "fresh") {
+      const assess = assessLiveIntel(p.intel, this.time, this.map.intelArea);
+      const nextArea = this.map.intelArea(next);
+      if ((nextArea === "A" ? assess.B.confirmed : nextArea === "B" ? assess.A.confirmed : Math.max(assess.A.confirmed, assess.B.confirmed)) >= Math.min(3, livingEnemies)) uncertainty = 0;
     }
-    const teamOrder=this.informationOrders[p.team];
-    if(p.bomb&&p.attacking&&(teamOrder.mode==='execute'||teamOrder.mode==='rotate')&&liveOrderActive(teamOrder,this.time)
-      &&distance(p,this.map.definition.sites[teamOrder.site??this.site])>24)return false;
-    if(this.noiseMasks.some(m=>m.until>this.time&&distance(p,m)<=m.radius+4))return false;
-    if(isClutch&&this.tVal(p,'clutchAggression')>.72&&this.remaining<24)return false;
-    const grid=this.influenceGrid(p.team);
-    const cellClearedAt=grid.lastClearedAt[influenceCellIndex(grid,next)];
-    const neverClearedThisRound=cellClearedAt<=this.roundLiveAt+.25;
-    const gap=neverClearedThisRound?'gap_danger':zoneTimingGapCaution(grid,next,this.time);
-    // Track 9 Guaranteed-Clear Timing: if 3+ living opponents were spotted across the map <3.5s ago
-    // and the current zone was genuinely cleared this round, sprint freely instead of over-walking.
-    if(gap==='fresh'){
-      const assess=assessLiveIntel(p.intel,this.time,this.map.intelArea);
-      const nextArea=this.map.intelArea(next);
-      const oppSightings=nextArea==='A'?assess.B.confirmed:nextArea==='B'?assess.A.confirmed:Math.max(assess.A.confirmed,assess.B.confirmed);
-      if(oppSightings>=Math.min(3,livingEnemies))return false;
-    }
-    const midZ=(this.map.definition.spawns.attackers.z+this.map.definition.spawns.defenders.z)*.5;
-    const onEnemyHalf=!p.attacking
-      ?((p.z-midZ)*(this.map.definition.spawns.attackers.z-midZ)>=0)
-      :((p.z-midZ)*(this.map.definition.spawns.defenders.z-midZ)>=0);
-    const territoryCreep=!!p.territoryTask?.creep&&(
-      p.territoryTask.role==='deep_flank'
-        ?(onEnemyHalf||distance(p,p.territoryTask.point)<26)
-        :(onEnemyHalf||distance(p,p.territoryTask.point)<16||hasNearbyIntel)
-    );
-    if(territoryCreep||p.flankTiming?.triggered||inUnderpass)return true;
-    const lurkApproach=(this.duty(p)==='lurker'||p.tacticalChoice?.key.startsWith('lurk:'))&&this.time-p.contactAt>1.5
-      &&(onEnemyHalf||hasNearbyIntel||!!p.goal&&distance(p,p.goal)<14);
-    if(lurkApproach||(isClutch&&this.tVal(p,'clutchPatience')>=.25))return true;
-    if(this.round===1||this.round===16)return false;
-    const order=this.informationOrders[p.team];
-    const loudRush=p.attacking&&this.roundVariant<this.attackPlay.rushBelow&&this.liveElapsed<24;
-    const loudBreach=p.attacking&&order.mode==='execute'&&order.executePhase==='breach'&&liveOrderActive(order,this.time)&&!order.reason.startsWith('Quiet contact');
-    if(p.attacking&&order.mode==='execute'&&order.reason.startsWith('Quiet contact'))return true;
-    if(loudBreach||loudRush)return false;
-    const sites=this.map.definition.sites;
-    const nearbyShot=this.actors.some(a=>a.team===p.team&&a.hp>0&&this.time-a.lastShot<1.6&&distance(p,a)<12);
-    const loudPlay=nearbyShot;
-    const nearFront=distance(p,sites.A)<22||distance(p,sites.B)<22||this.map.definition.tactical.chokes.some(c=>distance(p,c.center)<14);
-    if(!loudPlay&&nearFront&&(hasNearbyIntel||gap==='gap_danger'||sampleInfluenceUncertainty(grid,next,this.time)>.25))return true;
-    return !loudPlay&&hasNearbyIntel&&(p.decision==='prepare'||p.decision==='probe'||p.decision==='coordinate'||this.tVal(p,'silentMovement')>.52);
+    const activeObj = this.bomb.status === "planted" ? this.bomb : this.map.definition.sites[order.site ?? this.site];
+    const distObj = distance(p, activeObj);
+    const nearBeliefs = liveIntelBeliefs(p.intel, this.time).filter((c) => c.certainty > .3 && c.age < 6);
+    const nearestThreat = nearBeliefs.length ? Math.min(...nearBeliefs.map((c) => distance(p, c))) : hasNearbyIntel ? 16 : undefined;
+    const brief = evaluateSidePhaseBrief({
+      attacking: p.attacking,
+      planted: this.bomb.status === "planted",
+      remaining: this.bomb.status === "planted" ? this.bomb.remaining : this.remaining,
+      alive: 1,
+      enemies: livingEnemies,
+      heardDefuse: false,
+      saving: p.decision === "save" || !!p.bombEscape,
+      distanceToObjective: distObj,
+      travelSeconds: distObj / LIVE_RUN_SPEED,
+      defuseSeconds: p.kit ? 5 : 10
+    });
+    const pairedCatchUp = p.tradeFor && this.actors.some((a) => a.id === p.tradeFor && a.hp > 0 && distance(p, a) > 5 && distance(p, a) < 26 && (a.speed > 2.2 || !!a.target || this.time - a.lastShot < 1.5));
+    const loudRush = p.attacking && this.roundVariant < this.attackPlay.rushBelow && this.liveElapsed < 24;
+    const loudBreach = p.attacking && order.mode === "execute" && order.executePhase === "breach" && liveOrderActive(order, this.time) && !order.reason.startsWith("Quiet contact");
+    const noiseMasked = this.noiseMasks.some((m) => m.until > this.time && distance(p, m) <= m.radius + 4);
+    const loudTeamFight = this.actors.some((a) => a.team === p.team && a.hp > 0 && this.time - a.lastShot < 1.6 && distance(p, a) < 12) || loudRush || loudBreach;
+    const extraUrgency = (pairedCatchUp ? .55 : 0) + (p.bomb && (order.mode === "execute" || order.mode === "rotate") && liveOrderActive(order, this.time) && distObj > 22 ? .45 : 0);
+    const stealthExtra = (p.territoryTask?.creep ? .3 : 0) + (p.flankTiming?.triggered ? .45 : 0);
+    return !evaluateMovementUrgency({
+      objectiveUrgency: brief.travelUrgency + extraUrgency,
+      distanceToObjective: distObj,
+      onEnemyHalf,
+      nearestThreatDistance: nearestThreat,
+      recentCombatAge: this.time - Math.max(p.underFireAt ?? -100, p.lastExposedAt ?? -100),
+      silentPreference: clamp(this.tVal(p, "silentMovement") + stealthExtra, 0, 1.2),
+      knifeMobility: this.tVal(p, "knifeMobility"),
+      noiseMasked,
+      loudTeamFight,
+      inUnderpass,
+      isLurker: this.duty(p) === "lurker" || !!p.tacticalChoice?.key.startsWith("lurk:"),
+      isClutch,
+      clutchPatience: this.tVal(p, "clutchPatience"),
+      clutchAggression: this.tVal(p, "clutchAggression"),
+      uncertainty,
+      inOwnDeepHalf,
+      decision: p.decision
+    }).preferSprint;
   }
-  private travelShortcut(p:Actor,dt:number,keepAim:boolean):boolean {
-    const routes=this.map.definition.jumpShortcuts;
-    if(!routes)return false;
-    const goal=p.goal;
-    const unavailable=keepAim||!goal||!!p.target||!!p.perchGoal||!!p.reload||!!p.channel||!!p.utilityPreparation
-      ||!!p.peek||!!p.bombEscape||this.time-(p.underFireAt??-100)<1.8;
-    if(unavailable){
-      if(p.travelJump){p.travelJump=undefined;p.travelJumpRetryAt=this.time+5;}
+  private travelShortcut(p:Actor,dt:number,keepAim:boolean):boolean  {
+    const routes = this.map.definition.jumpShortcuts;
+    if (!routes) return false;
+    const goal = p.goal;
+    if (!goal || p.channel > 0 || p.utilityPreparation) {
+      if (p.travelJump) {
+        p.travelJump = undefined;
+        p.travelJumpRetryAt = this.time + 5;
+      }
       return false;
     }
-    if(!p.travelJump&&!p.jump&&p.path.length&&this.time>=Math.max(p.nextJump,p.travelJumpRetryAt??0)){
-      const route=routes.find(candidate=>distance(p,candidate.start)<3.2&&this.map.movementSegmentClear(p,candidate.start));
-      if(route){
-        p.travelJumpRetryAt=this.time+.65;
-        const landing=route.landings[route.landings.length-1];
-        if(!this.activeFireAt(landing,.7)){
-          const remaining=this.map.findPath(landing,goal);
-          const pathLength=(from:FpsPoint,path:readonly FpsPoint[])=>path.reduce((total,point,i)=>
-            total+distance(i?path[i-1]:from,point),0);
-          const jumpTime=route.landings.length*.94;
-          if(remaining.length&&pathLength(p,p.path)/LIVE_RUN_SPEED>
-            distance(p,route.start)/2.5+jumpTime+pathLength(landing,remaining)/LIVE_RUN_SPEED+.4){
-            p.travelJump={route,stage:0,airborne:false,until:this.time+2+route.landings.length*1.45};
-          }
+    if (!p.travelJump && this.canChooseBotJump(p) && p.path.length && this.time >= (p.travelJumpRetryAt ?? 0)) {
+      const route = routes.find((candidate) => distance(p, candidate.start) < 3.2 && this.map.movementSegmentClear(p, candidate.start));
+      if (route) {
+        p.travelJumpRetryAt = this.time + .65;
+        const landing = route.landings[route.landings.length - 1];
+        if (!this.activeFireAt(landing, .7)) {
+          const remaining = this.map.findPath(landing, goal);
+          const pathLength = (from: FpsPoint, path: readonly FpsPoint[]) => path.reduce((total, point, i) => total + distance(i ? path[i - 1] : from, point), 0);
+          const jumpTime = route.landings.length * .94;
+          const walkingTime = pathLength(p, p.path) / LIVE_RUN_SPEED;
+          const shortcutTime = distance(p, route.start) / 2.5 + jumpTime + pathLength(landing, remaining) / LIVE_RUN_SPEED;
+          const gain = clamp((walkingTime - shortcutTime) / .9, 0, 1);
+          if (remaining.length && this.botJumpValue(p, gain, keepAim) > 0) p.travelJump = {
+            route,
+            stage: 0,
+            airborne: false,
+            until: this.time + 2 + route.landings.length * 1.45
+          };
         }
       }
     }
-    const trip=p.travelJump;
-    if(!trip)return false;
-    const abort=()=>{
-      p.travelJump=undefined;
-      p.travelJumpRetryAt=this.time+5;
-      if(!p.jump)p.crouch=false;
-      const path=this.routeGoalPath(p,goal);
-      if(path.length)p.path=path;
+    const trip = p.travelJump;
+    if (!trip) return false;
+    const abort = () => {
+      p.travelJump = undefined;
+      p.travelJumpRetryAt = this.time + 5;
+      if (!p.jump) p.crouch = false;
+      const path = this.routeGoalPath(p, goal);
+      if (path.length) p.path = path;
       return false;
     };
-    if(this.time>trip.until)return abort();
-    let landing=trip.route.landings[trip.stage];
-    if(trip.airborne&&!p.jump){
-      if(Math.abs(p.jumpY-landing.height)>.23||distance(p,landing)>.62)return abort();
+    if (this.time > trip.until) return abort();
+    let landing = trip.route.landings[trip.stage];
+    if (trip.airborne && !p.jump) {
+      if (Math.abs(p.jumpY - landing.height) > .23 || distance(p, landing) > .62) return abort();
       trip.stage++;
-      trip.airborne=false;
-      if(trip.stage===trip.route.landings.length){
-        p.travelJump=undefined;
-        p.travelJumpRetryAt=this.time+3;
-        p.crouch=false;
-        p.path=this.routeGoalPath(p,goal);
+      trip.airborne = false;
+      if (trip.stage === trip.route.landings.length) {
+        p.travelJump = undefined;
+        p.travelJumpRetryAt = this.time + 3;
+        p.crouch = false;
+        p.path = this.routeGoalPath(p, goal);
         return false;
       }
-      landing=trip.route.landings[trip.stage];
+      landing = trip.route.landings[trip.stage];
     }
-
-    p.action=trip.route.action;
-    if(trip.airborne){
-      this.applyMotion(p,{x:p.airLaunchVx??0,z:p.airLaunchVz??0},dt,'run');
+    p.action = trip.route.action;
+    if (trip.airborne) {
+      this.applyMotion(p, {
+        x: p.airLaunchVx ?? 0,
+        z: p.airLaunchVz ?? 0
+      }, dt, "run");
       return true;
     }
-    const from=trip.stage===0?trip.route.start:trip.route.landings[trip.stage-1];
-    const toStart=distance(p,from);
-    if(toStart<.24&&p.speed<.9&&canInitiateLiveJump(p,this.time)){
-      if(this.actors.some(other=>other!==p&&other.hp>0&&distance(other,landing)<.92&&Math.abs(other.jumpY-landing.height)<.85)
-        ||this.activeFireAt(landing,.65))return abort();
-      const length=distance(p,landing)||1;
-      const rise=landing.height-p.jumpY;
-      const speed=rise>.26?(length+.39)/.58:(length+.52)/.83;
-      const travel={x:(landing.x-p.x)/length*speed,z:(landing.z-p.z)/length*speed};
-      if(this.tryStartJump(p,LIVE_JUMP_VELOCITY*1.15,true,travel)){
-        trip.airborne=true;
-        p.nextJump=this.time+2.75;
-        this.turn(p,heading(p,landing));
-        this.applyMotion(p,travel,dt,'run');
+    const from = trip.stage === 0 ? trip.route.start : trip.route.landings[trip.stage - 1];
+    const toStart = distance(p, from);
+    if (toStart < .24 && p.speed < .9 && canInitiateLiveJump(p, this.time)) {
+      if (this.actors.some((other) => other !== p && other.hp > 0 && distance(other, landing) < .92 && Math.abs(other.jumpY - landing.height) < .85) || this.activeFireAt(landing, .65)) return abort();
+      const length = distance(p, landing) || 1;
+      const speed = landing.height - p.jumpY > .26 ? (length + .39) / .58 : (length + .52) / .83;
+      const travel = {
+        x: (landing.x - p.x) / length * speed,
+        z: (landing.z - p.z) / length * speed
+      };
+      if (this.startBotJump(p, 4.2 * 1.15, true, travel)) {
+        trip.airborne = true;
+        this.turn(p, heading(p, landing));
+        this.applyMotion(p, travel, dt, "run");
         return true;
       }
     }
-    const pace=toStart<.15?0:Math.min(2.5,toStart*6);
-    const scale=pace/(toStart||1);
-    p.crouch=false;
-    this.applyMotion(p,{x:(from.x-p.x)*scale,z:(from.z-p.z)*scale},dt,'walk');
+    const scale = (toStart < .15 ? 0 : Math.min(2.5, toStart * 6)) / (toStart || 1);
+    p.crouch = false;
+    this.applyMotion(p, {
+      x: (from.x - p.x) * scale,
+      z: (from.z - p.z) * scale
+    }, dt, "walk");
     return true;
   }
   private move(p:Actor,dt:number,keepAim=false) {
-    const urgent=p.objectiveUrgent||(this.bomb.status==='planted'?this.bomb.remaining<12:this.remaining<18);
-    if(this.phase==='live' && this.time<this.roundLiveAt+(p.freezeDelay??0)){
-      this.applyMotion(p,{x:0,z:0},dt,'hold');p.action='Readying departure';return;
+    const urgent = p.objectiveUrgent || (this.bomb.status === "planted" ? this.bomb.remaining < 12 : this.remaining < 18);
+    if (this.phase === "live" && this.time < this.roundLiveAt + (p.freezeDelay ?? 0)) {
+      this.applyMotion(p, {
+        x: 0,
+        z: 0
+      }, dt, "hold");
+      p.action = "Readying departure";
+      return;
     }
-    if(p.wasCrouched&&!p.crouch&&!p.jump&&!this.hasStandingHeadroom(p))p.crouch=true;
-    const order=this.informationOrders[p.team];
-    const flash=p.flashWindow;
-    if(flash&&this.time>flash.expires)p.flashWindow=undefined;
-    if(flash&&this.time<flash.opens&&flash.opens-this.time<.75&&!keepAim&&!p.target&&p.channel===0){
-      this.applyMotion(p,{x:0,z:0},dt,'brake');if(this.shouldTurnFromFlash(p))this.turn(p,this.flashSafeYaw(p));else this.preAim(p,true);p.action='Waiting for friendly flash';return;
+    if (p.wasCrouched && !p.crouch && !p.jump && !this.hasStandingHeadroom(p)) p.crouch = true;
+    const order = this.informationOrders[p.team];
+    const flash = p.flashWindow;
+    if (flash && this.time > flash.expires) p.flashWindow = undefined;
+    if (flash && this.time < flash.opens && flash.opens - this.time < .75 && !keepAim && !p.target && p.channel === 0) {
+      this.applyMotion(p, {
+        x: 0,
+        z: 0
+      }, dt, "brake");
+      if (this.shouldTurnFromFlash(p)) this.turn(p, this.flashSafeYaw(p));
+      else this.preAim(p, true);
+      p.action = "Waiting for friendly flash";
+      return;
     }
-    if(p.peek&&p.peek.until<this.time){p.peek=undefined;this.movementLearner(p.team)?.close(p.id);}
-    if(p.reload>0&&p.peek&&!p.peek.back)p.peek.back=true;
-    if(p.vaultDrop){
-      const drop=p.vaultDrop,dx=drop.target.x-p.x,dz=drop.target.z-p.z,rem=Math.hypot(dx,dz);
-      // A vault that runs out of time while still inside the opening (standing would hit the frame) finishes
-      // the drop onto the landing instead of leaving the player wedged in the window.
-      const stuckInFrame=this.time>=drop.until&&rem>=.45&&this.map.actorSolids(p,p.jumpY,1.72).some(w=>segmentHitsWall(p,p,w,LIVE_ACTOR_RADIUS));
-      if(stuckInFrame){
-        const landing=this.map.safePoint(drop.target);
-        p.x=landing.x;p.z=landing.z;p.level=drop.target.level??p.level;p.groundY=drop.landingY;p.jumpY=drop.landingY;p.jumpVy=0;p.jump=false;
+    if (p.peek && p.peek.until < this.time) {
+      p.peek = undefined;
+      this.movementLearner(p.team)?.close(p.id);
+    }
+    if (p.reload > 0 && p.peek && !p.peek.back) p.peek.back = true;
+    if (p.vaultDrop) {
+      const drop = p.vaultDrop, dx = drop.target.x - p.x, dz = drop.target.z - p.z, rem = Math.hypot(dx, dz);
+      if (this.time >= drop.until && rem >= .45 && this.map.actorSolids(p, p.jumpY, 1.72).some((w) => segmentHitsWall(p, p, w, .35))) {
+        const landing = this.map.safePoint(drop.target);
+        p.x = landing.x;
+        p.z = landing.z;
+        p.level = drop.target.level ?? p.level;
+        p.groundY = drop.landingY;
+        p.jumpY = drop.landingY;
+        p.jumpVy = 0;
+        p.jump = false;
       }
-      if(this.time>=drop.until||rem<.45||(!p.jump&&p.jumpY<=drop.landingY+.3&&this.time>drop.startedAt+.2)){
-        if(drop.target.level&&rem<1.2)p.level=drop.target.level;
-        p.vaultDrop=undefined;
-        p.crouch=this.map.actorSolids(p,p.jumpY,1.72).some(w=>segmentHitsWall(p,p,w,LIVE_ACTOR_RADIUS));
-      }else{
-const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
+      if (this.time >= drop.until || rem < .45 || !p.jump && p.jumpY <= drop.landingY + .3 && this.time > drop.startedAt + .2) {
+        if (drop.target.level && rem < 1.2) p.level = drop.target.level;
+        p.vaultDrop = undefined;
+        p.crouch = this.map.actorSolids(p, p.jumpY, 1.72).some((w) => segmentHitsWall(p, p, w, LIVE_ACTOR_RADIUS));
+      } else {
+        const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         const nx = rem > 1e-4 ? dx / rem : 0, nz = rem > 1e-4 ? dz / rem : 0;
         const stepDelta = {
           x: nx * vSpeed * dt,
@@ -6896,7 +8888,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
           }
         }
         if (!p.peek.pause) p.peek.pause = this.time + peekProfile.pause;
-        if (this.time >= p.peek.pause) p.peek.back = true;
+        p.peek.back = this.peekShouldReturn(p);
         if (p.peek.style === "crouch-swing" && this.time >= (p.crouchCooldownUntil ?? 0)) p.crouch = !p.peek.back;
         this.applyMotion(p, {
           x: 0,
@@ -6915,19 +8907,10 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       p.action = p.punishWindow && this.time < p.punishWindow.until ? "Timing punish" : p.peek?.style === "ferrari" ? "Ferrari swing" : p.peek?.style === "crouch-swing" ? "Crouch-swing" : p.peek?.style === "fake" && p.peek.pumps ? "Fake re-peeking" : "Jiggle peeking";
       return;
     }
-    if (!p.jump && !p.smokeLineupId && !this.map.terrain.onStairs(p) && this.time >= p.nextJump && !keepAim && !p.bomb && !p.reload && p.hp > 45 && p.contact && this.time - p.contactAt < 3 && !p.target && this.tVal(p, "jumpPeek") > .28) {
-      const contactEye = this.map.terrain.groundHeight(p.contact) + 1.6, eye = (p.crouch ? 1.08 : 1.6) + p.jumpY, gain = LIVE_JUMP_VELOCITY * LIVE_JUMP_VELOCITY / 25;
-      if (!this.map.sightline(p, p.contact, eye, contactEye) && this.map.sightline(p, p.contact, eye + gain, contactEye) && !p.knownSmokes.some((s) => liveSmokeOccludes(p, p.contact!, eye + gain, contactEye, s, this.time))) {
-        if (this.tryStartJump(p, 4.2, false)) {
-          p.nextJump = this.time + (9.5 - this.tVal(p, "jumpPeek") * 4) + this.executionRandom() * 4;
-          p.action = "Jump peeking";
-          this.radio(p, "Jump-spotting for info — hold my trade bro!");
-        }
-      }
-    }
-    if(this.travelShortcut(p,dt,keepAim))return;
+    if (this.tryBotJumpSpot(p, dt, keepAim)) return;
+    if (this.travelShortcut(p, dt, keepAim)) return;
     this.consumePath(p, .3);
-    if (p.stuckFor > .75 && p.goal && distance(p, p.goal) > 1.15 && !p.jump && !p.vaultDrop && !p.trafficChoice) {
+    if (p.stuckFor > .42 && p.goal && distance(p, p.goal) > 1.15 && !p.jump && !p.vaultDrop && !p.trafficChoice) {
       const safeHere = this.map.safePoint(p);
       if (distance(p, safeHere) > .04 && distance(p, safeHere) < 1.2) {
         p.x = safeHere.x;
@@ -6997,15 +8980,14 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
           p.action = `Positioning on ${perch.name}`;
           return;
         }
-      } else if ((p.jump || dTop <= 1.85) && !this.map.terrain.onStairs(p) && !p.reload && !p.bomb) {
+      } else if (p.jump || dTop <= 1.85 && this.canChooseBotJump(p) && this.botJumpValue(p, .92, keepAim) > 0) {
         const dirX = (perch.top.x - p.x) / (dTop || 1), dirZ = (perch.top.z - p.z) / (dTop || 1);
         const climbSpeed = p.jumpVy > 0 && p.jumpY < perch.height - .26 ? Math.min(3.5, Math.max(1.8, dTop / dt)) : Math.min(LIVE_RUN_SPEED, Math.max(2.2, dTop / dt));
         if (!p.jump && p.jumpY < perch.height - .08) {
-          if (this.tryStartJump(p, 4.2 * 1.15, true, {
+          if (this.startBotJump(p, 4.2 * 1.15, true, {
             x: dirX * climbSpeed,
             z: dirZ * climbSpeed
           })) {
-            p.nextJump = this.time + 2.2;
             p.path = [];
             p.goal = { ...perch.top };
           }
@@ -7020,28 +9002,38 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         return;
       }
     }
-    if (!p.perchGoal && !p.jump && !p.vaultDrop && !p.smokeLineupId && !this.map.terrain.onStairs(p) && this.time >= p.nextJump && !keepAim && !p.bomb && !p.reload && p.hp > 45 && next) {
+    if (next && this.canChooseBotJump(p) && this.botJumpValue(p, .95, keepAim) > 0) {
       const dx = next.x - p.x, dz = next.z - p.z, dn = Math.hypot(dx, dz) || 1;
       const dirX = dx / dn, dirZ = dz / dn;
       const checkRailNow = p.speed < 2.4 || p.stuckFor > .1 || (this.tickNumber + p.slot) % 4 === 0;
       const floorNow = checkRailNow ? this.map.terrain.groundHeight(p) : 0;
-      const railProbe: FpsPoint = { x: p.x + dirX * .95, z: p.z + dirZ * .95, level: p.level };
-      const railFar: FpsPoint = { x: p.x + dirX * 1.85, z: p.z + dirZ * 1.85, level: p.level };
-      const blockingRail = checkRailNow ? this.map.movementSolidsAt(p, railProbe, .65).find((w) => isVaultableRailing(w, floorNow) && segmentHitsWall(p, railProbe, w, LIVE_ACTOR_RADIUS)) : undefined;
-      const canVaultRail = !!blockingRail && dn > 1.2 && !this.map.terrain.riverWater(railFar) && this.map.walkable(railFar);
-      if ((canVaultRail || this.map.jumpablePerches.find((perch) => {
+      const railProbe = {
+        x: p.x + dirX * .95,
+        z: p.z + dirZ * .95,
+        level: p.level
+      };
+      const railFar = {
+        x: p.x + dirX * 1.85,
+        z: p.z + dirZ * 1.85,
+        level: p.level
+      };
+      const canVaultRail = !!(checkRailNow ? this.map.movementSolidsAt(p, railProbe, .65).find((w) => isVaultableRailing(w, floorNow) && segmentHitsWall(p, railProbe, w, .35)) : undefined) && dn > 1.2 && !this.map.terrain.riverWater(railFar) && this.map.walkable(railFar);
+      const boxWorthClimbing = this.map.jumpablePerches.find((perch) => {
         const dp = distance(p, perch.top);
         if (dp > .4 && dp < 1.6 && dn > 1.2) return ((perch.top.x - p.x) * dx + (perch.top.z - p.z) * dz) / (dp * dn) > .72 && p.jumpY < perch.height - .08 && (!p.goal || distance(p.goal, perch.top) > 1.8);
         return false;
-      })) && this.tryStartJump(p, 4.2 * (canVaultRail ? 1.08 : 1.15), true, {
-        x: dirX * 4.1,
-        z: dirZ * 4.1
-      })) {
-        p.nextJump = this.time + 3.2 + this.executionRandom() * 2;
+      }) && this.map.walkable(railFar) && !this.map.terrain.riverWater(railFar) && !this.map.movementSegmentClear(p, railFar);
+      const wish = {
+        x: dirX * LIVE_RUN_SPEED,
+        z: dirZ * LIVE_RUN_SPEED
+      };
+      if ((canVaultRail || boxWorthClimbing) && this.startBotJump(p, 4.2 * (canVaultRail ? 1.08 : 1.15), true, wish)) {
+        this.applyMotion(p, wish, dt, "run");
         p.action = canVaultRail ? "Vaulting railing" : "Crouch-jumping over box";
+        return;
       }
     }
-    if (!p.jump && !p.vaultDrop && !p.smokeLineupId && !this.map.terrain.onStairs(p) && this.time >= p.nextJump && !keepAim && !p.bomb && !p.reload && p.hp > 45 && next) {
+    if (next && this.canChooseBotJump(p) && this.botJumpValue(p, .72, keepAim) > 0) {
       const dest = p.goal ?? next, dx = dest.x - p.x, dz = dest.z - p.z, dDest = Math.hypot(dx, dz) || 1;
       const drop = this.map.elevationDrops.find((d) => {
         if (d.fromLevel && d.fromLevel !== (p.level ?? "street")) return false;
@@ -7051,10 +9043,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         const ldx = d.landing.x - p.x, ldz = d.landing.z - p.z, ld = Math.hypot(ldx, ldz) || 1;
         return dx / dDest * (ldx / ld) + dz / dDest * (ldz / ld) >= d.minForwardDot;
       });
-      if (drop) {
+      if (drop && this.startBotJump(p, 4.2 * 1.15, true)) {
         const curH = this.map.terrain.groundHeight(p);
-        this.tryStartJump(p, LIVE_JUMP_VELOCITY * 1.15, true);
-        p.nextJump = this.time + 5.5 + this.executionRandom() * 3;
         p.vaultDrop = {
           target: { ...drop.landing },
           landingY: this.map.terrain.groundHeight(drop.landing),
@@ -7066,23 +9056,6 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         p.action = "Vaulting down";
         this.radio(p, `Dropping out of ${drop.name} — flanking fast!`);
         return;
-      }
-    }
-    let momentumJumpSafe = false;
-    if (!p.bombEscape && !!next && p.path.length > 1 && distance(p, next) < .8 && p.speed > 2.65) {
-      const leg1X = next.x - p.x, leg1Z = next.z - p.z, leg1D = Math.hypot(leg1X, leg1Z);
-      const leg2X = p.path[1].x - next.x, leg2Z = p.path[1].z - next.z, leg2D = Math.hypot(leg2X, leg2Z);
-      const vMag = Math.hypot(p.vx, p.vz) || 1;
-      const landProbe: FpsPoint = { x: p.x + p.vx / vMag * 2.2, z: p.z + p.vz / vMag * 2.2, level: p.level };
-      const turnDot = leg1D > 1e-4 && leg2D > 1e-4 ? (leg1X * leg2X + leg1Z * leg2Z) / (leg1D * leg2D) : 0;
-      momentumJumpSafe = turnDot > .65 && !this.map.terrain.riverWater(landProbe) && this.map.movementSegmentClear(p, landProbe);
-    }
-    if (!p.jump && !p.smokeLineupId && !this.map.terrain.onStairs(p) && this.time >= p.nextJump && !keepAim && !p.target && !p.bomb && !p.reload && p.hp > 45 && p.path.length > 0 && p.speed > 2.65 && momentumJumpSafe && this.executionRandom() < .25) {
-      if (this.tryStartJump(p, 4.2, false)) {
-        p.jumpQueued = false;
-        p.jumpChain = 0;
-        p.nextJump = this.time + 8.5 + this.executionRandom() * 4.5;
-        if (p.speed > 3.1) p.action = "Momentum jump";
       }
     }
     if (!next) {
@@ -7137,7 +9110,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       if (check) {
         p.cleared.add(check.id);
         p.clearPoint = check.point;
-        p.clearUntil = this.time + .35 + (1 - this.skill(p, "positioning", p.skills.gameSense)) * .25 + Math.abs(angle(heading(p, check.point) - p.yaw)) / (3.4 + (p.profile ? .7 : p.skills.mechanics) * 3);
+        const clearTurnRate = (3.4 + (p.profile ? .7 : p.skills.mechanics) * 3) * mouseSensitivityFromFactor(p.mouseSensFactor ?? 1).turnScale;
+        p.clearUntil = this.time + .35 + (1 - this.skill(p, "positioning", p.skills.gameSense)) * .25 + Math.abs(angle(heading(p, check.point) - p.yaw)) / clearTurnRate;
         p.aimFocus = {
           point: { ...check.point },
           source: "clear",
@@ -7220,7 +9194,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     }
     if (!p.bomb && !urgent && !keepAim && !p.target && !this.inImmediateFight(p) && distance(p, next) < 9 && (this.duty(p) === "entry" || this.duty(p) === "trade") && this.grenades.some((g) => g.team === p.team && (g.kind === "smoke" || g.kind === "incendiary") && g.detonateAt > this.time && g.detonateAt - this.time <= 1.2 && distance(this.grenadeCalledSpot(g), p.goal ?? next) < 10)) {
       const orderCaller = this.actors.find((a) => a.team === p.team && a.hp > 0 && a.id === order.callerId);
-      if (this.tVal(p, "playDiscipline") * .6 + (orderCaller ? this.tVal(orderCaller, "entrySupportPriority") : .5) * .4 - this.tVal(p, "earlyAggression") * .25 > .42) {
+      if (this.tVal(p, "playDiscipline") * .5 + (orderCaller ? this.tVal(orderCaller, "entrySupportPriority") : .5) * .38 > .34 + this.tVal(p, "earlyAggression") * .36 + clamp((30 - this.remaining) / 24, 0, .4)) {
         if (distance(p, next) > 3.6) {
           const creepSpeed = LIVE_WALK_SPEED * .85;
           this.applyMotion(p, {
@@ -7243,7 +9217,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const flashGo = !!p.flashWindow && this.time >= p.flashWindow.opens && this.time < p.flashWindow.expires;
     if (flashGo) {
       p.crouch = false;
-      if (this.time - p.flashWindow!.opens < .18) this.radio(p, "Flash popped — swinging wide with you bro!");
+      if (p.flashWindow && this.time - p.flashWindow.opens < .18) this.radio(p, "Flash popped — swinging wide with you bro!");
     }
     const heardDefuseCharge = this.heardBombDefuseActive(p) && distance(p, this.bomb) <= 13.5;
     if (!keepAim && this.canSpamBombSmoke(p) && p.equipped === p.weapon && !p.reload && !p.jump) {
@@ -7260,16 +9234,35 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const smokeStopMargin = this.actors.some((a) => a !== p && a.team === p.team && a.hp > 0 && Math.abs(a.jumpY - p.jumpY) < .85 && (a.action === "Watching smoke edge" || a.action === "Timing smoke fade") && distance(p, a) < 1.8 && (a.x - p.x) * (next.x - p.x) + (a.z - p.z) * (next.z - p.z) > 0) ? 3.4 : 2;
     const smoke = p.knownSmokes.find((s) => s.expires > this.time + .4 && distance(p, s) < s.radius + smokeStopMargin && distance(p, s) > s.radius + .3 && liveSmokeOccludes(p, next, eye, nextEye, s, this.time));
     const readyAllyForBreach = this.actors.some((ally) => ally !== p && ally.team === p.team && ally.hp > 0 && !ally.bomb && distance(p, ally) < 6 && Math.abs(p.jumpY - ally.jumpY) < 1 && ally.equipped === ally.weapon && ally.weaponReady === 0 && ally.ammo > 0 && !ally.reload && ally.blinded < .2 && this.map.sightline(p, ally));
-    const supportedBreach = !!smoke && (p.attacking && order.mode === "execute" && order.executePhase === "breach" && liveOrderActive(order, this.time) && this.time - (order.phaseAt ?? -100) < 5.2 && p.hp >= 45 && (!p.bomb || p.equipped === p.weapon || p.equipped === "bomb") && p.weaponReady === 0 && (p.bomb || p.ammo > 0) && !p.reload && p.blinded < .2 && readyAllyForBreach || this.tVal(p, "smokePush") > .74 && p.hp >= 65 && p.decision === "pressure" && !p.bomb && p.ammo > 0 && !p.reload && p.blinded < .2);
-    if (livingEnemies > 0 && smoke && !urgent && !heardDefuseCharge && !flashGo && !supportedBreach && !keepAim) {
-      const expiringSoon = smoke.expires - this.time <= 1.35;
+    const freshBreachWindow = p.attacking && order.mode === "execute" && order.executePhase === "breach" && liveOrderActive(order, this.time) && this.time - (order.phaseAt ?? -100) < 3.8;
+    const smokeCat = LIVE_WEAPONS[p.weapon].category ?? "pistol";
+    const smokeDecision = smoke ? evaluateSmokeEdgeTradeoff({
+      expiringSoon: smoke.expires - this.time <= 1.35,
+      urgent,
+      heardDefuseCharge,
+      flashGo,
+      freshBreachWindow,
+      readyAllyForBreach,
+      hp: p.hp,
+      ammoReady: (!p.bomb || p.equipped === p.weapon || p.equipped === "bomb") && p.weaponReady === 0 && (p.bomb || p.ammo > 0) && !p.reload,
+      blinded: p.blinded,
+      isCarrier: p.bomb,
+      smokePushTendency: this.tVal(p, "smokePush"),
+      decision: p.decision,
+      closeRangeAdvantage: smokeCat === "shotgun" ? 1 : smokeCat === "smg" ? .72 : smokeCat === "pistol" ? .35 : .15,
+      waitAge: p.holdingSince !== undefined ? Math.max(0, this.time - p.holdingSince) : 0,
+      remaining: this.remaining
+    }) : undefined;
+    const supportedBreach = !!smokeDecision?.breachSupported;
+    if (livingEnemies > 0 && smoke && smokeDecision && smokeDecision.action !== "cross" && !keepAim) {
+      if (p.holdingSince === undefined) p.holdingSince = this.time;
       this.applyMotion(p, {
         x: 0,
         z: 0
       }, dt, "brake");
       this.preAim(p, true);
-      p.action = expiringSoon ? "Timing smoke fade" : "Watching smoke edge";
-      p.intent = expiringSoon ? "Smoke fading momentarily — aim ready for the pop" : "Smoke conceals the crossing - wait for support or expiry";
+      p.action = smokeDecision.action === "fade" ? "Timing smoke fade" : "Watching smoke edge";
+      p.intent = smokeDecision.action === "fade" ? "Smoke fading momentarily — aim ready for the pop" : "Smoke conceals the crossing - wait for support or expiry";
       return;
     }
     const quiet = this.shouldCreep(p, next, livingEnemies, hasNearbyIntel, openingRollout, urgent, flashGo, supportedBreach, isClutch, inUnderpass);
@@ -7299,9 +9292,9 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       p.action = "Breaching with trade support";
       p.intent = "Cross the called smoke together; keep the trade weapon ready";
     }
-    if (p.speed < .03) p.action = "Waiting for a clear lane";
+    if (p.speed < .03) p.action = p.trafficChoice ? "Resolving teammate traffic" : "Blocked on movement route";
   }
-  private objective(p:Actor,dt:number):boolean {
+  private objective(p:Actor,dt:number):boolean  {
     if (p.attacking && this.bomb.status === "dropped" && distance(p, this.bomb) < 1.2 && Math.abs(p.jumpY - this.map.terrain.groundHeight(this.bomb)) < .8 && this.map.sightline(p, this.bomb)) {
       p.bomb = true;
       this.bomb.status = "carried";
@@ -7317,19 +9310,19 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         p.intent = "Cancel the plant sound and hold for the reported peek";
         const reported = strongestLiveIntel(p.intel, p, this.time);
         if (reported?.source === "sight" && reported.age < 2.2 && distance(p, reported) < 18) {
-          p.aimFocus = {
-            point: {
-              x: reported.x,
-              z: reported.z
-            },
-            source: "contact",
-            until: p.fakePlantHoldUntil,
-            from: {
-              x: p.x,
-              z: p.z
-            }
-          };
-          this.turn(p, heading(p, reported));
+          const aimRep = this.resolveVisibleContactAim(p, reported);
+          if (aimRep) {
+            p.aimFocus = {
+              point: { ...aimRep },
+              source: "contact",
+              until: p.fakePlantHoldUntil,
+              from: {
+                x: p.x,
+                z: p.z
+              }
+            };
+            this.turn(p, heading(p, aimRep));
+          }
         }
         return true;
       }
@@ -7344,7 +9337,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         const supported = this.actors.some((a) => a !== p && a.team === p.team && a.hp > 0 && distance(p, a) < 12 && this.time - a.lastShot < 1);
         const concealed = p.knownSmokes.some((s) => s.expires > this.time + 1 && distance(p, s) < s.radius);
         const effectiveRem = Math.max(1, this.remaining - (this.tVal(p, "plantUrgency") - .5) * 8);
-        if (!shouldCommitLivePlant(p, threats, this.time, effectiveRem, p.channel, this.time - p.damageAt, supported, concealed)) {
+        const plantRisk = clamp(.5 + (this.tVal(p, "openPlant") - this.tVal(p, "safePlant")) * .5, 0, 1);
+        if (!shouldCommitLivePlant(p, threats, this.time, effectiveRem, p.channel, this.time - p.damageAt, supported, concealed, plantRisk)) {
           p.channel = 0;
           return false;
         }
@@ -7483,19 +9477,19 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         p.intent = "Half-defuse sound drawn a peek; clear the reported threat before recommitting";
         const report = strongestLiveIntel(p.intel, p, this.time);
         if (report) {
-          p.aimFocus = {
-            point: {
-              x: report.x,
-              z: report.z
-            },
-            source: "contact",
-            until: p.fakeDefuseHoldUntil,
-            from: {
-              x: p.x,
-              z: p.z
-            }
-          };
-          this.turn(p, heading(p, report));
+          const aimRep = this.resolveVisibleContactAim(p, report);
+          if (aimRep) {
+            p.aimFocus = {
+              point: { ...aimRep },
+              source: "contact",
+              until: p.fakeDefuseHoldUntil,
+              from: {
+                x: p.x,
+                z: p.z
+              }
+            };
+            this.turn(p, heading(p, aimRep));
+          }
         }
         this.emit("objective", `${p.name} cancels a half defuse to clear a reported threat`, p.team, p.id);
         return true;
@@ -7534,19 +9528,45 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     p.impact.plants++;
     recordProObjectivePlay(this.proTracker, p.id);
     this.emit("objective", `${p.name} planted at ${site}`, p.team, p.id);
+    for (const teamId of (["blue", "red"] as const)) {
+      const ord = this.informationOrders[teamId];
+      if (ord.opportunityId && !ord.opportunityId.startsWith("retake:") && !ord.opportunityId.startsWith("save:")) {
+        ord.opportunityId = undefined;
+        ord.mode = "hold";
+        ord.until = 0;
+        ord.responders = [];
+        ord.crossing = undefined;
+      }
+      this.nextOpportunityAt[teamId] = Math.min(this.nextOpportunityAt[teamId], this.time);
+    }
     const defenders = this.actors.filter((actor) => !actor.attacking && actor.hp > 0);
     for (let i = 0; i < this.actors.length; i++) {
       const actor = this.actors[i];
       actor.nextThink = Math.min(actor.nextThink, this.time + Math.floor(i / 2) * LIVE_FPS_STEP);
+      actor.flankTiming = undefined;
       if (actor.attacking) {
         actor.peek = undefined;
         this.movementLearner(actor.team)?.close(actor.id);
+        if (actor.smokeLineupId) this.clearSmokeLineup(actor);
         actor.goal = undefined;
         actor.path = [];
         actor.postAssignment = undefined;
         actor.probeGoal = undefined;
         actor.approachUntil = 0;
         actor.retreatUntil = 0;
+      } else if (actor.hp > 0) {
+        if (actor.territoryTask) {
+          actor.territoryTask = undefined;
+          this.territory[actor.team].assignments.delete(actor.id);
+        }
+        actor.retakeWaitUntil = undefined;
+        actor.probeGoal = undefined;
+        actor.retreatUntil = 0;
+        if (!this.duelCommitted(actor)) {
+          actor.peek = undefined;
+          actor.goal = undefined;
+          actor.path = [];
+        }
       }
     }
     for (const defender of defenders) defender.information = `Bomb planted at ${site} — retake now`;
@@ -7632,30 +9652,55 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     this.emit("objective", `${p.name} defused the device`, p.team, p.id);
   }
   private useUtility(p:Actor) {
-    if (this.time - p.acquired < p.reaction) return;
+    if (this.time - p.acquired < p.reaction || p.retreatUntil > this.time || p.channel > 0 || p.utilityPreparation) return;
     const actual = this.actors.find((a) => a.id === p.target && a.hp > 0), target = p.profile ? p.noticedEnemies.find((a) => a.id === p.target) : actual;
-    if (!target || !actual || distance(p, target) > 24 || !this.visible(p, actual, false)) return;
-    if (this.computeDuelCommitment(p, actual).score >= .55) return;
-    const nearby = this.actors.filter((a) => a.team === p.team && a !== p && a.hp > 0 && distance(p, a) < 10);
-    const burstPoint = {
-      x: p.x + (target.x - p.x) * .75,
-      z: p.z + (target.z - p.z) * .75
-    };
-    const friendlyExposure = this.actors.filter((a) => a.team === p.team && a !== p && a.hp > 0 && distance(a, burstPoint) < 13 && this.map.sightline(a, burstPoint) && Math.cos(angle(heading(a, burstPoint) - a.yaw)) > .25).length;
-    if (p.flash && nearby.length >= 1 && p.hp >= 48 && p.retreatUntil <= this.time && distance(p, target) >= 7 && target.blinded < .2 && friendlyExposure === 0 && target.hp > 35) this.throwUtility(p, "flash", {
-      x: target.x,
-      z: target.z,
-      level: target.level
-    }, undefined, undefined, nearby[0]);
-    else if (p.smoke && (p.hp < 60 || p.bomb || !p.attacking && this.bomb.status === "planted")) {
-      const d = distance(p, target) || 1, step = clamp(d * (p.hp < 55 ? .35 : .48), 4.2, 7.8);
+    if (!target || !actual || distance(p, target) > 28 || !this.visible(p, actual, false)) return;
+    const commit = this.computeDuelCommitment(p, actual);
+    const d = distance(p, target);
+    const allies = this.actors.filter((a) => a.team === p.team && a.hp > 0);
+    const dx = actual.x - p.x, dz = actual.z - p.z, len = Math.hypot(dx, dz) || 1;
+    const px = -dz / len, pz = dx / len;
+    const coverNearby = !!p.peek?.home && distance(p, p.peek.home) <= 4.2 && !this.map.sightline(p.peek.home, actual) || [2.2, -2.2].some((s) => {
+      const cand = {
+        x: p.x + px * s - dx / len * .6,
+        z: p.z + pz * s - dz / len * .6,
+        level: p.level
+      };
+      return this.map.walkable(cand) && this.map.movementSegmentClear(p, cand) && !this.map.sightline(cand, actual);
+    });
+    const supportTarget = allies.find((a) => a !== p && !a.bomb && a.hp >= 35 && a.ammo > 0 && a.reload === 0 && a.blinded < .2 && (this.map.sightline(a, actual) || a.decision === "pressure" && distance(a, actual) < 22 || !!a.tradeContext && this.time < a.tradeContext.until));
+    const decision = evaluateContactUtilityChoice({
+      hasFlash: p.flash > 0,
+      hasSmoke: p.smoke > 0,
+      exposedToTarget: this.map.sightline(actual, p),
+      coverNearby,
+      targetDistance: d,
+      weaponRangeFit: liveWeaponRangeFit(p.weapon, d),
+      hp: p.hp,
+      targetHp: target.hp,
+      targetBlinded: target.blinded >= .2,
+      carryingBomb: p.bomb,
+      postPlantRetake: !p.attacking && this.bomb.status === "planted",
+      allyCanCapitalize: !!supportTarget,
+      selfFlash: this.tVal(p, "selfFlash"),
+      popFlashPreference: this.tVal(p, "popFlashPreference"),
+      visionDenial: this.tVal(p, "visionDenial"),
+      utilityExecution: this.skill(p, "utilityExecution", p.skills.teamwork),
+      duelCommitment: commit.score
+    });
+
+    if (decision.choice === "flash") {
+      const burst = this.flashPopSpot(p, target, supportTarget ?? p);
+      if (burst && distance(p, burst) <= 29 && !this.flashAlliesExposed(p, allies, burst)) this.throwUtility(p, "flash", burst, undefined, undefined, supportTarget ?? false);
+    } else if (decision.choice === "smoke") {
+      const step = clamp(d * (p.hp < 55 ? .35 : .46), 4.2, 11.5);
       const rawSmoke = {
-        x: p.x + (target.x - p.x) / d * step,
-        z: p.z + (target.z - p.z) / d * step,
+        x: p.x + (target.x - p.x) / (d || 1) * step,
+        z: p.z + (target.z - p.z) / (d || 1) * step,
         level: p.level
       };
       const smokePoint = this.map.safePoint(rawSmoke);
-      if (distance(p, smokePoint) <= 9.5 && this.map.sightline(p, smokePoint)) this.throwUtility(p, "smoke", smokePoint, distance(p, smokePoint) < 8.5 ? "underhand" : "medium");
+      if (distance(p, smokePoint) <= 18 && this.map.sightline(p, smokePoint)) this.throwUtility(p, "smoke", smokePoint, distance(p, smokePoint) < 8.5 ? "underhand" : "medium");
     }
   }
   private hear(source:Actor,radius:number,signal?:'gunfire'|'footstep'|'melee'|'reload'|'utility',weaponHint?:LiveWeaponHint) {
@@ -7695,19 +9740,22 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       else this.observeIntel(actor, contact);
       actor.nextThink = Math.min(actor.nextThink, this.time + .15 + (1 - reading) * .3);
       if ((kind === "footstep" || kind === "gunfire" || kind === "utility" || kind === "reload") && !actor.target && this.time - actor.seenAt > .8) {
-        const toSource = heading(actor, point);
-        const holdingNow = actor.action === "Holding" || actor.action === "Crouch-holding" || actor.action === "Settling";
-        if (holdingNow && Math.cos(toSource - actor.yaw) < -.35 || range < 16 && Math.cos(toSource - actor.yaw) < .2 && (actor.aimFocus?.source !== "contact" || this.time >= actor.aimFocus.until - .3)) {
-          actor.aimFocus = {
-            point: { ...point },
-            source: "contact",
-            until: this.time + .85,
-            from: {
-              x: actor.x,
-              z: actor.z
-            }
-          };
-          if (holdingNow) actor.action = "Checking flank";
+        const aimSound = this.resolveVisibleContactAim(actor, point);
+        if (aimSound) {
+          const toSource = heading(actor, aimSound);
+          const holdingNow = actor.action === "Holding" || actor.action === "Crouch-holding" || actor.action === "Settling";
+          if (holdingNow && Math.cos(toSource - actor.yaw) < -.35 || range < 16 && Math.cos(toSource - actor.yaw) < .2 && (actor.aimFocus?.source !== "contact" || this.time >= actor.aimFocus.until - .3)) {
+            actor.aimFocus = {
+              point: { ...aimSound },
+              source: "contact",
+              until: this.time + .85,
+              from: {
+                x: actor.x,
+                z: actor.z
+              }
+            };
+            if (holdingNow) actor.action = "Checking flank";
+          }
         }
       }
     }
@@ -7731,9 +9779,10 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       if (p.scopeState === "scoped" && this.time - (p.scopedAt ?? -Infinity) < .06 + (1 - this.skill(p, "precision", p.skills.mechanics)) * .08) return;
     }
     const weapon = LIVE_WEAPONS[p.weapon], continuingGlockBurst = p.glockBurstRemaining > 0;
-    const tapCadence = weapon.category === "rifle" && distance(p, target) > 16 && this.tVal(p, "tapPreference") > .66 && p.burst >= 2 ? .055 : 0;
+    const automatic = weapon.category === "rifle" || weapon.category === "smg" || weapon.category === "heavy" || p.weapon === "cz75";
+    const duelTarget = !/^(prediction|known|blind|decoy):/.test(target.id);
     p.ammo--;
-    p.nextShot = this.time + weapon.interval + tapCadence;
+    p.nextShot = this.time + weapon.interval;
     p.lastShot = this.time;
     p.lastExposedAt = this.time;
     const shootArea = this.map.intelArea(p);
@@ -7741,12 +9790,12 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       if (this.informationOrders[p.team].mode === "execute" || this.bomb.status === "planted") recordTeamChaos(this.timing[p.team], shootArea, this.time);
       recordTeamChaos(this.timing[other(p.team)], shootArea, this.time);
     }
-    p.shotCommitUntil = this.time + Math.min(.32, weapon.interval + .1 + (tapCadence ? -.04 : 0));
+    p.shotCommitUntil = this.time + Math.min(.32, weapon.interval + .1);
     const equippedWeapon = Object.hasOwn(LIVE_WEAPONS, p.equipped) ? p.equipped : p.weapon;
     const fromY = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0);
     this.audioCues.push({
       kind: "gunshot",
-      weapon: Object.hasOwn(LIVE_WEAPONS, equippedWeapon) ? equippedWeapon as LiveWeapon : p.weapon,
+      weapon: (Object.hasOwn(LIVE_WEAPONS, equippedWeapon) ? equippedWeapon : p.weapon) as LiveWeapon,
       x: p.x,
       y: fromY,
       z: p.z
@@ -7775,22 +9824,9 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       p.glockBurstRemaining = 2;
       p.nextShot = this.time + .055;
     }
-    const isRifle = weapon.category === "rifle";
-    const commit = this.computeDuelCommitment(p, target);
-    const commitSustain = !liveBoltAction(p.weapon) && commit.score >= .65 && p.ammo >= 3;
-    const tendencyCadence = this.tVal(p, "sprayCommitment") >= this.tVal(p, "burstPreference") + .12 ? "sustain" : "burst";
-    const learnedCadence = isRifle ? (this.phase === "live" && !/^(prediction|known|blind|decoy):/.test(target.id) ? this.combatLearner(p.team)?.choose(p.id, target.id, p.team, fpsFireContext(d, p.speed, p.ammo, weapon.magazine), this.mechanicsRandom) : undefined) ?? (d > 30 ? "burst" : d < 15 || this.skill(p, "recoilControl", p.skills.recoilControl) > .5 ? tendencyCadence : "burst") : "sustain";
-    const fireCadence = isRifle ? d < 16 ? "sustain" : d > 30 ? "burst" : commitSustain && d < 24 ? "sustain" : learnedCadence : "sustain";
-    if (commitSustain) p.shotCommitUntil = Math.max(p.shotCommitUntil ?? 0, this.time + weapon.interval + .25 + commit.score * .25);
-    if (isRifle) {
-      const recoilControl = this.skill(p, "recoilControl", p.skills.recoilControl);
-      if (fireCadence === "burst" && p.burst >= (d > 28 ? 2 : 3)) {
-        p.nextShot += .19 + (1 - recoilControl) * .1;
-        p.burst = 0;
-      } else if (fireCadence === "sustain" && p.burst >= 5 + Math.round(recoilControl * 6)) {
-        p.nextShot += .32 + (1 - recoilControl) * .16;
-        p.burst = 0;
-      } else if (fireCadence === "sustain" && p.burst > 0) p.shotCommitUntil = Math.max(p.shotCommitUntil ?? 0, this.time + weapon.interval + .16);
+    if (!automatic && !liveBoltAction(p.weapon) && p.ammo >= 3) {
+      const commit = this.computeDuelCommitment(p, target);
+      if (commit.score >= .65) p.shotCommitUntil = Math.max(p.shotCommitUntil, this.time + weapon.interval + .25 + commit.score * .25);
     }
     if (p.weapon === "deagle" && d > 12) p.nextShot += .32;
     else if (weapon.category === "pistol" && p.weapon !== "cz75" && d > 18 && p.burst >= 2) {
@@ -7799,15 +9835,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     } else if (weapon.category === "pistol" && p.weapon !== "cz75" && d > 13 && p.burst >= 3) {
       p.nextShot += .1 + (1 - this.skill(p, "recoilControl", p.skills.recoilControl)) * .06;
       p.burst = 0;
-    } else if (weapon.category === "smg" && d > 17 && p.burst >= (d > 24 ? 3 : 5)) {
-      p.nextShot += .15 + (1 - this.skill(p, "recoilControl", p.skills.recoilControl)) * .08;
-      p.burst = 0;
     }
-    if (p.weapon === "cz75" && p.burst >= 4) {
-      p.nextShot += .18;
-      p.burst = 0;
-    }
-    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.55 + .05;
+    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
     const isSmg = weapon.category === "smg";
     const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
     const movement = crabWalk ? rawMove * .2 : rawMove;
@@ -7820,28 +9849,33 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
     const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
     const sprayIndex = p.sprayIndex ?? 0;
-    const sprayBloom = boltAction ? 1 : p.weapon === "negev" && sprayIndex >= 8 ? .55 : 1 + Math.min(8, Math.max(0, shotBurst - 1)) * (isSmg ? .032 : .055);
-    const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp((p.panicUntil! - this.time) / .85, 0, 1) : 0;
+    const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
     const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
-    const spread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * sprayBloom * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45) * liveSpamInaccuracy(p.weapon, sprayIndex);
+    const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
+    const spread = baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex);
     const input = (p.profile ? detailedInputError(p.profile, p.pressure, this.executionRandom, LIVE_WEAPONS[p.weapon].category === "sniper", this.skill(p, "consistency", .5)) * .75 : 0) + panicRatio * .022 * (this.executionRandom() + this.executionRandom() - 1);
-    const residual = liveRecoilResidual(p.weapon, sprayIndex, this.skill(p, "recoilControl", p.skills.recoilControl), this.skill(p, "consistency", p.skills.recoilControl), this.executionRandom);
-    const yaw = p.yaw + (this.executionRandom() + this.executionRandom() - 1) * spread + input + residual.yaw;
+    const recoilControl = this.skill(p, "recoilControl", p.skills.recoilControl);
+    const trueRecoil = liveSprayOffset(p.weapon, sprayIndex, p.crouch);
+    const yaw = p.yaw + (this.executionRandom() + this.executionRandom() - 1) * spread + input + trueRecoil.yaw;
     const desiredPitch = Math.atan2(liveActorHeadY(target) - fromY, d || 1);
-    const pitch = (p.pitch ?? desiredPitch) + (this.executionRandom() + this.executionRandom() - 1) * spread + residual.pitch;
+    const pitch = (p.pitch ?? desiredPitch) + (this.executionRandom() + this.executionRandom() - 1) * spread + trueRecoil.pitch;
+    const stepDelta = liveSprayDelta(p.weapon, sprayIndex + 1, p.crouch);
     p.sprayIndex = boltAction ? 0 : sprayIndex + 1;
-    const shotPunch = boltAction ? .035 : p.weapon === "deagle" ? .028 : weapon.category === "shotgun" ? .024 : p.weapon === "ak47" || p.weapon === "rifle" || p.weapon === "negev" ? .009 : weapon.category === "rifle" ? .005 : .0035;
-    p.recoil = residual.yaw;
-    p.recoilPitch = Math.max(0, residual.pitch) + shotPunch;
+    const vp = liveViewPunchScale(p.weapon);
+    const shotPunch = (boltAction ? .035 : p.weapon === "deagle" ? .028 : weapon.category === "shotgun" ? .024 : p.weapon === "ak47" || p.weapon === "rifle" || p.weapon === "negev" ? .011 : weapon.category === "rifle" ? .007 : .0045) * (p.crouch ? .85 : 1);
+    p.recoil = trueRecoil.yaw * vp + stepDelta.yaw * .65;
+    p.recoilPitch = Math.max(0, trueRecoil.pitch * vp) + stepDelta.pitch * .85 + shotPunch;
     if (p.profile) {
+      const refYaw = p.sprayAnchor?.yaw ?? heading(p, target);
+      const refPitch = p.sprayAnchor?.pitch ?? desiredPitch;
       p.motor.inputSamples++;
       p.motor.inputErrorSum += input;
       p.motor.inputErrorSquareSum += input * input;
       p.motor.recoilSamples++;
-      p.motor.recoilResidualSum += Math.abs(residual.yaw) + Math.abs(residual.pitch);
+      p.motor.recoilResidualSum += Math.abs(angle(p.yaw + trueRecoil.yaw - refYaw)) + Math.abs((p.pitch ?? desiredPitch) + trueRecoil.pitch - refPitch);
     }
     const { victim, victimHit, victimDamageScale, direction, to, toY } = this.traceShot(p, yaw, pitch, fromY, equippedWeapon);
-    if (this.proTracker && !/^(prediction|known|blind|decoy):/.test(target.id)) {
+    if (this.proTracker && duelTarget) {
       const precisionGun = weapon.category === "rifle" || weapon.category === "sniper" || weapon.category === "heavy" || p.weapon === "deagle";
       recordProShotSample(this.proTracker, p.id, precisionGun && d > 8, precisionReady, !!victimHit);
     }
@@ -7871,6 +9905,34 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       to,
       toY
     }, firstShot, unscopedSniper);
+    if (automatic && duelTarget && p.ammo > 0) {
+      const aim = p.manualAim?.targetId === target.id ? p.manualAim : undefined;
+      const range = distance(p, p.aimPoint ?? target);
+      const urgency = clamp(.5 * p.pressure + .35 * Math.exp(-Math.max(0, this.time - p.damageAt) / .55) + .15 * (this.identity.teams[p.team]?.plan.aggression ?? .5), 0, 1);
+      const cadence = evaluateLiveSprayCadence({
+        weapon: p.weapon,
+        index: p.sprayIndex,
+        consecutiveShots: shotBurst,
+        range,
+        baseSpread,
+        aimError: aim ? Math.hypot(aim.errYaw, aim.errPitch) : 0,
+        partialTarget: !!p.aimPartial,
+        crouch: p.crouch,
+        recoilControl,
+        ammo: p.ammo,
+        urgency,
+        preference: this.tVal(p, "sprayCommitment") - (this.tVal(p, "burstPreference") + this.tVal(p, "tapPreference")) / 2
+      });
+      if (((weapon.category === "rifle" && this.phase === "live" && target.hp > 0 ? this.combatLearner(p.team)?.choose(p.id, target.id, p.team, fpsFireContext(range, p.speed, p.ammo, weapon.magazine), this.mechanicsRandom, cadence.sustainAdvantage) : undefined) ?? (cadence.sustainAdvantage > 0 ? "sustain" : "burst")) === "sustain") p.shotCommitUntil = this.time + weapon.interval + .08 + urgency * .12;
+      else {
+        p.nextShot = this.time + cadence.resetSeconds;
+        p.shotCommitUntil = this.time;
+        p.sprayTransferUntil = undefined;
+        p.sprayAnchor = undefined;
+        p.sprayBias = undefined;
+        p.burst = 0;
+      }
+    }
   }
   /**
   * One bullet along a fired direction (bots and exhibition players alike): walls and penetration, the
@@ -7923,7 +9985,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       id: ++this.sequence,
       time: this.time,
       actorId: p.id,
-      weapon: Object.hasOwn(LIVE_WEAPONS, equippedWeapon) ? equippedWeapon as LiveWeapon : p.weapon,
+      weapon: (Object.hasOwn(LIVE_WEAPONS, equippedWeapon) ? equippedWeapon : p.weapon) as LiveWeapon,
       from: {
         x: origin.x,
         z: origin.z
@@ -8002,7 +10064,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const soundRadius = hint === "sniper" ? 34 : hint === "suppressed" ? 14.5 : p.weapon === "deagle" ? 28 : weapon.category === "pistol" ? 20 : p.weapon === "negev" ? 30 : hint === "shotgun" ? 22 : 24;
     this.hear(p, soundRadius, "gunfire", hint);
   }
-  private recordIncoming(player:Actor,source:FpsPoint,kind:LiveFireCue['kind'],strength:number):void {
+  private recordIncoming(player:Actor,source:FpsPoint,kind:LiveFireCue['kind'],strength:number):void  {
     if (kind === "near-miss" && this.fireCues.some((cue) => cue.playerId === player.id && this.time - cue.at < .12)) return;
     const bearing = Math.round(heading(player, source) / (Math.PI / 8)) * (Math.PI / 8);
     this.fireCues.push({
@@ -8015,7 +10077,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     });
     if (this.fireCues.length > 40) this.fireCues.splice(0, this.fireCues.length - 40);
   }
-  private reactToIncomingFire(actor:Actor,source:Actor,kind:LiveFireCue['kind'],strength:number,weaponId?:LiveEquippedWeapon):void {
+  private reactToIncomingFire(actor:Actor,source:Actor,kind:LiveFireCue['kind'],strength:number,weaponId?:LiveEquippedWeapon):void  {
     if (actor.hp <= 0 || actor.team === source.team || actor === source) return;
     actor.underFireCount = this.time - (actor.underFireAt ?? -100) < 1.4 ? Math.min(8, (actor.underFireCount ?? 0) + 1) : 1;
     actor.underFireAt = this.time;
@@ -8057,10 +10119,11 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const reactionSkill = this.skill(actor, "reactions", actor.skills.mechanics) * .5 + reading * .5;
     actor.nextThink = Math.min(actor.nextThink, this.time + .04 + (1 - reactionSkill) * .12);
     if (!actor.target) {
-      const toFire = heading(actor, point);
+      const aimFire = this.resolveVisibleContactAim(actor, point) ?? point;
+      const toFire = heading(actor, aimFire);
       if (Math.abs(angle(toFire - actor.yaw)) > .42 || actor.aimFocus?.source !== "contact" || this.time >= actor.aimFocus.until - .45) actor.aimFocus = {
-        point: { ...point },
-        eyeY: this.map.terrain.groundHeight(point) + 1.58,
+        point: { ...aimFire },
+        eyeY: this.map.terrain.groundHeight(aimFire) + 1.58,
         source: "contact",
         until: this.time + .95,
         from: {
@@ -8086,7 +10149,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
   }
   private damage(p:Actor,victim:Actor,rawDamage:number,isHeadshot:boolean,weaponId:LiveEquippedWeapon,firstShot?:boolean,sampleTarget?:string,friendlyDamageScale=1,flags?:{throughSmoke?:boolean;flashAssisted?:boolean;wallbang?:boolean;scopedSniper?:boolean;noScope?:boolean;collateral?:boolean},impact?:LiveFatalImpact) {
     const friendly = p.team === victim.team, scaledRawDamage = rawDamage * (friendly ? clamp(friendlyDamageScale, 0, 1) : 1);
-    const armorScale = Object.hasOwn(LIVE_WEAPONS, weaponId) ? LIVE_WEAPONS[weaponId as LiveWeapon].armorScale ?? .78 : .78;
+    const armorScale = Object.hasOwn(LIVE_WEAPONS, weaponId) ? LIVE_WEAPONS[weaponId as LiveWeapon].armorScale ?? .78 : weaponId === "incendiary" ? 1.0 : weaponId === "he" ? .62 : .78;
     const damage = scaledRawDamage * (victim.armor > 0 ? armorScale : 1), actualDamage = Math.min(victim.hp, damage);
     if (this.phase === "live" && !friendly && actualDamage > 0) {
       this.roundOrderObservation.firstContactSeconds ??= this.liveElapsed;
@@ -8126,6 +10189,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       });
       if (weaponId !== "knife") p.impact.hits++;
       p.impact.damage += actualDamage;
+      if (weaponId === "he" || weaponId === "incendiary") p.impact.utilityDamage += actualDamage;
       if (firstShot) p.impact.firstShotHits++;
       if (!p.engagementDamaged && weaponId !== "knife" && victim.id === sampleTarget) {
         p.engagementDamaged = true;
@@ -8150,7 +10214,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         slow: victim.tagSlow,
         at: victim.tagAt,
         until: victim.tagUntil
-      } : undefined, weaponId as LiveWeapon, victimArmorBefore, actualDamage, this.time);
+      } : undefined, (Object.hasOwn(LIVE_WEAPONS, weaponId) ? weaponId as LiveWeapon : p.weapon), victimArmorBefore, actualDamage, this.time);
       victim.tagSlow = tag.slow;
       victim.tagAt = tag.at;
       victim.tagUntil = tag.until;
@@ -8220,20 +10284,37 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
             lit: true
           }
         });
+        if (!this.diagnostics.staticRoles && actualDamage >= 18) {
+          const attackerMate = this.actors
+            .filter((a) => a.team === p.team && a !== p && a.hp >= 30 && !a.bomb && a.channel === 0 && a.ammo > 0 && a.reload === 0 && !this.duelCommitted(a) && distance(a, p) < 16)
+            .sort((a, b) => distance(a, p) - distance(b, p))[0];
+          if (attackerMate) attackerMate.nextThink = Math.min(attackerMate.nextThink, this.time + delay);
+        }
       }
       if (identified && !this.diagnostics.staticRoles && actualDamage >= 18) {
         const commSkill = this.skill(victim, "communication", victim.skills.teamwork), teamComm = this.identity.teams[victim.team].chemistry.communication;
         const callDelay = Math.max(.1, .12 + (1 - commSkill) * .22 + (1 - teamComm) * .12);
-        const siteHome = !victim.attacking ? this.defenseHome(victim) : undefined;
-        const partner = this.actors.filter((a) => a.team === victim.team && a.hp >= 28 && a !== victim && !a.bomb && a.channel === 0 && a.ammo > 0 && a.reload === 0 && !this.duelCommitted(a) && (victim.attacking ? a.tradeFor === victim.id && distance(a, victim) < 16 || distance(a, victim) < 12 : !a.attacking && this.defenseHome(a) === siteHome && distance(a, victim) < 21)).sort((a, b) => (a.tradeFor === victim.id ? -20 : 0) + distance(a, victim) - ((b.tradeFor === victim.id ? -20 : 0) + distance(b, victim)))[0];
+        const rankedPartners = this.actors.filter((a) => a.team === victim.team && a.hp >= 28 && a !== victim && !a.bomb && a.channel === 0 && a.ammo > 0 && a.reload === 0 && !this.duelCommitted(a)).map((a) => ({
+          a,
+          ev: this.scoreTradeCandidate(a, victim, p, false)
+        })).filter((c) => c.ev.shouldRespond).sort((a, b) => b.ev.score - a.ev.score);
+        const scoredPartner = rankedPartners[0];
+        const partner = scoredPartner?.a;
+        for (const extra of rankedPartners.slice(1, 2)) {
+          extra.a.watchPoint = { x: p.x, z: p.z, level: p.level };
+          extra.a.nextThink = Math.min(extra.a.nextThink, this.time + callDelay + .06);
+        }
         if (partner && !partner.tradeSwing) {
           partner.watchPoint = {
             x: p.x,
             z: p.z,
             level: p.level
           };
+          if (this.map.sightline(partner, p)) {
+            partner.aimFocus = { point: { x: p.x, z: p.z, level: p.level }, source: "contact", until: this.time + 1.4, from: { x: partner.x, z: partner.z } };
+          }
           partner.nextThink = Math.min(partner.nextThink, this.time + callDelay);
-          if (victim.hp < 55 || distance(partner, victim) < 10) {
+          if (victim.hp < (victim.attacking ? 82 : 64) || scoredPartner.ev.score > scoredPartner.ev.holdScore + (victim.attacking ? .10 : .16)) {
             const at = this.time + callDelay;
             partner.tradeContext = {
               point: {
@@ -8272,6 +10353,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       this.movementLearner(victim.team)?.close(victim.id);
       if (!friendly) {
         p.kills++;
+        this.roundKills.set(p.id, (this.roundKills.get(p.id) ?? 0) + 1);
         p.cash = Math.min(1e4, p.cash + (Object.hasOwn(LIVE_WEAPONS, weaponId) ? LIVE_WEAPONS[weaponId as LiveWeapon].killReward ?? 250 : 300));
         if (this.phase === "live") {
           this.combatLearner(p.team)?.recordKill(p.id, victim.id);
@@ -8290,8 +10372,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         });
         if (victim.recentDeathSpots.length > 8) victim.recentDeathSpots.shift();
       }
-      const fatal: LiveFatalImpact = impact ?? {
-        region: isHeadshot ? "head" as const : "torso" as const,
+      const fatal = impact ?? {
+        region: isHeadshot ? "head" : "torso",
         point: {
           x: victim.x,
           y: victim.jumpY + (isHeadshot ? 1.54 : 1) * (victim.crouch ? .76 : 1),
@@ -8327,12 +10409,18 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       this.settleDeadVaulter(victim);
       if (!friendly) for (const helper of this.actors.filter((a) => a.team === p.team && a !== p)) {
         const contribution = victim.damageLedger?.get(helper.id);
-        if (contribution && contribution.damage >= 35 && this.time - contribution.at < 12 || victim.blinded > .2 && victim.flashedBy === helper.id) helper.assists = (helper.assists ?? 0) + 1;
+        if (contribution && contribution.damage >= 35 && this.time - contribution.at < 12 || victim.blinded > .2 && victim.flashedBy === helper.id) {
+          helper.assists = (helper.assists ?? 0) + 1;
+          this.roundAssists.add(helper.id);
+        }
       }
       if (!friendly) for (const ally of this.actors.filter((a) => a.team === victim.team && a.profile)) ally.mentalState.setback = Math.min(1, ally.mentalState.setback + (ally === victim ? .3 : .08));
       if (!friendly && !this.eliminations.length) {
         p.impact.openingKills++;
         this.firstBloodArea = liveIntelArea(victim, this.map.intelArea);
+      }
+      if (!friendly) {
+        for (const e of this.eliminations) if (e.killer === victim.id && this.time - e.at <= 3 && this.actors.some((a) => a.id === e.victim && a.team === p.team)) this.roundTradedVictims.add(e.victim);
       }
       const trades = friendly ? [] : this.eliminations.filter((e) => e.killer === victim.id && !e.traded && this.time - e.at <= 1.5 && this.actors.some((a) => a.id === e.victim && a.team === p.team));
       if (trades.length) {
@@ -8341,13 +10429,28 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         if (this.playbookExecution && p.attacking) noteAttackMilestone(this.playbookExecution, "traded_entry", this.liveElapsed);
         for (const trade of trades) {
           trade.traded = true;
-          const tv = this.actors.find((a) => a.id === trade.victim); if (tv) tv.impact.tradedDeaths++;
+          const tv = this.actors.find((a) => a.id === trade.victim);
+          if (tv) tv.impact.tradedDeaths++;
         }
+      }
+      for (const sideTeam of (["blue", "red"] as const)) {
+        if (this.roundClutchCandidate[sideTeam]) continue;
+        const aliveSide = this.actors.filter((a) => a.team === sideTeam && a.hp > 0);
+        const aliveEnemy = this.actors.filter((a) => a.team !== sideTeam && a.hp > 0);
+        if (aliveSide.length === 1 && aliveEnemy.length >= 1) this.roundClutchCandidate[sideTeam] = {
+          actorId: aliveSide[0].id,
+          opponents: aliveEnemy.length
+        };
       }
       const flashHelper = friendly ? undefined : this.actors.find((a) => a.id === victim.flashedBy && a.id !== p.id && a.team === p.team);
       if (victim.blinded > .2 && flashHelper) flashHelper.impact.flashAssists++;
       victim.impact.unusedUtilityOnDeath += victim.flash + victim.smoke + victim.incendiary + victim.he;
-      for (const kind of (["flash", "smoke", "incendiary", "he"] as const)) while (victim[kind] > 0) {
+      for (const kind of [
+        "flash",
+        "smoke",
+        "incendiary",
+        "he"
+      ] as const) while (victim[kind] > 0) {
         const offset = victim[kind] * .18;
         this.droppedUtility.push({
           id: ++this.sequence,
@@ -8428,7 +10531,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
               key: `enemy:${p.id}`,
               enemyId: p.id,
               observerId: victim.id,
-              source: "sight" as const,
+              source: "sight",
               x: lawfulPos.x,
               z: lawfulPos.z,
               level: lawfulPos.level,
@@ -8438,7 +10541,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
             }
           });
           recordInfluenceDanger(this.influenceGrid(victim.team), lawfulPos, .95, this.time, 2);
-          const lethalContact: LiveIntelContact = {
+          const lethalContact = {
             key: `enemy:${p.id}`,
             enemyId: p.id,
             observerId: victim.id,
@@ -8465,18 +10568,25 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
           }
         }
       }
-      const victimHome = !victim.attacking ? this.defenseHome(victim) : undefined;
-      const tradeRank = (a: Actor) => this.diagnostics.staticRoles ? (this.duty(a) === "trade" ? -100 : 0) + distance(a, victim) : (a.tradeFor === victim.id ? -30 : !victim.attacking && this.defenseHome(a) === victimHome ? -8 : 0) + distance(a, victim) - (this.duty(a) === "trade" ? 2 : 0);
-      const tradeCandidates = friendly ? [] : this.actors.filter((a) => {
-        if (a.team !== victim.team || a.hp <= 0 || a === victim) return false;
-        const sameCtSite = !victim.attacking && !a.attacking && this.defenseHome(a) === victimHome;
-        if (!victim.attacking && !sameCtSite && this.duty(a) === "anchor" && this.bomb.status !== "planted") return false;
-        const maxDist = a.tradeFor === victim.id ? 24 : sameCtSite ? 22 : 18;
-        return distance(a, victim) < maxDist && (!this.duelCommitted(a) || a.target === p.id);
-      }).sort((a, b) => tradeRank(a) - tradeRank(b) || a.slot - b.slot);
-      const tradeAlly = tradeCandidates[0];
+      const tradeRefPoint = calledPos ?? p;
+      const scoredTradeCandidates = friendly ? [] : this.actors.filter((a) => a.team === victim.team && a.hp > 0 && a !== victim && (!this.duelCommitted(a) || a.target === p.id)).map((a) => {
+        if (this.diagnostics.staticRoles) return {
+          a,
+          ok: distance(a, victim) < 20,
+          score: (this.duty(a) === "trade" ? 100 : 0) - distance(a, victim)
+        };
+        const ev = this.scoreTradeCandidate(a, victim, tradeRefPoint, true);
+        return {
+          a,
+          ok: ev.shouldRespond || a.target === p.id,
+          score: ev.score - ev.holdScore
+        };
+      }).filter((c) => c.ok).sort((a, b) => b.score - a.score || a.a.slot - b.a.slot);
+      const tradeAlly = scoredTradeCandidates.map((c) => c.a)[0];
       if (tradeAlly && (!this.duelCommitted(tradeAlly) || tradeAlly.target === p.id)) {
         if (tradeAlly.utilityPreparation && !this.diagnostics.staticRoles) this.cancelUtilityPreparation(tradeAlly);
+        if (!this.diagnostics.staticRoles && tradeAlly.equipped !== tradeAlly.weapon && tradeAlly.reload === 0) this.equip(tradeAlly, tradeAlly.weapon);
+        if (!this.diagnostics.staticRoles && tradeAlly.peek?.back) tradeAlly.peek = undefined;
         if (!this.diagnostics.staticRoles && tradeAlly.hp >= 22 && tradeAlly.ammo > 0 && tradeAlly.reload === 0) tradeAlly.retreatUntil = 0;
         const visual = this.visible(tradeAlly, p);
         const sample = liveIntelBeliefs(tradeAlly.intel, this.time).find((contact) => contact.enemyId === p.id && contact.age < 1.5 && contact.certainty > .5);
@@ -8528,18 +10638,23 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
           };
           this.radio(tradeAlly, `Lost ${victim.name} — holding your angle, reset with me!`, true);
         }
-        tradeAlly.nextThink = Math.min(tradeAlly.nextThink, this.time + (calledPos ? calledDelay : .06));
+        const localSightOrClose = (distance(tradeAlly, victim) < 22 && this.map.sightline(tradeAlly, victim)) || distance(tradeAlly, victim) < 10;
+        const effTradeDelay = localSightOrClose ? Math.min(calledDelay, .10 + (1 - this.skill(tradeAlly, "trading", tradeAlly.skills.teamwork)) * .12) : calledDelay;
+        tradeAlly.nextThink = Math.min(tradeAlly.nextThink, this.time + (calledPos ? effTradeDelay : .06));
+        const audioNear = !visual && !sample && !calledPos && distance(tradeAlly, victim) < 18
+          ? liveIntelBeliefs(tradeAlly.intel, this.time).find((b) => b.age < 1.2 && (b.source === "gunfire" || b.source === "sight") && distance(b, victim) < 20)
+          : undefined;
         const swingPoint = !visual ? sample ? {
           x: sample.x,
           z: sample.z,
           level: sample.level
-        } : calledPos : undefined;
+        } : calledPos ?? (audioNear ? { x: audioNear.x, z: audioNear.z, level: audioNear.level } : distance(tradeAlly, victim) < 15 ? { x: victim.x, z: victim.z, level: victim.level } : undefined) : undefined;
         if (swingPoint && !this.diagnostics.staticRoles && tradeAlly.hp >= 20 && tradeAlly.ammo > 0 && !tradeAlly.bomb && tradeAlly.channel === 0) {
-          const at = this.time + (sample ? .06 : calledDelay);
+          const at = this.time + (sample ? .06 : effTradeDelay);
           tradeAlly.tradeSwing = {
             point: { ...swingPoint },
             at,
-            until: at + 2.6,
+            until: at + 3.0,
             victim: victim.id,
             via: {
               x: victim.x,
@@ -8549,22 +10664,34 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
           };
           tradeAlly.tradeContext = {
             point: { ...swingPoint },
-            until: at + 2.8,
+            until: at + 3.2,
             victim: victim.id
           };
           tradeAlly.nextPeek = Math.min(tradeAlly.nextPeek, at);
           tradeAlly.nextThink = Math.min(tradeAlly.nextThink, at + LIVE_FPS_STEP);
         }
-        const second = !this.diagnostics.staticRoles ? tradeCandidates.find((a) => a !== tradeAlly && distance(a, victim) < (!victim.attacking && this.defenseHome(a) === victimHome ? 20 : 16) && !this.duelCommitted(a) && a.ammo > 0 && !a.bomb && a.hp >= 20 && a.channel === 0 && !a.utilityPreparation) : undefined;
+        const second = !this.diagnostics.staticRoles ? scoredTradeCandidates.find((c) => c.a !== tradeAlly && c.score > .04 && !this.duelCommitted(c.a) && c.a.ammo > 0 && !c.a.bomb && c.a.hp >= 20 && c.a.channel === 0 && !c.a.utilityPreparation)?.a : undefined;
         const secondPoint = calledPos ?? (sample ? {
           x: sample.x,
           z: sample.z,
           level: sample.level
         } : undefined);
         if (second && secondPoint) {
-          const at = this.time + calledDelay + .25;
+          const at = this.time + Math.min(calledDelay, effTradeDelay) + .08;
+          if (second.equipped !== second.weapon && second.reload === 0) this.equip(second, second.weapon);
+          if (second.peek?.back) second.peek = undefined;
           if (second.hp >= 22 && second.reload === 0) second.retreatUntil = 0;
-          if (!this.map.sightline(second, secondPoint)) {
+          if (this.visible(second, p)) {
+            const tradeDelay2 = .08 + (1 - this.skill(second, "reactions", second.skills.mechanics)) * .18 + (1 - this.skill(second, "trading", second.skills.teamwork)) * .10;
+            second.target = p.id;
+            second.acquired = this.time - second.reaction + tradeDelay2;
+            second.aimPoint = { x: p.x, z: p.z };
+            second.contact = { x: p.x, z: p.z };
+            second.contactAt = this.time;
+            second.seenAt = this.time;
+            second.targetCommitUntil = this.time + .60;
+            second.action = "Trading";
+          } else if (!this.map.sightline(second, secondPoint)) {
             second.tradeSwing = {
               point: { ...secondPoint },
               at,
@@ -8656,6 +10783,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         level: victim.level
       });
       if (victim.bomb) {
+        const aliveTeammates = this.actors.filter((a) => a.team === victim.team && a.hp > 0 && a.id !== victim.id);
+        if (aliveTeammates.length > 0 && Math.min(...aliveTeammates.map((a) => distance(a, victim))) > 14) recordProSideGoalOutcome(this.proTracker, victim.id, "isolated_carrier_death");
         victim.bomb = false;
         this.bomb = {
           ...this.bomb,
@@ -8705,40 +10834,102 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         movement?.options.onRound?.(movementRound);
       } catch {}
     }
-    const plantedBomb = ["planted", "exploded", "defused"].includes(this.bomb.status);
+    const plantedBomb = [
+      "planted",
+      "exploded",
+      "defused"
+    ].includes(this.bomb.status);
     const defTeam = other(this.attackTeam);
     const pbState = this.playbookExecution ?? createPlaybookExecutionState(this.round, this.attackPlay, this.defensePlay, this.site, this.fakeSite);
     const atkAliveEnd = this.actors.filter((a) => a.attacking && a.hp > 0).length;
     const defAliveEnd = this.actors.filter((a) => !a.attacking && a.hp > 0).length;
-    const playbookEvaluations: Record<FpsTeamId, LivePlaybookExecutionEvaluation> = {
+    const playbookEvaluations = {
       [this.attackTeam]: evaluatePlaybookExecution(pbState, "attack", team === this.attackTeam, {
-        planted: plantedBomb, bombSite: this.bomb.site ?? this.site, roundSeconds: this.liveElapsed, aliveAtEnd: atkAliveEnd,
+        planted: plantedBomb,
+        bombSite: this.bomb.site ?? this.site,
+        roundSeconds: this.liveElapsed,
+        aliveAtEnd: atkAliveEnd
       }),
       [defTeam]: evaluatePlaybookExecution(pbState, "defense", team === defTeam, {
-        planted: plantedBomb, bombSite: this.bomb.site ?? this.site, roundSeconds: this.liveElapsed, aliveAtEnd: defAliveEnd, defused: this.bomb.status === "defused",
-      }),
-    } as Record<FpsTeamId, LivePlaybookExecutionEvaluation>;
-    this.lastPlaybookEvaluations = playbookEvaluations;
+        planted: plantedBomb,
+        bombSite: this.bomb.site ?? this.site,
+        roundSeconds: this.liveElapsed,
+        aliveAtEnd: defAliveEnd,
+        defused: this.bomb.status === "defused"
+      })
+    };
+    const typedPlaybookEvaluations = playbookEvaluations as Record<FpsTeamId, LivePlaybookExecutionEvaluation>;
+    this.lastPlaybookEvaluations = typedPlaybookEvaluations;
     for (const sTeam of (["blue", "red"] as const)) {
       const ev = playbookEvaluations[sTeam];
       const prevBonus = this.playExecutionBonuses[sTeam][ev.playId] ?? 0;
-      this.playExecutionBonuses[sTeam][ev.playId] = Math.max(-0.25, Math.min(0.45, prevBonus * 0.65 + ev.bonus));
+      this.playExecutionBonuses[sTeam][ev.playId] = Math.max(-.25, Math.min(.45, prevBonus * .65 + ev.bonus));
       observeLiveOpportunity(this.opportunityMemory[sTeam], {
-        action: `playbook:${ev.family}`, context: sTeam === this.attackTeam ? "t:round" : "ct:round",
-        progress: ev.fidelity, information: ev.fidelity * 0.7, support: ev.fidelity * 0.8,
-        casualties: 0, elapsedSeconds: Math.max(10, this.liveElapsed), expectedSeconds: 45,
+        action: `playbook:${ev.family}`,
+        context: sTeam === this.attackTeam ? "t:round" : "ct:round",
+        progress: ev.fidelity,
+        information: ev.fidelity * .7,
+        support: ev.fidelity * .8,
+        casualties: 0,
+        elapsedSeconds: Math.max(10, this.liveElapsed),
+        expectedSeconds: 45
       });
     }
-    const proReviews = this.proTracker
-      ? evaluateProRound(this.proTracker, team, { blue: playbookEvaluations.blue.fidelity, red: playbookEvaluations.red.fidelity })
-      : [];
+    if (plantedBomb && this.proTracker) for (const a of this.actors) {
+      if (a.hp <= 0) continue;
+      if (a.attacking && team === this.attackTeam && this.bomb.status === "exploded") recordProSideGoalOutcome(this.proTracker, a.id, "postplant_conversion");
+      else if (!a.attacking && team === defTeam && this.bomb.status === "defused") recordProSideGoalOutcome(this.proTracker, a.id, "coordinated_retake");
+      else if (!a.attacking && team === this.attackTeam && (LIVE_WEAPONS[a.weapon].category === "rifle" || LIVE_WEAPONS[a.weapon].category === "sniper")) recordProSideGoalOutcome(this.proTracker, a.id, "disciplined_save");
+    }
+    const cs2ContextByPlayer: Record<string, { cs2: ReturnType<typeof computeCs2PlayerRating>; roundKast: boolean; roundKills: number; roundClutchWon: boolean }> = {};
+    const clutchWinner = this.roundClutchCandidate[team];
+    for (const p of this.actors) {
+      p.impact.roundsCompleted++;
+      const survived = p.hp > 0;
+      if (survived) p.impact.roundsSurvived++;
+      const rKills = this.roundKills.get(p.id) ?? 0;
+      const roundKast = survived || rKills > 0 || this.roundAssists.has(p.id) || this.roundTradedVictims.has(p.id);
+      if (roundKast) p.impact.kastRounds++;
+      if (rKills >= 2) p.impact.multiKillRounds++;
+      const roundClutchWon = !!clutchWinner && clutchWinner.actorId === p.id && p.team === team;
+      if (roundClutchWon) p.impact.clutchesWon++;
+      if (survived && p.team !== team) p.impact.savedLostRounds++;
+      const cs2 = computeCs2PlayerRating({
+        rounds: p.impact.roundsCompleted,
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists ?? 0,
+        damage: p.impact.damage,
+        kastRounds: p.impact.kastRounds,
+        openingKills: p.impact.openingKills,
+        tradeKills: p.impact.tradeKills,
+        tradedDeaths: p.impact.tradedDeaths,
+        multiKillRounds: p.impact.multiKillRounds,
+        clutchesWon: p.impact.clutchesWon,
+        flashAssists: p.impact.flashAssists,
+        utilityDamage: p.impact.utilityDamage,
+        plants: p.impact.plants,
+        defuses: p.impact.defuses,
+        savedLostRounds: p.impact.savedLostRounds
+      });
+      cs2ContextByPlayer[p.id] = {
+        cs2,
+        roundKast,
+        roundKills: rKills,
+        roundClutchWon
+      };
+    }
+    const proReviews = this.proTracker ? evaluateProRound(this.proTracker, team, {
+      blue: playbookEvaluations.blue.fidelity,
+      red: playbookEvaluations.red.fidelity
+    }, cs2ContextByPlayer) : [];
     this.latestProReviews = proReviews;
     if (proReviews.length) {
       this.matchProHistory.push(...proReviews);
       if (this.matchProHistory.length > 300) this.matchProHistory.splice(0, this.matchProHistory.length - 300);
       for (const rev of proReviews) {
         const actor = this.actors.find((a) => a.id === rev.playerId);
-        if (actor?.profile && rev.rewardDelta > 0) actor.mentalState.setback = Math.max(0, actor.mentalState.setback - rev.rewardDelta * 0.12);
+        if (actor?.profile && rev.rewardDelta > 0) actor.mentalState.setback = Math.max(0, actor.mentalState.setback - rev.rewardDelta * .12);
       }
     }
     this.onRoundComplete?.({
@@ -8755,8 +10946,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       attackPlayId: this.attackPlay.id,
       defensePlayId: this.defensePlay.id,
       orders: { ...this.roundOrderObservation },
-      playbookExecution: structuredClone(playbookEvaluations),
-      ...(proReviews.length ? { proReviews } : {}),
+      playbookExecution: structuredClone(typedPlaybookEvaluations),
+      ...proReviews.length ? { proReviews } : {}
     });
     this.grenades = [];
     this.roundHistory.push({
@@ -8785,7 +10976,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       recordFpsObservedOpponentRound(this.opponentHabits[observerTeam], this.round, flags);
       const entry = this.playbooks[observerTeam];
       if (entry) {
-        const side = observerTeam === this.attackTeam ? "attack" as const : "defense" as const;
+        const side: "attack" | "defense" = observerTeam === this.attackTeam ? "attack" : "defense";
         const update: FpsPlaybookRound = {
           id: `${this.learningEpisode || "local"}:${this.round}:${observerTeam}:play`,
           side,
@@ -8832,11 +11023,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         } catch {}
       }
     }
-    for (const p of this.actors) {
-      p.impact.roundsCompleted++;
-      if (p.hp > 0) p.impact.roundsSurvived++;
-      if (p.profile && p.team !== team) p.mentalState.setback = Math.min(1, p.mentalState.setback + .12);
-    }
+    for (const p of this.actors) if (p.profile && p.team !== team) p.mentalState.setback = Math.min(1, p.mentalState.setback + .12);
     for (const p of this.actors) {
       p.path = [];
       p.goal = undefined;
@@ -8885,8 +11072,12 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     for (const sTeam of (["blue", "red"] as const)) {
       const teamActors = this.actors.filter((a) => a.team === sTeam).map((a) => this.toCommsActor(a));
       const postMsgs = buildPostRoundComms({
-        state: this.commsState, team: sTeam, won: team === sTeam, allies: teamActors,
-        execution: playbookEvaluations[sTeam], reviews: proReviews,
+        state: this.commsState,
+        team: sTeam,
+        won: team === sTeam,
+        allies: teamActors,
+        execution: playbookEvaluations[sTeam],
+        reviews: proReviews
       });
       if (postMsgs.length) this.emitComms(postMsgs, true);
     }
@@ -8901,9 +11092,10 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       this.remaining = 7;
     }
   }
-  private human?: { id:string; command:LiveHumanCommand; jumpSeq:number; reloadSeq:number; slotSeq:number; fireHeld:boolean; altHeld:boolean; useHeld:boolean; viewSeq:number; viewYaw:number; viewPitch:number; round:number; punch:number; rescope:boolean };
+  private human?: { id: string; command: LiveHumanCommand; jumpSeq: number; reloadSeq: number; slotSeq: number; fireHeld: boolean; altHeld: boolean; useHeld: boolean; viewSeq: number; viewYaw: number; viewPitch: number; round: number; punch: number; punchYaw: number; rescope: boolean };
   /** Hand a player to a person. Another player already being played goes back to its bot first. */
-  takeHumanControl(actorId:string):boolean {
+  takeHumanControl(actorId:string):boolean  {
+    this.completeStep();
     const p = this.actors.find((a) => a.id === actorId);
     if (!p || this.phase === "finished") return false;
     if (this.human?.id === actorId) return true;
@@ -8941,6 +11133,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       viewPitch: p.pitch ?? 0,
       round: this.round,
       punch: 0,
+      punchYaw: 0,
       rescope: false
     };
     p.intent = "Played by a person";
@@ -8948,8 +11141,9 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     return true;
   }
   /** The bot takes the player back where the person left it, with a fresh plan. */
-  releaseHumanControl():void {
-    const control = this.human;
+  releaseHumanControl():void  {
+    this.completeStep();
+    const control = this.human!;
     if (!control) return;
     this.human = undefined;
     const p = this.actors.find((a) => a.id === control.id);
@@ -8976,7 +11170,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     p.action = "Bot taking over";
   }
   /** The latest held keys and look from the browser; applied on the next fixed step. */
-  setHumanCommand(command:LiveHumanCommand):void {
+  setHumanCommand(command:LiveHumanCommand):void  {
     if (this.human) this.human.command = { ...command };
   }
   /** Who is being played, and the view the browser must adopt when `viewSeq` changes (control start, new round). */
@@ -8989,7 +11183,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       pitch: h.viewPitch
     } : undefined;
   }
-  private humanActor():Actor|undefined {
+  private humanActor():Actor|undefined  {
     return this.human ? this.actors.find((a) => a.id === this.human!.id) : undefined;
   }
   /**
@@ -9006,7 +11200,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     }
     const c = control.command, synced = c.viewSeq === control.viewSeq;
     const yaw = synced ? c.yaw : control.viewYaw, pitch = synced ? c.pitch : control.viewPitch;
-    const kick = p.equipped === p.weapon ? liveHumanSprayKick(p.weapon, p.sprayIndex ?? 0) : {
+    const kick = p.equipped === p.weapon ? liveHumanSprayKick(p.weapon, p.sprayIndex ?? 0, p.crouch) : {
       yaw: 0,
       pitch: 0
     };
@@ -9014,9 +11208,11 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     if (nextYaw !== p.yaw || nextPitch !== p.pitch) this.visTickCache.clear();
     p.yaw = nextYaw;
     p.pitch = nextPitch;
-    p.recoil = kick.yaw;
+    p.recoil = kick.yaw + control.punchYaw;
     p.recoilPitch = kick.pitch + control.punch;
-    control.punch *= Math.exp(-11 * LIVE_FPS_STEP);
+    const kickDecay = Math.exp(-14 * LIVE_FPS_STEP);
+    control.punch *= kickDecay;
+    control.punchYaw *= kickDecay;
   }
   /** One fixed step of a person playing: look, one-shot actions, the objective, movement and the trigger. */
   private stepControlled(p:Actor,dt:number,post=false) {
@@ -9083,9 +11279,14 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       if (p.bomb) this.equip(p, "bomb");
       return;
     }
-    const kinds = (["flash", "smoke", "incendiary", "he"] as const).filter((kind) => p[kind] > 0);
+    const kinds: LiveGrenadeKind[] = ([
+      "flash",
+      "smoke",
+      "incendiary",
+      "he"
+    ] as const).filter((kind) => p[kind] > 0);
     if (!kinds.length) return;
-    const at = kinds.indexOf(p.equipped as typeof kinds[number]);
+    const at = kinds.indexOf(p.equipped as LiveGrenadeKind);
     this.equip(p, kinds[(at + 1) % kinds.length]);
   }
   private humanReload(p:Actor) {
@@ -9205,7 +11406,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       if (this.informationOrders[p.team].mode === "execute" || this.bomb.status === "planted") recordTeamChaos(this.timing[p.team], area, this.time);
       recordTeamChaos(this.timing[other(p.team)], area, this.time);
     }
-    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.55 + .05;
+    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
     const isSmg = weapon.category === "smg";
     const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED), movement = crabWalk ? rawMove * .2 : rawMove;
     const precisionReady = p.speed <= .12 && !p.jump && this.time - p.stillSince >= liveAccuracySettleTime(p.crouch) || crabWalk;
@@ -9213,13 +11414,17 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
     const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + clamp(movement, 0, 1) * 2 : isLightPistol && !precisionReady ? 1 + clamp(movement, 0, 1) * .85 : 1;
     const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
-    const sprayIndex = p.sprayIndex ?? 0, sprayBloom = boltAction ? 1 : p.weapon === "negev" && sprayIndex >= 8 ? .55 : 1 + Math.min(8, Math.max(0, p.burst - 1)) * (isSmg ? .032 : .055);
+    const sprayIndex = p.sprayIndex ?? 0, sprayBloom = liveSprayBloom(p.weapon, p.burst, sprayIndex);
     const moveSpread = clamp(movement, 0, 1) * (isSmg ? .01 : .022);
     const spread = (weapon.spread + moveSpread + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * sprayBloom * (p.jump ? 2.5 : 1) * liveSpamInaccuracy(p.weapon, sprayIndex);
     const yaw = p.yaw + (this.executionRandom() + this.executionRandom() - 1) * spread;
     const pitch = p.pitch + (this.executionRandom() + this.executionRandom() - 1) * spread;
+    const delta = liveSprayDelta(p.weapon, sprayIndex + 1, p.crouch);
+    const vp = liveViewPunchScale(p.weapon);
+    const crouchPunchScale = p.crouch ? .85 : 1;
     p.sprayIndex = boltAction ? 0 : sprayIndex + 1;
-    this.human!.punch += boltAction ? .035 : p.weapon === "deagle" ? .028 : weapon.category === "shotgun" ? .024 : .004;
+    this.human!.punch += boltAction ? .035 : p.weapon === "deagle" ? .028 : weapon.category === "shotgun" ? .024 : (.0045 + delta.pitch * vp) * crouchPunchScale;
+    this.human!.punchYaw += delta.yaw * vp * crouchPunchScale;
     const shot = this.traceShot(p, yaw, pitch, fromY, p.weapon);
     if (weapon.category === "sniper") {
       p.scopeState = "cycling";
@@ -9386,7 +11591,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     }
     this.emit("economy", `${p.name} picked up ${LIVE_WEAPONS[item.weapon].name}`, p.team, p.id, undefined, undefined, item.weapon);
   }
-  snapshot():LiveSnapshot {
+  snapshot():LiveSnapshot  {
+    this.completeStep();
     const enemyCounts = {
       blue: this.knownEnemyCount("blue"),
       red: this.knownEnemyCount("red")
@@ -9415,8 +11621,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       },
       buy: this.teamBuys[team].mode,
       buyReason: this.teamBuys[team].reason,
-      style: team === this.attackTeam ? this.protocol.style : "defense" as const,
-      phase: team === this.attackTeam ? this.protocol.phase : "hold" as const,
+      style: team === this.attackTeam ? this.protocol.style : "defense",
+      phase: team === this.attackTeam ? this.protocol.phase : "hold",
       site: team === this.attackTeam ? this.site : undefined,
       information: this.bomb.status === "planted" ? team === this.attackTeam ? `Device planted ${this.bomb.site} — protect the post-plant` : `Device confirmed ${this.bomb.site} — assess the retake and clock` : this.informationOrders[team].reason
     });
@@ -9475,8 +11681,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         secondaryWeapon: p.holsteredPrimary ? p.weapon : LIVE_WEAPONS[p.weapon].category === "pistol" ? p.weapon : p.sidearmLoadout?.weapon ?? (p.attacking ? "glock" : "usp_s"),
         secondaryAmmo: p.holsteredPrimary ? p.ammo : LIVE_WEAPONS[p.weapon].category === "pistol" ? p.ammo : p.sidearmLoadout?.ammo ?? LIVE_WEAPONS[p.attacking ? "glock" : "usp_s"].magazine,
         secondaryReserve: p.holsteredPrimary ? p.reserve : LIVE_WEAPONS[p.weapon].category === "pistol" ? p.reserve : p.sidearmLoadout?.reserve ?? LIVE_WEAPONS[p.attacking ? "glock" : "usp_s"].reserve,
-        meleeWeapon: "knife" as const,
-          information: this.bomb.status === "planted" && !p.attacking ? `Bomb planted at ${this.bomb.site ?? "site"} — retake now` : p.information,
+        meleeWeapon: "knife",
+        information: this.bomb.status === "planted" && !p.attacking ? `Bomb planted at ${this.bomb.site ?? "site"} — retake now` : p.information,
         jump: p.jump,
         jumpY: p.jumpY,
         jumpVy: p.jumpVy,
@@ -9485,6 +11691,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
         radioMessage: p.radioMessage,
         recoilYaw: p.recoil,
         recoilPitch: p.recoilPitch,
+        sprayIndex: p.sprayIndex ?? 0,
+        spreadEstimate: clamp(((p.jump ? .65 : 0) + clamp(p.speed / LIVE_RUN_SPEED, 0, 1) * (p.crouch ? .22 : .55) + Math.min(.45, (p.sprayIndex ?? 0) * .045)) * (p.crouch && !p.jump ? .65 : 1), 0, 1),
         ...p.profile ? {
           skillProfile: {
             version: p.profile.version,
@@ -9590,7 +11798,8 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       }
     };
   }
-  drainAudioCues():FpsAudioCue[] {
+  drainAudioCues():FpsAudioCue[]  {
+    this.completeStep();
     const cues = this.audioCues;
     this.audioCues = [];
     return cues;
@@ -9599,11 +11808,11 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
     return { friendlyDamage: this.friendlyDamage };
   }
   /** Official/headless runs: events newer than `afterId` (the rolling broadcast list keeps only 100). */
-  eventsSince(afterId:number):LiveEvent[] {
+  eventsSince(afterId:number):LiveEvent[]  {
     return this.events.filter((e) => e.id > afterId).map((e) => ({ ...e }));
   }
   /** Official/headless runs: cheap per-tick round state without building a broadcast snapshot. */
-  officialRoundState():{phase:LiveSnapshot['phase'];round:number;time:number;attackTeam:FpsTeamId;alive:Record<FpsTeamId,string[]>;cash:Record<FpsTeamId,number>;executing:boolean} {
+  officialRoundState() {
     const order = this.informationOrders[this.attackTeam];
     let blueCash = 0, redCash = 0;
     for (const a of this.actors) if (a.team === "blue") blueCash += a.cash;
@@ -9676,7 +11885,7 @@ const vSpeed = Math.min(LIVE_RUN_SPEED * 1.15, rem / dt);
       }
     };
   }
-  audioListener(id:string):{x:number;z:number;yaw:number}|undefined {
+  audioListener(id: string): { x: number; z: number; yaw: number } | undefined {
     const player = this.actors.find((actor) => actor.id === id && actor.hp > 0) ?? this.actors.find((actor) => actor.hp > 0);
     return player ? {
       x: player.x,

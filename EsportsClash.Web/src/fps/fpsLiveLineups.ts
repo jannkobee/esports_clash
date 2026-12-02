@@ -183,13 +183,15 @@ export function solveLivePopFlash(
     const bounced=(forecast.vx*grenade.vx+forecast.vz*grenade.vz)<0||Math.hypot(forecast.vx-grenade.vx,forecast.vz-grenade.vz)>3.5;
 
     let allyHazard=0;
+    const allyCheckRadius=Math.min(20,LIVE_UTILITY_RULES.flashRadius-4);
     for(const a of allies){
       const allyFloor=runtime.terrain.groundHeight(a);
       const eyeY=allyFloor+(a.crouch?1.08:1.6)+(a.jumpY??0);
       const allyDist=Math.hypot(distance(a,forecast),forecast.y-eyeY);
-      if(allyDist<12&&liveGrenadeSightline(forecast,{x:a.x,y:eyeY,z:a.z},runtime)){
+      if(allyDist<allyCheckRadius&&liveGrenadeSightline(forecast,{x:a.x,y:eyeY,z:a.z},runtime)){
         const facing=Math.cos(Math.atan2(forecast.x-a.x,forecast.z-a.z)-a.yaw);
-        if(facing>.25)allyHazard+=(facing>.45?28:18)*facing;
+        const distScale=allyDist<=12?1:Math.max(.45,1-(allyDist-12)/12);
+        if(facing>.25)allyHazard+=(facing>.45?28:18)*facing*distScale;
       }
     }
     if(allyHazard>=18)continue;

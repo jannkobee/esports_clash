@@ -56,7 +56,7 @@ test('lineage responses parse per kind and fall back to the approved bundle',()=
   assert.equal(teamLearningFromLineage('club:9',{kinds:{bundle:{version:1,payload:{version:2}}}},undefined).models,undefined,'an invalid bundle is not used');
 });
 
-test('unappliable learning records are quarantined, not fatal, and Spillway jobs pass the worker invariants',async()=>{
+test('unappliable learning records are quarantined, not fatal, and live map jobs pass the worker invariants',async()=>{
   const directory=mkdtempSync(tmpdir()+'/fps-quarantine-');let store;
   try{
     store=new Store(directory);
@@ -65,9 +65,9 @@ test('unappliable learning records are quarantined, not fatal, and Spillway jobs
     assert.deepEqual(store.quarantined().map(q=>[q.id,q.reason]),[['q1','Unknown play']]);
     assert.throws(()=>store.appendOrQuarantine({id:'x',kind:'nope'},true),/Invalid experience envelope/);
     const main=store.get('model');
-    const result=await runMatch({id:'spillway-run',seed:9,group:0,mode:'learn',mapId:'spillway',lineages:{blue:'worker:main',red:'worker:rival'},
+    const result=await runMatch({id:'fontessa-run',seed:9,group:0,mode:'learn',mapId:'fontessa',lineages:{blue:'worker:main',red:'worker:rival'},
       blue:main,red:store.get(modelKey('worker:rival')),maxSimulatedSeconds:240,maxMatchWallSeconds:240},()=>{});
-    assert.ok(result.rounds>=1,`spillway match played rounds (failure: ${result.failure})`);
+    assert.ok(result.rounds>=1,`fontessa match played rounds (failure: ${result.failure})`);
     assert.ok(!String(result.failure).includes('invariant'));
   }finally{try{store?.close();}catch{}rmSync(directory,{recursive:true,force:true});}
 });

@@ -354,10 +354,10 @@ test('Babylon OperativeRigLibrary loads .glb assets, blends locomotion/actions/a
     assert.equal(ctRigA.ragdollActive, false);
     assert.equal(ctRigA.root.position.length(), 0);
 
-    // 8. Procedural fallback without attached .glb still works identically
-    const fallbackOp = createTacticalOperativeMesh('t', 't-fallback', scene, getMat, 1);
-    assert.equal(fallbackOp.rigged, undefined);
-    applyOperativeAnimation({ operative: fallbackOp, force: 't' }, { ...basePlayer, id: 't-fallback', attacking: true }, 16, 1 / 60);
+    // 8. Invisible handling anchors can animate before body attachment without displaying legacy geometry
+    const anchors = createTacticalOperativeMesh('t', 't-anchors', scene, getMat, 1);
+    assert.equal(anchors.rigged, undefined);
+    applyOperativeAnimation({ operative: anchors, force: 't' }, { ...basePlayer, id: 't-anchors', attacking: true }, 16, 1 / 60);
 
     ctRigA.dispose();
     ctRigB.dispose();

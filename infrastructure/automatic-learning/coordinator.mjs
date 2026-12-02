@@ -8,6 +8,8 @@ import {root,baseline,approved,sha,utilityOf,utilitySummary,registryState} from 
 import {readRegistry,promoteBundle,promotedBundle,promotionHistory,appendRegistryEvent} from './registry.mjs';
 import {pullAndPublish} from './ingest.mjs';
 import {pairedScores,leagueVerdict,candidateElo,promotionDecision,monitorDecision,metaReport} from './promotion.mjs';
+import {ENABLED_LIVE_MAP_IDS} from '../../EsportsClash.Web/src/fps/fpsLiveMapRegistry.ts';
+const learningMapForIndex=i=>ENABLED_LIVE_MAP_IDS[i%ENABLED_LIVE_MAP_IDS.length];
 // LEARNING_CONFIG points at an alternative config (short soak runs); the tracked default otherwise.
 const config=JSON.parse(readFileSync(process.env.LEARNING_CONFIG||root+'EsportsClash.Api/AutomaticLearning/config/default.json'));
 const directory=process.env.LEARNING_DATA??root+'EsportsClash.Api/storage/app/automatic-learning';
@@ -142,7 +144,7 @@ try{
         // Post-promotion monitor: the promoted bundle against the version it replaced.
         const pair=Math.floor(monitor.index/2),side=monitor.index%2?'red':'blue';
         const promoted=promotedBundle(modelsDir,monitor.promoted),previous=monitor.previous?promotedBundle(modelsDir,monitor.previous):baseline();
-        job={id:`${monitor.id}-monitor-${pair}-${side}`,seed:1600000000+pair,group:pair%4,mode:'frozen',candidateTeam:side,mapId:pair%2?'spillway':'fontessa',
+        job={id:`${monitor.id}-monitor-${pair}-${side}`,seed:1600000000+pair,group:pair%4,mode:'frozen',candidateTeam:side,mapId:learningMapForIndex(pair),
           blue:side==='blue'?promoted:previous,red:side==='red'?promoted:previous,utility:utilityOf(previous)};
       }else if(cycle){
         const index=cycle.index,league=cycle.phase==='league'?cycle.league[Math.floor(index/(leaguePairs*2))]:undefined;
@@ -158,7 +160,7 @@ try{
         if(cycle.phase==='playbook-only')pin(['navigation','combat','movement']);
         // The utility brain is shared by both teams, so it cannot change a paired win comparison; every
         // evaluation match pins the incumbent's brain and the candidate's is reported separately.
-        job={id:`${cycle.id}-${opponent}-${pair}-${side}`,seed:1500000000+pair,group:pair%4,mode:'frozen',candidateTeam:side,mapId:pair%2?'spillway':'fontessa',
+        job={id:`${cycle.id}-${opponent}-${pair}-${side}`,seed:1500000000+pair,group:pair%4,mode:'frozen',candidateTeam:side,mapId:learningMapForIndex(pair),
           blue:side==='blue'?contender:rival,red:side==='red'?contender:rival,utility:utilityOf(cycle.incumbent)};
       }else{
         const completed=store.get('completed')??0;
@@ -172,7 +174,7 @@ try{
         const sequence=(store.get('sequence')??0)+1;store.set('sequence',sequence);
         // The two worker lineages play each other and alternate starting sides, so they co-evolve.
         const [first,second]=sequence%2?[TRAINING_LINEAGES[1],TRAINING_LINEAGES[0]]:TRAINING_LINEAGES;
-        job={id:randomUUID(),seed:1+sequence%1000000000,group:sequence%4,mode:'learn',mapId:Math.floor(sequence/2)%2?'spillway':'fontessa',lineages:{blue:first,red:second},blue:store.get(modelKey(first)),red:store.get(modelKey(second))};
+        job={id:randomUUID(),seed:1+sequence%1000000000,group:sequence%4,mode:'learn',mapId:learningMapForIndex(Math.floor(sequence/2)),lineages:{blue:first,red:second},blue:store.get(modelKey(first)),red:store.get(modelKey(second))};
       }
       job={...job,maxSimulatedSeconds:config.maxSimulatedSeconds,maxMatchWallSeconds:config.maxMatchWallSeconds};
       store.set('activeJob',job);store.job(job);

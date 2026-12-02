@@ -1,9 +1,18 @@
 import { TransformNode, type Mesh, type Scene, type StandardMaterial } from '@babylonjs/core';
-import { bumpAt, hexTint, Sculpt, smooth01, type Tint, type Vec } from './fpsMeshSculpt.ts';
+import { buildBaked, bumpAt, hexTint, Sculpt, sculptParts, smooth01, type SculptedPart, type Tint, type Vec } from './fpsMeshSculpt.ts';
+
+/** Pull rings sit just off the left side of the rendered grenade shells. */
+export const GRENADE_RING_HOME = {
+  flash: [-.035, .043, 0],
+  he: [-.046, .027, 0],
+  smoke: [-.052, .042, 0],
+  incendiary: [-.052, .047, 0],
+} as const;
 
 /** The two fire weapons and the lighter: shared by the hand, the belt, the air and the floor. Display only. */
 interface Ctx { id: string; scene: Scene; root: TransformNode; getMat: (hex: string) => StandardMaterial; add: (mesh: Mesh, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => Mesh }
 const BASE = '#8a9199';
+const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene, getMat(part.hex)), part.at[0], part.at[1], part.at[2]); };
 const base = hexTint(BASE);
 const tone = (hex: string, shade = 1): Tint => { const c = hexTint(hex, shade); return [c[0] / base[0], c[1] / base[1], c[2] / base[2]]; };
 const blend = (a: Tint, b: Tint, t: number): Tint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -13,7 +22,9 @@ export const MOLOTOV_FLAME: Vec = [0.024, 0.163, 0.004];
 export const INCENDIARY_FLAME: Vec = [0, 0.112, 0];
 
 /** Bottle of fuel with a cloth wick: shoulder, neck and lip in green glass, the fuel line inside, a torn paper label. */
-export function buildMolotov({ id, scene, root, getMat, add }: Ctx): TransformNode {
+export function buildMolotov(ctx: Ctx): TransformNode {
+  const { id, scene, root } = ctx;
+  addParts(ctx, sculptParts('molotov', (put) => {
   const glass = new Sculpt(), SEG = 28;
   const profile: readonly (readonly [number, number])[] = [
     [0.0225, -0.0905], [0.0285, -0.0900], [0.0318, -0.0860], [0.0325, -0.0790], [0.0320, -0.0400], [0.0325, 0.0000], [0.0325, 0.0180],
@@ -44,7 +55,7 @@ export function buildMolotov({ id, scene, root, getMat, add }: Ctx): TransformNo
   strip(3.12, 6.08, -0.018, -0.002, 0.0014, '#9c2f22');
   strip(3.25, 5.95, -0.0125, -0.0075, 0.0019, '#e8dcbd');
   for (let i = 0; i < 4; i++) strip(3.3, 5.9 - (i % 2) * 0.5, -0.030 - i * 0.0085, -0.0275 - i * 0.0085, 0.0014, '#7b6a4a');
-  add(glass.build(`${id}-molotov-glass-body`, scene, getMat(BASE)), 0, 0, 0);
+  put('molotov-glass-body', glass, BASE);
 
   // --- Wick: cotton stuffed in the neck, wired on, soaked at the mouth and charred at the tip ---
   const cloth = new Sculpt(), cotton = tone('#d9cdb0'), wet = tone('#8a7046'), char = tone('#1c1712');
@@ -56,7 +67,8 @@ export function buildMolotov({ id, scene, root, getMat, add }: Ctx): TransformNo
   rag([[0, 0.108, 0], [-0.002, 0.127, 0.002], [-0.006, 0.142, 0.006], [-0.013, 0.148, 0.011], [-0.019, 0.141, 0.015], [-0.021, 0.126, 0.017]], 0.0086, 0.0044, 0.66);
   for (const [y, r] of [[0.1015, 0.0136], [0.1045, 0.0137], [0.1080, 0.0136]] as const) cloth.lathe([0, y, 0], [0, 1, 0], [[r - 0.0008, 0], [r, 0.0007], [r, 0.0016], [r - 0.0008, 0.0023]], { segs: 18, tint: tone('#6b5a3a') });
   cloth.tube([[0.013, 0.1055, 0.004], [0.017, 0.1035, 0.008], [0.0185, 0.0975, 0.011], [0.0175, 0.0915, 0.012]], 0.0010, { segs: 5, tint: tone('#6b5a3a') });
-  add(cloth.build(`${id}-molotov-rag`, scene, getMat('#8a9199')), 0, 0, 0);
+  put('molotov-rag', cloth, BASE);
+  }));
 
   const flame = new TransformNode(`${id}-flame`, scene);
   flame.parent = root;
@@ -65,7 +77,9 @@ export function buildMolotov({ id, scene, root, getMat, add }: Ctx): TransformNo
 }
 
 /** Thermite canister: rolled steel, worn paint, stencilled band, vents, striker head, lever and ring. */
-export function buildIncendiary({ id, scene, root, getMat, add }: Ctx): TransformNode {
+export function buildIncendiary(ctx: Ctx): TransformNode {
+  const { id, scene, root } = ctx;
+  addParts(ctx, sculptParts('incendiary', (put) => {
   const body = new Sculpt(), red = tone('#a53a24'), worn = tone('#7a2a1b'), steel = tone('#9aa39c'), SEG = 30;
   const profile: readonly (readonly [number, number])[] = [
     [0.030, -0.0760], [0.0385, -0.0755], [0.0402, -0.0735], [0.0402, -0.0680], [0.0386, -0.0664], [0.0386, -0.0500], [0.0396, -0.0485], [0.0396, -0.0455], [0.0386, -0.0440],
@@ -97,11 +111,11 @@ export function buildIncendiary({ id, scene, root, getMat, add }: Ctx): Transfor
   const lever: Vec[] = [[0.002, 0.1065, 0], [0.016, 0.1070, 0], [0.028, 0.1020, 0], [0.0365, 0.0910, 0], [0.0415, 0.0740, 0], [0.0440, 0.0480, 0], [0.0445, 0.0180, 0], [0.0440, -0.0100, 0], [0.0460, -0.0210, 0]];
   body.tube(lever, lever.map(() => [0.0076, 0.0013] as const), { segs: 8, up: [0, 0, 1], tint: tone('#aab2ae'), crease: 50 });
   body.tube([[0.0432, 0.0420, 0], [0.0448, 0.0160, 0], [0.0446, -0.0080, 0]], [[0.0030, 0.0012], [0.0030, 0.0012], [0.0030, 0.0012]], { segs: 6, up: [0, 0, 1], tint: tone('#7f8784') });
-  body.lathe([0, 0.0980, -0.0150], [0, 0, 1], [[0.0017, 0], [0.0017, 0.0300], [0.0024, 0.0304], [0.0024, 0.0320]], { segs: 8, tint: tone('#c4ccc6') });
-  add(body.build(`${id}-incendiary-red-canister`, scene, getMat(BASE)), 0, 0, 0);
+  put('incendiary-red-canister', body, BASE);
+  }));
   // The ring leaves on its own when the pin is pulled.
-  const ring = new Sculpt().tube(Array.from({ length: 19 }, (_, i) => { const a = (i / 18) * Math.PI * 2; return [0, Math.cos(a) * 0.0150, Math.sin(a) * 0.0150] as Vec; }), 0.0018, { segs: 7 }).build(`${id}-grenade-pull-ring`, scene, getMat(BASE));
-  add(ring, -0.025, 0.1, 0, 0, 0.35, 0);
+  const ring = new Sculpt().tube(Array.from({ length: 19 }, (_, i) => { const a = (i / 18) * Math.PI * 2; return [0, Math.cos(a) * 0.0150, Math.sin(a) * 0.0150] as Vec; }), 0.0018, { segs: 7 }).build(`${id}-grenade-pull-ring`, scene, ctx.getMat(BASE));
+  ctx.add(ring, ...GRENADE_RING_HOME.incendiary, 0, Math.PI / 2, 0);
   const flame = new TransformNode(`${id}-flame`, scene);
   flame.parent = root;
   flame.position.set(...INCENDIARY_FLAME);
@@ -110,6 +124,7 @@ export function buildIncendiary({ id, scene, root, getMat, add }: Ctx): Transfor
 
 /** A flip-top lighter held upright, its lid thrown back. Returns the mesh and where its flame stands. */
 export function buildLighter(id: string, scene: Scene, getMat: Ctx['getMat']): { mesh: Mesh; flame: Vec } {
+  const [part] = sculptParts('lighter', (put) => {
   const s = new Sculpt();
   s.box([0, 0, 0], [0.0140, 0.0360, 0.0270], { bevel: 0.0030, tint: tone('#b9a268') });
   s.box([0, 0.0170, 0], [0.0146, 0.0016, 0.0276], { bevel: 0.0005, tint: tone('#7d6a3c') });
@@ -118,5 +133,7 @@ export function buildLighter(id: string, scene: Scene, getMat: Ctx['getMat']): {
   s.lathe([-0.0035, 0.0285, 0.0075], [1, 0, 0], [[0.0048, 0], [0.0054, 0.0010], [0.0054, 0.0060], [0.0048, 0.0070]], { segs: 14, tint: tone('#59636b') });
   s.box([0, 0.0235, -0.0235], [0.0140, 0.0270, 0.0165], { bevel: 0.0030, rot: [-0.35, 0, 0], tint: tone('#b9a268') });
   s.lathe([0, 0.0285, -0.0020], [0, 1, 0], [[0.0020, 0], [0.0016, 0.0040], [0.0008, 0.0050]], { segs: 8, tint: tone('#d8cfae') });
-  return { mesh: s.build(`${id}-lighter`, scene, getMat(BASE)), flame: [0, 0.036, -0.002] };
+  put('lighter', s, BASE);
+  });
+  return { mesh: buildBaked(part.baked, `${id}-lighter`, scene, getMat(BASE)), flame: [0, 0.036, -0.002] };
 }

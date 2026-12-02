@@ -510,4 +510,396 @@ export class LiveFireEffects {
 
   /** For tests and diagnostics. */
   get counts() { return { fires: this.fires.size, burning: [...this.fires.values()].filter((f) => f.sprites).length, torches: this.torches.size, players: this.burns.size }; }
+  get sharedNoise(): RawTexture { return this.noise; }
+}
+
+Effect.ShadersStore.c4BlastSpritesVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 sprite;
+uniform mat4 world;
+uniform mat4 view;
+uniform mat4 viewProjection;
+uniform float age;
+uniform float radius;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+void main(){
+  float seed=sprite.x,band=sprite.y,size=sprite.z,kind=sprite.w;
+  float s2=fract(seed*7.31+0.19),s3=fract(seed*13.7+0.43),s4=fract(seed*23.1+0.71);
+  vec3 camR=vec3(view[0][0],view[1][0],view[2][0]);
+  vec3 camU=vec3(view[0][1],view[1][1],view[2][1]);
+  vec3 origin=(world*vec4(0.0,0.0,0.0,1.0)).xyz;
+  vec3 at=origin+position;
+  float ang=seed*6.2831853,ca=cos(ang),sa=sin(ang);
+  float t=0.0,w=1.0,h=1.0,a=0.0;
+  if(kind<0.5){
+    // Blinding incandescent flash core (0..0.48s)
+    t=clamp(age/0.48,0.0,1.0);
+    a=step(0.0,age)*step(age,0.52)*(1.0-smoothstep(0.16,1.0,t));
+    float burst=sqrt(t);
+    w=size*(0.55+burst*1.35);h=w*(0.88+0.24*s2);
+    at+=vec3(ca*burst*2.8*s3,size*0.32+burst*2.2*s2,sa*burst*2.8*s3);
+  }else if(kind<1.5){
+    // Expanding ground-sweeping fireball (0..2.4s)
+    float span=1.55+0.95*s2;
+    t=clamp(age/span,0.0,1.0);
+    a=step(0.0,age)*step(age,span)*(0.25+0.75*smoothstep(0.0,0.08,t))*(1.0-smoothstep(0.42,1.0,t));
+    float expn=pow(t,0.52);
+    float rDist=(1.2+radius*0.42*band)*expn;
+    at+=vec3(ca*rDist,0.8+expn*(3.2+7.5*s3),sa*rDist);
+    w=size*(0.65+expn*1.35);h=w*(0.85+0.30*s4);
+  }else if(kind<2.5){
+    // Towering mushroom stem & rolling cap plume (0..4.5s, rising ~26-32m)
+    float delay=band*0.18;
+    float localAge=age-delay;
+    float span=3.8+0.75*s2;
+    t=clamp(localAge/span,0.0,1.0);
+    a=step(0.0,localAge)*step(localAge,span)*smoothstep(0.0,0.10,t)*(1.0-smoothstep(0.56,1.0,t));
+    float rise=pow(t,0.68);
+    float isCap=smoothstep(0.32,0.75,band);
+    float height=mix(1.5+rise*18.0*s3,4.0+rise*(24.5+7.5*s2),isCap);
+    float spreadR=mix(1.2+rise*3.4*s4,1.8+pow(t,0.55)*(8.5+6.0*s3),isCap);
+    at+=vec3(ca*spreadR,height,sa*spreadR);
+    w=size*(0.75+rise*1.75)*(1.0+isCap*0.45);h=w*(0.82+0.28*s4);
+  }else{
+    // Glowing embers & dark stone debris arcing out across the site
+    float span=1.2+2.3*s2;
+    t=clamp(age/span,0.0,1.0);
+    a=step(0.0,age)*step(age,span)*(1.0-t*t);
+    float speed=9.5+19.0*s3;
+    float upV=7.5+14.0*s2;
+    float lx=ca*speed*age,lz=sa*speed*age;
+    float ly=max(0.06,upV*age-4.9*age*age);
+    at+=vec3(lx,ly,lz);
+    w=band>0.5?0.26*(0.7+s4):0.18*(0.7+s4);
+    h=band>0.5?w*(0.9+0.4*s2):w*2.1;
+  }
+  if(a<0.002){gl_Position=vec4(0.0,0.0,2.0,1.0);vCorner=vec2(0.0);vData=vec4(0.0);vKind=kind;return;}
+  vec3 p=at+camR*(uv.x*w)+camU*((uv.y*2.0-1.0)*h);
+  vCorner=vec2(uv.x,uv.y*2.0-1.0);vData=vec4(seed,t,a,band);vKind=kind;
+  gl_Position=viewProjection*vec4(p,1.0);
+}`;
+
+Effect.ShadersStore.c4BlastSpritesFragmentShader = `precision highp float;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+uniform float age;
+uniform sampler2D noiseMap;
+${RAMP}
+void main(){
+  float seed=vData.x,t=vData.y,a=vData.z,band=vData.w;
+  vec2 p=vCorner;
+  float r=length(p);
+  if(vKind<0.5){
+    float glow=exp(-r*r*2.4)*a;
+    if(glow<0.008)discard;
+    vec3 col=mix(vec3(1.0,0.68,0.22),vec3(1.0,0.99,0.94),smoothstep(0.25,0.95,1.0-r));
+    gl_FragColor=vec4(col*glow*1.45,min(1.0,glow*0.92));
+  }else if(vKind<1.5){
+    float n1=texture2D(noiseMap,p*0.24+vec2(seed*3.1,seed-age*0.22)).r;
+    float n2=texture2D(noiseMap,p*0.56-vec2(age*0.30,seed*2.3)).g;
+    float d=r+(n1-0.5)*0.68+(n2-0.5)*0.34;
+    float mask=(1.0-smoothstep(0.20,0.98,d))*a;
+    if(mask<0.01)discard;
+    float temp=clamp((1.0-t*0.78)*(1.05-r*0.55)+(n2-0.45)*0.32,0.0,1.0);
+    vec3 col=mix(vec3(0.14,0.11,0.10),fireRamp(temp,0.38),smoothstep(0.12,0.58,temp));
+    gl_FragColor=vec4(col*mask*1.18,mask*0.86);
+  }else if(vKind<2.5){
+    float n1=texture2D(noiseMap,p*0.20+vec2(seed*4.1,seed*1.7-age*0.10)).r;
+    float n2=texture2D(noiseMap,p*0.44-vec2(age*0.12,seed*3.3)).g;
+    float d=r+(n1-0.5)*0.72+(n2-0.5)*0.36;
+    float mask=(1.0-smoothstep(0.22,0.98,d))*a;
+    if(mask<0.008)discard;
+    float emberCore=max(0.0,1.0-t*1.9)*(1.0-r*0.65)*(0.6+0.4*n2);
+    vec3 smokeCol=mix(vec3(0.11,0.10,0.095),vec3(0.28,0.25,0.23),smoothstep(0.2,0.85,n1)*0.6+max(0.0,p.y)*0.28);
+    vec3 col=mix(smokeCol,fireRamp(clamp(emberCore,0.0,1.0),0.2),smoothstep(0.08,0.68,emberCore));
+    gl_FragColor=vec4(col*mask,mask*0.78);
+  }else{
+    if(r>0.95)discard;
+    float falloff=(1.0-smoothstep(0.25,0.95,r))*a;
+    vec3 col=band>0.5?vec3(0.16,0.14,0.12):mix(vec3(1.0,0.42,0.08),vec3(1.0,0.94,0.72),max(0.0,1.0-t*1.25));
+    gl_FragColor=vec4(col*falloff*(band>0.5?1.0:1.4),falloff*(band>0.5?0.88:0.75));
+  }
+}`;
+
+Effect.ShadersStore.c4BlastRingsVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute float band;
+uniform mat4 world;
+uniform mat4 worldViewProjection;
+uniform float age;
+uniform float radius;
+varying vec2 vUv;
+varying float vBand;
+void main(){
+  vUv=uv;vBand=band;
+  float span=band<0.5?1.45:1.15;
+  float t=clamp(age/span,0.0,1.0);
+  float scale=1.5+radius*(band<0.5?pow(t,0.62)*1.04:pow(t,0.58)*0.78);
+  vec3 pos=vec3(position.x*scale,position.y+band*1.8*t,position.z*scale);
+  gl_Position=worldViewProjection*vec4(pos,1.0);
+}`;
+
+Effect.ShadersStore.c4BlastRingsFragmentShader = `precision highp float;
+varying vec2 vUv;
+varying float vBand;
+uniform float age;
+uniform sampler2D noiseMap;
+void main(){
+  float span=vBand<0.5?1.45:1.15;
+  float t=clamp(age/span,0.0,1.0);
+  if(age<0.0||t>=1.0)discard;
+  float r=length(vUv);
+  float rimPos=0.84;
+  float width=vBand<0.5?mix(0.18,0.08,t):mix(0.22,0.12,t);
+  float ring=1.0-smoothstep(0.0,width,abs(r-rimPos));
+  float n=texture2D(noiseMap,vUv*0.35+vec2(age*0.25,vBand*0.4)).r;
+  ring*=(0.72+0.42*n);
+  float fade=(1.0-smoothstep(0.28,1.0,t))*smoothstep(0.0,0.05,t);
+  float alpha=clamp(ring*fade*(vBand<0.5?0.78:0.55),0.0,1.0);
+  if(alpha<0.008)discard;
+  vec3 col=mix(vec3(0.74,0.64,0.54),vec3(1.0,0.72,0.34),(1.0-t)*0.75);
+  gl_FragColor=vec4(col*alpha,alpha*0.82);
+}`;
+
+Effect.ShadersStore.c4BlastGroundVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute float floorOk;
+uniform mat4 world;
+uniform mat4 worldViewProjection;
+varying vec2 vAt;
+varying float vOk;
+void main(){vAt=uv;vOk=floorOk;gl_Position=worldViewProjection*vec4(position,1.0);}`;
+
+Effect.ShadersStore.c4BlastGroundFragmentShader = `precision highp float;
+varying vec2 vAt;
+varying float vOk;
+uniform float age;
+uniform float heatRadius;
+uniform sampler2D noiseMap;
+${RAMP}
+void main(){
+  if(vOk<0.35||age<0.0)discard;
+  float ok=smoothstep(0.35,0.95,vOk),d=length(vAt);
+  float rough=texture2D(noiseMap,vAt*0.07).r,fine=texture2D(noiseMap,vAt*0.24).g;
+  float radial=rough*1.8+(fine-0.5)*1.1;
+  float scorchR=heatRadius*min(1.0,0.35+age*3.2);
+  float blastChar=smoothstep(0.0,1.8,scorchR+radial*1.4-d);
+  if(blastChar<0.01)discard;
+  float innerCrater=smoothstep(0.0,1.4,heatRadius*0.46+radial*0.7-d);
+  float veins=1.0-smoothstep(0.0,0.09,abs(fine-0.5)+(rough-0.5)*0.18);
+  float heatDecay=max(0.0,1.0-age/2.5);
+  float glow=(innerCrater*0.8+veins*blastChar*0.55)*heatDecay;
+  vec3 col=mix(vec3(0.045,0.038,0.032),vec3(0.015,0.012,0.010),innerCrater);
+  vec3 hot=fireRamp(clamp(0.25+glow*0.85,0.0,1.0),0.35)*glow*1.2;
+  float alpha=clamp((blastChar*0.78+innerCrater*0.20)*ok,0.0,0.92);
+  gl_FragColor=vec4((col*(1.0-glow*0.65)+hot)*ok,alpha);
+}`;
+
+/** Multi-stage GPU C4 blast: blinding core, fireball, towering mushroom plume, dual shockwaves, and crater (0 lights). */
+export class LiveC4ExplosionEffect {
+  private readonly scene: Scene;
+  private readonly noise: RawTexture;
+  private readonly ownsNoise: boolean;
+  private root?: TransformNode;
+  private sprites?: Mesh;
+  private spriteMat?: ShaderMaterial;
+  private rings?: Mesh;
+  private ringMat?: ShaderMaterial;
+  private crater?: Mesh;
+  private craterMat?: ShaderMaterial;
+  private blastId = -1;
+  private startedAt = 0;
+  private radius = 30;
+  private visible = true;
+
+  constructor(scene: Scene, sharedNoise?: RawTexture) {
+    this.scene = scene;
+    this.ownsNoise = !sharedNoise;
+    this.noise = sharedNoise ?? createFireNoise(scene);
+    this.prewarm();
+  }
+
+  private prewarm(): void {
+    const spriteMat = new ShaderMaterial('c4-prewarm-s', this.scene, 'c4BlastSprites', {
+      attributes: ['position', 'uv', 'sprite'],
+      uniforms: ['world', 'view', 'viewProjection', 'age', 'radius'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    const sprites = buildSprites('c4-prewarm-s', this.scene, spriteMat, [{ at: [0, 0, 0], seed: 0, far: 0, size: 1, kind: 0 }], 1, 1);
+    const ringMat = new ShaderMaterial('c4-prewarm-r', this.scene, 'c4BlastRings', {
+      attributes: ['position', 'uv', 'band'],
+      uniforms: ['world', 'worldViewProjection', 'age', 'radius'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    const rings = this.buildRingMesh('c4-prewarm-r', ringMat);
+    const craterMat = new ShaderMaterial('c4-prewarm-g', this.scene, 'c4BlastGround', {
+      attributes: ['position', 'uv', 'floorOk'],
+      uniforms: ['world', 'worldViewProjection', 'age', 'heatRadius'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    const crater = buildFireGround('c4-prewarm-g', this.scene, craterMat, 1, () => 0);
+    for (const m of [sprites, rings, crater]) m.setEnabled(false);
+    const done = () => {
+      sprites.dispose(); rings.dispose(); crater.dispose();
+      spriteMat.dispose(false, false); ringMat.dispose(false, false); craterMat.dispose(false, false);
+    };
+    void Promise.all([
+      spriteMat.forceCompilationAsync(sprites),
+      ringMat.forceCompilationAsync(rings),
+      craterMat.forceCompilationAsync(crater),
+    ]).then(done, done);
+  }
+
+  private buildRingMesh(name: string, material: ShaderMaterial): Mesh {
+    const positions: number[] = [], uvs: number[] = [], bands: number[] = [], indices: number[] = [];
+    const quads = [
+      { y: 0.14, band: 0 },
+      { y: 0.95, band: 1 },
+    ];
+    quads.forEach((q, idx) => {
+      for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        positions.push(x, q.y, z); uvs.push(x, z); bands.push(q.band);
+      }
+      const o = idx * 4;
+      indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    });
+    const mesh = new Mesh(name, this.scene), vd = new VertexData();
+    vd.positions = positions; vd.uvs = uvs; vd.indices = indices;
+    vd.applyToMesh(mesh);
+    mesh.setVerticesData('band', bands, false, 1);
+    mesh.material = material; mesh.isPickable = false; mesh.receiveShadows = false;
+    mesh.alphaIndex = LIVE_GROUND_ALPHA_INDEX;
+    mesh.setBoundingInfo(new BoundingInfo(new Vector3(-40, -1, -40), new Vector3(40, 8, 40)));
+    mesh.doNotSyncBoundingInfo = true;
+    return mesh;
+  }
+
+  private buildBlastSpecs(radius: number): SpriteSpec[] {
+    const specs: SpriteSpec[] = [];
+    // Kind 0: 14 blinding core flash quads
+    for (let i = 0; i < 14; i++) specs.push({ at: [0, 0.4, 0], seed: spread(i, 71), far: spread(i, 72), size: 5.5 + spread(i, 73) * 4.5, kind: 0 });
+    // Kind 1: 46 expanding ground fireball quads
+    for (let i = 0; i < 46; i++) specs.push({ at: [0, 0.2, 0], seed: spread(i, 81), far: 0.15 + 0.85 * spread(i, 82), size: 3.2 + spread(i, 83) * 3.8, kind: 1 });
+    // Kind 2: 68 mushroom stem & cap plume quads
+    for (let i = 0; i < 68; i++) specs.push({ at: [0, 0.3, 0], seed: spread(i, 91), far: i / 67, size: 3.4 + spread(i, 92) * 4.2, kind: 2 });
+    // Kind 3: 52 glowing embers & flying dark debris chunks (band > 0.5 = dark debris)
+    for (let i = 0; i < 52; i++) specs.push({ at: [0, 0.25, 0], seed: spread(i, 101), far: i % 3 === 0 ? 0.8 : 0.2, size: Math.max(1, radius * 0.05), kind: 3 });
+    return specs;
+  }
+
+  update(
+    blast: { id: number; x: number; z: number; startedAt: number; radius: number } | undefined,
+    renderTime: number,
+    floor: (x: number, z: number, near: number) => number | undefined,
+    heightAt: (x: number, z: number) => number,
+  ): void {
+    if (this.root && renderTime < this.startedAt - 0.05) {
+      this.clear();
+    }
+    if (!blast) {
+      if (this.root) {
+        const age = renderTime - this.startedAt;
+        if (age < 0) { this.clear(); return; }
+        this.spriteMat?.setFloat('age', age);
+        this.ringMat?.setFloat('age', age);
+        this.craterMat?.setFloat('age', age);
+        this.sprites?.setEnabled(this.visible && age <= 4.7);
+        this.rings?.setEnabled(this.visible && age <= 1.5);
+        this.crater?.setEnabled(this.visible);
+        this.root.setEnabled(this.visible);
+      }
+      return;
+    }
+    if (blast.id !== this.blastId) {
+      this.clear();
+      this.blastId = blast.id;
+      this.startedAt = blast.startedAt;
+      this.radius = blast.radius;
+      const y = heightAt(blast.x, blast.z);
+      const root = new TransformNode(`c4-blast-root-${blast.id}`, this.scene);
+      root.position.set(blast.x, y, blast.z);
+
+      const spriteMat = new ShaderMaterial(`c4-blast-smat-${blast.id}`, this.scene, 'c4BlastSprites', {
+        attributes: ['position', 'uv', 'sprite'],
+        uniforms: ['world', 'view', 'viewProjection', 'age', 'radius'],
+        samplers: ['noiseMap'], needAlphaBlending: true,
+      });
+      spriteMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+      spriteMat.disableDepthWrite = true; spriteMat.backFaceCulling = false;
+      spriteMat.setTexture('noiseMap', this.noise).setFloat('age', 0).setFloat('radius', blast.radius);
+      const sprites = buildSprites(`c4-blast-sprites-${blast.id}`, this.scene, spriteMat, this.buildBlastSpecs(blast.radius), blast.radius + 8, 36);
+      sprites.parent = root;
+
+      const ringMat = new ShaderMaterial(`c4-blast-rmat-${blast.id}`, this.scene, 'c4BlastRings', {
+        attributes: ['position', 'uv', 'band'],
+        uniforms: ['world', 'worldViewProjection', 'age', 'radius'],
+        samplers: ['noiseMap'], needAlphaBlending: true,
+      });
+      ringMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+      ringMat.disableDepthWrite = true; ringMat.backFaceCulling = false; ringMat.zOffset = -1;
+      ringMat.setTexture('noiseMap', this.noise).setFloat('age', 0).setFloat('radius', blast.radius);
+      const rings = this.buildRingMesh(`c4-blast-rings-${blast.id}`, ringMat);
+      rings.parent = root;
+
+      const craterReach = Math.min(15, Math.max(9, blast.radius * 0.45));
+      const local = (x: number, z: number) => {
+        const h = floor(blast.x + x, blast.z + z, y);
+        return h === undefined ? undefined : h - y;
+      };
+      const craterMat = new ShaderMaterial(`c4-blast-gmat-${blast.id}`, this.scene, 'c4BlastGround', {
+        attributes: ['position', 'uv', 'floorOk'],
+        uniforms: ['world', 'worldViewProjection', 'age', 'heatRadius'],
+        samplers: ['noiseMap'], needAlphaBlending: true,
+      });
+      craterMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+      craterMat.disableDepthWrite = true; craterMat.backFaceCulling = false; craterMat.zOffset = -2;
+      craterMat.setTexture('noiseMap', this.noise).setFloat('age', 0).setFloat('heatRadius', craterReach * 0.85);
+      const crater = buildFireGround(`c4-blast-crater-${blast.id}`, this.scene, craterMat, craterReach, local);
+      crater.parent = root;
+
+      this.root = root;
+      this.sprites = sprites; this.spriteMat = spriteMat;
+      this.rings = rings; this.ringMat = ringMat;
+      this.crater = crater; this.craterMat = craterMat;
+    }
+    const age = Math.max(0, renderTime - this.startedAt);
+    this.spriteMat?.setFloat('age', age).setFloat('radius', this.radius);
+    this.ringMat?.setFloat('age', age).setFloat('radius', this.radius);
+    this.craterMat?.setFloat('age', age);
+    this.sprites?.setEnabled(this.visible && age <= 4.7);
+    this.rings?.setEnabled(this.visible && age <= 1.5);
+    this.crater?.setEnabled(this.visible);
+    this.root?.setEnabled(this.visible);
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.root?.setEnabled(visible);
+  }
+
+  clear(): void {
+    this.sprites?.dispose(); this.spriteMat?.dispose(false, false);
+    this.rings?.dispose(); this.ringMat?.dispose(false, false);
+    this.crater?.dispose(); this.craterMat?.dispose(false, false);
+    this.root?.dispose();
+    this.root = undefined;
+    this.sprites = undefined; this.spriteMat = undefined;
+    this.rings = undefined; this.ringMat = undefined;
+    this.crater = undefined; this.craterMat = undefined;
+    this.blastId = -1;
+  }
+
+  dispose(): void {
+    this.clear();
+    if (this.ownsNoise) this.noise.dispose();
+  }
+
+  get active(): boolean { return this.blastId >= 0 && !!this.root; }
+  get drawCount(): number { return (this.sprites && !this.sprites.isDisposed() ? 1 : 0) + (this.rings && !this.rings.isDisposed() ? 1 : 0) + (this.crater && !this.crater.isDisposed() ? 1 : 0); }
 }

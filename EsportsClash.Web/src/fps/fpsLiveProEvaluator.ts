@@ -1,4 +1,5 @@
 import type { FpsTeamId } from './fpsTypes.ts';
+import type { Cs2PlayerRatingBreakdown } from './fpsCs2Scoring.ts';
 
 export interface LivePlayerProMetrics {
   crosshairPlacement: number;
@@ -21,6 +22,18 @@ export interface LivePlayerProReview {
   advice: string[];
   /** Bounded reward delta (-0.30..+0.40) summarizing how cleanly the player executed pro habits. */
   rewardDelta: number;
+  /** HLTV 2.1/3.0-calibrated match rating (1.00 = Tier-1 CS2 pro average) when round/match stats are supplied. */
+  cs2Rating?: number;
+  kastPct?: number;
+  adr?: number;
+  utilAdr?: number;
+}
+
+export interface LiveProRoundCs2Context {
+  cs2: Cs2PlayerRatingBreakdown;
+  roundKast: boolean;
+  roundKills: number;
+  roundClutchWon?: boolean;
 }
 
 interface PlayerProAccumulator {
@@ -41,6 +54,9 @@ interface PlayerProAccumulator {
   utilitySuccess: number;
   teamFlashes: number;
   objectivePlays: number;
+  sideGoalScore: number;
+  isolatedCarrierDeath: boolean;
+  preservedGearSave: boolean;
 }
 
 export interface LiveProRoundTracker {
@@ -74,6 +90,9 @@ export function createProRoundTracker(
       utilitySuccess: 0,
       teamFlashes: 0,
       objectivePlays: 0,
+      sideGoalScore: 0,
+      isolatedCarrierDeath: false,
+      preservedGearSave: false,
     });
   }
   return { round, players };
@@ -159,10 +178,30 @@ export function recordProObjectivePlay(
   if (acc) acc.objectivePlays++;
 }
 
+export function recordProSideGoalOutcome(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  kind: 'isolated_carrier_death' | 'postplant_conversion' | 'disciplined_save' | 'coordinated_retake',
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc) return;
+  if (kind === 'isolated_carrier_death') {
+    acc.isolatedCarrierDeath = true;
+    acc.sideGoalScore = Math.max(-18, acc.sideGoalScore - 14);
+  } else if (kind === 'disciplined_save') {
+    acc.preservedGearSave = true;
+    acc.sideGoalScore = Math.min(20, acc.sideGoalScore + 10);
+  } else {
+    acc.objectivePlays++;
+    acc.sideGoalScore = Math.min(20, acc.sideGoalScore + 8);
+  }
+}
+
 export function evaluateProRound(
   tracker: LiveProRoundTracker,
   wonTeam: FpsTeamId,
   playbookFidelityByTeam: Record<FpsTeamId, number>,
+  cs2StatsByPlayer?: Readonly<Record<string, LiveProRoundCs2Context>>,
 ): LivePlayerProReview[] {
   const reviews: LivePlayerProReview[] = [];
   for (const acc of tracker.players.values()) {
@@ -189,7 +228,9 @@ export function evaluateProRound(
         : 65,
     );
     const playbookExecution = clamp100(
-      teamFidelity * 75 + Math.min(25, acc.objectivePlays * 12 + (acc.team === wonTeam ? 10 : 0)),
+      teamFidelity * 75 +
+        Math.min(25, acc.objectivePlays * 12 + (acc.team === wonTeam ? 10 : 0)) +
+        acc.sideGoalScore,
     );
 
     const metrics: LivePlayerProMetrics = {
@@ -201,7 +242,7 @@ export function evaluateProRound(
       playbookExecution,
     };
 
-    const overall = clamp100(
+    const craftOverall = clamp100(
       crosshairPlacement * 0.24 +
         counterStrafe * 0.2 +
         angleIsolation * 0.16 +
@@ -209,12 +250,25 @@ export function evaluateProRound(
         utilityDiscipline * 0.12 +
         playbookExecution * 0.14,
     );
+    const cs2Ctx = cs2StatsByPlayer?.[acc.playerId];
+    const overall = cs2Ctx
+      ? clamp100(
+          craftOverall * 0.72 +
+            (cs2Ctx.cs2.score100 * 0.55 +
+              (cs2Ctx.roundKast ? 82 : 34) * 0.3 +
+              Math.min(100, cs2Ctx.roundKills * 35 + (cs2Ctx.roundClutchWon ? 40 : 0)) * 0.15) *
+              0.28,
+        )
+      : craftOverall;
 
     const grade: LivePlayerProReview['grade'] =
       overall >= 84 ? 'S' : overall >= 72 ? 'A' : overall >= 58 ? 'B' : overall >= 44 ? 'C' : 'D';
 
     const strengths: string[] = [];
     const advice: string[] = [];
+    if (cs2Ctx?.roundClutchWon) strengths.push('Converted clutch under pressure');
+    else if (cs2Ctx && cs2Ctx.roundKills >= 2) strengths.push(`Multi-kill round impact (${cs2Ctx.roundKills}K)`);
+
     if (crosshairPlacement >= 74) strengths.push('Crisp head-level crosshair pre-aim');
     else if (crosshairPlacement < 56) advice.push('Keep crosshair at corner head level before peeking');
 
@@ -230,7 +284,9 @@ export function evaluateProRound(
     if (acc.teamFlashes > 0) advice.push('Call flashes clearly and bounce away from teammate sightlines');
     else if (acc.utilitySuccess > 0) strengths.push('High-value tactical utility');
 
-    if (playbookExecution >= 75) strengths.push('Executed IGL playbook timings');
+    if (acc.isolatedCarrierDeath) advice.push('Keep the bomb carrier protected behind entry teammates');
+    else if (acc.preservedGearSave) strengths.push('Disciplined rifle preservation on outnumbered retake');
+    else if (playbookExecution >= 75) strengths.push('Executed IGL playbook timings');
     else if (playbookExecution < 52) advice.push('Play faster around the IGL call and mid-round openings');
 
     const rewardDelta = Math.max(-0.3, Math.min(0.4, (overall - 62) / 100));
@@ -245,6 +301,14 @@ export function evaluateProRound(
       strengths: strengths.slice(0, 2),
       advice: advice.slice(0, 2),
       rewardDelta: Math.round(rewardDelta * 1000) / 1000,
+      ...(cs2Ctx
+        ? {
+            cs2Rating: cs2Ctx.cs2.rating,
+            kastPct: cs2Ctx.cs2.kastPct,
+            adr: cs2Ctx.cs2.adr,
+            utilAdr: cs2Ctx.cs2.utilAdr,
+          }
+        : {}),
     });
   }
   return reviews;

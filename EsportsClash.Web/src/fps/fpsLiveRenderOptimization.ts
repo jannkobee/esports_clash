@@ -224,6 +224,18 @@ export function batchStaticLiveGeometry(meshes:readonly Mesh[],shadows?:ShadowGe
   return {...stats,meshes:outputMeshes};
 }
 
+/**
+ * Offers Babylon only the meshes that can be drawn. It readies every mesh it is offered on every frame before it asks
+ * whether the mesh is hidden, and a match keeps up to two thousand hidden weapons and arms at hand.
+ */
+export function skipHiddenMeshes(scene:Scene):void {
+  const shown={data:[] as AbstractMesh[],length:0};
+  scene.getActiveMeshCandidates=()=>{
+    let n=0;for(const mesh of scene.meshes)if(mesh.isEnabled())shown.data[n++]=mesh;
+    shown.data.length=shown.length=n;return shown;
+  };
+}
+
 /** Visual interpolation only; authoritative action times, aim and physics stay intact. */
 export function interpolateLivePlayer(before:LivePlayer|undefined,current:LivePlayer,alpha:number):LivePlayer {
   if(!before)return current;

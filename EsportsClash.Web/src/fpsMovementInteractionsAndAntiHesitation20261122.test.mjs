@@ -25,6 +25,8 @@ import {
   canInitiateLiveJump,
   applyLiveMovementInteractions,
   advanceLiveVelocity,
+  scoreLiveBotJump,
+  evaluateLiveDuelFootwork,
 } from './fps/fpsLiveMovement.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
@@ -103,6 +105,57 @@ function makeLiveSim(mapId = 'fontessa') {
   }
   return sim;
 }
+
+test('movement value weighs fresh information, aim and repetition before selecting an optional jump', () => {
+  const situation = {gain:.8, urgency:.1, control:.7, preference:.6, noiseCost:.2, aimCost:.2, exposureCost:.3, taskCost:0, sinceJump:Infinity};
+  assert.ok(scoreLiveBotJump(situation)>0, 'a worthwhile jump beats the grounded motion');
+  assert.ok(scoreLiveBotJump({...situation,gain:0})<0, 'flat-ground hopping without a gain loses');
+  assert.ok(scoreLiveBotJump({...situation,aimCost:1,noiseCost:.9})<0, 'holding the angle or staying quiet can be worth more');
+  assert.ok(scoreLiveBotJump({...situation,sinceJump:.2})<scoreLiveBotJump(situation), 'recent jumping has a cost');
+});
+
+test('jump spotting works without a route or HP gate and still requires a legal landing', () => {
+  const scene = unsafeLanding => {
+    const sim = makeLiveSim();
+    const player = sim.actors[0], floor = player.jumpY;
+    const tendency = sim.tVal.bind(sim);
+    sim.tVal = (actor,key) => key==='jumpPeek'?.95:tendency(actor,key);
+    for (const other of sim.actors.slice(1)) other.hp = 0;
+    sim.map = {...sim.map, walkable:()=>true, actorSolids:()=>[], sightline:(_from,_to,eye)=>eye>floor+1.9,
+      terrain:{...sim.map.terrain,groundHeight:()=>floor,riverWater:()=>unsafeLanding}};
+    Object.assign(player,{hp:24,bomb:true,contact:{x:player.x+4,z:player.z},contactAt:sim.time,path:[],lastShot:sim.time-.03});
+    return {sim,player};
+  };
+  const clear = scene(false);
+  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),true);
+  assert.equal(clear.player.action,'Jump peeking');
+  assert.equal(clear.player.lastBotJumpAt,clear.sim.time);
+  for(let i=0;i<135;i++){
+    clear.sim.time+=1/30;
+    clear.sim.advanceElevation(clear.player,1/30);
+  }
+  assert.equal(clear.player.jump,false);
+  clear.player.contactAt=clear.sim.time;
+  clear.player.lastShot=clear.sim.time-.03;
+  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),false,'the same angle offers little new information');
+  clear.player.contact={x:clear.player.x,z:clear.player.z+20};
+  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),true,'fresh evidence in a different direction gives the jump a new purpose');
+  const water = scene(true);
+  assert.equal(water.sim.tryBotJumpSpot(water.player,1/30,false),false);
+  assert.equal(water.player.jump,false);
+  const channel = scene(false);
+  channel.player.channel=.5;
+  assert.equal(channel.sim.tryBotJumpSpot(channel.player,1/30,false),false);
+});
+
+test('duel footwork gives an accurate opening shot and sustained crouch spray different values', () => {
+  const input = {range:12,firstShotValue:0,firingCommitment:0,scopedAim:0,followupAim:0,danger:.7,
+    initiative:.8,control:.8,crouchPreference:.9,spray:0,fatigue:0,swingCommitment:0};
+  assert.ok(evaluateLiveDuelFootwork(input).strafe>0);
+  assert.ok(evaluateLiveDuelFootwork({...input,firstShotValue:1}).strafe<0);
+  assert.ok(evaluateLiveDuelFootwork({...input,spray:.95}).crouch>0);
+  assert.ok(evaluateLiveDuelFootwork({...input,spray:.95,fatigue:.8,swingCommitment:1}).crouch<0);
+});
 
 test('Movement Interaction Rule 0: LIVE_MOVEMENT_INTERACTION_RULES exports all 8 state-interaction specifications', () => {
   assert.equal(LIVE_MOVEMENT_INTERACTION_RULES.length, 8);

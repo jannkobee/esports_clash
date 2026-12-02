@@ -151,7 +151,8 @@ test('utility brain learns through worker records and stays optional in bundles'
  const directory=mkdtempSync(tmpdir()+'/fps-utility-');let store;
  try{
   store=new Store(directory);const model=store.get('model'),records=[];
-  const result=await runMatch({id:'utility-run',seed:7,group:1,blue:model,red:model,mode:'learn',maxSimulatedSeconds:120,maxMatchWallSeconds:120},r=>records.push(r));
+  // Allow a full opening round and another buy, so the check can observe completed utility experience.
+  const result=await runMatch({id:'utility-run',seed:7,group:1,blue:model,red:model,mode:'learn',maxSimulatedSeconds:240,maxMatchWallSeconds:120},r=>records.push(r));
   const utility=records.filter(r=>r.kind==='utility');
   assert.ok(result.utility.throws>0&&utility.length>0,'a learning match scores utility throws');
   for(const record of records)store.append(record,true,new Date('2026-01-01T01:00Z'));

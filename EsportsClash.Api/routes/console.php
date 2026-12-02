@@ -82,8 +82,8 @@ Artisan::command('evolution:recover', function (\App\Services\EvolutionService $
     $this->info('Artifact-backed run recovery complete. Seed allocations preserved.');
 })->purpose('Recover missing run records from trusted persistent worker artifacts');
 
-\Illuminate\Support\Facades\Schedule::command('evolution:tick')->everyMinute()->withoutOverlapping(2);
-\Illuminate\Support\Facades\Schedule::job(new \App\Jobs\MaintainEvolutionArtifacts)->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('evolution:tick')->everyTwoMinutes()->withoutOverlapping(3);
+\Illuminate\Support\Facades\Schedule::job(new \App\Jobs\MaintainEvolutionArtifacts)->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('online:install-catalog {--original-roster}', function () {
     $bytes = file_get_contents(resource_path('game/catalog.json'));
@@ -137,7 +137,7 @@ Artisan::command('online:recover', function () {
     \Illuminate\Support\Facades\DB::table('online_stream_grants')->where('expires_at', '<', now()->subDay())->delete();
 })->purpose('Recover interrupted match polls and expire old stream grants');
 
-\Illuminate\Support\Facades\Schedule::command('online:recover')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('online:recover')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('fixtures:schedule {home} {away} {kickoff : ISO 8601 date with UTC offset} {--competition=Philippine Pilot League}', function () {
     $data = validator([
@@ -192,7 +192,7 @@ Artisan::command('market:expire-trades', function (\App\Services\ClubMarketServi
     if (! \Illuminate\Support\Facades\Schema::hasTable('club_trade_proposals')) return;
     $market->expireTrades();
 })->purpose('Expire pending player trades and return reserved cash');
-\Illuminate\Support\Facades\Schedule::command('market:expire-trades')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('market:expire-trades')->everyTwoMinutes()->withoutOverlapping(3);
 
 Artisan::command('events:publish-manila {tier} {semifinals : ISO 8601 date with UTC offset}', function () {
     $input = validator(['tier' => $this->argument('tier'), 'semifinals' => $this->argument('semifinals')], [
@@ -220,7 +220,7 @@ Artisan::command('events:advance', function (\App\Services\ClubTournamentService
             foreach ($batch as $event) $events->advance($event->id);
         });
 })->purpose('Publish due rounds and advance brackets from verified Arena results');
-\Illuminate\Support\Facades\Schedule::command('events:advance')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('events:advance')->everyTwoMinutes()->withoutOverlapping(3);
 
 Artisan::command('competitions:install', function (\App\Services\CompetitionCalendar $calendar) {
     $calendar->installDefaults();
@@ -257,7 +257,7 @@ Artisan::command('competitions:tick',function(\App\Services\CompetitionCalendar 
     });
     \App\Models\ClubTournament::whereNotNull('definition_id')->where('status','cancelled')->chunkById(100,function($events){foreach($events as $e)app(\App\Services\CompetitionAdministration::class)->refundCancelled($e->id);});
 });
-\Illuminate\Support\Facades\Schedule::command('competitions:tick')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('competitions:tick')->everyFiveMinutes()->withoutOverlapping(5);
 \Illuminate\Support\Facades\Schedule::job(new \App\Jobs\RefreshCompetitionRatings)->dailyAt('00:05')->timezone('UTC')->withoutOverlapping(30);
 
 Artisan::command('clubs:create-bot {tag} {name} {--tier=5}', function (\App\Services\OnlineService $online) {
@@ -321,13 +321,13 @@ Artisan::command('avatars:tick',function(\App\Services\AvatarEvolutionService $s
     // Visual work is owner-started only. Recover existing requested jobs and
     // monitor published releases, but never admit a scheduled enhancement.
 })->purpose('Recover requested enhancement jobs and monitor existing visual releases');
-\Illuminate\Support\Facades\Schedule::command('avatars:tick')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('avatars:tick')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('trellis:recover',function(){
     if(!\Illuminate\Support\Facades\Schema::hasTable('trellis_generations'))return;
     foreach(\App\Models\TrellisGeneration::whereIn('status',\App\Services\TrellisGenerationService::ACTIVE)->where('updated_at','<',now()->subMinute())->pluck('id')as $id)\App\Jobs\PollTrellisGeneration::dispatch($id);
 })->purpose('Recover durable TRELLIS.2 generation polling without restarting completed inference');
-\Illuminate\Support\Facades\Schedule::command('trellis:recover')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('trellis:recover')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('avatars:recover-cancellations',function(){
     foreach(\App\Services\AvatarJobCancellationService::TYPES as $type=>$model){
@@ -335,7 +335,7 @@ Artisan::command('avatars:recover-cancellations',function(){
         foreach($model::whereIn('status',$type==='preparation'?['cancelling','pausing']:['cancelling'])->pluck('id')as $id)\App\Jobs\CancelAvatarJob::dispatch($type,$id);
     }
 })->purpose('Retry cancellation until the owning worker acknowledges the stop');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-cancellations')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('avatars:recover-cancellations')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('avatars:recover-preparations',function(){
     if(!\Illuminate\Support\Facades\Schema::hasTable('avatar_preparations'))return;
@@ -343,7 +343,7 @@ Artisan::command('avatars:recover-preparations',function(){
     foreach(\App\Models\AvatarPreparation::whereIn('status',['paused','cancelled'])->whereIn('control->intent',['resume','retry'])->whereNull('control->replacement_id')->pluck('id')as $id)\App\Jobs\RestartAvatarPreparation::dispatch($id);
     // No automatic source admission: the owner queues preparations explicitly.
 })->purpose('Recover durable preparation polls without publishing unqualified assets');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-preparations')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('avatars:recover-preparations')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('avatars:manual-only',function(){
     \App\Models\AvatarEvolutionSetting::current()->update(['enabled'=>false]);
@@ -377,7 +377,7 @@ Artisan::command('avatars:recover-equipment',function(){
     if(!\Illuminate\Support\Facades\Schema::hasTable('avatar_equipment_generations'))return;
     foreach(\App\Models\AvatarEquipmentGeneration::whereIn('status',[...\App\Services\TrellisGenerationService::ACTIVE,'installing'])->where('updated_at','<',now()->subMinute())->pluck('id')as $id)\App\Jobs\PollAvatarEquipment::dispatch($id);
 })->purpose('Recover requested weapon generations without admitting new designs');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-equipment')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('avatars:recover-equipment')->everyFiveMinutes()->withoutOverlapping(5);
 
 Artisan::command('avatars:cleanup {--dry-run : Report protected and deletable items without deleting} {--force : Apply deletion without confirmation}', function (\App\Services\AvatarRetentionService $retention) {
     $dryRun = $this->option('dry-run') || !$this->option('force');
@@ -403,7 +403,7 @@ Artisan::command('world:media-tick',function(\App\Services\LaunchChampionship $a
     if(!\Illuminate\Support\Facades\Schema::hasTable('launch_history_games'))return;
     $archive->tick();app(\App\Services\WorldMedia::class)->live();
 });
-\Illuminate\Support\Facades\Schedule::command('world:media-tick')->everyMinute()->withoutOverlapping(2);
+\Illuminate\Support\Facades\Schedule::command('world:media-tick')->everyTwoMinutes()->withoutOverlapping(3);
 
 Artisan::command('world:organizers',function(\App\Services\IndependentOrganizers $organizers){
     if(!\Illuminate\Support\Facades\Schema::hasTable('world_organizer_cycles'))return;

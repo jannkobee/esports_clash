@@ -30,6 +30,60 @@ const total={rounds:0,tWins:0,reasons:{},sides:{blue:{tWins:0,tRounds:0,ctWins:0
   shots:{},kills:0,traded:{T:0,CT:0},deaths:{T:0,CT:0},firstDeaths:{T:0,CT:0},teamKills:0,postKills:0,stuck:0,stuckTime:0,stuckWhere:{},
   plants:0,defuses:0,explosions:0,utility:{},stepMs:[],liveStepMs:[],wallSeconds:0};
 
+
+const blankSpatial = () => ({samples:0, paired:0, quietTriples:0, options:{}, authoredOptions:{}, occupied:{}, goals:{}, totalOccupied:0, totalGoals:0, blocked:0, traffic:0, reversals:0, moving:0});
+const spatial = {samples:0, paired:0, T:blankSpatial(), CT:blankSpatial()};
+const previousGoals = new WeakMap();
+function sampleSpatial(sim) {
+  spatial.samples++;
+  let anyPair = false;
+  for (const side of ['T','CT']) {
+    const row = spatial[side];
+    const players = sim.actors.filter(p => p.hp > 0 && p.attacking === (side === 'T'));
+    if (!players.length) continue;
+    row.samples++;
+    const occupied = new Set(), goals = new Set();
+    const tagged = players.map(p => {
+      const focus = p.aimFocus?.until > sim.time ? p.aimFocus.point : p.watchPoint;
+      const look = focus && Math.hypot(focus.x-p.x,focus.z-p.z)>0.5 ? focus : {x:p.x+Math.sin(p.yaw)*10,z:p.z+Math.cos(p.yaw)*10,level:p.level};
+      occupied.add(sim.map.callout(p));
+      goals.add(sim.map.callout(p.goal ?? p));
+      if (p.path.length && p.goal && Math.hypot(p.x-p.goal.x,p.z-p.goal.z)>1) { row.moving++; if(p.speed<.03)row.blocked++; }
+      if(p.trafficChoice)row.traffic++;
+      const old=previousGoals.get(p); if(old && p.goal && sim.time-old.at<1 && Math.hypot(old.x-p.goal.x,old.z-p.goal.z)>3)row.reversals++;
+      if(p.goal)previousGoals.set(p,{...p.goal,at:sim.time});
+      inc(row.options,p.decision+'|'+p.action);
+      if (p.tacticalChoice?.key) inc(row.authoredOptions,p.tacticalChoice.key);
+      return {p,lane:sim.map.callout(look)};
+    });
+    for (const zone of occupied) inc(row.occupied,zone);
+    for (const zone of goals) inc(row.goals,zone);
+    row.totalOccupied += occupied.size;
+    row.totalGoals += goals.size;
+    const sameLane = (a,b) => a.lane === b.lane && Math.cos(a.p.yaw-b.p.yaw) >= Math.cos(Math.PI/6)
+      && Math.hypot(a.p.x-b.p.x,a.p.z-b.p.z)<4 && Math.abs(a.p.jumpY-b.p.jumpY)<1.6
+      && a.p.tradeFor!==b.p.id && b.p.tradeFor!==a.p.id
+      && !(a.p.follow?.id===b.p.id && a.p.follow.until>sim.time)
+      && !(b.p.follow?.id===a.p.id && b.p.follow.until>sim.time);
+    const paired = tagged.some((a,i) => tagged.slice(i+1).some(b => sameLane(a,b)));
+    if (paired) {row.paired++;anyPair=true;}
+    const quiet = tagged.filter(({p}) => !p.target && sim.time-p.lastShot>2);
+    if (quiet.some((a,i) => quiet.slice(i+1).some((b,j) => sameLane(a,b) && quiet.slice(i+j+2).some(c => sameLane(a,c)&&sameLane(b,c))))) row.quietTriples++;
+  }
+  if (anyPair) spatial.paired++;
+}
+function spatialSummary() {
+  return {liveSamples:spatial.samples, clusteringPct:pct(spatial.paired,spatial.samples),
+    bySide:Object.fromEntries(['T','CT'].map(side => {
+      const r=spatial[side];
+      return [side,{samples:r.samples,blockedMovePct:pct(r.blocked,r.moving),trafficPlayerSamples:r.traffic,goalChanges:r.reversals,pairSamples:r.paired,clusteringPct:pct(r.paired,r.samples),quietTripleSamples:r.quietTriples,
+        selectedDecisionActionCount:Object.keys(r.options).length,selectedTacticalKeyCount:Object.keys(r.authoredOptions).length,
+        occupiedZoneCount:Object.keys(r.occupied).length,goalZoneCount:Object.keys(r.goals).length,
+        meanOccupiedZones:Math.round(r.totalOccupied/r.samples*1000)/1000,meanGoalZones:Math.round(r.totalGoals/r.samples*1000)/1000,
+        optionCounts:r.options,tacticalKeyCounts:r.authoredOptions,occupiedZones:r.occupied,goalZones:r.goals}];
+    }))};
+}
+
 for(const seed of seeds){
   const cards=Array.from({length:10},(_,i)=>({id:`pa-${seed}-${i}`,name:`Operative ${i}`,stats:{rifling:70,sniping:70,entry:70,utility:70,positioning:70,shotcalling:70}}));
   const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assignments:{t:FPS_T_POSITIONS[i%5],ct:FPS_CT_POSITIONS[i%5]},personality:FPS_IDENTITY_PERSONALITIES[(i+seed)%FPS_IDENTITY_PERSONALITIES.length],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
@@ -45,6 +99,7 @@ for(const seed of seeds){
     const at=performance.now();sim.step();const ms=performance.now()-at;sim.drainAudioCues();
     total.stepMs.push(ms);if(sim.phase==='live')total.liveStepMs.push(ms);
     const phase=sim.phase;
+    if(phase==='live'&&step%15===0)sampleSpatial(sim);
     if(phase==='live'&&lastPhase!=='live'){liveStart=sim.time;firstDeathDone=false;}
     if(phase!=='live'&&lastPhase==='live')total.roundLive.push(sim.time-liveStart);
     lastPhase=phase;
@@ -125,7 +180,7 @@ for(const seed of seeds){
 
 const sideGap=Object.values(total.sides).filter(v=>v.tRounds&&v.ctRounds).map(v=>v.tWins/v.tRounds-v.ctWins/v.ctRounds);
 const summary={
-  map:mapId,seeds,rounds:total.rounds,
+  map:mapId,seeds,rounds:total.rounds,spatial:spatialSummary(),
   tWinPct:pct(total.tWins,total.rounds),
   sideAdjustedTWinPct:sideGap.length?Math.round((50+sideGap.reduce((a,b)=>a+b,0)/sideGap.length*50)*10)/10:null,
   reasons:total.reasons,

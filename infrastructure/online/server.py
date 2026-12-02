@@ -17,18 +17,21 @@ from urllib.parse import urlparse, parse_qs
 
 from websockets.asyncio.server import serve
 
+from worker_capacity import default_matches
+
 ROOT = Path('/online-data')
 ROOT.mkdir(exist_ok=True)
 TOKEN = os.environ['ONLINE_WORKER_TOKEN']
 LOCK = threading.Lock()
 PROCESSES = {}
+VITE_PROCESS = None
 FRAME_CACHE = {}
 FRAME_CACHE_LOCK = threading.Lock()
-# Matches simulated at once (one Node process each); defaults to the machine's cores.
-MAX_MATCHES = max(1, int(os.environ.get('ONLINE_MAX_MATCHES', os.cpu_count() or 1)))
-LIVE_MAPS = ('fontessa', 'spillway')
+LIVE_MAPS = ('fontessa',)
 # Heap cap per match process: V8 otherwise keeps ~400 MB resident; ~250 MB with the cap, same result.
 MATCH_HEAP_MB = max(96, int(os.environ.get('ONLINE_MATCH_HEAP_MB', '192')))
+# Matches simulated at once (one Node process each); defaults to what the container's CPU and memory limits allow.
+MAX_MATCHES = max(1, int(os.environ.get('ONLINE_MAX_MATCHES') or default_matches(MATCH_HEAP_MB)))
 # Accepted allocations waiting for a free slot (started in order by the dispatcher thread).
 PENDING = deque()
 RUN_ID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -76,6 +79,17 @@ def running_matches():
     return sum(1 for process in PROCESSES.values() if process.poll() is None)
 
 
+def ensure_vite():
+    """Start the internal Vite server lazily only when a legacy browser-worker match needs it."""
+    global VITE_PROCESS
+    if VITE_PROCESS is None or VITE_PROCESS.poll() is not None:
+        VITE_PROCESS = subprocess.Popen(
+            ['node', 'node_modules/vite/bin/vite.js', '--host=127.0.0.1', '--port=5174', '--strictPort'],
+            cwd='/workspace/EsportsClash.Web',
+        )
+    return VITE_PROCESS
+
+
 def start_worker(match_id, folder, plan):
     """Start one match process (caller holds LOCK)."""
     for key in [key for key, process in PROCESSES.items() if process.poll() is not None]:
@@ -85,10 +99,12 @@ def start_worker(match_id, folder, plan):
     bundle = Path('/online/engine/fps-engine.mjs')
     with open(folder / 'worker.log', 'ab') as log:
         heap = f'--max-old-space-size={MATCH_HEAP_MB}'
-        worker = ((['node', heap, '/online/fps-match-worker.mjs', str(folder)] if bundle.exists()
-                   else ['node', heap, '--experimental-strip-types', '/online/fps-match-worker.mjs', str(folder)])
-            if plan.get('game_mode') == 'fps_mr15_v1'
-            else ['node', '/online/browser-worker.mjs', str(folder)])
+        if plan.get('game_mode') == 'fps_mr15_v1':
+            worker = (['node', heap, '/online/fps-match-worker.mjs', str(folder)] if bundle.exists()
+                      else ['node', heap, '--experimental-strip-types', '/online/fps-match-worker.mjs', str(folder)])
+        else:
+            ensure_vite()
+            worker = ['node', '/online/browser-worker.mjs', str(folder)]
         PROCESSES[match_id] = subprocess.Popen(worker,
             cwd='/workspace/EsportsClash.Web', stdout=log, stderr=subprocess.STDOUT)
 
@@ -301,7 +317,6 @@ async def stream(socket):
 async def main():
     if len(TOKEN) < 32:
         raise RuntimeError('Private match worker token is required')
-    vite = subprocess.Popen(['node', 'node_modules/vite/bin/vite.js', '--host=127.0.0.1', '--port=5174', '--strictPort'], cwd='/workspace/EsportsClash.Web')
     http = ThreadingHTTPServer(('0.0.0.0', 8092), Handler)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     threading.Thread(target=dispatch_pending, daemon=True).start()
@@ -311,7 +326,8 @@ async def main():
                          origins=['http://localhost:8088', 'http://127.0.0.1:8088', 'http://web', None]):
             await asyncio.Future()
     finally:
-        vite.terminate()
+        if VITE_PROCESS is not None and VITE_PROCESS.poll() is None:
+            VITE_PROCESS.terminate()
         http.shutdown()
 
 

@@ -221,6 +221,8 @@ export interface LiveMapDefinition {
   learningCompatibility?: string;
 }
 
+/** What each map point costs to cross, shared by searches with the same threats, caution and heat. Starts empty. */
+export interface LiveRouteExposure { values?: Float64Array }
 export interface LiveMapRuntime {
   readonly id: LiveMapId;
   readonly definition: LiveMapDefinition;
@@ -244,7 +246,7 @@ export interface LiveMapRuntime {
   readonly actorSolids: (point: FpsPoint, feetY?: number, height?: number, crouchJump?: boolean) => LiveSolid[];
   readonly supportHeight: (point: FpsPoint, feetY: number, crouchJump?: boolean) => number;
   readonly findPath: (from: FpsPoint, destination: FpsPoint, threats?: readonly FpsPoint[], caution?: number, heatAt?: (point: FpsPoint) => number) => FpsPoint[];
-  readonly findPathsFrom: (from: FpsPoint, threats?: readonly FpsPoint[], caution?: number, heatAt?: (point: FpsPoint) => number) => (destination: FpsPoint) => FpsPoint[];
+  readonly findPathsFrom: (from: FpsPoint, threats?: readonly FpsPoint[], caution?: number, heatAt?: (point: FpsPoint) => number, exposure?: LiveRouteExposure) => (destination: FpsPoint) => FpsPoint[];
   readonly pathLength: (from: FpsPoint, to: FpsPoint) => number;
   readonly wallSegmentHit: (from: LiveWorldPoint, to: LiveWorldPoint, wall: LiveSolid) => number | undefined;
   readonly wallIntersections: (from: LiveWorldPoint, to: LiveWorldPoint) => LiveWallIntersection[];
