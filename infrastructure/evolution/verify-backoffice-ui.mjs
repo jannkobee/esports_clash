@@ -8,42 +8,6 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   assert.ok(result.afterLogin.account && result.afterLogin.csrfMatches);
   console.log('Sign-in header and CSRF passed');
 
-  await evaluate(`document.querySelector('.report-nav a[href$="/avatars/preparation"]').click()`);
-  await until(`document.readyState === 'complete' && !!document.querySelector('#preparation-delete-selected')?.disabled`);
-  result.preparationViaNav = await evaluate(`({disabled:document.querySelector('#preparation-delete-selected').disabled,confirmed:document.querySelector('#preparation-delete-confirm').checked})`);
-  assert.ok(result.preparationViaNav.disabled && !result.preparationViaNav.confirmed);
-  // Client-only reports exercise controls without submitting a deletion or job.
-  await evaluate(`(()=>{const reports=document.querySelector('#live-reports');reports.insertAdjacentHTML('beforeend','<article data-ui-fixture class="run-row" data-status-category="review"><input class="preparation-select" type="checkbox" name="ids[]" value="ui-only" form="preparation-bulk-delete"></article>');reports.dispatchEvent(new Event('reports:refreshed'));document.querySelector('#preparation-select-all').click();document.querySelector('#preparation-delete-confirm').click();})()`);
-  assert.equal(await evaluate(`document.querySelector('#preparation-delete-selected').disabled`), false);
-  await evaluate(`document.querySelector('#preparation-clear-selection').click()`);
-  assert.equal(await evaluate(`document.querySelector('#preparation-delete-selected').disabled`), true);
-  await evaluate(`document.querySelector('[data-ui-fixture]').remove();document.querySelector('#live-reports').dispatchEvent(new Event('reports:refreshed'))`);
-  console.log('Preparation controls after tab navigation passed');
-
-  // Preserve a real category across the next live report refresh and rebind it.
-  await evaluate(`document.querySelector('#live-reports .category-pill[data-category=review]').click()`);
-  await evaluate(`new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('No live refresh')),18000);document.querySelector('#live-reports').addEventListener('reports:refreshed',()=>{clearTimeout(timer);resolve(true)},{once:true});})`);
-  assert.equal(await evaluate(`document.querySelector('#live-reports .category-pill.active').dataset.category`), 'review');
-  await evaluate(`document.querySelector('#live-reports .category-pill[data-category=all]').click()`);
-  assert.equal(await evaluate(`document.querySelector('#live-reports .category-pill.active').dataset.category`), 'all');
-  result.liveFiltersPreserved = true;
-
-  await evaluate(`document.querySelector('.report-nav a[href$="/avatars/trellis"]').click()`);
-  await until(`document.readyState === 'complete' && !!document.querySelector('#generation-search')`);
-  await evaluate(`document.querySelector('#generation-search').value='Arsenaldo';document.querySelector('#generation-search').dispatchEvent(new Event('input'))`);
-  const visibleCount = () => evaluate(`([...document.querySelectorAll('.generation-card')].filter(card=>getComputedStyle(card).display!=='none')).length`);
-  assert.equal(await visibleCount(), 1);
-  const category = await evaluate(`document.querySelector('.generation-card:not([hidden])').dataset.statusCategory`);
-  await evaluate(`document.querySelector('.category-filter-bar[data-target="#generation-roster"] .category-pill[data-category=${category}]').click()`);
-  assert.equal(await visibleCount(), 1);
-  await evaluate(`document.querySelector('#generation-search').value='no-such-character';document.querySelector('#generation-search').dispatchEvent(new Event('input'))`);
-  assert.equal(await visibleCount(), 0);
-  assert.ok(await evaluate(`document.querySelector('#generation-filter-status').textContent.includes('No avatars match')`));
-  await evaluate(`document.querySelector('#generation-search').value='';document.querySelector('#generation-search').dispatchEvent(new Event('input'));document.querySelector('.category-filter-bar[data-target="#generation-roster"] .category-pill[data-category=all]').click()`);
-  assert.equal(await visibleCount(), 45);
-  result.combinedSearchAndCategory = true;
-  console.log('Search, categories and empty results passed');
-
   // Toast content is text, and dismiss works with and without motion.
   await evaluate(`window.Evolution.showToast('<strong>UI-only notification</strong>','info',10000)`);
   assert.equal(await evaluate(`document.querySelector('.toast-body strong')`), null);
@@ -73,7 +37,7 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   await evaluate(`document.querySelector('#content-editor').dispatchEvent(new Event('submit'))`);
   result.unsavedReviewGuard = true;
 
-  for (const [path, id] of [['/evolution','modal-ml-settings'],['/evolution/avatars/trellis','modal-generation-settings']]) {
+  for (const [path, id] of [['/evolution','modal-ml-settings']]) {
     await navigate(path);
     await viewport(320,844);
     await evaluate(`document.getElementById('${id}').showModal()`);
@@ -85,15 +49,8 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   }
   result.smallScreenDialogs = true;
 
-  await viewport(1440);
-  await navigate('/evolution/avatars');
-  await evaluate(`document.querySelector('#analysis-cycles').insertAdjacentHTML('beforeend','<div data-ui-fixture class="run-row" data-status-category="failed">Client-only failed row</div><div data-ui-fixture class="run-row" data-status-category="valid">Client-only valid row</div>');document.querySelector('#analysis-cycles .category-pill[data-category=failed]').click()`);
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-ui-fixture]')].map(row=>({category:row.dataset.statusCategory,hidden:row.hidden}))`),[{category:'failed',hidden:false},{category:'valid',hidden:true}]);
-  await evaluate(`document.querySelectorAll('[data-ui-fixture]').forEach(node=>node.remove())`);
-  result.enhancementFilters = true;
-
   result.pages = [];
-  for (const path of ['/evolution/management/avatar','/evolution/management/item/create','/evolution','/evolution/avatars/trellis','/evolution/avatars/preparation','/evolution/avatars','/evolution/ml/reports','/evolution/avatars/reports']) {
+  for (const path of ['/evolution/management/avatar','/evolution/management/item/create','/evolution','/evolution/ml/reports']) {
     await navigate(path);
     for (const width of [1440, 768, 390, 320]) {
       await viewport(width, width <= 390 ? 844 : 1000);
@@ -109,21 +66,10 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   await navigate('/evolution/management/item/create');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.manage-stat-grid')).display`), 'grid');
   await screenshot('after-editor-desktop.png');
-  await navigate('/evolution/avatars/trellis');
-  const previewPath=await evaluate(`new URL(document.querySelector('a[href$="/preview"]').href).pathname`);
-  await navigate(previewPath);
-  await until(`window.__trellisPreview?.ready === true`,65000);
-  result.preview=await evaluate(`({ready:window.__trellisPreview.ready,height:document.querySelector('#generation-stage').clientHeight,canvasHeight:document.querySelector('#generation-stage canvas').clientHeight,triangles:window.__trellisPreview.triangles})`);
-  assert.ok(result.preview.height >= 360 && result.preview.canvasHeight >= 360);
-  await screenshot('after-preview-desktop.png');
-  await viewport(390,844);
-  assert.ok(await evaluate(`document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`));
-  await evaluate(`document.querySelector('#generation-stage').scrollIntoView({block:'center'})`);
-  await screenshot('after-preview-mobile.png');
   result.errors=errors;
   assert.deepEqual(errors,[]);
   result.noJobsOrDeletesSubmitted=true;
   result.verifiedAt=new Date().toISOString();
   await writeFile(`${reviewRoot}/audit-after.json`,JSON.stringify(result,null,2));
-  console.log(JSON.stringify({ownerLogin:true,viewportChecks:result.pages.length,preview:result.preview,errors,noJobsOrDeletesSubmitted:true}));
+  console.log(JSON.stringify({ownerLogin:true,viewportChecks:result.pages.length,errors,noJobsOrDeletesSubmitted:true}));
 });

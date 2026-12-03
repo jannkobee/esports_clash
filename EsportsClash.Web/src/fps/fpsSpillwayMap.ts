@@ -327,16 +327,6 @@ export const SPILLWAY_MAP_DEFINITION: LiveMapDefinition = {
     'b-silo-pillar': { maxHeight: 5.6, shapes: SILO_SHAPES },
     'gardens-fountain': { maxHeight: 4.3, shapes: GARDENS_FOUNTAIN_SHAPES },
   },
-  elevationDrops: [
-    {
-      id: 'control-deck-drop',
-      name: 'Control Deck railing drop',
-      from: { minX: 20, maxX: 28, minZ: 26, maxZ: 28.5 },
-      fromLevel: 'upper',
-      landing: { x: 24, z: 22.5 },
-      minForwardDot: .3,
-    },
-  ],
   perchIgnorePattern: /outer-|spine-|wall|cliff|parapet|rail|roof|pillar|hut|booth|truck|van|underfill|retaining|divider|bank|jail/,
   resolveAssetStyle: resolveSpillwayAsset,
   tactical: {

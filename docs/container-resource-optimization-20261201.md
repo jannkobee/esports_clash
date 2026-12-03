@@ -1,5 +1,7 @@
 # Container & Queue Resource Optimization (2026-12-01)
 
+**3 December 2026 update:** The owner retired the avatar/Colab services and dedicated Redis queue. Their measurements below are historical; preserve the active match-worker/frontend limits. See [the cleanup receipt](hexafrags-legacy-cleanup-20261203.json).
+
 The owner asked to inspect the simulation and Docker containers consuming excessive host resources and dramatically improve them, while cutting simulation engine code changes (leaving the simulation untouched and keeping `match-worker` on its frozen image).
 
 ## Measured Baseline vs. After

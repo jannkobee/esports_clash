@@ -22,7 +22,7 @@ class ContentManagementService {
         if($kind==='avatar') {
             $snapshot=app(GameContentService::class)->snapshot();
             $skills=collect($snapshot['records'])->where('kind','skill')->keyBy('id');
-            return app(AvatarRegistryService::class)->records()->map(function($entry)use($skills){
+            return \App\Models\GameContent::where('kind','avatar')->orderBy('id')->get()->map(function($entry)use($skills){
                 $p=$entry->payload;$p['id']=$entry->id;$p['name']=$p['internalName'];
                 $p['passiveDesc']=$skills->get($entry->id.':passive')['data']['desc']??'';
                 foreach(self::SLOTS as $slot=>$label)$p[$slot]=$skills->get($entry->id.':'.$slot)['data']??[];

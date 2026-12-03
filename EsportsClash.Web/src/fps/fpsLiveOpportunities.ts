@@ -1,5 +1,5 @@
 import type { LiveIntelAssessment } from './fpsLiveIntel.ts';
-import { evaluateRetakeVsSaveEV } from './fpsLiveSidePriorities.ts';
+import { evaluateAttackVsSaveEV, evaluateRetakeVsSaveEV, liveOutnumbered } from './fpsLiveSidePriorities.ts';
 import type { LiveRotationRead, LiveTacticalBelief } from './fpsLiveTacticalMind.ts';
 
 export type LiveTacticalOption = 'continue'|'contact'|'execute'|'split'|'rotate'|'regroup'|'probe'|'contain'|'reinforce'|'retake'|'save';
@@ -62,9 +62,9 @@ export interface LiveOpportunityContext {
   allLocatedSite?:'A'|'B';
   /** CT only: the site the attackers have favoured in recent observed rounds. */
   tendencySite?:'A'|'B';
-  /** CT post-plant only: mean surviving CT weapon value relative to a full rifle buy (0..1.2). */
+  /** CT post-plant and T pre-plant: mean surviving weapon value relative to a full rifle buy (0..1.2). */
   gearValueRatio?:number;
-  /** CT post-plant only: round stakes multiplier (1.0 normal, >1.5 on pistol, half-end, or match point). */
+  /** CT post-plant and T pre-plant: round stakes multiplier (1.0 normal, >1.5 on pistol, half-end, or match point). */
   roundStakes?:number;
   /** CT post-plant only: mean distance (metres) of living defenders from the planted bomb. */
   retakeDistance?:number;
@@ -79,7 +79,8 @@ export interface LiveOpportunityContext {
    * they leave the score unchanged.
    */
   identity:{aggression:number;structure:number;adaptation:number;information:number;patience:number;economy:number;
-    rotation?:number;uncertainty?:number;advantageProtection?:number;lateRound?:number;timeManagement?:number};
+    rotation?:number;uncertainty?:number;advantageProtection?:number;lateRound?:number;timeManagement?:number;
+    saveCalling?:number;regroup?:number;risk?:number};
   priorSite?:'A'|'B';
   priorKind?:LiveTacticalOption;
   priorBonus?:Partial<Record<string,number>>;
@@ -142,6 +143,12 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
         !hopeless&&(ctx.activeDefuse||ctx.enemies===0)?'A viable objective is already being completed':undefined);
     }
   }else if(ctx.attacking){
+    // Outnumbered (lawful counts), an unsupported contact or a split costs more than the local numbers suggest,
+    // while a regroup or a full utility-backed hit keeps the trades. The caller's risk appetite sets how much.
+    const outnumbered=liveOutnumbered(ctx.alive,ctx.enemies);
+    const riskLean=lean(identity.risk);
+    const manDownContact=outnumbered*Math.max(.3,1.5-identity.aggression*.6-riskLean*.6);
+    const manDownSplit=outnumbered*Math.max(.2,.9-riskLean*.4);
     const staleContinue=ctx.current?.id===`continue:${ctx.currentSite}`&&ctx.current.age>4;
     const midRoundUrgency=ctx.remaining<65?Math.min(1.0,(65-ctx.remaining)/35):0;
     add('continue',ctx.currentSite,(ctx.current?.active?(staleContinue?2.3:3.1):1.8)-midRoundUrgency,'Keep taking useful space while retaining the opening intention');
@@ -167,13 +174,13 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const readyConvert=ctx.bombCarried&&s.near>=2&&s.supported&&s.carrierSeconds<7.5&&!s.delayed&&evidence.confirmed<3;
       const urgency=ctx.remaining<urgentBelow?1.5:0;
       const unsupportedRisk=!s.supported&&ctx.alive>1?(1.35-identity.aggression*.65):0;
-      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency-resistance-stackHere-Number(s.delayed)*1.3-unsupportedRisk,
+      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency-resistance-stackHere-Number(s.delayed)*1.3-unsupportedRisk-manDownContact,
         'Nearby entry and trade support can take contact without waiting for a full set',
         infeasible??(s.ready===0?'No armed player near the entry':undefined),s.travelSeconds);
-      add('execute',s.site,2+local+Math.min(1.5,s.utility*.25)+identity.structure*.7+conversion+(readyConvert?.55:0)+urgency-resistance*.65-stackHere*.8,
+      add('execute',s.site,2+local+Math.min(1.5,s.utility*.25)+identity.structure*.7+conversion+(readyConvert?.55:0)+urgency-resistance*.65-stackHere*.8+outnumbered*identity.structure*.35,
         s.delayed?'Use available utility to reopen the delayed approach':'Use available utility and support on the current threats',
         infeasible??(s.near===0?'No nearby group to support an entry':undefined),s.travelSeconds);
-      add('split',s.site,2.4+local+Number(ctx.midControlled)*.8+identity.adaptation*.6+conversion+(readyConvert?.55:0)-resistance*.6-stackHere*.6,
+      add('split',s.site,2.4+local+Number(ctx.midControlled)*.8+identity.adaptation*.6+conversion+(readyConvert?.55:0)-resistance*.6-stackHere*.6-manDownSplit,
         'Convert existing Mid position into a second entry with the main group',
         infeasible??(!s.splitReady?'No separate reachable approach with carrier support':undefined),s.travelSeconds);
       const crossingRead=((oppositeIncoming?.confidence??0)-(incoming?.confidence??0))*singleContactWeight;
@@ -200,12 +207,29 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     const here=ctx.sites.find(s=>s.site===ctx.currentSite);
     const gathered=!!here&&here.supported&&here.near>=Math.min(3,ctx.alive);
     const regroupCost=(ctx.remaining<22?2.4:0)+(gathered&&ctx.recentLosses===0?2.6:0)
-      +(ctx.recentLosses===0&&!unsupportedLead&&!regrouping?2.6-identity.structure*.4:0)
+      +(ctx.recentLosses===0&&!unsupportedLead&&!regrouping?(2.6-identity.structure*.4)*(1-outnumbered):0)
       +(ctx.current?.id===`regroup:${ctx.currentSite}`&&ctx.current.age>=8?2.4:0);
-    add('regroup',ctx.currentSite,1.8+ctx.recentLosses*1.5+identity.structure*.5+unsupportedLead-regroupCost,
+    // A scattered, outnumbered team gathers before the next fight; a caller who lets players play alone less so.
+    const manDownRegroup=gathered?0:outnumbered*(1.7+identity.structure*.5+lean(identity.regroup)*.9);
+    add('regroup',ctx.currentSite,1.8+ctx.recentLosses*1.5+identity.structure*.5+unsupportedLead+manDownRegroup-regroupCost,
       unsupportedLead?'Protect the numbers advantage: pair up before taking the next fight'
+        :manDownRegroup>0&&ctx.recentLosses===0?`Down ${ctx.alive}v${ctx.enemies}: group up and trade instead of taking fights alone`
         :gathered&&ctx.recentLosses===0?'The group is together: take the next action'
-        :'Recover support and timing after losses or a separated entry');
+        :'Recover support and timing after losses or a separated entry',
+      ctx.alive<=1?'No teammate left to regroup with':undefined);
+    if(ctx.gearValueRatio!==undefined){
+      // The plant waits on the carrier; a dropped device adds its recovery. A momentarily busy team (utility,
+      // reload) has no free-player travel, which is not evidence that a plant is impossible.
+      const reach=ctx.sites.map(s=>ctx.bombCarried?s.carrierSeconds:s.travelSeconds+6).filter(Number.isFinite);
+      const fastest=reach.length?Math.min(...reach):12;
+      const ev=evaluateAttackVsSaveEV({alive:ctx.alive,enemies:ctx.enemies,remaining:ctx.remaining,travelSeconds:fastest,
+        plantSeconds:planting,utilityCount:Math.max(0,...ctx.sites.map(s=>s.utility)),gearValueRatio:ctx.gearValueRatio,
+        roundStakes:ctx.roundStakes??1,economyPriority:identity.economy,aggression:identity.aggression,saveCalling:identity.saveCalling});
+      add('save',ctx.currentSite,ev.saveScore,
+        ev.hopeless?'No plant fits the clock — keep the weapons for next round'
+          :`${ctx.alive}v${ctx.enemies} with ${Math.round(ctx.remaining)} s left — the hit costs more than the weapons are worth`,
+        ctx.enemies===0?'Nobody left to save from':undefined);
+    }
   }else{
     const quietCost=Math.min(1.4,Math.max(0,((ctx.quietSeconds??0)-8)/12));
     add('contain',undefined,3+Math.max(0,advantage)*.45+identity.structure*.5-quietCost,

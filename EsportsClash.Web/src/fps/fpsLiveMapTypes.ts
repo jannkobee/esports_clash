@@ -49,15 +49,6 @@ export interface LiveMapCallout {
   level?: FpsTerrainLevel;
 }
 
-export interface LiveElevationDrop {
-  id: string;
-  name: string;
-  from: { minX: number; maxX: number; minZ: number; maxZ: number };
-  fromLevel?: FpsTerrainLevel;
-  landing: FpsPoint;
-  minForwardDot: number;
-}
-
 export interface LiveJumpablePerch {
   id: string;
   name: string;
@@ -208,7 +199,6 @@ export interface LiveMapDefinition {
   collisionSolids?: readonly LiveSolid[];
   terrainSpec: LiveTerrainSpec;
   radialShapesById: Readonly<Record<string, { maxHeight: number; shapes: readonly LiveRadialShape[] }>>;
-  elevationDrops: readonly LiveElevationDrop[];
   jumpShortcuts?: readonly LiveJumpShortcut[];
   perchIgnorePattern: RegExp;
   resolveAssetStyle: (id: string) => { purpose: string; surface: LiveSurface; color?: string };
@@ -235,7 +225,6 @@ export interface LiveMapRuntime {
   readonly wallLookup: ReadonlyMap<string, LiveSolid>;
   readonly navNodes: readonly FpsPoint[];
   readonly neighbors: readonly (readonly number[])[];
-  readonly elevationDrops: readonly LiveElevationDrop[];
   readonly jumpablePerches: readonly LiveJumpablePerch[];
   readonly authoredSmokeLineups: readonly LiveSmokeLineup[];
   readonly openingLineups: readonly LiveSmokeLineup[];

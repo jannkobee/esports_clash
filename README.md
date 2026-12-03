@@ -32,16 +32,17 @@ Open `http://localhost:5173` (or `http://localhost:8088` when running the full D
 cd EsportsClash.Web
 npm run check:game
 npm run build
-npm run build:base-inspector
 ```
 
 ---
 
 ## Repository Structure
 
-- **`EsportsClash.Web/`**: React 19, TypeScript, Vite, Tailwind CSS, Babylon.js 3D FPS broadcast and Three.js avatar inspection tooling.
+- **`EsportsClash.Web/`**: React 19, TypeScript, Vite, Tailwind CSS, Babylon.js 3D FPS broadcast.
   - `src/fps/`: Tactical FPS simulation engine, economy, weapons, map geometry, AI brain, and live 3D broadcast renderer.
   - `src/components/`: Club management workspace, Hexapedia, living world UI, and FPS broadcast/lab components.
 - **`EsportsClash.Api/`**: Laravel backend API, authentication, living-world scheduler, competition engine, and backoffice dashboards.
-- **`infrastructure/`**: Docker service definitions (`online` FPS match worker, `trellis2`/`unirig`/`avatar-evolution` Colab-backed 3D tooling).
-- **`docs/`**: Architecture records, FPS design/verification docs, Hexatrick world docs, Colab 3D asset records, and [docs/agent-handoff.md](docs/agent-handoff.md).
+- **`infrastructure/`**: Docker service definitions (`online` FPS match worker and `automatic-learning` FPS learning services).
+- **`docs/`**: Architecture records, FPS design/verification docs, Hexatrick world docs, the legacy cleanup receipt, and [docs/agent-handoff.md](docs/agent-handoff.md).
+
+The legacy avatar generation/rigging pipeline and its backoffice were retired on 3 December 2026. Current FPS operative models and frozen arena learning artifacts remain. See [the cleanup receipt](docs/hexafrags-legacy-cleanup-20261203.json).

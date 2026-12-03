@@ -1,5 +1,5 @@
 /**
- * Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7-Pillar Match Realism Scorecard.
+ * Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7–10-Pillar Match Realism Scorecard.
  *
  * Target bands are grounded in:
  * 1) Parsed Tier-1 CS2 pro demo: PARIVISION vs. FlyQuest (de_inferno, 30 rounds,
@@ -204,6 +204,16 @@ export const CS2_PRO_BENCHMARKS = {
   tacticalOptionDiversity: { ideal: [14, 45], outer: [3, 80], proRef: 'Wide multi-play map consideration per side' },
   forecastAnticipationPct: { ideal: [20, 65], outer: [0, 95], proRef: 'Lawful route-forecast & proactive anticipation' },
   macroVarietyCount: { ideal: [6, 11], outer: [2, 11], proRef: 'Multi-option IGL calls (exec/split/rotate/probe/retake/save)' },
+  ctRotationResponsePct: { ideal: [40, 90], outer: [5, 100], proRef: 'Off-site CTs start moving within ~5 s of a site hit' },
+  ctStaleCallLockPct: { ideal: [0, 3], outer: [0, 25], proRef: 'CT calls follow the newest evidence, never a site the Ts left' },
+  ctEarlyMapPresencePct: { ideal: [18, 45], outer: [3, 75], proRef: '1–2 CTs contest Mid/forward lanes in the first 25 s' },
+  manDownIsolatedDeathPct: { ideal: [0, 40], outer: [0, 90], proRef: 'Man-down Ts group for trades instead of dying alone' },
+  manDownLostRoundSavePct: { ideal: [20, 60], outer: [0, 95], proRef: 'Ts keep weapons in hopeless man-down rounds (estimate; not in the parsed demo)' },
+  fidelityRifling: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Rifling ranks rifle HS% and time to damage' },
+  fidelitySniping: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Sniping ranks sniper hit rate' },
+  fidelityEntry: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Entry ranks opening-duel win rate' },
+  fidelityUtility: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Utility ranks grenade success and impact' },
+  fidelityPositioning: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Positioning ranks survival and KAST' },
 } as const;
 
 export interface Cs2MatchRealismInput {
@@ -250,6 +260,47 @@ export interface Cs2MatchRealismInput {
   tacticalOptionDiversity?: number;
   forecastAnticipationPct?: number;
   macroVarietyCount?: number;
+  /** Adaptation & Map Awareness pillar (optional). */
+  ctRotationResponsePct?: number;
+  ctStaleCallLockPct?: number;
+  ctEarlyMapPresencePct?: number;
+  manDownIsolatedDeathPct?: number;
+  manDownLostRoundSavePct?: number;
+  /** Player Identity Fidelity pillar (optional): Spearman rank correlation of each attribute with its stat. */
+  fidelityRifling?: number;
+  fidelitySniping?: number;
+  fidelityEntry?: number;
+  fidelityUtility?: number;
+  fidelityPositioning?: number;
+}
+
+/** Spearman rank correlation over finite pairs (average ranks for ties); NaN below `minPairs`. */
+export function cs2SpearmanRho(xs: readonly number[], ys: readonly number[], minPairs = 6): number {
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+    if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) pairs.push([xs[i], ys[i]]);
+  }
+  if (pairs.length < minPairs) return NaN;
+  const ranks = (values: number[]): number[] => {
+    const order = values.map((v, i) => [v, i] as const).sort((a, b) => a[0] - b[0]);
+    const out = new Array<number>(values.length);
+    for (let k = 0; k < order.length; ) {
+      let j = k;
+      while (j + 1 < order.length && order[j + 1][0] === order[k][0]) j++;
+      for (let t = k; t <= j; t++) out[order[t][1]] = (k + j) / 2;
+      k = j + 1;
+    }
+    return out;
+  };
+  const rx = ranks(pairs.map(p => p[0])), ry = ranks(pairs.map(p => p[1]));
+  const n = pairs.length, mx = rx.reduce((s, v) => s + v, 0) / n, my = ry.reduce((s, v) => s + v, 0) / n;
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) {
+    num += (rx[i] - mx) * (ry[i] - my);
+    dx += (rx[i] - mx) ** 2;
+    dy += (ry[i] - my) ** 2;
+  }
+  return dx > 0 && dy > 0 ? num / Math.sqrt(dx * dy) : 0;
 }
 
 export interface Cs2MetricScore {
@@ -294,8 +345,9 @@ const avgMetrics = (items: readonly Cs2MetricScore[]): number =>
 
 /**
  * Scores a live match sample (0..100) across 7 core real-CS2 pillars — expanding to 8 pillars
- * (adding Tactical Thinking, Spacing & Macro plus traffic/utility-usage metrics) whenever those
- * optional measurements are provided — and flags the lowest-scoring metrics as polish targets.
+ * (adding Tactical Thinking, Spacing & Macro plus traffic/utility-usage metrics), then to
+ * Adaptation & Map Awareness and Player Identity Fidelity whenever those optional measurements are
+ * provided — and flags the lowest-scoring metrics as polish targets.
  */
 export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismScorecard {
   const present = (keys: readonly (keyof Cs2MatchRealismInput)[]): (keyof Cs2MatchRealismInput)[] =>
@@ -381,6 +433,27 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
   ];
   if (hasTactical) {
     pillars.push(makePillar('tactical', 'Tactical Thinking, Spacing & Macro', 0.13, tacticalKeys));
+  }
+  // Optional pillars 9 and 10 sit after the eight above so existing indices and weights are unchanged.
+  const adaptationKeys = present([
+    'ctRotationResponsePct',
+    'ctStaleCallLockPct',
+    'ctEarlyMapPresencePct',
+    'manDownIsolatedDeathPct',
+    'manDownLostRoundSavePct',
+  ]);
+  if (adaptationKeys.length) {
+    pillars.push(makePillar('adaptation', 'Adaptation & Map Awareness', 0.13, adaptationKeys));
+  }
+  const identityKeys = present([
+    'fidelityRifling',
+    'fidelitySniping',
+    'fidelityEntry',
+    'fidelityUtility',
+    'fidelityPositioning',
+  ]).filter(k => Number.isFinite(m[k]));
+  if (identityKeys.length) {
+    pillars.push(makePillar('identity', 'Player Identity Fidelity', 0.12, identityKeys));
   }
 
   const totalWeight = pillars.reduce((s, p) => s + p.weight, 0) || 1;

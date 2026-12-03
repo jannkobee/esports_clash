@@ -48,7 +48,7 @@ EsportsClash.Web/avatar-review-dist/
 __pycache__/
 *.py[cod]
 
-# Built from Web sources by the API Docker image or build:base-inspector
+# Retired review output stays ignored to prevent accidental restoration
 EsportsClash.Api/public/base-inspector/
 
 # Continuous FPS experience and worker credentials stay outside Git.

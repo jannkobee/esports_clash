@@ -270,8 +270,8 @@ class OnlineService
                 'blue' => $blue, 'red' => $red,
                 'clubs' => $clubs,
                 'content_catalog' => app(GameContentService::class)->snapshot(),
-                'visual_releases' => \App\Models\AvatarVisualRelease::where('active',true)
-                    ->get(['id','avatar_id','variant','version','sha256'])->toArray(),
+                // Retain the recording field; new FPS matches use the operative GLBs.
+                'visual_releases' => [],
                 'coach_id' => $catalog->payload['coaches'][0]['id']];
             if ($blueUser !== null && $redUser !== null) {
                 $botUsers = OnlineClub::whereIn('user_id', [$blueUser, $redUser])

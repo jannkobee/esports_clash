@@ -9,7 +9,6 @@
     "serve": "node --experimental-strip-types server.mjs",
     "build": "tsc -b && vite build",
     "build:fps-models": "node --experimental-strip-types scripts/build-fps-operative-models.mjs",
-    "build:base-inspector": "vite build --config vite.base-inspection.config.ts",
     "test": "node --experimental-strip-types --test src/*.test.mjs",
     "test:pro-regression": "node --experimental-strip-types --test src/fpsProTacticsRegression.test.mjs",
     "test:fps-baseline": "node scripts/test-fps-baseline.mjs",
@@ -22,14 +21,12 @@
     "@babylonjs/core": "9.32.0",
     "@babylonjs/loaders": "9.32.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@types/three": "^0.186.0",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
     "lucide-react": "^1.53.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.7.0",
-    "three": "^0.186.1",
     "ws": "^8.22.2"
   },
   "devDependencies": {

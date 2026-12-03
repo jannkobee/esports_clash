@@ -42,7 +42,7 @@ import { LIVE_DEFENSE_CHOICES, LIVE_TACTIC_CHOICES, liveDefenseWeights, liveTact
 import { createPlaybookExecutionState, noteAttackMilestone, noteDefenseMilestone, evaluatePlaybookExecution, type LivePlaybookExecutionState, type LivePlaybookExecutionEvaluation } from './fpsLivePlaybookExecution.ts';
 import { createProRoundTracker, recordProCrosshairSample, recordProShotSample, recordProDuelSample, recordProTradeSample, recordProUtilitySample, recordProObjectivePlay, recordProSideGoalOutcome, evaluateProRound, type LiveProRoundTracker, type LivePlayerProReview, type LiveProRoundCs2Context } from './fpsLiveProEvaluator.ts';
 import { computeCs2PlayerRating } from './fpsCs2Scoring.ts';
-import { evaluateSidePhaseBrief, evaluateCarrierAdvanceDecision, evaluateMovementUrgency, evaluateActionSaveValue, evaluateCombatCoverTradeoff, evaluateEntryWaitTradeoff, evaluatePostPlantPosture, evaluateLiveLanePosition, evaluateLiveContactPosition, evaluateSmokeEdgeTradeoff, evaluateFlankReleaseScore, evaluateTradeResponse, evaluateContactUtilityChoice, evaluateFollowVsSpread, selectBestUtilityCandidate, type LiveUtilityCandidate } from './fpsLiveSidePriorities.ts';
+import { evaluateSidePhaseBrief, evaluateCarrierAdvanceDecision, evaluateMovementUrgency, evaluateActionSaveValue, evaluateCombatCoverTradeoff, evaluateEntryWaitTradeoff, evaluatePostPlantPosture, evaluateLiveLanePosition, evaluateLiveContactPosition, evaluateSmokeEdgeTradeoff, evaluateFlankReleaseScore, evaluateTradeResponse, evaluateContactUtilityChoice, evaluateFollowVsSpread, selectBestUtilityCandidate, type LiveUtilityCandidate, liveOutnumbered } from './fpsLiveSidePriorities.ts';
 import { createLiveCommsState, resetLiveCommsRound, buildFreezeHuddleTurn, evaluateMidRoundComms, buildPostRoundComms, type LiveCommsActorSummary, type LiveCommsMessage } from './fpsLiveComms.ts';
 import { evaluateLiveExecuteOpportunity } from './fpsLiveExecuteOpportunity.ts';
 import { LIVE_UTILITY_RULES, LIVE_UTILITY_FUSES, LIVE_HE_RULES, LIVE_FRIENDLY_FIRE_RULES, predictLiveGrenade, launchLiveGrenade, launchLiveGrenadeFromView, stepLiveGrenade, liveGrenadeSightline, computeLiveThrowAngles, grenadeHitHorizontalSurface, isGrenadeOnSupportSurface, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle } from './fpsLiveGrenades.ts';
@@ -66,6 +66,10 @@ export { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 export type { LiveWeapon } from './fpsLiveWeapons.ts';
 
 export const LIVE_FPS_STEP = 1/30;
+/** Highest ledge a bot will drop from by choice (metres); the map has no fall damage, this is a human limit. */
+export const LIVE_MAX_LEDGE_DROP = 3.6;
+/** How long a defender's death on a site keeps weight as evidence of an attack there (e-folding seconds). */
+export const LIVE_FALLEN_SITE_MEMORY_SECONDS = 22;
 export type {
   LivePlayer, LiveRoundTelemetry, FpsPlaybookOptions, FpsPlaybookUpdate, LiveSimulationDiagnostics,
   LiveSimulationOptions, DroppedWeapon, LiveDroppedUtility, LiveFatalImpact, LiveCorpse, LiveTeamReport,
@@ -375,6 +379,10 @@ export class FpsLiveSimulation {
   };
   /** Per-player match consistency (0..1): scales execution noise only, never a mean accuracy/damage/reaction bonus. */
   private readonly matchConsistency=new Map<string,number>();
+  /** Next time each bot may scan its surroundings for a ledge worth dropping off (route choice, not every tick). */
+  private readonly ledgeScanAt=new Map<string,number>();
+  /** Each saver's self-chosen spot for this round (re-scored when it expires or the area turns dangerous). */
+  private readonly saveSpots=new Map<string,{point:FpsPoint;watch?:FpsPoint;until:number;round:number}>();
   private diagnostics:LiveSimulationDiagnostics={};
   /** Effective consistency for this match (diagnostics and tests; never shown to viewers). */
   executionConsistency(id:string):number|undefined {return this.matchConsistency.get(id);}
@@ -1579,18 +1587,66 @@ export class FpsLiveSimulation {
    * so the next hit starts together. Players already there, the carrier, fighters, lurkers on a held route
    * and players busy with utility keep their own decisions.
    */
+  /**
+   * A saver picks its own spot from the walkable nav graph instead of an authored list: outside the danger
+   * radius, away from enemies it lawfully knows about and from the team's forecast pressure, quick to reach,
+   * apart from teammates' spots and, for attackers, deep from both plant sites where late hunts start. A
+   * defender saving after the plant also values a sightline onto a forecast enemy pocket (exit frags).
+   */
+  private chooseSaveSpot(p:Actor,danger:FpsPoint,minDangerDist:number,beliefs:readonly ReturnType<typeof liveIntelBeliefs>[number][],
+    allies:readonly Actor[],routeTo:ReturnType<typeof createLiveRoutePlanner>):{point:FpsPoint;watch?:FpsPoint}|undefined {
+    const cached=this.saveSpots.get(p.id);
+    const known=beliefs.filter(b=>b.certainty>=.3&&b.age<8);
+    const threatAt=(pt:FpsPoint)=>known.reduce((sum,b)=>sum+b.certainty*Math.exp(-distance(pt,b)/12),0);
+    if(cached&&cached.round===this.round&&this.time<cached.until&&distance(cached.point,danger)>=minDangerDist&&threatAt(cached.point)<.5)return cached;
+    const attackSave=p.attacking&&this.bomb.status!=='planted';
+    const sites=this.map.definition.sites,belief=this.tacticalBeliefFor(p);
+    const pockets=attackSave?[]:belief.pockets.filter(k=>k.confidence>.12).slice(0,4);
+    const mateSpots=allies.filter(a=>a!==p).map(a=>this.saveSpots.get(a.id)).filter((s):s is NonNullable<typeof s>=>!!s&&s.round===this.round).map(s=>s.point);
+    const shortlist=this.map.navNodes.filter(n=>{const d=distance(p,n);return d>2&&d<45&&distance(n,danger)>=minDangerDist&&!this.activeFireAt(n,.4);})
+      .map(n=>{
+        const eta=distance(p,n)/LIVE_RUN_SPEED;
+        const depth=attackSave?Math.min(distance(n,sites.A),distance(n,sites.B)):0;
+        const crowd=mateSpots.reduce((sum,m)=>sum+Math.exp(-distance(n,m)/3),0);
+        return {n,partial:eta*.4+threatAt(n)*6+belief.pressureAt(n,eta+2)*3-depth*.12+crowd*1.5};
+      }).sort((a,b)=>a.partial-b.partial).slice(0,8);
+    const best=shortlist.map(({n,partial})=>{
+      const r=routeTo(n);
+      const watch=pockets.find(k=>distance(n,k.point)>6&&distance(n,k.point)<32&&this.map.sightline(n,k.point))?.point;
+      return {n,watch,score:Number.isFinite(r.seconds)?partial-distance(p,n)/LIVE_RUN_SPEED*.4+r.seconds*.4+r.exposure*4-(watch?2.2:0):Infinity};
+    }).filter(c=>Number.isFinite(c.score)).sort((a,b)=>a.score-b.score)[0];
+    if(!best)return undefined;
+    const chosen={point:{...best.n},...(best.watch?{watch:{...best.watch}}:{}),until:this.time+6,round:this.round};
+    this.saveSpots.set(p.id,chosen);
+    return chosen;
+  }
   private regroupGoal(p:Actor,allies:Actor[]):FpsPoint|undefined {
     const order=this.informationOrders[p.team];
     if(!p.attacking||order.mode!=='recheck'||!order.opportunityId?.startsWith('regroup:')||!liveOrderActive(order,this.time)
       ||this.time<(order.readyAt??0)||this.bomb.status!=='carried'||p.bomb||p.flankTiming||p.smokeLineupId||p.utilityPreparation
       ||this.duelCommitted(p)||this.inImmediateFight(p)||p.retreatUntil>this.time)return;
-    const site=order.site??this.site,carrier=allies.find(a=>a.bomb);
-    const rally=this.map.definition.tactical[site].rally;
-    const reference:FpsPoint=carrier??p;
-    const point=[...rally].sort((a,b)=>distance(a,reference)-distance(b,reference))[0];
+    const site=order.site??this.site,point=order.point;
     if(!point||distance(p,point)<(p.intent.startsWith('Regroup at ')?3.5:6))return;
     p.intent=`Regroup at ${this.map.callout(point)} before the next ${site} hit`;
     return point;
+  }
+  /**
+   * The caller picks where the team gathers from the walkable nav graph around the device (or the team when it
+   * is dropped): short for every living teammate to reach, away from enemies the caller lawfully knows about and
+   * from forecast pressure, and still oriented toward the next hit.
+   */
+  private chooseRegroupPoint(caller:Actor,allies:readonly Actor[],site:'A'|'B'):FpsPoint|undefined {
+    const carrier=allies.find(a=>a.bomb);
+    const cx=allies.reduce((sum,a)=>sum+a.x,0)/Math.max(1,allies.length),cz=allies.reduce((sum,a)=>sum+a.z,0)/Math.max(1,allies.length);
+    const reference:FpsPoint=carrier??[...allies].sort((a,b)=>Math.hypot(a.x-cx,a.z-cz)-Math.hypot(b.x-cx,b.z-cz))[0]??caller;
+    const known=liveIntelBeliefs(caller.intel,this.time).filter(b=>b.certainty>=.3&&b.age<8);
+    const belief=this.tacticalBeliefFor(caller),target=this.map.definition.sites[site];
+    const best=this.map.navNodes.filter(n=>distance(n,reference)<16&&!this.activeFireAt(n,.4)).map(n=>{
+      const gather=allies.reduce((sum,a)=>sum+distance(a,n),0)/Math.max(1,allies.length)/LIVE_RUN_SPEED;
+      const threat=known.reduce((sum,b)=>sum+b.certainty*Math.exp(-distance(n,b)/10),0);
+      return {n,score:gather*.35+threat*5+belief.pressureAt(n,gather+1)*3+distance(n,target)*.025};
+    }).sort((a,b)=>a.score-b.score)[0];
+    return best?{...best.n}:undefined;
   }
   private attackLurkGoal(p:Actor,allies:Actor[],routeTo:ReturnType<typeof createLiveRoutePlanner>):FpsPoint|undefined {
     if(!p.attacking||this.diagnostics.staticRoles||p.bomb||p.channel>0
@@ -3969,7 +4025,10 @@ export class FpsLiveSimulation {
         save:scores.hold-2.1+softSave,
         assigned:scores.check,
       };
-      const siteProtection=homeDuty*(Math.exp(-distance(play.point,sites[home])/18)-Math.exp(-homeDistance/18));
+      // The team gave this player the map-control job and kept a guard on each site, so the pull back to the
+      // home site weakens for the assigned zone: fully for forward-minded players, partly for passive ones.
+      const taskRelease=play.key==='assigned:territory'?clamp(.45+initiative*.45,0,.9):0;
+      const siteProtection=homeDuty*(1-taskRelease)*(Math.exp(-distance(play.point,sites[home])/18)-Math.exp(-homeDistance/18));
       return (pinned??values[play.kind])+siteProtection;
     };
     const respondingRetain=!!response&&(p.tacticalChoice?.key===response.key||responder&&p.tacticalChoice?.key.startsWith('retake:'));
@@ -3977,7 +4036,8 @@ export class FpsLiveSimulation {
       &&(this.time<p.tacticalChoice.until||(!!p.tacticalChoice.point&&distance(p,p.tacticalChoice.point)>2.5))
       ?p.tacticalChoice.key:undefined;
     const ranked=rankLiveTacticalPlays(plays,{actor:p,allies:allies.filter(a=>a!==p),belief,routeTo,baseValue,
-      remaining:this.remaining,initiative,discipline:team.plan.structure,crossfire,tradeFor:p.tradeFor,retainedKey},this.map);
+      remaining:this.remaining,initiative,discipline:team.plan.structure,crossfire,tradeFor:p.tradeFor,retainedKey,
+      committedTravel:play=>play.key.startsWith('assigned:'),positioning:this.skill(p,'positioning',p.skills.gameSense)},this.map);
     // Count route commitment once in the selector, decaying smoothly with physical stall and off-site evidence.
     const commitBonus=retainedKey?.88*Math.exp(-Math.max(0,p.stuckFor)/1.5)*(respondingRetain?1:Math.max(.05,1-otherPressure*1.45)):0;
     const chosen=ranked.reduce<typeof ranked[number]|undefined>((best,row)=>{
@@ -4061,19 +4121,22 @@ export class FpsLiveSimulation {
       &&!this.smokes.some(s=>liveSmokeOccludes(p,point,eyeY,targetY,s,this.time));
   }
   /**
-   * A defending site has fallen when its own defenders are dead there. Teammates know where their
-   * friends died (kill feed and death calls), so this is lawful information, not a hidden read.
+   * A defending site has fallen when defenders died there recently and nobody holds it now. Teammates know
+   * where their friends died (kill feed and death calls), so this is lawful information, not a hidden read.
+   * A loss is evidence that fades (the attackers move on), and any living defender on the site holds it,
+   * whatever the setup assigned: a rotation that has arrived re-holds the site instead of keeping the call.
    */
-  private fallenDefenseSite(allies:readonly Actor[]):{site:'A'|'B';deaths:number}|undefined {
+  private fallenDefenseSite(allies:readonly Actor[]):{site:'A'|'B';deaths:number;pressure:number}|undefined {
     if(!allies.length||allies[0].attacking||this.bomb.status==='planted')return undefined;
     const sites=this.map.definition.sites;
-    let best:{site:'A'|'B';deaths:number}|undefined;
+    let best:{site:'A'|'B';deaths:number;pressure:number}|undefined;
     for(const site of ['A','B'] as const){
-      const deaths=this.corpses.filter(c=>!c.attacking&&c.at>=this.roundLiveAt&&(this.map.intelArea(c)===site||distance(c,sites[site])<18)).length;
-      if(!deaths)continue;
-      const homeAlive=allies.filter(a=>this.defenseHome(a)===site&&distance(a,sites[site])<30).length;
-      const fallen=homeAlive===0||(deaths>=2&&homeAlive<=1);
-      if(fallen&&(!best||deaths>best.deaths))best={site,deaths};
+      const lost=this.corpses.filter(c=>!c.attacking&&c.at>=this.roundLiveAt&&(this.map.intelArea(c)===site||distance(c,sites[site])<18));
+      if(!lost.length)continue;
+      const pressure=lost.reduce((sum,c)=>sum+Math.exp(-Math.max(0,this.time-c.at)/LIVE_FALLEN_SITE_MEMORY_SECONDS),0);
+      const holders=allies.filter(a=>distance(a,sites[site])<24).length;
+      const fallen=holders===0&&pressure>=.5||holders<=1&&pressure>=1.4;
+      if(fallen&&(!best||pressure>best.pressure))best={site,deaths:lost.length,pressure};
     }
     return best;
   }
@@ -4081,6 +4144,10 @@ export class FpsLiveSimulation {
   private callFallenSiteRotation(p:Actor,allies:Actor[],assessment:Readonly<Record<'A'|'B',{strength:number}>>):boolean {
     const fallen=this.fallenDefenseSite(allies);
     if(!fallen)return false;
+    // Fresher, stronger evidence on the other site outweighs a fading loss: the full evaluator weighs both
+    // instead of the loss pre-empting every other call for the rest of the round.
+    const elsewhere=fallen.site==='A'?'B':'A';
+    if(assessment[elsewhere].strength>fallen.pressure*.8+assessment[fallen.site].strength)return false;
     const order=this.informationOrders[p.team];
     // One lost anchor (a lurker pick, an early duel) is not an execute: send a measured response and keep
     // the other site. Two losses there, real pressure evidence or the device seen there commit everyone.
@@ -4371,7 +4438,7 @@ export class FpsLiveSimulation {
       current:currentId?{id:currentId,age:this.time-(order.issuedAt??this.time),active:this.time<order.until,
         participantsAvailable:order.responders.every(id=>allies.some(a=>a.id===id))}:undefined,
       allLocatedSite:!attacking?locatedSite:undefined,
-      gearValueRatio:!attacking&&planted&&allies.length
+      gearValueRatio:(!attacking&&planted||attacking&&!planted)&&allies.length
         ?Math.min(1.25,allies.reduce((sum,a)=>sum+LIVE_WEAPONS[a.weapon].cost,0)/allies.length/3000):undefined,
       roundStakes:(()=>{
         const target=this.round<=30?16:19+3*Math.floor((this.round-31)/6);
@@ -4387,7 +4454,8 @@ export class FpsLiveSimulation {
         patience:this.tVal(p,'contactCalling'),economy:plan.economy,
         rotation:this.tVal(p,'rotationCalling'),uncertainty:this.tVal(p,'uncertaintyTolerance'),
         advantageProtection:this.tVal(p,'numericalAdvantageProtection'),lateRound:this.tVal(p,'lateRoundCalling'),
-        timeManagement:this.tVal(p,'timeManagement')},
+        timeManagement:this.tVal(p,'timeManagement'),saveCalling:this.tVal(p,'saveCalling'),
+        regroup:this.tVal(p,'regroupPreference'),risk:this.tVal(p,'riskCalling')},
       priorSite:this.protocol.site,priorKind:attacking?(this.tacticArchetype.startsWith('rush')?'contact':this.tacticArchetype.startsWith('split')?'split':'probe'):'contain',
       priorBonus,
       learnedPrior:kind=>liveOpportunityPrior(this.opportunityMemory[p.team],kind,context)});
@@ -4461,9 +4529,10 @@ export class FpsLiveSimulation {
     }
     p.planAssessmentAt=undefined;
     const isAttack=attacking&&['contact','execute','split'].includes(choice.kind);
-    const mode:LiveInformationOrder['mode']=isAttack?'execute':choice.kind==='contain'?'hold'
+    const mode:LiveInformationOrder['mode']=isAttack?'execute':choice.kind==='contain'||choice.kind==='save'?'hold'
       :choice.kind==='regroup'?'recheck':choice.kind==='rotate'?'rotate':choice.kind==='reinforce'?'reinforce':'probe';
     let responders=allies.map(a=>a.id),point:FpsPoint|undefined;
+    if(attacking&&choice.kind==='regroup')point=this.chooseRegroupPoint(p,allies,targetSite);
     if(crossing){
       responders=[crossing.lead.id,...(crossing.cover?[crossing.cover.id]:[])];
       point=crossing.read.point;
@@ -4488,7 +4557,7 @@ export class FpsLiveSimulation {
       const a=allies.find(ally=>ally.id===id);return a?this.map.pathLength(a,point!):0;
     }).filter(Number.isFinite))/LIVE_WALK_SPEED:0;
     const travelDuration=Math.min(18,Math.max(8,Math.ceil((choice.travelSeconds||6)+4)));
-    const duration=isAttack?18:mode==='probe'?Math.min(18,5+probeWalk):(mode==='rotate'||mode==='reinforce')?travelDuration:6;
+    const duration=isAttack?18:choice.kind==='save'?12:mode==='probe'?Math.min(18,5+probeWalk):(mode==='rotate'||mode==='reinforce')?travelDuration:6;
     if(mode==='probe')this.nextInformationProbe[p.team]=this.time+duration+8;
     if(mode==='hold')responders=[];
     if(attacking&&targetSite!==this.site){
@@ -4535,8 +4604,8 @@ export class FpsLiveSimulation {
         ally.tacticalChoice=undefined;ally.nextThink=Math.min(ally.nextThink,readyAt);
       }
     }
-    // Holding the setup is the default, not a call worth the radio.
-    if(mode!=='hold')this.radio(p,`IGL: ${label} — ${choice.reason}`,true);
+    // Holding the setup is the default, not a call worth the radio; a save is.
+    if(mode!=='hold'||choice.kind==='save')this.radio(p,`IGL: ${label} — ${choice.reason}`,true);
   }
   private callFromInformation(p:Actor,allies:Actor[]) {
     const assessment=p.profile?interpretFpsInformation(p.profile,p.intel,this.time,this.map.intelArea):assessLiveIntel(p.intel,this.time,this.map.intelArea),order=this.informationOrders[p.team];
@@ -5810,6 +5879,7 @@ export class FpsLiveSimulation {
         partnerFightingNear:partnerFightingTarget,
         tradingSkill:this.skill(p,'trading',p.skills.teamwork),
         crosshairSkill:this.skill(p,'crosshairPlacement',p.skills.mechanics),
+        peekingSkill:this.skill(p,'peeking',p.skills.mechanics),
         communication:this.identity.teams[p.team].chemistry.communication,
       }):{reactionScale:1,perceptionScale:1};
       p.reactionVariation=p.profile?1:.85+this.random()*.35;
@@ -5990,7 +6060,10 @@ export class FpsLiveSimulation {
       exitFrag:this.tVal(p,'exitFrag'),seenEnemies:seen.length,
     });
     // When saving is strongly favored, downweight combat options continuously instead of hard-banning them.
-    const savePull=cannotDefuse?1.4:0;
+    const savePull=cannotDefuse?1.4:p.attacking&&!plantedNow&&savingRetake?1.1:0;
+    // Outnumbered before the plant (lawful counts), players tighten up: fewer solo swings, more playing together
+    // and prepared holds. How much is personal: players who take risks when outnumbered keep more aggression.
+    const outnumberedCaution=plantedNow?0:liveOutnumbered(allies.length,livingEnemies)*clamp(1.2-outnumRisk*.8,.2,1.2);
     const pressureCommit=seen.some(t=>{const actor=this.actors.find(a=>a.id===t.id&&a.hp>0);return !!actor&&this.computeDuelCommitment(p,actor,seen.length,knownNearby).score>=.6;});
     const bias=this.dutyActionBias(p,allies,seen.length>0,executing);
     // Goal-driven phase weights: every non-physical action stays legal and competes by continuous utility + identity.
@@ -5999,9 +6072,9 @@ export class FpsLiveSimulation {
     const basePostCoord=sideBrief.coordinate;
     const probePenalty=(seen.length?1.2:0)+(plantedNow?.95:0)+(!p.attacking&&this.duty(p)==='anchor'?.55:0);
     const decision=evaluatePlayerAction(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04,.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
-      {action:'pressure',legal:true,tacticalValue:basePressure-savePull+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
-      {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
-      {action:'coordinate',legal:true,tacticalValue:.35+basePostCoord-savePull+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
+      {action:'pressure',legal:true,tacticalValue:basePressure-savePull-outnumberedCaution*.4+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
+      {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+outnumberedCaution*.15+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
+      {action:'coordinate',legal:true,tacticalValue:.35+basePostCoord-savePull+outnumberedCaution*.3+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
       {action:'improvise',legal:true,tacticalValue:(memoryFresh&&!p.target?.28:-.45)-savePull+(allies.length===1?clutchBias*.6:0),instruction:team.plan.freedom},
       {action:'react',legal:true,tacticalValue:(memoryFresh?.3+judgment*.3:.1)-savePull,instruction:team.plan.freedom},
       {action:'probe',legal:true,tacticalValue:.45+informationSeeking*.35+awpAggr*.5+bias.probe-probePenalty-savePull,instruction:team.plan.freedom},
@@ -6084,22 +6157,14 @@ export class FpsLiveSimulation {
       }
       safeZoneAnchor=goal;
     } else if(p.decision==='save'&&!(p.attacking&&this.bomb.status==='planted')) {
-      const tactical=this.map.definition.tactical,dangerSite=this.bomb.status==='planted'?this.bomb:primary;
+      const dangerSite=this.bomb.status==='planted'?this.bomb:primary;
       const minDangerDist=this.bomb.status==='planted'?LIVE_C4_RULES.safeDistance:24;
-      const spawn=this.map.definition.spawns[p.attacking?'attackers':'defenders'];
-      const savePool=[
-        ...tactical.A.staging,...tactical.B.staging,...tactical.A.holds,...tactical.B.holds,
-        {x:spawn.x+(p.slot-2)*3,z:spawn.z,level:spawn.level},
-      ].map(pt=>this.map.safePoint(pt)).filter(pt=>distance(pt,dangerSite)>=minDangerDist&&!this.activeFireAt(pt,.4));
-      const exitLanes=[...tactical.A.entries,...tactical.B.entries,tactical.mid.control];
-      const scoredSave=savePool.map(pt=>{
-        const watchesLane=exitLanes.find(l=>distance(pt,l)>6&&distance(pt,l)<32&&this.map.sightline(pt,l));
-        const r=sharedRouteTo(pt);
-        return {pt,watchesLane,score:(Number.isFinite(r.seconds)?r.seconds*.4:40)+r.exposure*4-(watchesLane?2.2:0)};
-      }).sort((a,b)=>a.score-b.score)[0];
-      goal=scoredSave?.pt??{x:spawn.x+(p.slot-2)*3,z:spawn.z,level:spawn.level};
-      if(scoredSave?.watchesLane)p.watchPoint={...scoredSave.watchesLane};
-      p.intent=cannotDefuse?'Preserve equipment: hold exit lane away from blast':'Conserve high-value rifle and watch for exit frags';
+      const attackSave=p.attacking&&this.bomb.status!=='planted';
+      const spot=this.chooseSaveSpot(p,dangerSite,minDangerDist,beliefs,allies,sharedRouteTo);
+      goal=spot?.point??this.map.safePoint(p);
+      if(spot?.watch)p.watchPoint={...spot.watch};
+      p.intent=cannotDefuse?'Preserve equipment: hold a spot away from blast'
+        :attackSave?'Save the weapons: fall back out of the defenders\' reach':'Conserve high-value rifle and watch for exit frags';
     } else if(this.bomb.status==='planted') {
       const site=this.bomb.site??this.site;
       if(p.attacking){
@@ -6412,7 +6477,8 @@ export class FpsLiveSimulation {
                 +(local&&this.duty(p)==='entry'?.36:0)-belief.signal[play.area]*(.18+.39*injury);
             };
             const ranked=rankLiveTacticalPlays(plays,{actor:p,allies:mates,belief,routeTo,
-              baseValue,remaining:this.remaining,initiative,discipline,crossfire:this.tVal(p,'crossfirePreference'),tradeFor:p.tradeFor,retainedKey:p.probeGoal},this.map);
+              baseValue,remaining:this.remaining,initiative,discipline,crossfire:this.tVal(p,'crossfirePreference'),tradeFor:p.tradeFor,retainedKey:p.probeGoal,
+              positioning:this.skill(p,'positioning',p.skills.gameSense)},this.map);
             tacticalScores=new Map(ranked.map(({play,score})=>[play.key,score]));
             if(ranked.length)candidates=ranked.map(({play})=>({key:play.key,point:play.point,watch:play.watch,intent:play.intent,
               purpose:play.kind==='split'||play.kind==='fake'||play.kind==='intercept'||play.kind==='anti_flank'?'flank':
@@ -8312,6 +8378,58 @@ export class FpsLiveSimulation {
     if (this.actors.some((a) => a !== p && a.hp > 0 && Math.abs(a.jumpY - floor) < .85 && distance(a, landing) < 2 * .35)) return;
     return landing;
   }
+  /**
+   * Dropping off a ledge is the bot's own route choice, read from the terrain rather than authored drop spots:
+   * looking off the edge along its route, where would it land, can its body clear the gap (the vault
+   * traversal's own rule: anything up to knee-and-a-half height is climbed over), and how much walking does
+   * it save to its goal? The saving, less the forecast danger at the landing, feeds the jump decision.
+   */
+  private chooseLedgeDrop(p: Actor): { landing: FpsPoint; landingY: number; gain: number } | undefined {
+    const goal = p.goal ?? p.path[p.path.length - 1];
+    if (!goal || this.time < (this.ledgeScanAt.get(p.id) ?? -Infinity)) return undefined;
+    this.ledgeScanAt.set(p.id, this.time + .3);
+    const terrain = this.map.terrain, curH = terrain.groundHeight(p);
+    if (Math.abs(p.jumpY - curH) > .35) return undefined;
+    const clearanceY = curH + 1.05;
+    const towardGoal = heading(p, goal), towardNext = p.path[0] ? heading(p, p.path[0]) : towardGoal;
+    const headings = [towardGoal, towardNext, towardGoal + .6, towardGoal - .6, towardGoal + 1.2, towardGoal - 1.2];
+    const landings: { landing: FpsPoint; landingY: number; hop: number }[] = [];
+    for (const h of headings) for (const hop of [1.8, 2.6, 3.4]) {
+      const raw = { x: p.x + Math.sin(h) * hop, z: p.z + Math.cos(h) * hop };
+      const floor = terrain.floorAt(raw, curH);
+      if (curH - floor < .75 || curH - floor > LIVE_MAX_LEDGE_DROP) continue;
+      const landing = (['street', 'canal', 'upper'] as const).map(level => level === 'street' ? { ...raw } : { ...raw, level })
+        .find(c => terrain.levelAllowed(c) && Math.abs(terrain.groundHeight(c) - floor) < .08 && this.map.walkable(c));
+      if (!landing || terrain.riverWater(landing) || this.activeFireAt(landing, .4)) continue;
+      if (landings.some(l => distance(l.landing, landing) < .8)) continue;
+      // Standing room: no deck of a higher level over the body's footprint and no solid overlapping the body.
+      const landingLevel = (landing as FpsPoint).level ?? 'street';
+      const footprint = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([ox, oz]) => ({ x: landing.x + ox * LIVE_ACTOR_RADIUS, z: landing.z + oz * LIVE_ACTOR_RADIUS }));
+      const overhead = (['street', 'upper'] as const).filter(level => level !== landingLevel).some(level => footprint.some(at => {
+        const above = level === 'street' ? at : { ...at, level };
+        if (!terrain.levelAllowed(above)) return false;
+        const deck = terrain.groundHeight(above);
+        return deck > floor + .1 && deck < floor + LIVE_STAND_BODY_HEIGHT + .1;
+      }));
+      if (overhead || this.map.actorSolids(landing, floor, LIVE_STAND_BODY_HEIGHT).some(w => segmentHitsWall(landing, landing, w, LIVE_ACTOR_RADIUS))) continue;
+      let previous: FpsPoint = p, clear = true;
+      for (let i = 1; i <= 6 && clear; i++) {
+        const point = { x: p.x + (landing.x - p.x) * i / 6, z: p.z + (landing.z - p.z) * i / 6, level: p.level };
+        clear = !this.map.actorSolids(point, curH, 1.3).some(w => w.height > clearanceY && segmentHitsWall(previous, point, w, .35));
+        previous = point;
+      }
+      if (clear) landings.push({ landing, landingY: floor, hop });
+    }
+    if (!landings.length) return undefined;
+    const walking = this.map.pathLength(p, goal);
+    if (!Number.isFinite(walking)) return undefined;
+    const belief = this.tacticalBeliefFor(p);
+    const best = landings.map(l => {
+      const saved = walking - (l.hop + this.map.pathLength(l.landing, goal));
+      return { ...l, gain: Math.min(1.2, saved / LIVE_RUN_SPEED / 3) - belief.pressureAt(l.landing, 1) * .6 };
+    }).filter(l => Number.isFinite(l.gain)).sort((a, b) => b.gain - a.gain)[0];
+    return best && best.gain > 0 ? { landing: best.landing, landingY: best.landingY, gain: best.gain } : undefined;
+  }
   private tryBotJumpSpot(p: Actor, dt: number, keepAim: boolean): boolean {
     const contact = p.contact;
     if (!contact || !this.canChooseBotJump(p)) return false;
@@ -9033,30 +9151,19 @@ export class FpsLiveSimulation {
         return;
       }
     }
-    if (next && this.canChooseBotJump(p) && this.botJumpValue(p, .72, keepAim) > 0) {
-      const dest = p.goal ?? next, dx = dest.x - p.x, dz = dest.z - p.z, dDest = Math.hypot(dx, dz) || 1;
-      const drop = this.map.elevationDrops.find((d) => {
-        if (d.fromLevel && d.fromLevel !== (p.level ?? "street")) return false;
-        if (p.x < d.from.minX || p.x > d.from.maxX || p.z < d.from.minZ || p.z > d.from.maxZ) return false;
-        const curH = this.map.terrain.groundHeight(p), landH = this.map.terrain.groundHeight(d.landing);
-        if (Math.abs(p.jumpY - curH) > .35 || curH - landH < .75) return false;
-        const ldx = d.landing.x - p.x, ldz = d.landing.z - p.z, ld = Math.hypot(ldx, ldz) || 1;
-        return dx / dDest * (ldx / ld) + dz / dDest * (ldz / ld) >= d.minForwardDot;
-      });
-      if (drop && this.startBotJump(p, 4.2 * 1.15, true)) {
-        const curH = this.map.terrain.groundHeight(p);
-        p.vaultDrop = {
-          target: { ...drop.landing },
-          landingY: this.map.terrain.groundHeight(drop.landing),
-          clearanceY: curH + 1.05,
-          startedAt: this.time,
-          until: this.time + 1.35
-        };
-        p.path = [drop.landing, ...p.goal ? this.map.findPath(drop.landing, p.goal) : []];
-        p.action = "Vaulting down";
-        this.radio(p, `Dropping out of ${drop.name} — flanking fast!`);
-        return;
-      }
+    const ledge = next && this.canChooseBotJump(p) ? this.chooseLedgeDrop(p) : undefined;
+    if (ledge && this.botJumpValue(p, ledge.gain, keepAim) > 0 && this.startBotJump(p, 4.2 * 1.15, true)) {
+      p.vaultDrop = {
+        target: { ...ledge.landing },
+        landingY: ledge.landingY,
+        clearanceY: this.map.terrain.groundHeight(p) + 1.05,
+        startedAt: this.time,
+        until: this.time + 1.35
+      };
+      p.path = [ledge.landing, ...p.goal ? this.map.findPath(ledge.landing, p.goal) : []];
+      p.action = "Vaulting down";
+      if (p.flankTiming?.triggered) this.radio(p, `Dropping into ${this.map.callout(ledge.landing)} on the flank!`);
+      return;
     }
     if (!next) {
       if (p.smokeLineupId) {

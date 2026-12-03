@@ -24,7 +24,6 @@ import { createLiveGeometryIndex } from './fpsStaticGeometry.ts';
 import { FONTESSA_SKY_ATMOSPHERE } from './fpsLiveGraphics.ts';
 import { buildFontessaVisualColliders } from './fpsVillageColliders.ts';
 import type {
-  LiveElevationDrop,
   LiveJumpablePerch,
   LiveMapDefinition,
   LiveMapRuntime, LiveRouteExposure,
@@ -38,7 +37,6 @@ export type {
   LiveSolid,
   LiveWorldPoint,
   LiveWallIntersection,
-  LiveElevationDrop,
   LiveJumpablePerch,
   LiveMapDefinition,
   LiveMapRuntime,
@@ -781,7 +779,6 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     wallLookup,
     navNodes: nodes,
     neighbors,
-    elevationDrops: definition.elevationDrops,
     jumpablePerches,
     authoredSmokeLineups: definition.authoredSmokeLineups,
     openingLineups: definition.authoredSmokeLineups.filter(l => l.phase === 'opening'),
@@ -1057,59 +1054,6 @@ export interface LiveBoostSpot {
   description: string;
 }
 
-export const LIVE_ELEVATION_DROPS: readonly LiveElevationDrop[] = [
-  {
-    id: 'mid-window-drop', name: 'Mid window drop',
-    from: { minX: -1.4, maxX: 2.8, minZ: 17.1, maxZ: 20.4 },
-    landing: { x: 0.6, z: 15.1 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'b-apartments-west-drop', name: 'B apartments west drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: 14.8, maxZ: 17.6 },
-    landing: { x: 28.0, z: 17.0 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'b-apartments-west-drop-north', name: 'B apartments north balcony drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: 17.6, maxZ: 21.6 },
-    landing: { x: 28.2, z: 19.6 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'b-apartments-north-drop', name: 'B apartments north drop',
-    from: { minX: 32.2, maxX: 33.4, minZ: 19.5, maxZ: 21.8 },
-    landing: { x: 32.8, z: 23.6 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'market-gallery-drop-south', name: 'Market south gallery drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: -26.5, maxZ: -19.0 },
-    landing: { x: 28.0, z: -22.5 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'market-terrace-drop', name: 'Market gallery drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: -17.5, maxZ: -15.0 },
-    landing: { x: 28.0, z: -15.8 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'market-gallery-drop-mid', name: 'Market mid gallery drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: -10.0, maxZ: -4.0 },
-    landing: { x: 28.0, z: -7.0 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'market-gallery-drop-north', name: 'Market north gallery drop',
-    from: { minX: 30.4, maxX: 33.4, minZ: 3.0, maxZ: 7.0 },
-    landing: { x: 28.0, z: 5.0 }, minForwardDot: 0.35,
-  },
-  {
-    id: 'bridge-canal-drop', name: 'Bridge to canal bank drop',
-    from: { minX: -1.6, maxX: 1.6, minZ: 2.9, maxZ: 5.6 },
-    landing: { x: 3.1, z: 4.2, level: 'canal' }, minForwardDot: 0.35,
-  },
-  {
-    id: 'bridge-canal-drop-west', name: 'Bridge to west canal bank drop',
-    from: { minX: -1.6, maxX: 1.6, minZ: 2.9, maxZ: 5.6 },
-    landing: { x: -3.1, z: 4.2, level: 'canal' }, minForwardDot: 0.35,
-  },
-];
-
 const marketPassageNodes: FpsPoint[] = Array.from({ length: 8 }, (_, i) => ({ x: 16.9, z: 16 + i }));
 const fontessaFineNodes: FpsPoint[] = [
   ...Array.from({ length: 8 }, (_, i) => ({ x: -9, z: -20 + i * 2 })),
@@ -1167,7 +1111,6 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
   radialShapesById: {
     'b-fountain': { maxHeight: 2.36, shapes: FOUNTAIN_SHAPES },
   },
-  elevationDrops: LIVE_ELEVATION_DROPS,
   perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table/,
   resolveAssetStyle: (id: string) => liveVillageAsset(id),
   tactical: {
@@ -1336,7 +1279,6 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
     ],
     collisionSolids: [...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders],
     terrainSpec: { ...FONTESSA_MAP_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
-    elevationDrops: LIVE_ELEVATION_DROPS.filter(drop => !drop.id.startsWith('market-gallery-') && drop.id !== 'market-terrace-drop'),
     perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|market-delivery-crate/,
     jumpShortcuts: [
       {

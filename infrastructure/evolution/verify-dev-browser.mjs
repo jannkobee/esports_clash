@@ -1,14 +1,12 @@
-// Executed through Docker stdin by verify-dev.mjs; credentials stay in memory.
+// Executed through local Node stdin by verify-dev.mjs; credentials stay in memory.
 import {spawn} from 'node:child_process';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {lookup} from 'node:dns/promises';
 import assert from 'node:assert/strict';
 const profile=await mkdtemp(join(tmpdir(),'evolution-dev-ui-'));
-const gateway=(await lookup('host.docker.internal')).address;
-const chrome=spawn('chromium',['--headless','--no-sandbox','--disable-dev-shm-usage',
-  `--host-resolver-rules=MAP localhost ${gateway}`, '--remote-debugging-port=9231',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.env.BROWSER_PATH ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'chromium'),['--headless','--disable-dev-shm-usage',
+   '--remote-debugging-port=9231',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));let socket;
 try {
   let pages;
@@ -30,13 +28,7 @@ try {
   await send('Page.navigate',{url:'http://localhost:8089/evolution/ml/reports'});
   await until('document.querySelector("h1")?.textContent==="ML reports"');
   const ml=await evaluate(`({rows:document.querySelectorAll('.run-row').length,modelRows:document.querySelectorAll('a[href*="/avatars/"]').length,active:document.querySelector('[aria-current=page]')?.textContent})`);
-  assert.equal(ml.active,'ML reports');
-  await send('Page.navigate',{url:'http://localhost:8089/evolution/avatars/reports'});
-  await until('document.querySelector("h1")?.textContent==="Model reports"');
-  const models=await evaluate(`({rows:document.querySelectorAll('.run-row').length,active:document.querySelector('[aria-current=page]')?.textContent,mlEvidence:document.body.textContent.includes('Prediction MSE')})`);
-  assert.equal(models.active,'Model reports');assert.ok(models.rows>0);assert.equal(models.mlEvidence,false);
-  const download=await evaluate(`(async()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent==='Download model JSON'),r=await fetch(a.href),j=await r.json();return {status:r.status,type:j.type,candidates:j.report.candidates?.length,disposition:r.headers.get('Content-Disposition')}})()`);
-  assert.equal(download.status,200);assert.equal(download.type,'avatar-model');assert.ok(download.candidates>0);
+  assert.ok(ml.active.includes('ML BALANCE'));assert.equal(ml.modelRows,0);
   for(let i=0;i<100&&!frames.some(f=>f.type==='connected');i++)await delay(100);
   assert.ok(frames.some(f=>f.type==='connected'),'Laravel Vite websocket did not connect');
   console.log('EDIT:view');
@@ -44,7 +36,7 @@ try {
   console.log('EDIT:css');
   await until('getComputedStyle(document.documentElement).getPropertyValue("--dev-reload-proof").trim()==="verified"');
   console.log('EDIT:php');
-  await until(`fetch('/evolution/avatars/reports').then(r=>r.headers.get('X-Development-Probe')==='verified')`);
+  await until(`fetch('/evolution/ml/reports').then(r=>r.headers.get('X-Development-Probe')==='verified')`);
   const backendReloadFrames=frames.filter(f=>f.type==='full-reload').length;
   assert.ok(backendReloadFrames>=2);
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await delay(200);
@@ -60,7 +52,7 @@ try {
   const update=frames.slice(start).find(f=>f.type==='update');assert.ok(update,'React did not receive HMR update');
   assert.ok(update.updates.some(u=>u.path.includes('/src/App.tsx')));
   await delay(500);assert.equal(await evaluate('performance.timeOrigin'),origin,'React update caused a full page reload');
-  console.log('RESULT:'+JSON.stringify({owner_login:true,ml,models,download,mobile,blade_reload:true,css_reload:true,php_reload:true,
+  console.log('RESULT:'+JSON.stringify({owner_login:true,ml,mobile,blade_reload:true,css_reload:true,php_reload:true,
     backend_reload_frames:backendReloadFrames,react_hmr:true,react_full_page_reload:false,screenshot:screenshot.data}));
 } finally {
   socket?.close();chrome.kill('SIGTERM');

@@ -42,10 +42,6 @@ x-api: &api
     WORLD_VOICES_DAILY_POSTS: ${WORLD_VOICES_DAILY_POSTS:-144}
     ONLINE_WORKER_URL: http://match-worker:8092
     ONLINE_WORKER_TOKEN: ${ONLINE_WORKER_TOKEN:-}
-    REDIS_HOST: avatar-redis
-    REDIS_QUEUE_RETRY_AFTER: 180
-    AVATAR_QUEUE_CONNECTION: redis
-    ART_ENGINE_READY: "true"
   restart: unless-stopped
   mem_limit: 384m
   cpus: 0.5
@@ -72,22 +68,6 @@ services:
     command: [php, artisan, 'queue:work', competition_rankings, '--queue=competition-rankings', '--sleep=10', '--timeout=950', '--tries=4', '--max-time=3600', '--max-jobs=25', '--memory=256']
     mem_limit: 384m
     cpus: 0.5
-
-  avatar-redis:
-    image: redis:7.2-alpine
-    command: [redis-server, --appendonly, "yes", --appendfsync, everysec, --maxmemory, 96mb, --maxmemory-policy, noeviction]
-    volumes: [avatar-queue-data:/data]
-    healthcheck:
-      test: [CMD, redis-cli, ping]
-      interval: 15s
-      start_period: 10s
-      start_interval: 3s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-    mem_limit: 128m
-    memswap_limit: 128m
-    cpus: 0.25
 
   database:
     image: postgres:16-alpine
@@ -141,15 +121,6 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
       runner: {condition: service_healthy}
-
-  avatar-queue-worker:
-    <<: *api
-    command: [php, artisan, "queue:work", redis, "--queue=avatars", "--sleep=3", "--timeout=120", "--tries=4", "--max-time=3600"]
-    depends_on:
-      init: {condition: service_completed_successfully}
-      avatar-redis: {condition: service_healthy}
-      avatar-worker: {condition: service_healthy}
-    mem_limit: 256m
 
   runner:
     init: true
@@ -232,42 +203,7 @@ services:
     cpus: 2
     shm_size: 256m
 
-  avatar-worker:
-    init: true
-    pids_limit: 256
-    image: teamfight-avatar-worker:local
-    build:
-      context: .
-      dockerfile: infrastructure/avatar-evolution/Dockerfile
-      target: worker
-    environment:
-      EVOLUTION_WORKER_TOKEN: ${EVOLUTION_WORKER_TOKEN}
-      AVATAR_DATA: /avatar-data
-      ASSET_COLAB_SESSION: ${ASSET_COLAB_SESSION:-}
-      ASSET_LOCAL_GPU_PYTHON: ${ASSET_LOCAL_GPU_PYTHON:-}
-      ASSET_DRIVE_TOKEN_FILE: ${ASSET_DRIVE_TOKEN_FILE:-}
-      ASSET_DRIVE_PARENT_ID: ${ASSET_DRIVE_PARENT_ID:-}
-      ASSET_MLFLOW_TRACKING_URI: ${ASSET_MLFLOW_TRACKING_URI:-}
-    volumes:
-      - avatar-artifacts:/avatar-data
-      - ./.local-tools/trellis2/data/output:/trellis-sources:ro
-    restart: unless-stopped
-    mem_limit: 1280m
-    memswap_limit: 1280m
-    cpus: 1
-    shm_size: 256m
-    stop_grace_period: 30s
-    healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:8094/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      start_period: 15s
-      start_interval: 3s
-      timeout: 5s
-      retries: 20
-
 volumes:
   evolution-database:
   evolution-artifacts:
   online-matches:
-  avatar-artifacts:
-  avatar-queue-data:

@@ -1,7 +1,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 const settings=Object.fromEntries((await readFile('.env.evolution.local','utf8')).split(/\r?\n/).filter(line=>line.includes('=')).map(line=>[line.slice(0,line.indexOf('=')),line.slice(line.indexOf('=')+1)]));
-const child=spawn('docker',['compose','--env-file','.env.evolution.local','-f','compose.evolution.yaml','exec','-T','avatar-worker','node','--input-type=module'],{stdio:['pipe','pipe','pipe']});
+const child=spawn(process.execPath,['--input-type=module'],{stdio:['pipe','pipe','pipe']});
 let output='',errors='';child.stdout.on('data',chunk=>output+=chunk.toString());child.stderr.on('data',chunk=>errors+=chunk.toString());child.stdin.on('error',()=>{});
 child.stdin.end(`const validationCredentials=${JSON.stringify({email:settings.EVOLUTION_OWNER_EMAIL,password:settings.EVOLUTION_OWNER_PASSWORD})};\n${await readFile('infrastructure/evolution/verify-content-browser.mjs','utf8')}`);
 const timeout=setTimeout(()=>child.kill(),90000);

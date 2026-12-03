@@ -5,9 +5,6 @@ x-dev-api: &dev-api
     MAIL_MAILER: smtp
     MAIL_HOST: mailpit
     MAIL_PORT: 1025
-    TRELLIS_WORKER_URL: http://trellis-worker:8096
-  extra_hosts:
-    - "trellis-worker:host-gateway"
   volumes:
     - ./infrastructure/evolution/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
     - ./EsportsClash.Api/app:/app/app:ro
@@ -21,11 +18,6 @@ x-dev-api: &dev-api
     - ./EsportsClash.Api/resources/fps-player-architecture-v4.json:/app/resources/fps-player-architecture-v4.json:ro
     - ./EsportsClash.Api/resources/fps-player-tendencies-v4.json:/app/resources/fps-player-tendencies-v4.json:ro
     - ./EsportsClash.Api/resources/fps-tendency-formulas-v4.json:/app/resources/fps-tendency-formulas-v4.json:ro
-    - ./infrastructure/trellis2/references:/app/resources/avatars/generation-references:ro
-    - ./infrastructure/trellis2/reference-index.json:/app/resources/avatars/generation-reference-index.json:ro
-    - ./EsportsClash.Api/resources/avatars/base-anatomy.json:/app/resources/avatars/base-anatomy.json:ro
-    - ./EsportsClash.Api/resources/avatars/trellis2-colab.ipynb:/app/resources/avatars/trellis2-colab.ipynb:ro
-    - ./.local-tools/trellis2/data/output:/app/storage/trellis-sources:rw
     - ./EsportsClash.Api/public:/app/public:ro
     - ./EsportsClash.Api/tests:/app/tests:ro
     - ./EsportsClash.Api/tools:/app/tools:ro
@@ -38,53 +30,6 @@ services:
   runner:
     # Development intelligence implementation; frozen legacy image tags remain available.
     image: teamfight-evolution-runner:arena-outcomes-v6
-  trellis-worker:
-    image: teamfight-trellis-worker:local
-    build:
-      context: ./infrastructure/trellis2
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - "8096:8096"
-    volumes:
-      - /home/wskdev18/.config/colab-cli:/root/.config/colab-cli:rw
-      - ./infrastructure/trellis2:/app:ro
-      - ./.local-tools/trellis2/data:/workspace/data:rw
-      - ./EsportsClash.Api/storage:/workspace/storage:ro
-    environment:
-      TRELLIS_DATA: /workspace/data
-      ASSET_WORKSPACE: /workspace
-      TRELLIS_LOCAL_URL: http://trellis-native:8096
-      TRELLIS_WORKER_TOKEN: ${EVOLUTION_WORKER_TOKEN:?Missing private worker token}
-      COLAB_CLI: colab
-    healthcheck:
-      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/health')"]
-      interval: 30s
-      start_period: 10s
-      start_interval: 3s
-      timeout: 3s
-      retries: 20
-
-  avatar-worker:
-    volumes:
-      - ./infrastructure/avatar-evolution/browser.mjs:/workspace/infrastructure/avatar-evolution/browser.mjs:ro
-      - ./infrastructure/avatar-evolution/server.mjs:/workspace/infrastructure/avatar-evolution/server.mjs:ro
-      - ./infrastructure/avatar-evolution/preparation-server.mjs:/workspace/infrastructure/avatar-evolution/preparation-server.mjs:ro
-      - ./infrastructure/avatar-evolution/preparation-job.mjs:/workspace/infrastructure/avatar-evolution/preparation-job.mjs:ro
-      - ./infrastructure/avatar-evolution/prepare-avatar.py:/workspace/infrastructure/avatar-evolution/prepare-avatar.py:ro
-      - ./infrastructure/avatar-evolution/qualify-prepared.py:/workspace/infrastructure/avatar-evolution/qualify-prepared.py:ro
-      - ./infrastructure/avatar-evolution/mesh_validation.py:/workspace/infrastructure/avatar-evolution/mesh_validation.py:ro
-      - ./infrastructure/avatar-evolution/mesh_cleanup.py:/workspace/infrastructure/avatar-evolution/mesh_cleanup.py:ro
-      - ./infrastructure/avatar-evolution/equipment_skin.py:/workspace/infrastructure/avatar-evolution/equipment_skin.py:ro
-      - ./infrastructure/avatar-evolution/retarget_contacts.py:/workspace/infrastructure/avatar-evolution/retarget_contacts.py:ro
-      - ./infrastructure/avatar-evolution/retarget_motion.py:/workspace/infrastructure/avatar-evolution/retarget_motion.py:ro
-      - ./infrastructure/avatar-evolution/bone_mapping.py:/workspace/infrastructure/avatar-evolution/bone_mapping.py:ro
-      - ./infrastructure/avatar-evolution/retarget-unirig.py:/workspace/infrastructure/avatar-evolution/retarget-unirig.py:ro
-      - ./infrastructure/avatar-evolution/motion_intelligence.py:/workspace/infrastructure/avatar-evolution/motion_intelligence.py:ro
-      - ./infrastructure/avatar-evolution/intelligence.mjs:/workspace/infrastructure/avatar-evolution/intelligence.mjs:ro
-      - ./infrastructure/avatar-evolution/asset_pipeline:/workspace/infrastructure/avatar-evolution/asset_pipeline:ro
-      - ./infrastructure/avatar-evolution/local_trial_source.py:/workspace/infrastructure/avatar-evolution/local_trial_source.py:ro
-
   api:
     <<: *dev-api
     command: [sh, -c, "php artisan migrate --force && exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
@@ -102,11 +47,6 @@ services:
   competition-rankings:
     <<: *dev-api
 
-  avatar-queue-worker:
-    <<: *dev-api
-    # Persistent PHP avoids booting Laravel every 3s while idle; restart after avatar-job code edits.
-    command: [php, artisan, 'queue:work', redis, '--queue=avatars', '--sleep=5', '--timeout=120', '--tries=4', '--max-time=3600', '--max-jobs=100', '--memory=160']
-
   frontend-dev:
     image: teamfight-evolution-frontend-dev:local
     build:
@@ -121,7 +61,6 @@ services:
       - ./EsportsClash.Web/public:/workspace/EsportsClash.Web/public:ro
       - ./EsportsClash.Web/index.html:/workspace/EsportsClash.Web/index.html:ro
       - ./EsportsClash.Web/vite.config.ts:/workspace/EsportsClash.Web/vite.config.ts:ro
-      - ./EsportsClash.Web/avatar-review.html:/workspace/EsportsClash.Web/avatar-review.html:ro
       - ./EsportsClash.Api/app:/workspace/EsportsClash.Api/app:ro
       - ./EsportsClash.Api/bootstrap/app.php:/workspace/EsportsClash.Api/bootstrap/app.php:ro
       - ./EsportsClash.Api/resources/views:/workspace/EsportsClash.Api/resources/views:ro
@@ -172,7 +111,7 @@ services:
     depends_on:
       frontend-dev: {condition: service_healthy}
 
-# ML, avatar generation and trusted online execution retain their frozen images.
+# ML and trusted online execution retain their frozen images.
 # Rebuild/requalify those workers explicitly between runs, never during a study.
 
   # Local inbox for manager email: open http://localhost:8025 to read what the game sent.

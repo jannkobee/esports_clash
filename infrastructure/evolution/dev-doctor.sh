@@ -131,12 +131,10 @@ check_container() {
 }
 
 check_container "database" "PostgreSQL Database"
-check_container "avatar-redis" "Avatar Redis Queue"
 check_container "api" "Evolution Laravel API"
 check_container "web" "Reverse Proxy / Web"
 check_container "frontend-dev" "Game Client Dev Server"
 check_container "worker" "Background Task Worker"
-check_container "avatar-queue-worker" "Avatar 3D Pipeline Worker"
 
 # 4. Service Endpoints & Health Probes
 echo ""

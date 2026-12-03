@@ -111,17 +111,16 @@ class ContentManagementTest extends TestCase {
             }
         }
     }
-    public function test_saved_appearance_brief_connects_to_manual_generation_only(): void {
-        $this->owner();Queue::fake();Http::fake(['*'=>Http::response([],200)]);
-        $service=app(Content::class);$service->import('avatar',auth()->id());
+    public function test_saved_briefs_remain_exportable_after_generation_is_retired(): void {
+        $this->owner(); Queue::fake(); Http::fake();
+        $service=app(Content::class); $service->import('avatar',auth()->id());
         $entry=ManagedContent::where('source_id','c_solana')->firstOrFail();
-        $input=$this->input('avatar',$entry->payload);$input['version']=1;
+        $input=$this->input('avatar',$entry->payload); $input['version']=1;
         $input['brief']['appearancePrompt']='Unique amber armor with brass sun shield.';
         $this->put('/evolution/management/avatar/'.$entry->id,$input)->assertSessionHasNoErrors();
-        $this->get('/evolution/avatars/trellis?design='.$entry->id)->assertOk()->assertSee('Unique amber armor with brass sun shield.')->assertSee('This only prepares the prompt');
-        $this->assertDatabaseCount('trellis_generations',0);Queue::assertNothingPushed();
-        $this->post('/evolution/management/avatar/'.$entry->id.'/action',['version'=>2,'action'=>'archive'])->assertSessionHasNoErrors();
+        $this->get('/evolution/management/avatar/'.$entry->id.'/edit')->assertOk()->assertDontSee('Use saved look in 3D Generation');
+        $this->get('/evolution/management/avatar/'.$entry->id.'/download?format=prompt')->assertOk()->assertSee('Unique amber armor with brass sun shield.');
         $this->get('/evolution/avatars/trellis?design='.$entry->id)->assertNotFound();
+        $this->assertDatabaseCount('trellis_generations',0); Queue::assertNothingPushed(); Http::assertNothingSent();
     }
-
 }

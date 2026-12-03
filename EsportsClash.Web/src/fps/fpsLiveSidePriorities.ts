@@ -328,6 +328,59 @@ export function evaluateRetakeVsSaveEV(ctx: {
 }
 
 /**
+ * How outnumbered a side is (0 = even or ahead, toward 1 = hopeless), from Lanchester's square law over the
+ * lawful player counts (own team and the kill feed). 4v5 ≈ .22, 3v5 ≈ .47, 2v4 = .6, 1v3 = .8, 1v4 ≈ .88.
+ */
+export function liveOutnumbered(alive: number, enemies: number): number {
+  if (alive <= 0 || enemies <= 0) return 0;
+  const lanchester = (alive * alive) / (alive * alive + enemies * enemies);
+  return clamp((0.5 - lanchester) * 2, 0, 1);
+}
+
+/**
+ * Continuous EV of pressing on toward a plant vs preserving weapons, for attackers before the plant.
+ * Uses the same Lanchester odds as the retake model; the clock left after travel and the plant takes the
+ * place of the defuse slack. Scaled to the attackers' tactical-opportunity scores (an execute is ~3–5), so
+ * even rounds, eco rounds, pistol rounds and match points keep attacking while hopeless gun rounds save.
+ */
+export function evaluateAttackVsSaveEV(ctx: {
+  alive: number;
+  enemies: number;
+  remaining: number;
+  /** Seconds until the device can reach the closest reachable site (Infinity when it cannot). */
+  travelSeconds: number;
+  plantSeconds: number;
+  utilityCount: number;
+  /** 0..1.15: mean surviving T weapon value relative to a full rifle buy. */
+  gearValueRatio: number;
+  /** 1.0 normal round; >1.5 on pistol, half-end, or match point where saving loses the match/half. */
+  roundStakes: number;
+  economyPriority: number;
+  aggression: number;
+  /** Caller's save-calling tendency, 0..1 (0.5 neutral). */
+  saveCalling?: number;
+}): { pWin: number; saveScore: number; hopeless: boolean } {
+  const margin = ctx.remaining - ctx.travelSeconds - ctx.plantSeconds;
+  const a2 = ctx.alive * ctx.alive;
+  const lanchester = a2 / Math.max(1, a2 + ctx.enemies * ctx.enemies);
+  const gear = clamp(ctx.gearValueRatio, 0, 1.15);
+  const stakes = Math.max(0.75, ctx.roundStakes);
+  if (!Number.isFinite(margin) || margin < 0) {
+    // No plant is possible: only eliminating every defender wins, and the defenders do not have to come out.
+    return { pWin: 0, saveScore: 1.2 + 3.8 * (1 - lanchester) * Math.max(0.35, gear) / stakes, hopeless: true };
+  }
+  const clockOdds = clamp((margin - 12) / 30, -0.25, 0.08);
+  const utilityOdds = Math.min(0.1, ctx.utilityCount * 0.02);
+  const pWin = clamp(lanchester * 0.92 + utilityOdds + clockOdds, 0.02, 0.92);
+  const saveLean = ((ctx.saveCalling ?? 0.5) - 0.5) * 1.6;
+  const saveScore =
+    -0.4 +
+    ((1 - pWin) ** 2 * gear * (3.6 + ctx.economyPriority * 2.4 + saveLean)) / stakes -
+    ctx.aggression * 0.6;
+  return { pWin, saveScore, hopeless: false };
+}
+
+/**
  * Continuous tactical value of the individual 'save' action inside evaluatePlayerAction().
  * Eliminates the binary legal:cannotReach ban so operatives always weigh survival/economy
  * against fighting based on their own gear, odds, HP, stakes, and DNA/personality.
@@ -357,6 +410,11 @@ export function evaluateActionSaveValue(ctx: {
   }
   if (ctx.teamCalledSave && !ctx.attacking && ctx.planted) {
     return 2.65 + ctx.teamEconomy * 0.55 - (ctx.exitFrag - 0.5) * 0.35;
+  }
+  // The attackers' caller gave up the plant: weapons go home. Players who hunt exit frags (and an
+  // already-visible fight) still weigh it, so a save is a strong pull, not an order that freezes the gun.
+  if (ctx.teamCalledSave && ctx.attacking && !ctx.planted) {
+    return 2.45 + ctx.teamEconomy * 0.55 - (ctx.exitFrag - 0.5) * 0.35 - (ctx.seenEnemies > 0 ? 0.9 : 0);
   }
   if (ctx.enemies <= 0) return -4.0;
 

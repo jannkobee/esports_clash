@@ -13,8 +13,6 @@ npm test
 
 - `npm run check:game`: Runs `scripts/validate-design.js`, all `src/*.test.mjs` suites, and `tsc -b`.
 - `npm run build`: Type-checks (`tsc -b`) and builds the production Vite bundle (`dist/`).
-- `npm run build:base-inspector`: Builds the Colab 3D base mannequin inspector bundle.
-- `vite build --config vite.avatar.config.ts`: Builds the Three.js GLB avatar evolution reviewer used by the Laravel backoffice (`avatar-review-dist/`).
 - `npm run lint`: Runs `oxlint`.
 
 ## Key Modules

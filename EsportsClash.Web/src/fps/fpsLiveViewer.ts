@@ -1874,7 +1874,6 @@ export class FpsLiveViewer {
     const matStreet=makeMat('nav-street','#38bdf8');
     const matUpper=makeMat('nav-upper','#f59e0b');
     const matCanal=makeMat('nav-canal','#14b8a6');
-    const matDrop=makeMat('drop','#f43f5e');
     const matPerch=makeMat('perch','#84cc16');
     const matSite=makeMat('site','#f97316',.72);
     const rt=this.mapRuntime;
@@ -1909,16 +1908,6 @@ export class FpsLiveViewer {
       const ring=MeshBuilder.CreateTorus(`dbg-site-${site}`,{diameter:rad*2,thickness:.12,tessellation:36},this.scene);
       ring.position.set(pt.x,rt.terrain.groundHeight(pt)+.1,pt.z);
       ring.material=matSite;ring.isPickable=false;ring.parent=root;
-    }
-
-    for(const drop of rt.elevationDrops){
-      const fx=(drop.from.minX+drop.from.maxX)/2,fz=(drop.from.minZ+drop.from.maxZ)/2;
-      const fy=rt.terrain.groundHeight({x:fx,z:fz,level:drop.fromLevel})+.25;
-      const ly=rt.terrain.groundHeight(drop.landing)+.25;
-      const arc=MeshBuilder.CreateLines(`dbg-drop-${drop.id}`,{points:[new Vector3(fx,fy,fz),new Vector3((fx+drop.landing.x)/2,Math.max(fy,ly)+.7,(fz+drop.landing.z)/2),new Vector3(drop.landing.x,ly,drop.landing.z)]},this.scene);
-      arc.color=new Color3(.96,.25,.37);arc.isPickable=false;arc.parent=root;
-      const target=MeshBuilder.CreateTorus(`dbg-drop-target-${drop.id}`,{diameter:.75,thickness:.07,tessellation:16},this.scene);
-      target.position.set(drop.landing.x,ly-.12,drop.landing.z);target.material=matDrop;target.isPickable=false;target.parent=root;
     }
 
     for(const perch of rt.jumpablePerches){

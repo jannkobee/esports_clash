@@ -312,49 +312,6 @@ Artisan::command('world:voices',function(){
     \App\Jobs\AdvanceLivingWorld::enqueue();
 })->purpose('Advance local character goals, memories and source-linked Wire reactions; no AI provider required');
 
-Artisan::command('avatars:tick',function(\App\Services\AvatarEvolutionService $service){
-    $settings=\App\Models\AvatarEvolutionSetting::current();$settings->update(['heartbeat_at'=>now()]);
-    if(!config('avatars.engine_ready'))return;
-    foreach(\App\Models\AvatarEvolutionRun::whereIn('status',[...$service::ACTIVE,'complete'])->where('updated_at','<',now()->subMinute())->pluck('id') as $id)\App\Jobs\PollAvatarEvolution::dispatch($id);
-    foreach(\App\Models\AvatarVisualRelease::where('active',true)->whereNotNull('source_sha256')->where(function($query){$query->whereNull('last_checked_at')->orWhere('last_checked_at','<',now()->subMinutes(5));})->pluck('id')as $id)\App\Jobs\CheckAvatarVisualHealth::dispatch($id);
-    if(!$settings->maintenance_at||$settings->maintenance_at->isBefore(now()->subHour())){\App\Jobs\MaintainAvatarArtifacts::dispatch();$settings->update(['maintenance_at'=>now()]);}
-    // Visual work is owner-started only. Recover existing requested jobs and
-    // monitor published releases, but never admit a scheduled enhancement.
-})->purpose('Recover requested enhancement jobs and monitor existing visual releases');
-\Illuminate\Support\Facades\Schedule::command('avatars:tick')->everyFiveMinutes()->withoutOverlapping(5);
-
-Artisan::command('trellis:recover',function(){
-    if(!\Illuminate\Support\Facades\Schema::hasTable('trellis_generations'))return;
-    foreach(\App\Models\TrellisGeneration::whereIn('status',\App\Services\TrellisGenerationService::ACTIVE)->where('updated_at','<',now()->subMinute())->pluck('id')as $id)\App\Jobs\PollTrellisGeneration::dispatch($id);
-})->purpose('Recover durable TRELLIS.2 generation polling without restarting completed inference');
-\Illuminate\Support\Facades\Schedule::command('trellis:recover')->everyFiveMinutes()->withoutOverlapping(5);
-
-Artisan::command('avatars:recover-cancellations',function(){
-    foreach(\App\Services\AvatarJobCancellationService::TYPES as $type=>$model){
-        if(!\Illuminate\Support\Facades\Schema::hasTable((new $model)->getTable()))continue;
-        foreach($model::whereIn('status',$type==='preparation'?['cancelling','pausing']:['cancelling'])->pluck('id')as $id)\App\Jobs\CancelAvatarJob::dispatch($type,$id);
-    }
-})->purpose('Retry cancellation until the owning worker acknowledges the stop');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-cancellations')->everyFiveMinutes()->withoutOverlapping(5);
-
-Artisan::command('avatars:recover-preparations',function(){
-    if(!\Illuminate\Support\Facades\Schema::hasTable('avatar_preparations'))return;
-    foreach(\App\Models\AvatarPreparation::whereIn('status',\App\Services\AvatarPreparationService::ACTIVE)->where('updated_at','<',now()->subMinute())->pluck('id')as $id)\App\Jobs\PollAvatarPreparation::dispatch($id);
-    foreach(\App\Models\AvatarPreparation::whereIn('status',['paused','cancelled'])->whereIn('control->intent',['resume','retry'])->whereNull('control->replacement_id')->pluck('id')as $id)\App\Jobs\RestartAvatarPreparation::dispatch($id);
-    // No automatic source admission: the owner queues preparations explicitly.
-})->purpose('Recover durable preparation polls without publishing unqualified assets');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-preparations')->everyFiveMinutes()->withoutOverlapping(5);
-
-Artisan::command('avatars:manual-only',function(){
-    \App\Models\AvatarEvolutionSetting::current()->update(['enabled'=>false]);
-    \App\Models\AvatarPreparationSetting::current()->update(['enabled'=>false]);
-    $ids=\Illuminate\Support\Facades\DB::table('evolution_audits')->whereIn('actor',['preparation-scheduler','avatar-scheduler'])->pluck('subject_id');
-    $service=app(\App\Services\AvatarJobCancellationService::class);$count=0;
-    foreach(['preparation','enhancement']as $type){$model=$service::TYPES[$type];foreach($model::whereIn('id',$ids)->whereIn('status',$service::CANCELLABLE)->pluck('id')as $id){$service->request($type,$id,'owner-manual-only');$count++;}}
-    $this->info('Visual admission disabled; automatic visual jobs requested to stop: '.$count.'. ML automation unchanged.');
-})->purpose('Disable visual automation and stop its outstanding jobs without touching ML');
-
-
 Artisan::command('content:import', function (\App\Services\ContentManagementService $service) {
     $owner=\App\Models\User::where('is_evolution_admin',true)->orderBy('id')->first();
     if (!$owner) { $this->error('Create an owner account first.'); return 1; }
@@ -364,37 +321,6 @@ Artisan::command('content:import', function (\App\Services\ContentManagementServ
     }
 })->purpose('Copy current avatars and item snapshot into owner-managed drafts; never publishes or starts jobs');
 
-
-Artisan::command('avatars:preparation-control {id} {operation}',function(\App\Services\AvatarPreparationControlService $controls,\App\Services\AvatarPreparationService $service){
-    if(!\Illuminate\Support\Str::isUuid($this->argument('id'))||!in_array($this->argument('operation'),['pause','resume','retry','qualify'],true)){$this->error('Use a preparation UUID and pause, resume, retry or qualify.');return 1;}
-    $run=\App\Models\AvatarPreparation::findOrFail($this->argument('id'));
-    if($this->argument('operation')==='qualify')$service->validate($run,'owner:server-cli');
-    else $controls->request($run,$this->argument('operation'),'owner:server-cli');
-    $this->info('Explicit owner control requested: '.$this->argument('operation').' for '.$run->id);
-})->purpose('Explicit manual preparation control; no automatic avatar admission');
-
-Artisan::command('avatars:recover-equipment',function(){
-    if(!\Illuminate\Support\Facades\Schema::hasTable('avatar_equipment_generations'))return;
-    foreach(\App\Models\AvatarEquipmentGeneration::whereIn('status',[...\App\Services\TrellisGenerationService::ACTIVE,'installing'])->where('updated_at','<',now()->subMinute())->pluck('id')as $id)\App\Jobs\PollAvatarEquipment::dispatch($id);
-})->purpose('Recover requested weapon generations without admitting new designs');
-\Illuminate\Support\Facades\Schedule::command('avatars:recover-equipment')->everyFiveMinutes()->withoutOverlapping(5);
-
-Artisan::command('avatars:cleanup {--dry-run : Report protected and deletable items without deleting} {--force : Apply deletion without confirmation}', function (\App\Services\AvatarRetentionService $retention) {
-    $dryRun = $this->option('dry-run') || !$this->option('force');
-    $result = $retention->maintain(dryRun: $dryRun, actor: 'owner:console-cleanup');
-    if ($dryRun) {
-        $this->info("Dry-run storage cleanup report:");
-        $this->info("Protected assets: " . $result['protected_count']);
-        $this->info("Deletable preparation artifacts: " . count($result['deletable_preparations']));
-        $this->info("Deletable enhancement artifacts: " . count($result['deletable_enhancements']));
-        $this->line("To execute real cleanup, run with --force.");
-    } else {
-        $this->info("Storage cleanup applied successfully:");
-        $this->info("Protected assets: " . $result['protected_count']);
-        $this->info("Deleted artifact runs: " . count($result['deleted']));
-        $this->info("Reclaimed bytes: " . number_format($result['reclaimed_bytes'] ?? 0) . " bytes");
-    }
-})->purpose('Dependency-aware cleanup of obsolete visual preparations and enhancement artifacts');
 
 Artisan::command('world:launch-championship',function(\App\Services\LaunchChampionship $archive){
     $event=$archive->install();$archive->tick();$this->info('Labeled launch exhibition: '.$event->id);

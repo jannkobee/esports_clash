@@ -9,8 +9,7 @@
 @endphp
 <a href="{{ route('management.index',$kind) }}">&larr; {{ ucfirst($kind) }} management</a>
 <div class="page-heading"><div><p class="eyebrow">{{ $kind === 'avatar' ? 'AVATAR BUILDER' : 'ITEM BUILDER' }}</p><h1>{{ $entry?->name ?? 'Create '.$kind }}</h1><p class="muted">Work through the sections, then save your draft. Fields marked * are required.</p></div>@if($entry)<span class="badge">{{ ['draft'=>'Draft','review'=>'Ready for review','archived'=>'Archived'][$entry->status] }} &middot; v{{ $entry->version }}</span>@endif</div>
-<div class="notice">Draft workspace: prompts describe intended behavior and visuals. They do not implement new mechanics, generate images, or publish assets. Mechanical changes need code and balance review; visual jobs remain manual.</div>
-@if($kind==='avatar' && $entry?->source_id)<p><a href="{{ route('registry.edit',$entry->source_id) }}">Compare with the published avatar and engine values</a></p>@endif
+<div class="notice">Draft workspace: prompts describe intended behavior and visuals. They do not implement new mechanics, generate images, or publish assets. Mechanical changes need code and balance review; the legacy 3D generation workflow has been retired.</div>
 @if($archived)<div class="notice">This design is archived. Restore it below before editing.</div>@endif
 <nav class="manage-steps" aria-label="Builder sections"><a href="#identity">1. Identity & {{ $kind==='avatar'?'look':'effect' }}</a><a href="#details">2. {{ $kind==='avatar'?'Stats & skills':'Stats & roles' }}</a><a href="#save-design">3. Save draft</a>@if($entry)<a href="#review-design">Review & history</a>@endif</nav>
 <form id="content-editor" method="post" action="{{ $entry ? route('management.update',[$kind,$entry]) : route('management.store',$kind) }}" data-content-editor>
@@ -80,11 +79,6 @@
 <a class="button" href="{{ route('management.download',[$kind,$entry]) }}" data-saved-action>Export saved design (JSON)</a>
 <form method="post" action="{{ route('management.action',[$kind,$entry]) }}" data-saved-action>@csrf<input type="hidden" name="version" value="{{ $entry->version }}"><input type="hidden" name="action" value="{{ $archived?'restore':'archive' }}"><button class="{{ $archived?'':'danger' }}">{{ $archived?'Restore to drafts':'Archive design' }}</button></form>
 </div>
-@if($kind==='avatar' && $entry->source_id && !$archived)
-<p><a class="button" data-saved-action href="{{ route('trellis.index',['design'=>$entry->id]) }}#avatar-{{ $entry->source_id }}">Use saved look in 3D Generation &rarr;</a></p><p class="fine">The concept brief uses this saved appearance prompt. No image provider is configured; create / upload a reference image, then queue TRELLIS manually.</p>
-@elseif($kind==='avatar' && !$entry->source_id)
-<p class="fine">Custom avatars need a reviewed game / renderer catalog integration before the existing 3D pipeline can process them. You can export the design brief now.</p>
-@endif
 <details><summary>Read the combined saved prompt</summary><pre>{{ $service->prompt($entry) }}</pre></details>
 <p class="fine">Stable identity: {{ $data['id'] }} @if($entry->source_id) &middot; Imported source: {{ $entry->source_id }} @endif &middot; No live content has been overwritten.</p>
 </section>

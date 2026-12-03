@@ -25,7 +25,7 @@ test('Docker polls what the app loads, gently, and still sees every edit to it',
   const missed = mounted.filter((f) => ignores(f) && /\/EsportsClash\.Web\/src\//.test(f) && !f.endsWith('.test.mjs')).concat(mounted.filter((f) => ignores(f) && /\/EsportsClash\.Api\/(app|resources|routes|config)\//.test(f)));
   assert.deepEqual(missed, [], 'application code is always watched');
   for (const f of ['EsportsClash.Web/index.html', 'EsportsClash.Web/src/App.tsx', 'EsportsClash.Api/routes/api.php', 'EsportsClash.Api/public/index.php']) assert.ok(!ignores(path.join(root, f).replaceAll('\\', '/')), f);
-  assert.deepEqual(polled.filter((f) => /\/public\/(flags|base-inspector)\/|\.test\.mjs$/.test(f)), [], 'flags, the built inspector and tests never change while playing');
+  assert.deepEqual(polled.filter((f) => /\/public\/(flags)\/|\.test\.mjs$/.test(f)), [], 'flags and tests never change while playing');
   const reads = polled.length * 1000 / watch.interval;
   // 2,753 a second before, which kept the Windows file share at about a whole core.
   assert.ok(reads < 700, `${polled.length} files, ${Math.round(reads)} looks at the disk a second`);
@@ -48,10 +48,9 @@ test('the development match worker runs no more matches than it has processors, 
 
 test('dev containers avoid queue:listen process churn, frequent interpreter healthchecks, and short job-uniqueness storms', () => {
   const dev = fs.readFileSync(path.join(root, 'compose.evolution.dev.yaml'), 'utf8').replaceAll('\r\n', '\n');
-  const avatarBlock = /\n {2}avatar-queue-worker:\n((?: {4}.*\n|\n)+)/.exec(dev)?.[1];
-  assert.ok(avatarBlock, 'avatar-queue-worker block exists');
-  assert.ok(!avatarBlock.includes('queue:listen'), 'avatar-queue-worker stays persistent instead of booting PHP every 3s');
-  assert.ok(avatarBlock.includes('queue:work'), 'avatar-queue-worker uses queue:work');
+  assert.ok(!/\n {2}(avatar-worker|avatar-queue-worker|trellis-worker):/.test(dev), 'retired asset workers stay removed');
+  const base = fs.readFileSync(path.join(root, 'compose.evolution.yaml'), 'utf8');
+  assert.ok(!/\n {2}(avatar-worker|avatar-queue-worker|avatar-redis):/.test(base));
 
   const frontendBlock = /\n {2}frontend-dev:\n((?: {4}.*\n|\n)+)/.exec(dev)?.[1];
   const feInterval = Number(/interval:\s*(\d+)s/.exec(frontendBlock ?? '')?.[1]);

@@ -3,19 +3,27 @@
 // (de_inferno pro demo) + HLTV 2.1/3.0 & Leetify Tier-1 CS2 LAN distributions.
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/score-cs2-realism.mjs [--maps=fontessa,spillway] [--seeds=101,202] [--rounds=8] [--json]
+//     [--fidelity] [--fidelity-seeds=303,404]   adds the Player Identity Fidelity pillar (extra seeds widen the player sample)
 import { performance } from 'node:perf_hooks';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from '../src/fps/fpsPlayerArchitecture.ts';
 import { FpsLiveSimulation } from '../src/fps/fpsLiveSimulation.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from '../src/fps/fpsIdentity.ts';
 import { generateFpsSkillProfile } from '../src/fps/fpsSkillProfile.ts';
 import { distance } from '../src/fps/fpsLiveMap.ts';
-import { computeCs2PlayerRating, scoreCs2MatchRealism } from '../src/fps/fpsCs2Scoring.ts';
+import { computeCs2PlayerRating, scoreCs2MatchRealism, cs2SpearmanRho } from '../src/fps/fpsCs2Scoring.ts';
+import { buildMapControlZones } from '../src/fps/fpsLiveTerritory.ts';
+import { LIVE_WEAPONS } from '../src/fps/fpsLiveWeapons.ts';
 
 const arg = (k, f) => process.argv.find(v => v.startsWith(`--${k}=`))?.split('=')[1] ?? f;
 const maps = arg('maps', 'fontessa').split(',');
 const seeds = arg('seeds', '101,202').split(',').map(Number);
 const roundsPerSeed = Number(arg('rounds', '8'));
 const asJson = process.argv.includes('--json');
+const withFidelity = process.argv.includes('--fidelity');
+const fidelitySeeds = arg('fidelity-seeds', '303,404').split(',').filter(Boolean).map(Number);
+const ADAPTATION_KEYS = ['ctRotationResponsePct', 'ctStaleCallLockPct', 'ctEarlyMapPresencePct', 'manDownIsolatedDeathPct', 'manDownLostRoundSavePct'];
+const FIDELITY_KEYS = ['fidelityRifling', 'fidelitySniping', 'fidelityEntry', 'fidelityUtility', 'fidelityPositioning'];
+const without = (metrics, keys) => Object.fromEntries(Object.entries(metrics).filter(([k]) => !keys.includes(k)));
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.7, leadership: 0.7, adaptability: 0.7, development: 0.5 };
@@ -27,8 +35,10 @@ const med = a => {
   return s[Math.floor(s.length / 2)];
 };
 const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+// Optional metrics without a sample are omitted instead of scored as zero.
+const samplePct = (a, b) => (b > 0 ? (a / b) * 100 : undefined);
 
-function evaluateMap(mapId) {
+function evaluateMap(mapId, seedList = seeds) {
   let roundsTotal = 0, tWins = 0, plants = 0, postPlantTWins = 0, explosions = 0, defuses = 0;
   let manDownCtDefuses = 0, ctEmpty4Plus = 0;
   let ctPostPlantSaves = 0, evenOrUpCtSaves = 0, ctRetakeTrickleDeaths = 0, ctPostPlantDeaths = 0;
@@ -55,8 +65,16 @@ function evaluateMap(mapId) {
   };
   const roundSecs = [], carrierAllyDists = [], ttd = [], stepMs = [], stareWhy = {};
   const playerRatings = [];
+  // Adaptation & Map Awareness (pillar 9) accumulators.
+  const adapt = {
+    farAtCommit: 0, farResponded: 0, commitSamples: 0, lockedSamples: 0,
+    earlyCtSeconds: 0, earlyCtForward: 0, manDownDeaths: 0, manDownIsolated: 0,
+    manDownLostRounds: 0, manDownLostSaved: 0,
+  };
+  // Per-player rows for Player Identity Fidelity (pillar 10).
+  const playerRows = [];
 
-  for (const seed of seeds) {
+  for (const seed of seedList) {
     const cards = Array.from({ length: 10 }, (_, i) => ({
       id: `cs2-${seed}-${i}`,
       name: `Operative ${i}`,
@@ -82,6 +100,19 @@ function evaluateMap(mapId) {
       onRoundComplete: r => rounds.push(r),
     });
 
+    const zones = Object.values(buildMapControlZones(sim.map));
+    const defenderSpawn = sim.map.definition.spawns.defenders;
+    // A defender contests map control when the nearest control anchor (or spawn) is not a site zone.
+    const contestsMap = p => {
+      let best = distance(p, defenderSpawn), forward = false;
+      for (const z of zones) {
+        const d = distance(p, z.anchor);
+        if (d < best) { best = d; forward = z.depth !== 'site'; }
+      }
+      return forward;
+    };
+    const shotRows = new Map(cards.map(c => [c.id, { rifleShots: 0, rifleHits: 0, rifleHeads: 0, sniperShots: 0, sniperHits: 0 }]));
+    let roundAdapt = { commit: undefined, far: [], manDown: false };
     let lastEvent = 0, lastPhase = sim.phase, liveStart = 0, sampleTick = 0, seedRoundsCounted = 0;
     let plantRecorded = false, plantCtCount = 0, plantTCount = 0, ctSavedThisPlant = false;
     const episodes = new Map(), stuckOpen = new Map(), openKills = [];
@@ -102,7 +133,7 @@ function evaluateMap(mapId) {
       const carrierBefore = sim.actors.find(a => a.attacking && a.hp > 0 && a.bomb)?.id;
       const before = new Map(sim.actors.map(a => [a.id, {
         shots: a.impact.shots, hits: a.impact.hits, dmg: a.impact.damage,
-        hp: a.hp,
+        heads: a.impact.headshots, weapon: a.weapon, hp: a.hp,
       }]));
 
       const at = performance.now();
@@ -123,6 +154,7 @@ function evaluateMap(mapId) {
         roundTraded.clear();
         roundDmgTo.clear();
         roundKillsByPlayer.clear();
+        roundAdapt = { commit: undefined, far: [], manDown: false };
       }
 
       if (sim.phase !== 'live' && lastPhase === 'live') {
@@ -151,6 +183,12 @@ function evaluateMap(mapId) {
       // Track non-bullet utility damage from fire/HE deltas on actors whose HP dropped while no gunfire hit.
       for (const a of sim.actors) {
         const b = before.get(a.id);
+        const fired = a.impact.shots - b.shots;
+        if (fired > 0) {
+          const category = LIVE_WEAPONS[b.weapon]?.category, row = shotRows.get(a.id);
+          if (category === 'rifle') { row.rifleShots += fired; row.rifleHits += a.impact.hits - b.hits; row.rifleHeads += a.impact.headshots - b.heads; }
+          else if (category === 'sniper') { row.sniperShots += fired; row.sniperHits += a.impact.hits - b.hits; }
+        }
         const dDmg = a.impact.damage - b.dmg;
         if (dDmg > 0) {
           totalDamageAll += dDmg;
@@ -167,6 +205,14 @@ function evaluateMap(mapId) {
         if (!victim) continue;
         if (killer?.team === victim.team) { teamKills++; continue; }
         if (phaseBefore === 'post') { postRoundKills++; continue; }
+        if (victim.attacking && !bombWasPlanted) {
+          const tAlive = sim.actors.filter(a => a.attacking && (a.hp > 0 || a === victim)).length;
+          const ctAlive = sim.actors.filter(a => !a.attacking && a.hp > 0).length;
+          if (ctAlive - tAlive >= 2) {
+            adapt.manDownDeaths++;
+            if (!sim.actors.some(a => a.attacking && a.hp > 0 && a !== victim && distance(a, victim) < 12)) adapt.manDownIsolated++;
+          }
+        }
 
         killsTotal++;
         if (e.headshot) hsKillsTotal++;
@@ -236,6 +282,40 @@ function evaluateMap(mapId) {
           }
         }
 
+        // A far defender keeps counting as a rotation after the plant: running to retake is the same response.
+        for (const f of roundAdapt.far) {
+          if (f.done) continue;
+          const c = sim.actors.find(a => a.id === f.id);
+          if (!c || c.hp <= 0) { f.done = true; continue; }
+          // Progress along the walkable route: a rotation can leave the straight line before it closes in.
+          if (f.d0 - sim.map.pathLength(c, sim.map.definition.sites[roundAdapt.commit.site]) >= 4) { f.done = true; adapt.farResponded++; }
+          else if (sim.time - roundAdapt.commit.at > 5) f.done = true;
+        }
+        if (sim.bomb.status !== 'planted') {
+          const tsAlive = sim.actors.filter(a => a.attacking && a.hp > 0), ctsAlive = sim.actors.filter(a => !a.attacking && a.hp > 0);
+          if (tsAlive.length && ctsAlive.length - tsAlive.length >= 2) roundAdapt.manDown = true;
+          const sitesDef = sim.map.definition.sites;
+          const committed = ['A', 'B'].find(s => tsAlive.filter(a => distance(a, sitesDef[s]) < 16).length >= 2);
+          if (committed && !roundAdapt.commit) {
+            roundAdapt.commit = { site: committed, at: sim.time };
+            for (const c of ctsAlive) {
+              const d = sim.map.pathLength(c, sitesDef[committed]);
+              if (Number.isFinite(d) && d > 30) { adapt.farAtCommit++; roundAdapt.far.push({ id: c.id, d0: d }); }
+            }
+          }
+          if (sampleTick % 10 === 0) {
+            if (committed) {
+              adapt.commitSamples++;
+              const order = sim.informationOrders[ctsAlive[0]?.team];
+              const active = order && sim.time >= (order.readyAt ?? 0) && sim.time < order.until;
+              if (active && order.site && order.site !== committed && ['rotate', 'reinforce'].includes(order.mode)
+                && !tsAlive.some(a => distance(a, sitesDef[order.site]) < 20)) adapt.lockedSamples++;
+            }
+            if (sim.time - liveStart < 25) {
+              for (const c of ctsAlive) { adapt.earlyCtSeconds++; if (contestsMap(c)) adapt.earlyCtForward++; }
+            }
+          }
+        }
         if (++sampleTick % 10 === 0) {
           const ts = sim.actors.filter(a => a.attacking && a.hp > 0);
           const cts = sim.actors.filter(a => !a.attacking && a.hp > 0);
@@ -358,6 +438,10 @@ function evaluateMap(mapId) {
             kastRoundsTotal++;
           }
         }
+        if (roundAdapt.manDown && !plantRecorded && !tWon) {
+          adapt.manDownLostRounds++;
+          if (sim.actors.some(a => a.attacking && a.hp > 0)) adapt.manDownLostSaved++;
+        }
         if (r.proReviews) {
           for (const rev of r.proReviews) {
             counterStrafeAcc += rev.metrics.counterStrafe;
@@ -402,6 +486,28 @@ function evaluateMap(mapId) {
         utilityDamage: a.impact.utilityDamage ?? 0,
         savedLostRounds: ps.savedLostRounds,
       }));
+    }
+    const utilByActor = new Map();
+    for (const u of sim.utilityPurposeLog()) {
+      if (!u.outcome || !u.actorId) continue;
+      const row = utilByActor.get(u.actorId) ?? { n: 0, ok: 0 };
+      row.n++; if (u.outcome.achieved) row.ok++;
+      utilByActor.set(u.actorId, row);
+    }
+    for (const a of sim.actors) {
+      const i = a.impact, s = shotRows.get(a.id), v = profiles[a.id].values, u = utilByActor.get(a.id);
+      const n = Math.max(1, i.roundsCompleted || rounds.length);
+      playerRows.push({
+        ...v,
+        rifleHs: s.rifleHits >= 10 ? s.rifleHeads / s.rifleHits : NaN,
+        quickDamage: i.timeToDamageSamples >= 3 ? -i.timeToDamageMs / i.timeToDamageSamples : NaN,
+        sniperHit: s.sniperShots >= 6 ? s.sniperHits / s.sniperShots : NaN,
+        openingWin: i.openingAttempts >= 3 ? i.openingKills / i.openingAttempts : NaN,
+        utilSuccess: u && u.n >= 3 ? u.ok / u.n : NaN,
+        utilImpact: (i.utilityDamage + i.flashAssists * 20 + i.enemiesBlinded * 6) / n,
+        survival: i.roundsSurvived / n,
+        kast: i.kastRounds / n,
+      });
     }
     const actorUtilSum = sim.actors.reduce((s, a) => s + (a.impact.utilityDamage ?? 0), 0);
     utilDamageTotal += actorUtilSum > 0 ? actorUtilSum : seedOutcomeUtilDmg;
@@ -457,9 +563,41 @@ function evaluateMap(mapId) {
     tacticalOptionDiversity: (spatial.T.tacticalKeys.size + spatial.CT.tacticalKeys.size) / 2,
     forecastAnticipationPct: pct(spatial.T.forecastSamples + spatial.CT.forecastSamples, actorSamples),
     macroVarietyCount: macroKinds.size,
+    ctRotationResponsePct: samplePct(adapt.farResponded, adapt.farAtCommit),
+    ctStaleCallLockPct: samplePct(adapt.lockedSamples, adapt.commitSamples),
+    ctEarlyMapPresencePct: samplePct(adapt.earlyCtForward, adapt.earlyCtSeconds),
+    manDownIsolatedDeathPct: samplePct(adapt.manDownIsolated, adapt.manDownDeaths),
+    manDownLostRoundSavePct: samplePct(adapt.manDownLostSaved, adapt.manDownLostRounds),
   };
 
+  for (const key of Object.keys(metrics)) if (metrics[key] === undefined) delete metrics[key];
+  return { mapId, roundsTotal, legacyMetrics, metrics, playerRatings, stareWhy, utility, playerRows, adapt };
+}
+
+/** Mean Spearman rho over an attribute's stats (NaN when no stat has enough pairs). */
+function fidelityRho(rows, attribute, stats) {
+  const rhos = stats.map(stat => cs2SpearmanRho(rows.map(r => r[attribute]), rows.map(r => r[stat]))).filter(Number.isFinite);
+  return rhos.length ? rhos.reduce((s, v) => s + v, 0) / rhos.length : NaN;
+}
+
+function scoreMap(mapId) {
+  const run = evaluateMap(mapId);
+  const { roundsTotal, legacyMetrics, playerRatings, stareWhy, utility, adapt } = run;
+  const metrics = { ...run.metrics };
+  let fidelityPlayers = 0;
+  if (withFidelity) {
+    const rows = [...run.playerRows, ...(fidelitySeeds.length ? evaluateMap(mapId, fidelitySeeds).playerRows : [])];
+    fidelityPlayers = rows.length;
+    Object.assign(metrics, {
+      fidelityRifling: fidelityRho(rows, 'rifling', ['rifleHs', 'quickDamage']),
+      fidelitySniping: fidelityRho(rows, 'sniping', ['sniperHit']),
+      fidelityEntry: fidelityRho(rows, 'entry', ['openingWin']),
+      fidelityUtility: fidelityRho(rows, 'utility', ['utilSuccess', 'utilImpact']),
+      fidelityPositioning: fidelityRho(rows, 'positioning', ['survival', 'kast']),
+    });
+  }
   const legacyScorecard = scoreCs2MatchRealism(legacyMetrics);
+  const eightScorecard = scoreCs2MatchRealism(without(metrics, [...ADAPTATION_KEYS, ...FIDELITY_KEYS]));
   const scorecard = scoreCs2MatchRealism(metrics);
   const avgRating = Math.round((playerRatings.reduce((s, r) => s + r.rating, 0) / Math.max(1, playerRatings.length)) * 100) / 100;
   const topStares = Object.entries(stareWhy).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -468,31 +606,39 @@ function evaluateMap(mapId) {
     rounds: roundsTotal,
     overall: scorecard.overall,
     legacyOverall: legacyScorecard.overall,
+    eightPillarOverall: eightScorecard.overall,
+    fidelityPlayers,
     grade: scorecard.grade,
     avgPlayerRating: avgRating,
     pillars: scorecard.pillars.map(p => ({ id: p.id, label: p.label, score: p.score })),
     weakestMetrics: scorecard.weakestMetrics,
     topStares,
     utilityCounts: utility,
+    adaptationCounts: adapt,
     metrics,
   };
 }
 
-const results = maps.map(evaluateMap);
-const combinedOverall = Math.round((results.reduce((s, r) => s + r.overall, 0) / results.length) * 10) / 10;
-const combinedLegacyOverall = Math.round((results.reduce((s, r) => s + r.legacyOverall, 0) / results.length) * 10) / 10;
+const results = maps.map(scoreMap);
+const combine = key => Math.round((results.reduce((s, r) => s + r[key], 0) / results.length) * 10) / 10;
+const combinedOverall = combine('overall');
+const combinedEightOverall = combine('eightPillarOverall');
+const combinedLegacyOverall = combine('legacyOverall');
 
 if (asJson) {
-  console.log(JSON.stringify({ combinedOverall, combinedLegacyOverall, results }, null, 2));
+  console.log(JSON.stringify({ combinedOverall, combinedEightOverall, combinedLegacyOverall, results }, null, 2));
 } else {
-  console.log(`\n=== CS2 REALISM SCORECARD (Upgraded 8-Pillar: ${combinedOverall}/100 | Legacy 7-Pillar: ${combinedLegacyOverall}/100) ===`);
+  console.log(`\n=== CS2 REALISM SCORECARD (All ${results[0]?.pillars.length ?? 0} pillars: ${combinedOverall}/100 | 8-Pillar: ${combinedEightOverall}/100 | Legacy 7-Pillar: ${combinedLegacyOverall}/100) ===`);
   for (const r of results) {
-    console.log(`\n[${r.mapId.toUpperCase()}] Overall: ${r.overall}/100 (${r.grade}) [7-Pillar: ${r.legacyOverall}] | Avg HLTV-style Rating: ${r.avgPlayerRating} | Rounds: ${r.rounds}`);
+    console.log(`\n[${r.mapId.toUpperCase()}] Overall: ${r.overall}/100 (${r.grade}) [8-Pillar: ${r.eightPillarOverall} | 7-Pillar: ${r.legacyOverall}] | Avg HLTV-style Rating: ${r.avgPlayerRating} | Rounds: ${r.rounds}${r.fidelityPlayers ? ` | Fidelity players: ${r.fidelityPlayers}` : ''}`);
     for (const p of r.pillars) console.log(`  - ${p.label.padEnd(36)} ${String(p.score).padStart(5)}/100`);
     console.log('  Weakest metrics (Polish targets):');
     for (const w of r.weakestMetrics.slice(0, 8)) {
       console.log(`    * ${w.key.padEnd(28)} val=${String(w.value).padStart(6)}  score=${String(w.score).padStart(3)}/100  (ideal ${w.ideal[0]}–${w.ideal[1]}, ref: ${w.proRef})`);
     }
     if (r.topStares.length) console.log('  Top stare states:', r.topStares.map(([k, v]) => `${k}=${v}`).join(', '));
+    const a = r.adaptationCounts;
+    console.log(`  Adaptation samples: far CTs at commit ${a.farAtCommit} (responded ${a.farResponded}), lock ${a.lockedSamples}/${a.commitSamples}, early CT forward ${a.earlyCtForward}/${a.earlyCtSeconds}, man-down T deaths ${a.manDownDeaths} (isolated ${a.manDownIsolated}), man-down lost rounds ${a.manDownLostRounds} (saved ${a.manDownLostSaved})`);
+    if (r.fidelityPlayers) console.log('  Fidelity rho:', FIDELITY_KEYS.map(k => `${k.replace('fidelity', '')}=${Number.isFinite(r.metrics[k]) ? r.metrics[k].toFixed(2) : 'n/a'}`).join(', '));
   }
 }

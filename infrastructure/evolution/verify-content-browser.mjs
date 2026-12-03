@@ -1,13 +1,11 @@
-// Launched through Docker stdin; credentials are supplied in memory by the wrapper.
+// Launched through local Node stdin; credentials are supplied in memory by the wrapper.
 import {spawn} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {lookup} from 'node:dns/promises';
 import assert from 'node:assert/strict';
 const profile=await mkdtemp(join(tmpdir(),'content-studio-ui-'));
-const gateway=(await lookup('host.docker.internal')).address;
-const chrome=spawn('chromium',['--headless','--no-sandbox','--disable-dev-shm-usage',`--host-resolver-rules=MAP localhost ${gateway}`,'--remote-debugging-port=9248',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.env.BROWSER_PATH ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'chromium'),['--headless','--disable-dev-shm-usage','--remote-debugging-port=9248',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'});
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));let socket;
 try {
     let pages;

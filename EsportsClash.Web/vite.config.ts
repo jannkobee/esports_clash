@@ -32,7 +32,7 @@ export default defineConfig({
       hmr: { clientPort: 8088 },
       // Docker cannot see edits across the Windows file share, so it polls, and each look costs the host CPU the
       // game needs. Every two seconds, and only at files the app loads.
-      watch: { usePolling: true, interval: 2000, binaryInterval: 10000, ignored: ['**/*.test.mjs', '**/public/flags/**', '**/public/base-inspector/**'] },
+      watch: { usePolling: true, interval: 2000, binaryInterval: 10000, ignored: ['**/*.test.mjs', '**/public/flags/**'] },
     } : {}),
   },
   plugins: [

@@ -3,7 +3,7 @@ import { FpsUtilityLearner, createFpsUtilityBrain } from './fps/fpsUtilityBrain.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
-import { LIVE_FPS_MAP, LIVE_TACTICAL, LIVE_ELEVATION_DROPS, LIVE_JUMPABLE_PERCHES, distance, findLivePath, liveWalkable, livePathLength } from './fps/fpsLiveMap.ts';
+import { LIVE_FPS_MAP, LIVE_TACTICAL, LIVE_JUMPABLE_PERCHES, distance, findLivePath, liveWalkable, livePathLength } from './fps/fpsLiveMap.ts';
 import { liveGroundHeight } from './fps/fpsLiveTerrain.ts';
 import { liveDrawTime, LIVE_WEAPONS, LIVE_KNIFE, canBuyLiveWeapon } from './fps/fpsLiveWeapons.ts';
 import { buyLiveTeam } from './fps/fpsLiveEconomy.ts';
@@ -164,8 +164,6 @@ test('Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke c
   for (const a of sim.actors) Object.assign(a, { hp: 0, nextSense: Infinity, nextThink: Infinity, nextShot: Infinity });
   const vaulter = sim.actors[0];
   const enemy = sim.actors[5];
-  const drop = LIVE_ELEVATION_DROPS.find(d => d.id === 'mid-window-drop');
-  assert.ok(drop, 'mid-window-drop must exist in LIVE_ELEVATION_DROPS');
   Object.assign(vaulter, {
     hp: 100, x: 0.6, z: 18.2, jump: false, jumpY: liveGroundHeight({ x: 0.6, z: 18.2 }), jumpVy: 0,
     nextJump: 0, vaultDrop: undefined, smokeLineupId: undefined, bomb: false, reload: 0,
@@ -271,11 +269,8 @@ test('Pro Regression 5: Underhand nade throws, physics-based upward smoke lineup
     'Close clear utility throws (< 7.8m) should choose underhand toss',
   );
   // Elevated drop from Mid Window height (drop = 1.6m >= 0.85m) into clear Mid street (range = 9.75m < 13.5m) should choose underhand even for HE
-  const firstDrop = LIVE_ELEVATION_DROPS[0];
-  const dropPoint = {
-    x: (firstDrop.from.minX + firstDrop.from.maxX) * 0.5,
-    z: (firstDrop.from.minZ + firstDrop.from.maxZ) * 0.5,
-  };
+  // The Mid window ledge (upper floor at the window).
+  const dropPoint = { x: 0.7, z: 18.75 };
   const dropTarget = { x: 0.6, z: 9.0 };
   if (liveGroundHeight(dropPoint) - liveGroundHeight(dropTarget) >= 0.85) {
     Object.assign(thrower, { x: dropPoint.x, z: dropPoint.z });

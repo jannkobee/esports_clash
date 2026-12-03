@@ -68,13 +68,9 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/avatarpedia/articles/{kind}/{id}', [\App\Http\Controllers\Api\V1\AvatarpediaController::class, 'article'])->middleware('throttle:60,1');
     // Compatibility for saved links and older clients. Both names read the same projections.
     Route::get('/clashbook', [\App\Http\Controllers\Api\V1\AvatarpediaController::class, 'index'])->middleware('throttle:60,1');
-    Route::get('/avatars/{avatar}/components', [\App\Http\Controllers\AvatarComponentController::class,'summary']);
     Route::get('/game-content', [\App\Http\Controllers\GameContentController::class,'manifest']);
     Route::get('/game-content/images/{file}', [\App\Http\Controllers\GameContentController::class,'imageFile'])->name('catalog.image');
     Route::get('/intelligence-policy', [\App\Http\Controllers\IntelligenceController::class,'manifest']);
-    Route::get('/avatar-visuals',[\App\Http\Controllers\AvatarEvolutionController::class,'manifest']);
-    Route::post('/avatar-visuals/health',[\App\Http\Controllers\AvatarEvolutionController::class,'signal'])->middleware('throttle:10,1');
-    Route::get('/avatar-visuals/assets/{release}/{hash}.glb',[\App\Http\Controllers\AvatarEvolutionController::class,'published'])->whereNumber('release')->where('hash','[a-f0-9]{64}')->middleware('throttle:120,1');
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
@@ -190,7 +186,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/online/matches/{id}/live-replay/{chunk}', [OnlineController::class, 'liveReplayChunk'])->whereNumber('chunk')->middleware('throttle:240,1');
         Route::post('/online/matches/{id}/stream', [OnlineController::class, 'grant'])->middleware('throttle:30,1');
         Route::get('/evolution', [EvolutionController::class, 'index']);
-        Route::get('/evolution/avatar-pipeline', \App\Http\Controllers\AvatarPipelineStatusController::class)->middleware('throttle:20,1');
         Route::post('/evolution/intelligence', [\App\Http\Controllers\IntelligenceController::class,'start'])->middleware('throttle:5,1');
         Route::put('/evolution/intelligence/settings', [\App\Http\Controllers\IntelligenceController::class,'configure']);
         Route::post('/evolution/intelligence/{id}/resume', [\App\Http\Controllers\IntelligenceController::class,'resume']);

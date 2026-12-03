@@ -18,8 +18,8 @@ Run an original competitive tactical FPS inspired by the Counter-Strike format a
 - Translate the meaning of existing attributes and personalities through a new FPS rules layer; do not silently overwrite historical values or make personality a substitute for mechanical skill.
 - Build five original maps and make those five the initial competitive pool.
 - Start with a deterministic 2D/tactical simulation. Keep its map, event, and actor data independent of rendering so a later 3D/Babylon presentation can use the same match outcomes.
-- Preserve the approved 3D pipeline and evidence. The active asset direction requires Google Colab for generation, rigging, and animation processing; Babylon.js is for rendering and playback. Do not add a parallel local asset-processing pipeline or automatic local fallback.
-- Important asset constraint: the existing handoff records a reset that deleted legacy avatar model/rig/animation/reference binaries and says not to restore them. Preserve the pipeline, surviving authorized assets, metadata, and historical evidence; do not claim deleted rigs are available or restore them from historical records.
+- Current FPS bodies use the retained CT/T operative GLBs. The legacy avatar generation, rigging, animation and review workflow was retired by owner approval on 3 December 2026.
+- Do not restore deleted legacy avatar binaries or generation/rigging tooling. Preserve current FPS assets, frozen learning artifacts, identities and historical recordings.
 - Keep frozen ML artifacts, historical receipts, or reset records strictly accurate.
 
 ## Locked First Playable Rules
@@ -161,7 +161,7 @@ Active Phase 3 surfaces:
 - [Tactical FPS viewer](../EsportsClash.Web/src/components/FpsMatchView.tsx), [live 3D broadcast](../EsportsClash.Web/src/components/FpsLiveBroadcast.tsx), and [scheduled match centre](../EsportsClash.Web/src/components/OnlineNormalView.tsx)
 - [Server allocation, settlement, and FPS worker](../EsportsClash.Api/app/Services/OnlineService.php) and [online worker](../infrastructure/online/fps-match-worker.mjs)
 - [Agent handoff](./agent-handoff.md) for current gameplay decisions
-- [Character asset pipeline](./character-asset-pipeline.md) and [Babylon visual rebuild plan](./babylon-visual-rebuild.md) for the later 3D stage
+- Character asset pipeline (legacy record retired on 3 December 2026) and Babylon visual rebuild plan (legacy record retired on 3 December 2026) for the later 3D stage
 
 ## Acceptance criteria for a future implementation
 

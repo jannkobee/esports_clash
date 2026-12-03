@@ -492,6 +492,8 @@ export interface LiveAnticipationReadinessInput {
   partnerFightingNear?: boolean;
   tradingSkill?: number;
   crosshairSkill?: number;
+  /** The peeker's own peeking quality (Entry), 0..1: how ready the crosshair and timing are as the swing opens. */
+  peekingSkill?: number;
   communication?: number;
 }
 
@@ -508,9 +510,10 @@ export function computeLiveAnticipationReadiness(input: LiveAnticipationReadines
   if (input.angularError < 0.22) {
     readiness += (1 - Math.max(0, input.angularError) / 0.22) * 0.28 * (0.4 + clamp01(input.crosshairSkill ?? 0.5) * 0.6);
   }
-  if (input.isPeekingContact || input.isPreAimedContact) {
-    readiness += 0.18;
-  }
+  // Swinging an angle yourself: readiness follows peeking quality (0.18 at an average rating). Contact that
+  // information already placed in the crosshair is the same for everyone; the larger of the two applies.
+  const peekReady = input.isPeekingContact ? 0.18 * (0.45 + clamp01(input.peekingSkill ?? 0.5) * 1.1) : 0;
+  readiness += Math.max(peekReady, input.isPreAimedContact ? 0.18 : 0);
   if (input.partnerFightingNear) {
     readiness += 0.16;
   }

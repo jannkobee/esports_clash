@@ -117,7 +117,8 @@ test('a vault that times out inside the window frame finishes the drop instead o
   const {liveActorSolids}=await import('./fps/fpsLiveMap.ts');
   const {segmentHitsWall}=await import('./fps/fpsSpatialWorld.ts');
   const sim=game();live(sim);freeze(sim);
-  const drop=sim.map.elevationDrops.find(d=>d.id==='mid-window-drop');assert.ok(drop);
+  // The Mid window ledge and the street below it (fixture coordinates).
+  const drop={from:{minX:-1.4,maxX:2.8,minZ:17.1,maxZ:20.4},landing:{x:.6,z:15.1}};
   const from={x:(drop.from.minX+drop.from.maxX)/2,z:(drop.from.minZ+drop.from.maxZ)/2,level:drop.fromLevel};
   const fromY=sim.map.terrain.groundHeight(from);
   let wedged;
