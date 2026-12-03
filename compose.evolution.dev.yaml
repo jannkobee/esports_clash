@@ -6,6 +6,7 @@ x-dev-api: &dev-api
     MAIL_HOST: mailpit
     MAIL_PORT: 1025
   volumes:
+    - ./EsportsClash.Api/storage/app/automatic-learning:/app/storage/app/automatic-learning:ro
     - ./infrastructure/evolution/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
     - ./EsportsClash.Api/app:/app/app:ro
     - ./EsportsClash.Api/database/seeders:/app/database/seeders:ro

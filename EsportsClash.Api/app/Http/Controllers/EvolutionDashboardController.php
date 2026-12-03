@@ -28,7 +28,7 @@ class EvolutionDashboardController extends Controller
         }
         $request->session()->regenerate();
         $request->session()->forget('url.intended');
-        return redirect()->route('dashboard');
+        return redirect()->route('owner.overview');
     }
 
     public function logout(Request $request)

@@ -4,7 +4,7 @@ import {
   startLiveManualAim,
   stepLiveManualAim,
   liveAimTargetSize,
-  liveAimZone,
+  chooseLiveAimPoint,
   liveTriggerReady,
   applyLiveAimPunch,
 } from './fps/fpsLiveGunplay.ts';
@@ -74,9 +74,11 @@ test('Aim Polish 2: neck aim uses tight upper-chest bounds (never firing above t
   // 22 cm above neck (well above top of skull) must NOT trigger fire at precision 0.85!
   const overhead = { errYaw: 0, errPitch: Math.atan(0.22 / d) };
   assert.equal(liveTriggerReady(overhead, neckSize, 0.85, { head: false }), false, 'neck aim must not fire into thin air above the helmet');
-  // Competitive 0.78 precision keeps first-shot head discipline at 17 m and drops off during sustained spray.
-  assert.equal(liveAimZone({ weapon: 'ak47', distance: 17, precision: 0.78 }), 'head');
-  assert.notEqual(liveAimZone({ weapon: 'ak47', distance: 17, precision: 0.78, spraying: true }), 'head');
+  // A longer spray never makes the head relatively quicker than the chest (the shooter's own trade-off).
+  for (const weapon of ['ak47', 'm4a1_s', 'mp9']) for (const distance of [8, 17, 25]) {
+    const edge = k => { const s = chooseLiveAimPoint({ weapon, distance, precision: .78, spraying: k > 0, sprayIndex: k }).seconds; return s.head - s.body; };
+    assert.ok(edge(8) >= edge(0) - .002, `${weapon} at ${distance} m: a spray favours the chest`);
+  }
 
   // Strafe reversal velocity damping in stepLiveManualAim
   const random = rng(31);

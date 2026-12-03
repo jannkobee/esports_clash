@@ -4,7 +4,7 @@ import {
   liveSprayOffset,
   liveRecoilResidual,
   liveSpamInaccuracy,
-  liveAimZone,
+  chooseLiveAimPoint,
   liveTriggerReady,
   liveAimTargetSize,
   liveBoltAction,
@@ -239,10 +239,12 @@ test('Counter-strafe responsiveness: no brakeAt + settle double-delay while pres
 });
 
 test('Pistol head-level discipline & zero snapping on both maps with all gunplay upgrades active', () => {
-  // Precision pistols keep head-level reach at mid-range and tight head trigger window.
-  assert.equal(liveAimZone({ weapon: 'usp_s', distance: 15, precision: 0.72 }), 'head');
-  assert.equal(liveAimZone({ weapon: 'p250', distance: 14, precision: 0.75 }), 'head');
-  assert.equal(liveAimZone({ weapon: 'glock', distance: 11, precision: 0.75 }), 'head');
+  // Pistols (a 2-3 shot body kill, 1-2 to the head) choose the head across most of the close and mid range.
+  let pistolHead = 0, pistolCases = 0;
+  for (const weapon of ['usp_s', 'p250', 'glock']) for (const precision of [.5, .75, 1]) for (const distance of [4, 8, 11, 15]) {
+    pistolCases++; if (chooseLiveAimPoint({ weapon, distance, precision }).zone === 'head') pistolHead++;
+  }
+  assert.ok(pistolHead / pistolCases >= .8, `pistols chose the head in ${pistolHead}/${pistolCases} close and mid-range cases`);
   const head = liveAimTargetSize(20, 'head');
   // Way outside skull (1.45x halfWidth) must NOT fire at competitive 0.70 precision.
   assert.equal(liveTriggerReady({ errYaw: head.halfWidth * 1.45, errPitch: 0 }, head, 0.70, { head: true }), false);

@@ -15,7 +15,7 @@ import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import { type LiveSmokeLineup } from './fpsLiveLineups.ts';
 import { planLiveSmokes, liveSmokeRequest } from './fpsSmokePlanner.ts';
 import { classifyFpsUtilityThrow, judgeFpsUtilityOutcome, FPS_UTILITY_PURPOSE_LABELS, type FpsUtilityIntent, type FpsUtilityOutcome, type FpsUtilityRoundPhase } from './fpsUtilityPurpose.ts';
-import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveSprayOffset, livePredictedSprayPull, sampleLiveSprayBias, liveSprayDelta, liveViewPunchScale, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveSprayBloom, evaluateLiveSprayCadence, liveTriggerReady, liveBoltAction, liveAimZone, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
+import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveSprayOffset, livePredictedSprayPull, sampleLiveSprayBias, liveSprayDelta, liveViewPunchScale, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveSprayBloom, evaluateLiveSprayCadence, liveTriggerReady, liveBoltAction, chooseLiveAimPoint, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
 import { FpsUtilityLearner, FPS_FLASH_ALLY_HAZARD_LIMIT, findFpsThrowSpot, fpsBelievedDetonation, fpsFlashAllyHazard, fpsThrowSpotFailing, fpsUtilitySpot, fpsUtilitySpotKey, fpsUtilityThrowKey, scoreFpsPopFlashCandidate, type FpsThrowPlan, type FpsUtilityLearningOptions, type FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import { seedFpsUtilityBrain } from './fpsUtilityBrainStorage.ts';
 import { canPeripherallyNotice, selectSmartDefenseHold, selectComplementaryWatchPoint, evaluateTeammateCombatOrientation, evaluateRetakeCohesion } from './fpsSpatialAwareness.ts';
@@ -804,9 +804,13 @@ export class FpsLiveSimulation {
   private allyBlockingShot(p:Actor,target:Actor):Actor|undefined {
     const aim=p.profile?(p.trackingPoint??p.aimPoint??target):(p.aimPoint??target);
     const from={x:p.x,y:(p.crouch?1.08:1.6)+p.jumpY,z:p.z};
-    const range=distance(p,aim),pitch=Math.atan2(liveActorHeadY(target)-from.y,range||1);
+    // The line the shot will take: to the height this shooter chose on this target (a chest line can pass through a
+    // crouched teammate that the head line clears), else the head.
+    const head=liveActorHeadY(target),chosen=p.sampledHeadY;
+    const aimY=chosen!==undefined&&Math.abs(chosen-head)<.9?chosen:head;
+    const range=distance(p,aim),pitch=Math.atan2(aimY-from.y,range||1);
     const direction=liveRayDirection(heading(p,aim),pitch);
-    const maxDist=Math.hypot(range,liveActorHeadY(target)-from.y);
+    const maxDist=Math.hypot(range,aimY-from.y);
     return this.actors.find(ally=>ally!==p&&ally.team===p.team&&ally.hp>0
       &&!!traceLiveActorHit(from,direction,maxDist,ally));
   }
@@ -3959,6 +3963,8 @@ export class FpsLiveSimulation {
     const coverage=allies.reduce((total,mate)=>total+(mate===p?0:
       Math.exp(-distance(mate,sites[home])/11)*Math.exp(-distance(mate.goal??mate,sites[home])/15)),0);
     const support=allies.reduce((total,mate)=>total+(mate===p?0:Math.exp(-distance(mate,sites[otherHome])/12)),0);
+    // Whether teammates mean to guard the home site (their goals), so a map-control job can leave it.
+    const guardIntent=clamp(allies.reduce((total,mate)=>total+(mate===p?0:Math.exp(-distance(mate.goal??mate,sites[home])/12)),0),0,1);
     const commitment=p.target?Math.exp(-Math.max(0,this.time-p.seenAt)/.65):0;
     const scores=evaluateLiveLanePosition({
       localPressure,otherPressure,clearConfidence,
@@ -4025,9 +4031,10 @@ export class FpsLiveSimulation {
         save:scores.hold-2.1+softSave,
         assigned:scores.check,
       };
-      // The team gave this player the map-control job and kept a guard on each site, so the pull back to the
-      // home site weakens for the assigned zone: fully for forward-minded players, partly for passive ones.
-      const taskRelease=play.key==='assigned:territory'?clamp(.45+initiative*.45,0,.9):0;
+      // The team gave this player the map-control job while others guard the site, so the pull back to the home
+      // site weakens for the assigned zone (fully for forward-minded players, partly for passive ones) only as far
+      // as teammates mean to guard that site: the last defender there keeps the whole pull.
+      const taskRelease=play.key==='assigned:territory'?clamp(.45+initiative*.45,0,.9)*guardIntent:0;
       const siteProtection=homeDuty*(1-taskRelease)*(Math.exp(-distance(play.point,sites[home])/18)-Math.exp(-homeDistance/18));
       return (pinned??values[play.kind])+siteProtection;
     };
@@ -4037,7 +4044,8 @@ export class FpsLiveSimulation {
       ?p.tacticalChoice.key:undefined;
     const ranked=rankLiveTacticalPlays(plays,{actor:p,allies:allies.filter(a=>a!==p),belief,routeTo,baseValue,
       remaining:this.remaining,initiative,discipline:team.plan.structure,crossfire,tradeFor:p.tradeFor,retainedKey,
-      committedTravel:play=>play.key.startsWith('assigned:'),positioning:this.skill(p,'positioning',p.skills.gameSense)},this.map);
+      // A called response is fully team-priced; a map-control job only while teammates mean to guard the home site.
+      committedTravel:play=>play.key==='assigned:territory'?guardIntent:play.key.startsWith('assigned:')?1:0,positioning:this.skill(p,'positioning',p.skills.gameSense)},this.map);
     // Count route commitment once in the selector, decaying smoothly with physical stall and off-site evidence.
     const commitBonus=retainedKey?.88*Math.exp(-Math.max(0,p.stuckFor)/1.5)*(respondingRetain?1:Math.max(.05,1-otherPressure*1.45)):0;
     const chosen=ranked.reduce<typeof ranked[number]|undefined>((best,row)=>{
@@ -5897,11 +5905,14 @@ export class FpsLiveSimulation {
       const partial=!!vis&&(Math.abs(vis.x-target.x)>.02||Math.abs(vis.z-target.z)>.02||Math.abs(vis.y-liveActorHeadY(target))>.05);
       p.aimPartial=partial;
       p.aimPoint=partial?{x:vis.x,z:vis.z,...(target.level?{level:target.level}:{})}:{x:target.x,z:target.z,...(target.level?{level:target.level}:{})};
-      // Head, neck or centre mass from whether the skull-sized head is realistically hittable (weapon, range,
-      // precision, spray, target movement, pressure); non-auto pistols keep head-level discipline across taps.
+      // Head, collar or chest is the shooter's own choice: the fastest expected kill from its aim spread, the
+      // weapon's damage and what it lawfully knows of the target (posture, speed, damage it dealt itself).
       const autoSpraying=!liveBoltAction(p.weapon)&&(LIVE_WEAPONS[p.weapon].category!=='pistol'||p.weapon==='cz75')&&(p.burst>=2||(p.sprayIndex??0)>=3);
-      const zone=liveAimZone({weapon:p.weapon,distance:distance(p,target),precision:this.skill(p,'precision',p.skills.mechanics),
-        spraying:autoSpraying,targetSpeed:target.speed,pressure:p.pressure});
+      const dealt=target.damageLedger?.get(p.id)?.damage??0;
+      const zone=chooseLiveAimPoint({weapon:p.weapon,distance:distance(p,target),precision:this.skill(p,'precision',p.skills.mechanics),
+        spraying:autoSpraying,sprayIndex:p.sprayIndex,spread:this.shotSpread(p,(p.burst??0)+1,p.sprayIndex??0).spread,targetSpeed:target.speed,
+        targetCrouch:target.crouch,targetSideOn:Math.abs(Math.sin(angle((target.yaw??0)-heading(target,p)))),pressure:p.pressure,targetHp:100-dealt,crosshairOffset:Math.abs(angle(heading(p,target)-p.yaw)),
+        patience:(this.tVal(p,'tapPreference')+this.tVal(p,'triggerPatience'))/2}).zone;
       p.sampledAimZone=zone;
       const aimHeight=zone==='head'?liveActorHeadY(target)-target.jumpY+LIVE_HITBOX.head.centreOffset
         :zone==='neck'?(target.crouch?1.03:1.4):(target.crouch?.8:1.12);
@@ -6061,9 +6072,11 @@ export class FpsLiveSimulation {
     });
     // When saving is strongly favored, downweight combat options continuously instead of hard-banning them.
     const savePull=cannotDefuse?1.4:p.attacking&&!plantedNow&&savingRetake?1.1:0;
-    // Outnumbered before the plant (lawful counts), players tighten up: fewer solo swings, more playing together
-    // and prepared holds. How much is personal: players who take risks when outnumbered keep more aggression.
-    const outnumberedCaution=plantedNow?0:liveOutnumbered(allies.length,livingEnemies)*clamp(1.2-outnumRisk*.8,.2,1.2);
+    // Outnumbered before the plant (lawful counts), players tighten up: fewer solo swings, more playing together.
+    // How much is personal: players who take risks when outnumbered keep more aggression. Alone there is nobody to
+    // play with; the clock, carrier and save choices decide. (It does not add static
+    // holds: a seeded audit showed extra holding while outnumbered tripled stares into smokes, 1.4% -> 4.1%.)
+    const outnumberedCaution=plantedNow?0:liveOutnumbered(allies.length,livingEnemies)*clamp(1.2-outnumRisk*.8,.2,1.2)*Math.min(1,allies.length-1);
     const pressureCommit=seen.some(t=>{const actor=this.actors.find(a=>a.id===t.id&&a.hp>0);return !!actor&&this.computeDuelCommitment(p,actor,seen.length,knownNearby).score>=.6;});
     const bias=this.dutyActionBias(p,allies,seen.length>0,executing);
     // Goal-driven phase weights: every non-physical action stays legal and competes by continuous utility + identity.
@@ -6073,7 +6086,7 @@ export class FpsLiveSimulation {
     const probePenalty=(seen.length?1.2:0)+(plantedNow?.95:0)+(!p.attacking&&this.duty(p)==='anchor'?.55:0);
     const decision=evaluatePlayerAction(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04,.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
       {action:'pressure',legal:true,tacticalValue:basePressure-savePull-outnumberedCaution*.4+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
-      {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+outnumberedCaution*.15+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
+      {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
       {action:'coordinate',legal:true,tacticalValue:.35+basePostCoord-savePull+outnumberedCaution*.3+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
       {action:'improvise',legal:true,tacticalValue:(memoryFresh&&!p.target?.28:-.45)-savePull+(allies.length===1?clutchBias*.6:0),instruction:team.plan.freedom},
       {action:'react',legal:true,tacticalValue:(memoryFresh?.3+judgment*.3:.1)-savePull,instruction:team.plan.freedom},
@@ -8091,6 +8104,8 @@ export class FpsLiveSimulation {
             deduped.push({ ...item });
           }
         }
+        // A smoked angle is worth watching only with reason to expect someone behind it: the smoke costs more the
+        // less lawful information the area holds (seeded audits: smoked-hold stares 2.4% -> 1.8% and 1.8% -> 1.1%).
         const ranked = deduped.flatMap((entry) => {
           const candidate = entry.point;
           const range = distance(p, candidate), eye = this.map.terrain.groundHeight(candidate) + 1.55;
@@ -8110,7 +8125,7 @@ export class FpsLiveSimulation {
           const contactBias = contact ? Math.cos(angle(heading(p, candidate) - heading(p, contact))) * .22 : 0;
           return [{
             point: candidate,
-            score: .77 * intelStrength + .22 * unchecked - .35 * clear - .88 * (smoke ? 1 : 0) + (entry.isWatch ? .62 : 0) + entry.roleBonus + predicted * .72 + (belief?.pressureAt(candidate, 2) ?? 0) * .18 + contactBias + .07 * Math.cos(angle(heading(p, candidate) - p.yaw)) - .19 * range / (range + 15) - spawnBackPen
+            score: .77 * intelStrength + .22 * unchecked - .35 * clear - (smoke ? .88 + .55 * (1 - Math.min(1, intelStrength)) : 0) + (entry.isWatch ? .62 : 0) + entry.roleBonus + predicted * .72 + (belief?.pressureAt(candidate, 2) ?? 0) * .18 + contactBias + .07 * Math.cos(angle(heading(p, candidate) - p.yaw)) - .19 * range / (range + 15) - spawnBackPen
           }];
         });
         point = selectLivePosition(ranked)?.point ?? this.pickOpenCorridorPoint(p, eyeY, contact ?? watch);
@@ -8391,8 +8406,13 @@ export class FpsLiveSimulation {
     const terrain = this.map.terrain, curH = terrain.groundHeight(p);
     if (Math.abs(p.jumpY - curH) > .35) return undefined;
     const clearanceY = curH + 1.05;
+    // A bot without a path is either standing still on purpose or stranded on a platform no route leaves. Only
+    // the stranded one (a goal elsewhere and no walkable route to it) looks off every edge for a way down.
+    const pathless = !p.path.length;
+    if (pathless && (distance(p, goal) <= 1.5 || Number.isFinite(this.map.pathLength(p, goal)))) return undefined;
     const towardGoal = heading(p, goal), towardNext = p.path[0] ? heading(p, p.path[0]) : towardGoal;
-    const headings = [towardGoal, towardNext, towardGoal + .6, towardGoal - .6, towardGoal + 1.2, towardGoal - 1.2];
+    const headings = pathless ? Array.from({ length: 8 }, (_, i) => towardGoal + i * Math.PI / 4)
+      : [towardGoal, towardNext, towardGoal + .6, towardGoal - .6, towardGoal + 1.2, towardGoal - 1.2];
     const landings: { landing: FpsPoint; landingY: number; hop: number }[] = [];
     for (const h of headings) for (const hop of [1.8, 2.6, 3.4]) {
       const raw = { x: p.x + Math.sin(h) * hop, z: p.z + Math.cos(h) * hop };
@@ -8421,11 +8441,15 @@ export class FpsLiveSimulation {
       if (clear) landings.push({ landing, landingY: floor, hop });
     }
     if (!landings.length) return undefined;
-    const walking = this.map.pathLength(p, goal);
-    if (!Number.isFinite(walking)) return undefined;
+    // Only a pathless bot reaching this point is stranded; a bot following a path without a computable route
+    // to its goal does not jump on that basis.
+    const stranded = pathless, walking = stranded ? Infinity : this.map.pathLength(p, goal);
+    if (!stranded && !Number.isFinite(walking)) return undefined;
     const belief = this.tacticalBeliefFor(p);
     const best = landings.map(l => {
-      const saved = walking - (l.hop + this.map.pathLength(l.landing, goal));
+      const via = l.hop + this.map.pathLength(l.landing, goal);
+      // A stranded bot gains the whole route from any landing that has one.
+      const saved = stranded ? (Number.isFinite(via) ? Infinity : -Infinity) : walking - via;
       return { ...l, gain: Math.min(1.2, saved / LIVE_RUN_SPEED / 3) - belief.pressureAt(l.landing, 1) * .6 };
     }).filter(l => Number.isFinite(l.gain)).sort((a, b) => b.gain - a.gain)[0];
     return best && best.gain > 0 ? { landing: best.landing, landingY: best.landingY, gain: best.gain } : undefined;
@@ -9151,7 +9175,7 @@ export class FpsLiveSimulation {
         return;
       }
     }
-    const ledge = next && this.canChooseBotJump(p) ? this.chooseLedgeDrop(p) : undefined;
+    const ledge = (next || p.goal) && this.canChooseBotJump(p) ? this.chooseLedgeDrop(p) : undefined;
     if (ledge && this.botJumpValue(p, ledge.gain, keepAim) > 0 && this.startBotJump(p, 4.2 * 1.15, true)) {
       p.vaultDrop = {
         target: { ...ledge.landing },
@@ -9879,6 +9903,28 @@ export class FpsLiveSimulation {
     });
     this.hear(player, phase === "landing" ? 14 : 18, "footstep");
   }
+  /** The spread the next shot leaves the barrel with. `fire` uses it, and so does the shooter choosing where to aim. */
+  private shotSpread(p:Actor,shotBurst:number,sprayIndex:number) {
+    const weapon = LIVE_WEAPONS[p.weapon];
+    const unscopedSniper = weapon.category === "sniper" && p.scopeState !== "scoped";
+    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
+    const isSmg = weapon.category === "smg";
+    const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
+    const movement = crabWalk ? rawMove * .2 : rawMove;
+    const stationary = p.speed <= .12 && !p.jump;
+    const settleWindow = liveAccuracySettleTime(p.crouch);
+    const precisionReady = stationary && this.time - p.stillSince >= settleWindow || crabWalk;
+    const boltAction = liveBoltAction(p.weapon);
+    const scopedPrecision = boltAction ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
+    const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
+    const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
+    const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
+    const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
+    const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
+    const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
+    return { spread: baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex), baseSpread, precisionReady, panicRatio };
+  }
+
   private fire(p:Actor,target:Actor) {
     if (p.equipped !== p.weapon || p.weaponReady > 0 || p.reload > 0 || p.utilityPreparation || p.ammo <= 0) return;
     if (LIVE_WEAPONS[p.weapon].category === "sniper") {
@@ -9943,23 +9989,9 @@ export class FpsLiveSimulation {
       p.nextShot += .1 + (1 - this.skill(p, "recoilControl", p.skills.recoilControl)) * .06;
       p.burst = 0;
     }
-    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
-    const isSmg = weapon.category === "smg";
-    const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
-    const movement = crabWalk ? rawMove * .2 : rawMove;
-    const stationary = p.speed <= .12 && !p.jump;
-    const settleWindow = liveAccuracySettleTime(p.crouch);
-    const precisionReady = stationary && this.time - p.stillSince >= settleWindow || crabWalk;
     const boltAction = liveBoltAction(p.weapon);
-    const scopedPrecision = boltAction ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
-    const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
-    const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
-    const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
     const sprayIndex = p.sprayIndex ?? 0;
-    const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
-    const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
-    const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
-    const spread = baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex);
+    const { spread, baseSpread, precisionReady, panicRatio } = this.shotSpread(p, shotBurst, sprayIndex);
     const input = (p.profile ? detailedInputError(p.profile, p.pressure, this.executionRandom, LIVE_WEAPONS[p.weapon].category === "sniper", this.skill(p, "consistency", .5)) * .75 : 0) + panicRatio * .022 * (this.executionRandom() + this.executionRandom() - 1);
     const recoilControl = this.skill(p, "recoilControl", p.skills.recoilControl);
     const trueRecoil = liveSprayOffset(p.weapon, sprayIndex, p.crouch);

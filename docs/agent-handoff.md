@@ -1,3 +1,83 @@
+## Bot-chosen aim point, animation fit and team execution pillar (3 December 2026, pass 2)
+
+The owner asked to remove the hard-coded head/body rule and let bots choose where to aim, finish pass 1's open items, fix crouch walking, crab walking, crouch-jump weapon holds and long guns passing through the CT/T bodies, and add a team-execution pillar. The owner also made a standing rule: physics, rendering and rule tests stay strict; decision tests become properties. Read [the record's pass-2 section](fps-adaptation-and-bot-choice-20261203.md#pass-2-later-on-3-december-2026-bot-chosen-aim-point-animation-fit-team-execution-pillar).
+
+**Aim.** `chooseLiveAimPoint` picks the fastest expected kill over head, collar and chest. The first version was not checked against the engine. It sent most rifle shots to the collar and reversed Rifling's headshot gradient (ρ +0.36 → −0.21). It is now calibrated:
+- hit chances come from the trace's volumes;
+- the spread is `fire()`'s own, via `shotSpread`;
+- hand error and tracking lag are as measured.
+
+With honest estimates, bots aim at the chest beyond about 20 m. Headshot kills are 22–26% (HEAD 33.5%), because rifle first-shot error at range is about 25 cm against an 18 cm-wide head. `allyBlockingShot()` now traces the chosen line; a chest shot could pass through a crouched teammate the head line cleared.
+
+**Animation.** Measured on the real rigs:
+- crouched-strafe knee gap 60 → 188 mm;
+- crouch-jump gun-to-shoulder shift 517 → 7 mm, hands on the gun;
+- gun inside chest or vest 23–48 → 0–10 mm.
+
+**CT.** `guardIntent` beats pass 1's position-based coverage on rotation response and stale calls in a same-seed A/B.
+
+**Checks.**
+- `check:game` 926/966, with HEAD's 30 failures by name.
+- New strict tests: animation fit 3, aim model versus traced rays, line of fire. Each fails on a deliberate break.
+- Build and worker bundle pass.
+
+**Open.**
+- The headshot rate needs an owner decision on rifle first-shot accuracy.
+- The owner's headshot-reward request has a proposed plan and needs the owner's OK.
+- Identity fidelity 77.8 → 65–71.
+- Negev and Nova forearms overlap the stock by 23–29 mm.
+- About 106 decision pins remain.
+- Nothing is committed.
+
+## Adaptation, map awareness and bot-chosen movement (3 December 2026)
+
+The owner asked for human-like polish beyond the 8-pillar scorecard that respects player attributes. The owner also reported that CTs did not rotate or use the map and that Ts kept fighting while outnumbered. Mid-task, the owner ruled that bot locations and movement must be the bots' own choices, never hard-coded or scripted, naming the repeated mid-bridge jump. That rule is now in `AGENTS.md`. Read [the record](fps-adaptation-and-bot-choice-20261203.md).
+
+**Root cause of the CT problem.** `fallenDefenseSite()` never forgot a loss and only counted defenders assigned to the site, and `callFallenSiteRotation()` made the CT caller skip every other call for the rest of the pre-plant round. Losses now fade, any living defender holds a site, and fresher evidence elsewhere reaches the full evaluator. Assigned map-control and rotation jobs are no longer charged their walk twice. A map-control job only releases the home-site pull while teammates still cover that site.
+
+**Man-down Ts.** The T caller gained manpower-aware regroup, contact and split terms and a save option. The save weighs Lanchester odds, the plant clock, gear, stakes, economy and the caller's `saveCalling`, and its pull grows as the clock runs down. Players with a teammate alive push less and coordinate more, scaled by `outnumberedRisk`.
+
+**Bot choices.**
+- Save spots and regroup points are chosen from the nav graph.
+- The authored drop list is deleted; ledge drops are read from the terrain and taken when they shorten a route or rescue a stranded bot.
+- Entry now sets peek readiness, and Positioning sets how strongly exposure is avoided; both leave an average rating unchanged.
+- The smoke penalty in hold-angle choice now grows when the area holds no lawful information.
+
+**Measurements** (64 rounds, HEAD vs final):
+- 8-pillar 86.1 → 88.5; Adaptation 39.8 → 60.2.
+- CT lock 20.4% → 0.9%; rotation response 24.1% → 34.4%.
+- Plant rate 48.4% → 40.6%, within noise.
+- Pooled smoke stares 2.4% → 1.3%.
+
+**Checks.**
+- The new suite passes 9/9, each test break-verified.
+- `check:game` passes 921/961, with HEAD's same 30 failures by name.
+- `fpsHoldAngleQuality20261202` test 4 now pools two seeds with unchanged thresholds; the reason is in the record.
+- Build and worker bundle pass.
+- Headless Chrome starts the live broadcast with no errors, but only reached the buy phase under software GL. Live play was covered on the exhibition runtime in Node.
+
+**Open.**
+- Headshot kills fell 39.6% → 28.6%, concentrated in pistol and sniper kills; the bisect is inconclusive.
+- Man-down saves and isolated deaths are noisy and not clearly better.
+- Early CT forward presence did not rise.
+- About 127 authored-point references remain.
+
+A parallel session's commit `5c373e4` swept in part of this work; the rest is uncommitted.
+
+## Hexafrags Control owner console renovation (3 December 2026)
+
+The owner approved an operations console and the fixes to affected navigation, tests and refresh behavior. The root and successful owner sign-in now lead to `/evolution/overview`. Main navigation is Overview, Matches, World and Learning. Historical `/evolution` study controls, reports, game-mode controls, catalog editors and design drafts remain under Advanced with their existing actions and URLs. The charcoal/crimson Blade shell covers the new pages, sign-in, World Desk and retained controls. Persistent owner sign-in and owner-only access remain in force.
+
+`OwnerConsoleController` / `OwnerConsoleService` provide observed counts, recent updates/failures, status/map/UUID filters, simple pagination and read-only match inspection. Counts are cached for up to 15 seconds; failed jobs use the newest six primary-key records, and match queries exclude result blobs. A recorded result prevents a replay on a disabled map from being incorrectly marked as waiting for worker support. Views receive explicit fields rather than private DNA, learner payloads, serialized queue jobs or raw exception bodies. Viewing the console does not repair, cancel, dispatch or settle matches.
+
+Learning reads a bounded 8 KiB heartbeat via `automatic_learning.heartbeat_path`, mounted read-only into the development API from the continuous worker's storage. Strict timestamps, a required pause state and a freshness window distinguish paused, current, stale, malformed and missing observations. Missing/stale telemetry never looks healthy. Model status uses the existing validated approval service. Continuous FPS learning is separated from historical offline studies; no model is activated or telemetry/resource guard bypassed.
+
+Compatibility fixes include the new login/root redirect and browser-helper expectations, preserved `.account-block` hook, detached-report response checks, and body-layout updates during soft navigation. Native GET filters retain query parameters across pages. A positioned table scroll wrapper contains the hidden heading, fixing mobile document overflow. The existing World announcement handler and release validation remain unchanged. Only the API container was recreated for its read-only heartbeat mount; running match executors were left alone.
+
+Baseline selected backend suites: **47 tests / 1,161 assertions**, with one error (WorldVoicesTest references absent `primary_personality`) and one failure (its social-trait comparison receives 0.674 where it expects greater than 0.674). Final broader selection: **55 tests / 1,242 assertions**, reproducing those exact two cases. Console, compatibility and owner-World checks pass **33/33 / 1,152 assertions**. All three isolated deliberate breaks—false healthy telemetry, private DNA rendering and dropped filters—are detected by the intended tests without mutating application sources.
+
+The production build passes. The root game check reports **98/115 test files passed, 17 failed FPS files**; this is not a green full-game qualification. No FPS code was edited by this task. A later independent change to `fpsLiveSimulation.ts` was preserved, so the broad game result applies to its earlier loaded source; a separate current-source build passes on a stable snapshot and is recorded in the verification receipt. Desktop and 390px/320px Chrome checks cover sign-in, primary navigation, filtering/pagination/inspection, the telemetry pause message, World/Learning layouts, the legacy settings dialog, and return from legacy polling to Overview, including an intentionally delayed report redirect released after navigating away. There are no browser exceptions or document-width overflows. Anonymous login retains native POST and persistent sign-in. No database migration or gameplay-record rewrite was made. Evidence, baseline hashes and the final receipt are in `/tmp/hexafrags-control-20261203`; screenshots are `.local-tools/backoffice-review/control-*.png`.
+
 ## Legacy avatar pipeline retired (3 December 2026)
 
 The owner approved the full reviewed removal of the Stafford/Dawnna/Mirelle avatar pipeline, its historical experiments, Web review renderers, generation/rigging services, asset backoffice, and MOBA battlefield asset library. This supersedes earlier instructions to preserve or resume that pipeline and its Colab evidence. The exact removed paths and source hashes are in [the cleanup receipt](hexafrags-legacy-cleanup-20261203.json).

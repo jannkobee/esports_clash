@@ -1,6 +1,7 @@
 import type { LiveWeapon } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
+import { LIVE_HITBOX } from './fpsLiveBallistics.ts';
 
 /**
  * Counter-Strike-style gunplay for the live exhibition.
@@ -191,33 +192,149 @@ export function liveAimTargetSize(distance: number, head: boolean | LiveAimZone)
 /** Where on the body a shooter means to put the crosshair. */
 export type LiveAimZone = 'head' | 'neck' | 'body';
 
-/** Distance (m) inside which this weapon family can realistically one-tap a skull-sized head, at precision 1. */
-const HEAD_REACH: Partial<Record<LiveWeapon, number>> = {
-  deagle: 22, usp_s: 21, p250: 19, fiveseven: 19, glock: 15, pistol: 15, tec9: 14, cz75: 10,
-  ak47: 17, m4a1_s: 17, rifle: 16, budget_ct: 15, budget_t: 15, smg: 8.5, mp9: 8.5, mac10: 8, scout: 50,
+const erf = (x: number): number => {
+  const a = Math.abs(x), t = 1 / (1 + .3275911 * a);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t) * Math.exp(-a * a);
+  return x < 0 ? -y : y;
 };
+/** Probability that a centred normal error with this sigma lands inside [lo, hi]. */
+const liveBandHit = (lo: number, hi: number, sigma: number): number =>
+  sigma <= 1e-9 ? Number(lo <= 0 && hi >= 0) : .5 * (erf(hi / (sigma * Math.SQRT2)) - erf(lo / (sigma * Math.SQRT2)));
+
+/** Expected shots to drain `hp` with independent head/body hit chances (misses repeat the shot). */
+export function liveExpectedShotsToKill(hp: number, headDamage: number, bodyDamage: number, pHead: number, pBody: number): number {
+  const pHit = pHead + pBody;
+  if (pHit < 1e-4) return Infinity;
+  const memo = new Map<number, number>();
+  const expect = (left: number): number => {
+    if (left <= 0) return 0;
+    const key = Math.ceil(left);
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    const value = (1 + pHead * expect(key - headDamage) + pBody * expect(key - bodyDamage)) / pHit;
+    memo.set(key, value);
+    return value;
+  };
+  return expect(hp);
+}
+
+export interface LiveAimPointInput {
+  weapon: LiveWeapon;
+  distance: number;
+  /** Execution precision 0..1 (Rifling, or Sniping with a sniper). */
+  precision: number;
+  /** An automatic spray already running, and the shot index inside it. */
+  spraying?: boolean;
+  sprayIndex?: number;
+  /**
+   * The angular spread the next shot would leave the barrel with (the simulation's own `shotSpread`: weapon,
+   * movement, stance, settling, bloom). Without it, an estimate from the weapon and `moving` is used.
+   */
+  spread?: number;
+  /** Shooter's own movement 0..1 of run speed (only used without `spread`), and the target's speed in m/s. */
+  moving?: number;
+  targetSpeed?: number;
+  targetCrouch?: boolean;
+  /** How side-on the target stands to the shooter, |sin| of its facing against the line of fire (0 = square on). */
+  targetSideOn?: number;
+  pressure?: number;
+  /** The shooter's lawful estimate of the target's health (100 minus damage it saw itself deal). */
+  targetHp?: number;
+  /** Whether the shooter assumes armour (it cannot see the value; default true). */
+  armored?: boolean;
+  /** Angular distance (rad) between the crosshair and the target when the choice is made. */
+  crosshairOffset?: number;
+  /** Personal lean 0..1 toward investing time in an accurate shot (tap preference and trigger patience). */
+  patience?: number;
+}
+export interface LiveAimPointChoice {
+  zone: LiveAimZone;
+  /** Expected seconds to the kill for each aim point (settle time plus follow-up shots). */
+  seconds: Record<LiveAimZone, number>;
+}
+
+/** Hand error at the trigger pull (rad): measured crosshair error against a still target matches it within ~20%. */
+export const liveAimSteadiness = (precision: number, pressure = 0): number =>
+  (.0025 + (1 - clamp01(precision)) * .006) * (1 + .6 * clamp01(pressure));
+/** Seconds a tracker trails a strafing target, measured from simulated rifle duels (0.06-0.11 s across skill). */
+export const LIVE_TRACKING_LAG = .09;
 
 /**
- * Head, neck or centre mass, from whether the small head is realistically hittable for this shooter. A
- * one-tap weapon at close range in precise hands goes for the head; at mid/long range, mid-spray, against
- * a moving target or under pressure, average shooters put the crosshair on the chest and let the spray work.
- * The AWP (lethal to the chest) and shotguns (pellet spread) aim centre mass. Decision-only: it chooses the
- * aim point; the hand still has to get there and every bullet still flies with its normal error.
+ * Chance that a shot aimed at height `aimY` (centre line of the target) lands on the head and on the rest of the
+ * body, for independent normal errors across (sigmaX) and up (sigmaY), in metres at the target. The regions are
+ * the trace's own volumes (`LIVE_HITBOX`) seen from the shooter: the head ellipsoid in slices above what covers its
+ * base (the neck standing, the chest crouched), the standing neck, chest and abdomen widened by how side-on the
+ * target stands, and the two legs. Every volume but the head is a body hit, as in `traceLiveActorHit`.
  */
-export function liveAimZone(input: {weapon: LiveWeapon; distance: number; precision: number; spraying?: boolean; targetSpeed?: number; pressure?: number}): LiveAimZone {
-  const base = HEAD_REACH[input.weapon];
-  if (!base) return 'body';
-  const p = clamp01(input.precision);
-  const sniper = input.weapon === 'scout';
-  // Skilled/pro riflers (>0.65 precision) hold head-level first-shot discipline into mid-range (~17–25 m),
-  // while average shooters (<=0.55) or sustained sprays drop cleanly to chest/body.
-  const reachMult = sniper ? .45 + .55 * p : p <= .6 ? Math.max(0, p * 1.1 - .05) : .61 + Math.pow((p - .6) / .4, 1.15) * .99;
-  let reach = base * reachMult;
-  if (input.spraying && !sniper) return input.distance <= 5.5 && p > .65 ? 'neck' : 'body';
-  reach *= 1 - .32 * clamp01((input.targetSpeed ?? 0) / 2.5);
-  reach *= 1 - .22 * clamp01(input.pressure ?? 0);
-  if (input.distance <= reach) return 'head';
-  return input.distance <= reach * 2 + 3 ? 'neck' : 'body';
+export function liveAimRegionHit(aimY: number, sigmaX: number, sigmaY: number, crouch: boolean, sideOn = 0): {head: number; body: number} {
+  const band = (lo: number, hi: number, sigma: number) => hi <= lo ? 0 : liveBandHit(lo, hi, sigma);
+  const across = (lo: number, hi: number) => band(lo, hi, sigmaX), up = (lo: number, hi: number) => band(lo - aimY, hi - aimY, sigmaY);
+  const s = clamp01(sideOn), c = Math.sqrt(1 - s * s), wide = (w: number, depth: number) => Math.hypot(w * c, depth * s);
+  const spec = LIVE_HITBOX.head, pose = crouch ? LIVE_HITBOX.crouch : LIVE_HITBOX.stand;
+  const headY = 1.54 - (crouch ? .37 : 0) + spec.centreOffset, headHalf = wide(spec.halfWidth, spec.halfDepth);
+  // Front to back: standing, the neck covers the narrow base of the head up to its top; crouched, the chest covers
+  // it and the crouched neck sits behind the head. The head shows only above that.
+  const headFloor = crouch ? pose.chest.top : LIVE_HITBOX.neck.top;
+  let head = 0;
+  const slices = 8;
+  for (let i = 0; i < slices; i++) {
+    const lo = Math.max(headFloor, headY - spec.halfHeight + 2 * spec.halfHeight * i / slices), hi = headY - spec.halfHeight + 2 * spec.halfHeight * (i + 1) / slices;
+    if (hi <= lo) continue;
+    const half = headHalf * Math.sqrt(Math.max(0, 1 - (((lo + hi) / 2 - headY) / spec.halfHeight) ** 2));
+    head += across(-half, half) * up(lo, hi);
+  }
+  const chestHalf = wide(pose.chest.halfWidth, pose.chest.halfDepth), abdomenHalf = wide(pose.abdomen.halfWidth, pose.abdomen.halfDepth);
+  let body = crouch ? 0 : across(-LIVE_HITBOX.neck.radius, LIVE_HITBOX.neck.radius) * up(pose.chest.top, LIVE_HITBOX.neck.top);
+  body += across(-chestHalf, chestHalf) * up(pose.chest.bottom, pose.chest.top);
+  body += across(-abdomenHalf, abdomenHalf) * up(pose.abdomen.bottom, pose.abdomen.top);
+  // Two leg cylinders: their silhouettes merge when the target stands side-on.
+  const legs = pose.legs, centre = legs.side * c, inner = Math.max(0, centre - legs.radius), outer = centre + legs.radius;
+  const legsAcross = inner > 0 ? 2 * across(inner, outer) : across(-outer, outer);
+  body += legsAcross * up(legs.bottom, Math.min(legs.top, pose.abdomen.bottom));
+  return { head, body };
+}
+
+/**
+ * Where the shooter puts the crosshair is the shooter's choice: for the head, the collar and the chest, it
+ * estimates from its own aim spread (hand steadiness under pressure, the gun's current spread, lag on a moving
+ * target, a running spray) how often a shot would land on the head and on the rest of the body, turns that into
+ * expected shots to kill with the weapon's real damage (headshot multiplier, armour, range falloff, pellets) and
+ * the health it believes the target has, adds the time to settle the crosshair onto a target that size, and takes
+ * the fastest expected kill. Patient, tap-minded players weigh settling time less. Nothing about the weapon or
+ * range is a rule: a body shot that already kills (AWP), a spray, a moving target or a long range simply make the
+ * chest faster, and a steadier hand keeps the head worth it further out.
+ */
+export function chooseLiveAimPoint(input: LiveAimPointInput): LiveAimPointChoice {
+  const w = LIVE_WEAPONS[input.weapon];
+  const d = Math.max(.5, input.distance), p = clamp01(input.precision);
+  const crouch = !!input.targetCrouch;
+  const aimY: Record<LiveAimZone, number> = { head: 1.54 - (crouch ? .37 : 0) + LIVE_HITBOX.head.centreOffset, neck: crouch ? 1.03 : 1.4, body: crouch ? .8 : 1.12 };
+  // Angular error at the trigger pull, as the shot applies it: the hand's steadiness, the gun's spread (a
+  // triangular cone, sigma ~0.41 x spread), lag on a strafing target (across only) and a running spray's residual.
+  const moving = clamp01(input.moving ?? 0);
+  const cone = .41 * (input.spread ?? (w.spread + .022 * moving) * (moving > .05 ? 1.5 + 2 * moving : 1));
+  const track = Math.max(0, input.targetSpeed ?? 0) * LIVE_TRACKING_LAG / d;
+  const spray = input.spraying ? (.003 + .0018 * Math.min(10, input.sprayIndex ?? 0)) * (1.2 - .7 * p) : 0;
+  const hand = liveAimSteadiness(p, input.pressure);
+  const sigmaX = Math.hypot(hand, track, cone, spray) * d, sigmaY = Math.hypot(hand, cone, spray) * d;
+  const falloff = Math.max(.4, 1 - (w.rangeLoss ?? .2) * Math.max(0, d - 12) / 53);
+  const pellets = w.pellets ? w.pellets * Math.max(.08, 1 - d / 15) : 1;
+  const body = w.damage * falloff * pellets * ((input.armored ?? true) ? w.armorScale ?? .78 : 1);
+  const head = body * w.headshotMultiplier;
+  const hp = Math.max(1, Math.min(100, input.targetHp ?? 100));
+  // Fitts-style settling: smaller targets and larger crosshair offsets take longer; precise hands are quicker.
+  const offset = Math.max(.015, input.crosshairOffset ?? .04);
+  const settleRate = (.045 + (1 - p) * .085) * (1 + .5 * clamp01(input.pressure ?? 0));
+  const patienceWeight = 1.25 - clamp01(input.patience ?? .5) * .5;
+  const seconds = {} as Record<LiveAimZone, number>;
+  for (const zone of ['head', 'neck', 'body'] as const) {
+    const hit = liveAimRegionHit(aimY[zone], sigmaX, sigmaY, crouch, input.targetSideOn ?? 0);
+    const shots = liveExpectedShotsToKill(hp, head, body, hit.head, hit.body);
+    const settle = settleRate * Math.log2(1 + offset / liveAimTargetSize(d, zone).halfHeight);
+    seconds[zone] = settle * patienceWeight + w.interval * Math.max(0, shots - 1);
+  }
+  const zone = (['head', 'neck', 'body'] as const).reduce((best, z) => seconds[z] < seconds[best] ? z : best, 'body' as LiveAimZone);
+  return { zone, seconds };
 }
 
 /**

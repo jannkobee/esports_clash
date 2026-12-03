@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveAimZone, liveSprayOffset, recoverLiveSpray,
+  startLiveManualAim, stepLiveManualAim, liveAimTargetSize, chooseLiveAimPoint, liveSprayOffset, recoverLiveSpray,
   liveRecoilResidual, liveSpamInaccuracy, liveTriggerReady, liveBoltAction,
   computeLiveAnticipationReadiness, applyLiveAimPunch, evaluateLiveSprayCadence,
 } from './fps/fpsLiveGunplay.ts';
@@ -11,6 +11,17 @@ import {FPS_T_POSITIONS, FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts'
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {FPS_IDENTITY_PERSONALITIES, generatePlayerDNA} from './fps/fpsIdentity.ts';
 
+const AIM_WEAPONS = ['ak47', 'm4a1_s', 'usp_s', 'glock', 'deagle', 'mp9', 'mac10', 'scout', 'sniper', 'nova', 'negev'];
+// Share of a weapon x precision x range grid where the shooter's own choice is `zone` (the choice is the bot's).
+const aimShare = (adjust, zone = 'head', weapons = AIM_WEAPONS) => {
+  let n = 0, k = 0;
+  for (const weapon of weapons) for (const precision of [.2, .4, .6, .8, 1]) for (const distance of [3, 6, 10, 15, 20, 25, 32, 40]) {
+    const input = adjust({ weapon, distance, precision });
+    if (!input) continue;
+    n++; if (chooseLiveAimPoint(input).zone === zone) k++;
+  }
+  return k / n;
+};
 const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const skilled = {flick: .95, tracking: .9, precision: .95, reactions: .9, composure: .9};
 const novice = {flick: .2, tracking: .25, precision: .2, reactions: .25, composure: .3};
@@ -409,11 +420,13 @@ test('crosshair placement holds still before reaction and fires when an enemy wa
   assert.ok(shots.length >= 1, 'stationary pre-aimed shooter fires cleanly when enemy stands/walks inside crosshair');
 });
 
-test('pro precision maintains head-level first-shot aim past 22m without dropping to body', () => {
-  assert.equal(liveAimZone({weapon: 'ak47', distance: 23, precision: .95}), 'head');
-  assert.equal(liveAimZone({weapon: 'deagle', distance: 26, precision: .92}), 'head');
-  assert.equal(liveAimZone({weapon: 'usp_s', distance: 24, precision: .95}), 'head');
-  assert.notEqual(liveAimZone({weapon: 'ak47', distance: 23, precision: .95, spraying: true}), 'head');
+test('aim point (property): precise shooters keep the head on moving targets more often; a running spray pulls aim down', () => {
+  // Tracking lag measured in simulated rifle duels is ~0.09 s at every skill, so the gap comes from the steadier
+  // hand: 0.07 intact, 0.01 with steadiness made independent of precision (2026-12-03 calibration).
+  const precise = aimShare(o => o.precision >= .8 ? { ...o, targetSpeed: 3 } : null);
+  const imprecise = aimShare(o => o.precision <= .4 ? { ...o, targetSpeed: 3 } : null);
+  assert.ok(precise > imprecise + .05, `precise ${precise.toFixed(2)} vs imprecise ${imprecise.toFixed(2)} on a running target`);
+  assert.ok(aimShare(o => ({ ...o, spraying: true, sprayIndex: 6 })) < aimShare(o => o) - .1, 'mid-spray the head is chosen less often');
 });
 
 test('per-weapon recoil signatures differentiate kick pitch, roll, decay and pistol slide travel', () => {

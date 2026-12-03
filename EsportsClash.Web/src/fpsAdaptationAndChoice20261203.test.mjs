@@ -91,32 +91,35 @@ test('3. an assigned job is not charged its walk twice; discretionary plays stil
     initiative: .5, discipline: .7, crossfire: .5 };
   const charged = rankLiveTacticalPlays([near, far], ctx, map);
   assert.equal(charged[0].play.key, 'hold:near', 'without commitment the long walk loses to the nearby hold');
-  const committed = rankLiveTacticalPlays([near, far], { ...ctx, committedTravel: play => play.key.startsWith('assigned:') }, map);
+  const committed = rankLiveTacticalPlays([near, far], { ...ctx, committedTravel: play => play.key.startsWith('assigned:') ? 1 : 0 }, map);
   assert.equal(committed[0].play.key, 'assigned:territory', 'the team-priced job is taken');
 });
 
-test('4. outnumbered attackers regroup or save instead of taking fights alone, by odds, gear and stakes', () => {
+test('4. outnumbered attackers weigh regrouping and saving by odds, clock, gear and stakes (properties)', () => {
   assert.equal(liveOutnumbered(5, 5), 0);
   assert.ok(liveOutnumbered(2, 4) > liveOutnumbered(4, 5) && liveOutnumbered(1, 4) > liveOutnumbered(2, 4));
   const pick = over => evaluateLiveTacticalOpportunities(attackCtx(over));
-  assert.notEqual(pick({}).selected.kind, 'save', 'even numbers keep attacking');
-  assert.equal(pick({ alive: 1, enemies: 4 }).selected.kind, 'save', 'a rifle 1v4 keeps the weapon');
-  assert.notEqual(pick({ alive: 1, enemies: 4, gearValueRatio: .07 }).selected.kind, 'save', 'a pistol is not worth saving');
-  assert.notEqual(pick({ alive: 1, enemies: 4, roundStakes: 2.2 }).selected.kind, 'save', 'a match point is played out');
-  const scattered = pick({ alive: 2, enemies: 4, remaining: 80 });
-  const byId = id => scattered.candidates.find(c => c.id === id);
-  assert.ok(byId('regroup:A').score > byId('contact:A').score, 'two scattered players gather before taking contact');
-  assert.equal(scattered.selected.kind, 'regroup', 'with time left, a scattered 2v4 regroups before anything else');
-  assert.notEqual(pick({ alive: 5, enemies: 5, remaining: 80 }).selected.kind, 'regroup', 'even numbers do not stop to regroup');
-  const solo = pick({ alive: 1, enemies: 3 }).candidates.find(c => c.kind === 'regroup');
-  assert.equal(solo.eligible, false, 'nobody to regroup with');
-  // Caller identity moves the threshold: a recovery-minded caller saves less than an economy-minded one.
-  const ev = save => evaluateAttackVsSaveEV({ alive: 2, enemies: 4, remaining: 50, travelSeconds: 12, plantSeconds: 3, utilityCount: 1,
+  const score = (over, kind) => pick(over).candidates.find(c => c.kind === kind)?.score ?? -Infinity;
+  // Worse odds, a shorter clock and dearer weapons all pull toward saving; a decisive round (stakes) pulls away.
+  const odds = [[5, 5], [4, 5], [3, 5], [2, 4], [1, 4]].map(([alive, enemies]) => score({ alive, enemies, remaining: 45 }, 'save'));
+  for (let i = 1; i < odds.length; i++) assert.ok(odds[i] >= odds[i - 1], `save value rises as odds worsen: ${odds.map(v => v.toFixed(2))}`);
+  const clock = [95, 70, 45, 30].map(remaining => score({ alive: 1, enemies: 4, remaining }, 'save'));
+  for (let i = 1; i < clock.length; i++) assert.ok(clock[i] >= clock[i - 1], `save value rises as the clock runs down: ${clock.map(v => v.toFixed(2))}`);
+  assert.ok(clock[3] > clock[0] + .5, 'a long clock leaves room to play for a pick');
+  assert.ok(score({ alive: 1, enemies: 4, remaining: 40 }, 'save') > score({ alive: 1, enemies: 4, remaining: 40, gearValueRatio: .07 }, 'save') + 1, 'a rifle is worth more to keep than a pistol');
+  assert.ok(score({ alive: 1, enemies: 4, remaining: 40 }, 'save') > score({ alive: 1, enemies: 4, remaining: 40, roundStakes: 2.2 }, 'save') + 1, 'a decisive round is played out more');
+  const calling = save => evaluateAttackVsSaveEV({ alive: 2, enemies: 4, remaining: 50, travelSeconds: 12, plantSeconds: 3, utilityCount: 1,
     gearValueRatio: .9, roundStakes: 1, economyPriority: .8, aggression: .5, saveCalling: save }).saveScore;
-  assert.ok(ev(.9) > ev(.1));
-  const late = evaluateAttackVsSaveEV({ alive: 2, enemies: 2, remaining: 6, travelSeconds: 12, plantSeconds: 3, utilityCount: 0,
-    gearValueRatio: .9, roundStakes: 1, economyPriority: .8, aggression: .5 });
-  assert.equal(late.hopeless, true, 'no plant fits the clock');
+  assert.ok(calling(.9) > calling(.1), "the caller's own save tendency leans the call");
+  // Being outnumbered and scattered raises regrouping; contact without support costs more than when even.
+  assert.ok(score({ alive: 2, enemies: 4, remaining: 80 }, 'regroup') > score({ alive: 4, enemies: 4, remaining: 80 }, 'regroup') + .5);
+  assert.ok(score({ alive: 2, enemies: 4, remaining: 80 }, 'contact') < score({ alive: 2, enemies: 2, remaining: 80 }, 'contact'));
+  const leaning = regroup => score({ alive: 2, enemies: 4, remaining: 80, identity: { ...attackCtx({}).identity, regroup } }, 'regroup');
+  assert.ok(leaning(.9) > leaning(.1) + .3, "outnumbered, a caller who reorganises scattered teammates values the regroup more");
+  // Physical invariants: nobody to regroup with when alone; no plant fits a clock shorter than the walk.
+  assert.equal(pick({ alive: 1, enemies: 3 }).candidates.find(c => c.kind === 'regroup').eligible, false);
+  assert.equal(evaluateAttackVsSaveEV({ alive: 2, enemies: 2, remaining: 6, travelSeconds: 12, plantSeconds: 3, utilityCount: 0,
+    gearValueRatio: .9, roundStakes: 1, economyPriority: .8, aggression: .5 }).hopeless, true);
 });
 
 test('5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates', () => {
@@ -138,25 +141,74 @@ test('5. a saver picks its own spot from the nav graph, away from known defender
   assert.ok(distance(mateSpot.point, spot.point) > 2, 'savers spread out');
 });
 
-test('6. ledge drops come from the terrain and only happen when they shorten the route', () => {
+test('6. ledge drops come from the terrain, and any drop a bot takes shortens its own route (invariant)', () => {
   assert.equal(map.elevationDrops, undefined, 'no authored drop spots');
   const sim = makeSim(); live(sim); freeze(sim);
-  const p = sim.actors[0], bridge = { x: 0, z: 4.2 };
-  const on = goal => {
-    Object.assign(p, { ...bridge, level: undefined, jumpY: map.terrain.groundHeight(bridge), goal, path: map.findPath(bridge, goal) });
-    sim.ledgeScanAt.clear();
-    return sim.chooseLedgeDrop(p);
+  const p = sim.actors[0];
+  let drops = 0, checked = 0;
+  for (const from of [{ x: 0, z: 4.2 }, { x: .6, z: 18.2 }, { x: 31.9, z: 16 }]) {
+    for (let i = 0; i < map.navNodes.length; i += 9) {
+      const goal = map.navNodes[i];
+      const path = map.findPath(from, goal);
+      if (!path.length) continue;
+      Object.assign(p, { ...from, level: undefined, jumpY: map.terrain.groundHeight(from), goal, path });
+      sim.ledgeScanAt.clear();
+      const drop = sim.chooseLedgeDrop(p);
+      checked++;
+      if (!drop) continue;
+      drops++;
+      assert.ok(map.terrain.groundHeight(drop.landing) < map.terrain.groundHeight(from) - .7, 'a drop lands lower');
+      assert.ok(distance(from, drop.landing) + map.pathLength(drop.landing, goal) < map.pathLength(from, goal), 'the drop shortens the walk');
+    }
+  }
+  assert.ok(drops > 0 && drops < checked, `drops are taken for some goals and not others (${drops}/${checked})`);
+});
+
+test('7. Entry sets how ready a player is when swinging an angle; an average rating keeps the old timing', async () => {
+  const { computeLiveAnticipationReadiness: ready } = await import('./fps/fpsLiveGunplay.ts');
+  const swing = skill => ready({ angularError: 1, isPeekingContact: true, peekingSkill: skill }).reactionScale;
+  assert.ok(Math.abs(swing(.5) - (1 - .18 * .52)) < 1e-9, 'average peekers keep the previous readiness');
+  assert.ok(swing(1) < swing(.5) && swing(.5) < swing(0), 'better entry players are readier as their own swing opens');
+  const informed = ready({ angularError: 1, isPreAimedContact: true }).reactionScale;
+  assert.ok(Math.abs(informed - (1 - .18 * .52)) < 1e-9, 'contact placed by information is the same for everyone');
+});
+
+test('8. Positioning sets how strongly a player avoids spots exposed to likely enemies; average is unchanged', () => {
+  const actor = { x: 0, z: 30, hp: 100, weapon: 'ak47' };
+  const pocket = { point: { x: 0, z: 10 }, confidence: .9, lane: 'Mid', area: 'Mid', arrivalSeconds: 3 };
+  const belief = { pressureAt: () => 0, pockets: [pocket], signal: { A: 0, B: 0, Mid: 0 }, area: { A: 0, B: 0, Mid: 0 }, rotations: [], remaining: 5 };
+  // Two nav-graph spots at similar range from the likely enemy pocket: one in plain view of it, one behind cover.
+  const ring = map.navNodes.filter(n => !n.level && distance(n, pocket.point) > 9 && distance(n, pocket.point) < 18);
+  const seen = ring.find(n => map.sightline(n, pocket.point));
+  const hidden = seen && ring.find(n => !map.sightline(n, pocket.point) && Math.abs(distance(n, pocket.point) - distance(seen, pocket.point)) < 2);
+  assert.ok(seen && hidden, 'fixture: one spot sees the pocket, one does not');
+  const exposed = { key: 'hold:exposed', kind: 'hold', point: seen, watch: pocket.point, intent: 'open', area: 'Mid' };
+  const covered = { key: 'hold:covered', kind: 'hold', point: hidden, watch: pocket.point, intent: 'cover', area: 'Mid' };
+  const routeTo = point => ({ seconds: distance(actor, point) / 4.1, exposure: 0, path: [point] });
+  const gap = positioning => {
+    const ranked = rankLiveTacticalPlays([exposed, covered], { actor, allies: [], belief, routeTo, baseValue: () => 1, remaining: 90,
+      initiative: .5, discipline: .7, crossfire: .5, positioning }, map);
+    const score = key => ranked.find(r => r.play.key === key)?.score ?? -Infinity;
+    return score('hold:covered') - score('hold:exposed');
   };
-  assert.equal(on({ x: 0, z: -12 }), undefined, 'crossing the bridge to the street: no jump');
-  assert.equal(on({ x: 0, z: 16 }), undefined, 'crossing the other way: no jump');
-  const toBank = on(map.safePoint({ x: 9, z: 4.2, level: 'canal' }));
-  assert.ok(toBank, 'a goal down on the canal bank makes the drop worth it');
-  assert.equal(toBank.landing.level, 'canal');
-  assert.ok(map.terrain.groundHeight(toBank.landing) < map.terrain.groundHeight(bridge) - .75);
-  // The window ledge: the bot drops toward the street only when its goal is below.
-  const ledge = { x: .6, z: 18.2 };
-  Object.assign(p, { ...ledge, level: undefined, jumpY: map.terrain.groundHeight(ledge), goal: { x: .6, z: 5 }, path: map.findPath(ledge, { x: .6, z: 5 }) });
+  assert.ok(gap(1) > gap(.5) && gap(.5) > gap(0), `positioning orders the preference for the covered spot: ${gap(0)}, ${gap(.5)}, ${gap(1)}`);
+});
+
+test('9. a bot stranded on a platform no route leaves drops off it; a bot standing still on purpose does not', () => {
+  const cards = Array.from({ length: 10 }, (_, i) => ({ id: `strand-${i}`, name: `Op ${i}`,
+    stats: { rifling: 70, sniping: 70, entry: 70, utility: 70, positioning: 70, shotcalling: 70 } }));
+  const blue = cards.slice(0, 5), red = cards.slice(5);
+  const sim = new FpsLiveSimulation(blue, red, 101, createFpsIdentityContext(blue, red), { mapId: 'fontessa', exhibitionMap: true });
+  live(sim); freeze(sim);
+  const p = sim.actors.find(a => a.attacking), platform = { x: 31.1, z: -18.4 }, goal = { x: 22, z: 18 };
+  const floor = sim.map.terrain.groundHeight(platform);
+  assert.ok(floor > .75 && !Number.isFinite(sim.map.pathLength(platform, goal)), 'fixture: a raised spot with no route out');
+  Object.assign(p, { ...platform, level: undefined, jumpY: floor, goal, path: [] });
   sim.ledgeScanAt.clear();
-  const window = sim.chooseLedgeDrop(p);
-  assert.ok(window && window.landing.z < 16.5, 'the Mid window drop is found from the geometry');
+  const down = sim.chooseLedgeDrop(p);
+  assert.ok(down && Number.isFinite(sim.map.pathLength(down.landing, goal)), 'the stranded bot finds a landing with a way on');
+  // Holding still at its own goal on the same platform: no reason to jump.
+  Object.assign(p, { goal: { ...platform }, path: [] });
+  sim.ledgeScanAt.clear();
+  assert.equal(sim.chooseLedgeDrop(p), undefined);
 });

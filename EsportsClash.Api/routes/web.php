@@ -4,13 +4,17 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EvolutionDashboardController;
 use App\Http\Middleware\EnsureEvolutionOwner;
 
-Route::redirect('/', '/evolution');
+Route::redirect('/', '/evolution/overview');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [EvolutionDashboardController::class, 'loginForm'])->name('login');
     Route::post('/login', [EvolutionDashboardController::class, 'login'])->middleware('throttle:5,1');
 });
 Route::post('/logout', [EvolutionDashboardController::class, 'logout'])->middleware('auth')->name('logout');
 Route::middleware(['auth', EnsureEvolutionOwner::class])->prefix('evolution')->group(function () {
+    Route::get('/overview', [\App\Http\Controllers\OwnerConsoleController::class, 'overview'])->name('owner.overview');
+    Route::get('/matches', [\App\Http\Controllers\OwnerConsoleController::class, 'matches'])->name('owner.matches');
+    Route::get('/matches/{match}', [\App\Http\Controllers\OwnerConsoleController::class, 'match'])->whereUuid('match')->name('owner.match');
+    Route::get('/learning', [\App\Http\Controllers\OwnerConsoleController::class, 'learning'])->name('owner.learning');
     Route::get('/game-modes', [\App\Http\Controllers\GameModeController::class, 'index'])->name('game-modes.index');
     Route::post('/game-modes', [\App\Http\Controllers\GameModeController::class, 'update'])->name('game-modes.update');
     Route::get('/world', [\App\Http\Controllers\WorldSimulationController::class, 'dashboard'])->name('world.dashboard');

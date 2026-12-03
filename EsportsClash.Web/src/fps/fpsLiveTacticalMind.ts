@@ -422,10 +422,11 @@ export interface LiveTacticalPlayContext {
   budget?: number;
   retainedKey?: string;
   /**
-   * Plays whose travel the team already priced when it assigned them (a map-control job, a called rotation).
-   * Their walk is not charged again; exposure, forecast pressure, congestion and the clock still are.
+   * How much of a play's walk the team already priced when it assigned it (0..1; a called rotation is 1, a
+   * map-control job as far as its premise still holds). That share of the walk is not charged again; exposure,
+   * forecast pressure, congestion and the clock still are.
    */
-  committedTravel?(play: LiveTacticalPlay): boolean;
+  committedTravel?(play: LiveTacticalPlay): number;
   /** Positioning quality 0..1 (0.5 when omitted): how strongly exposure to likely enemy positions is avoided. */
   positioning?: number;
 }
@@ -452,7 +453,8 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
     const coverage = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor);
     const pressure = belief.pressureAt(play.point, eta + 1);
     const watchPressure = belief.pressureAt(play.watch, eta + 2);
-    const mobility = ctx.committedTravel?.(play) ? 0 : eta * (.055 + .025 * (1 - ctx.initiative)) + Math.max(0, eta - 5) * .06;
+    const charged = 1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0));
+    const mobility = charged * (eta * (.055 + .025 * (1 - ctx.initiative)) + Math.max(0, eta - 5) * .06);
     const score = ctx.baseValue(play) - mobility - Math.max(0, eta + 2 - ctx.remaining) * .3
       - coverage.crowding * (1.48 + .35 * injury) - coverage.redundancy * .76
       + coverage.crossfire * crossfireWeight + coverage.trade * tradeValue
@@ -504,6 +506,6 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
     const reading = (ctx.positioning ?? .5) - .5;
     return [{ play, score: score + cover + escape + intercept + angleQuality - nearby * Math.max(0, .1 + .8 * injury + reading * .5)
       - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06) - route.exposure * (.014 + .025 * ctx.discipline)
-      - (ctx.committedTravel?.(play) ? 0 : Math.max(0, route.seconds - eta) * .095) - Math.max(0, route.seconds + 2 - ctx.remaining) * .22 }];
+      - (1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0))) * Math.max(0, route.seconds - eta) * .095 - Math.max(0, route.seconds + 2 - ctx.remaining) * .22 }];
   }).sort((a, b) => b.score - a.score);
 }

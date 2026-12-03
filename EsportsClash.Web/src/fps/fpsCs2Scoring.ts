@@ -1,5 +1,5 @@
 /**
- * Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7–10-Pillar Match Realism Scorecard.
+ * Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7–11-Pillar Match Realism Scorecard.
  *
  * Target bands are grounded in:
  * 1) Parsed Tier-1 CS2 pro demo: PARIVISION vs. FlyQuest (de_inferno, 30 rounds,
@@ -214,6 +214,12 @@ export const CS2_PRO_BENCHMARKS = {
   fidelityEntry: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Entry ranks opening-duel win rate' },
   fidelityUtility: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Utility ranks grenade success and impact' },
   fidelityPositioning: { ideal: [0.3, 0.85], outer: [-0.2, 1], proRef: 'Positioning ranks survival and KAST' },
+  executeUtilityPct: { ideal: [60, 100], outer: [15, 100], proRef: 'Executes land 2+ smokes/flashes/mollies before the first entry (estimate)' },
+  flashToEntryMs: { ideal: [0, 900], outer: [0, 3000], proRef: 'The entry follows its flash within a second (estimate)' },
+  entrySpreadSec: { ideal: [0.4, 3.5], outer: [0, 9], proRef: 'The first three attackers hit the site within ~1–3 s (estimate)' },
+  executeToPlantPct: { ideal: [50, 85], outer: [15, 100], proRef: 'Committed executes usually reach a plant (estimate)' },
+  playbookFidelityPct: { ideal: [55, 100], outer: [15, 100], proRef: 'The chosen play is carried out, milestones hit' },
+  ctRetakeUtilityPct: { ideal: [50, 100], outer: [10, 100], proRef: 'Retakes open with utility on the site (estimate)' },
 } as const;
 
 export interface Cs2MatchRealismInput {
@@ -272,6 +278,13 @@ export interface Cs2MatchRealismInput {
   fidelityEntry?: number;
   fidelityUtility?: number;
   fidelityPositioning?: number;
+  /** Team Execution & Set Pieces pillar (optional). */
+  executeUtilityPct?: number;
+  flashToEntryMs?: number;
+  entrySpreadSec?: number;
+  executeToPlantPct?: number;
+  playbookFidelityPct?: number;
+  ctRetakeUtilityPct?: number;
 }
 
 /** Spearman rank correlation over finite pairs (average ranks for ties); NaN below `minPairs`. */
@@ -346,8 +359,8 @@ const avgMetrics = (items: readonly Cs2MetricScore[]): number =>
 /**
  * Scores a live match sample (0..100) across 7 core real-CS2 pillars — expanding to 8 pillars
  * (adding Tactical Thinking, Spacing & Macro plus traffic/utility-usage metrics), then to
- * Adaptation & Map Awareness and Player Identity Fidelity whenever those optional measurements are
- * provided — and flags the lowest-scoring metrics as polish targets.
+ * Adaptation & Map Awareness, Player Identity Fidelity and Team Execution & Set Pieces whenever those
+ * optional measurements are provided — and flags the lowest-scoring metrics as polish targets.
  */
 export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismScorecard {
   const present = (keys: readonly (keyof Cs2MatchRealismInput)[]): (keyof Cs2MatchRealismInput)[] =>
@@ -454,6 +467,17 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
   ]).filter(k => Number.isFinite(m[k]));
   if (identityKeys.length) {
     pillars.push(makePillar('identity', 'Player Identity Fidelity', 0.12, identityKeys));
+  }
+  const executionKeys = present([
+    'executeUtilityPct',
+    'flashToEntryMs',
+    'entrySpreadSec',
+    'executeToPlantPct',
+    'playbookFidelityPct',
+    'ctRetakeUtilityPct',
+  ]);
+  if (executionKeys.length) {
+    pillars.push(makePillar('execution', 'Team Execution & Set Pieces', 0.12, executionKeys));
   }
 
   const totalWeight = pillars.reduce((s, p) => s + p.weight, 0) || 1;

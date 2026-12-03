@@ -1,17 +1,6 @@
 @extends('evolution.layout')
-@section('title', 'Owner sign in')
+@section('title','Owner sign in')
 @section('content')
-<section class="login panel">
-    <p class="eyebrow">EVOLUTION LAB</p>
-    <h1>Your machine learning control room.</h1>
-    <p class="muted">Sign in to inspect real training reports, manage automatic cycles, and review balance proposals.</p>
-    <form method="post" action="{{ url('/login') }}" class="login-form">
-        @csrf
-        <input type="hidden" name="remember" value="1">
-        <label>Owner email<input name="email" type="email" autocomplete="username" value="{{ old('email') }}" required autofocus></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="primary">Sign in</button>
-    </form>
-    <p class="fine">Access is restricted to the designated evolution owner. Persistent sign-in token active (no expiration).</p>
-</section>
+<div class="oc-login-grid"><section class="oc-login-story"><p class="eyebrow">HEXAFRAGS CONTROL</p><h1>Keep the circuit<br>moving.</h1><p>One place to follow match operations, look after the world, and review learning progress.</p><div class="oc-login-lines"><span>01 <strong>Follow every match.</strong></span><span>02 <strong>See what needs attention.</strong></span><span>03 <strong>Make informed decisions.</strong></span></div></section>
+<section class="login panel"><p class="eyebrow">OWNER WORKSPACE</p><h2>Welcome back.</h2><p class="muted">Sign in with your owner account to continue.</p><form method="post" action="{{ url('/login') }}" class="login-form" data-no-ajax>@csrf<input type="hidden" name="remember" value="1"><label>Owner email<input name="email" type="email" autocomplete="username" value="{{ old('email') }}" required autofocus></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form><p class="fine">Restricted to the designated owner. Your persistent sign-in settings are retained.</p></section></div>
 @endsection

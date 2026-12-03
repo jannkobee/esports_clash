@@ -11,3 +11,7 @@ Keep the recorded resource limits: the dev match worker runs one match on one CP
 Verification: run root `npm run check:game` and `npm run build`; run the relevant Laravel feature suites from `EsportsClash.Api` against the isolated testing database. `node infrastructure/evolution/verify-dev.mjs` checks ML reports, dashboard reloads and React HMR using a local Chrome-compatible browser (`BROWSER_PATH` may override the executable). It temporarily edits and restores the review files and does not run training or allocate matches.
 
 See [the cleanup receipt](hexafrags-legacy-cleanup-20261203.json) for exact deletions, baseline and final verification. The [container optimization record](container-resource-optimization-20261201.md) retains historical performance measurements; its avatar/Colab service entries are historical.
+
+## Owner console
+
+Open http://localhost:8089/evolution/overview (owner login required). Matches, World and Learning are primary sections; retained study controls and historical editors are under Advanced. The development API mounts `storage/app/automatic-learning` read-only to observe the worker heartbeat. Recreate only the API when adding that mount; match executors do not need a restart. Missing or stale telemetry is displayed explicitly. See [the console handoff](agent-handoff.md#hexafrags-control-owner-console-renovation-3-december-2026) for compatibility and verification details.

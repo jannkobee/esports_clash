@@ -24,11 +24,11 @@ try {
   await send('Page.navigate',{url:'http://localhost:8089/evolution/ml/reports'});
   await until('!!document.querySelector("input[name=password]")');
   await evaluate(`(()=>{document.querySelector('[name=email]').value=${JSON.stringify(validationCredentials.email)};document.querySelector('[name=password]').value=${JSON.stringify(validationCredentials.password)};document.querySelector('.login-form').requestSubmit()})()`);
-  await until('!!document.querySelector("#live-reports")');
+  await until('!!document.querySelector(".report-nav")');
   await send('Page.navigate',{url:'http://localhost:8089/evolution/ml/reports'});
   await until('document.querySelector("h1")?.textContent==="ML reports"');
   const ml=await evaluate(`({rows:document.querySelectorAll('.run-row').length,modelRows:document.querySelectorAll('a[href*="/avatars/"]').length,active:document.querySelector('[aria-current=page]')?.textContent})`);
-  assert.ok(ml.active.includes('ML BALANCE'));assert.equal(ml.modelRows,0);
+  assert.ok(ml.active.includes('Study reports'));assert.equal(ml.modelRows,0);
   for(let i=0;i<100&&!frames.some(f=>f.type==='connected');i++)await delay(100);
   assert.ok(frames.some(f=>f.type==='connected'),'Laravel Vite websocket did not connect');
   console.log('EDIT:view');

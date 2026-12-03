@@ -112,7 +112,7 @@
         let refreshing = false;
 
         async function refresh() {
-            if (refreshing || document.hidden || (reports.contains(document.activeElement) && document.activeElement.matches('input:not(.preparation-select),select,textarea'))) return;
+            if (refreshing || !reports.isConnected || document.hidden || (reports.contains(document.activeElement) && document.activeElement.matches('input:not(.preparation-select),select,textarea'))) return;
             refreshing = true;
             try {
                 const response = await fetch(reports.dataset.url, {
@@ -120,6 +120,7 @@
                     cache: 'no-store',
                     headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
                 });
+                if (!reports.isConnected) return;
                 if (response.redirected) {
                     softNavigate(response.url);
                     return;
@@ -394,6 +395,7 @@
     function applyPageUpdate(html) {
         const parser = new DOMParser();
         const doc = parser.parseFromString(html, 'text/html');
+        document.body.className = doc.body.className;
 
         if (doc.querySelector('main script')) {
             window.location.reload();

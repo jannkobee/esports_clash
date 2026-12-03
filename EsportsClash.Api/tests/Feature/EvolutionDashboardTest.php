@@ -22,13 +22,13 @@ class EvolutionDashboardTest extends TestCase
     {
         $owner = $this->owner();
         $owner->update(['password' => 'local-test-owner-password']);
-        $this->get('/')->assertRedirect('/evolution');
+        $this->get('/')->assertRedirect('/evolution/overview');
         $this->get('/evolution')->assertRedirect('/login');
         $this->get('/evolution/live')->assertRedirect('/login');
         $this->get('/login')->assertOk()->assertSee('Owner email')->assertSee('name="_token"', false);
         $this->post('/login', ['email' => $owner->email, 'password' => 'wrong'])->assertSessionHasErrors('email');
         $this->assertGuest();
-        $this->post('/login', ['email' => $owner->email, 'password' => 'local-test-owner-password'])->assertRedirect('/evolution');
+        $this->post('/login', ['email' => $owner->email, 'password' => 'local-test-owner-password'])->assertRedirect('/evolution/overview');
         $this->assertAuthenticatedAs($owner);
         $this->get('/evolution')->assertOk()->assertSee('Machine learning reports')->assertSee('Schedule &amp; review window', false);
         $this->post('/logout')->assertRedirect('/login');

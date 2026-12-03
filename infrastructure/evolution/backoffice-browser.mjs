@@ -74,7 +74,7 @@ export async function withBrowser(run) {
     await navigate('/login');
     const env = Object.fromEntries((await readFile('.env.evolution.local', 'utf8')).split(/\r?\n/).filter(line => line.includes('=')).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
     await evaluate(`document.querySelector('[name=email]').value=${JSON.stringify(env.EVOLUTION_OWNER_EMAIL)};document.querySelector('[name=password]').value=${JSON.stringify(env.EVOLUTION_OWNER_PASSWORD)};document.querySelector('.login-form').requestSubmit();true`);
-    await until(`location.pathname === '/evolution' && !!document.querySelector('.report-nav')`);
+    await until(`location.pathname === '/evolution/overview' && !!document.querySelector('.report-nav')`);
     await run({ send, evaluate, until, navigate, viewport, screenshot, pause, errors, reviewRoot });
   } finally {
     socket?.close();

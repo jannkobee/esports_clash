@@ -23,6 +23,7 @@ const withFidelity = process.argv.includes('--fidelity');
 const fidelitySeeds = arg('fidelity-seeds', '303,404').split(',').filter(Boolean).map(Number);
 const ADAPTATION_KEYS = ['ctRotationResponsePct', 'ctStaleCallLockPct', 'ctEarlyMapPresencePct', 'manDownIsolatedDeathPct', 'manDownLostRoundSavePct'];
 const FIDELITY_KEYS = ['fidelityRifling', 'fidelitySniping', 'fidelityEntry', 'fidelityUtility', 'fidelityPositioning'];
+const EXECUTION_KEYS = ['executeUtilityPct', 'flashToEntryMs', 'entrySpreadSec', 'executeToPlantPct', 'playbookFidelityPct', 'ctRetakeUtilityPct'];
 const without = (metrics, keys) => Object.fromEntries(Object.entries(metrics).filter(([k]) => !keys.includes(k)));
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
@@ -73,6 +74,8 @@ function evaluateMap(mapId, seedList = seeds) {
   };
   // Per-player rows for Player Identity Fidelity (pillar 10).
   const playerRows = [];
+  // Team Execution & Set Pieces (pillar 11) accumulators.
+  const exec = { rounds: 0, utilRounds: 0, plantRounds: 0, spreads: [], flashToEntry: [], fidelity: [], retakes: 0, retakeUtil: 0 };
 
   for (const seed of seedList) {
     const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -113,6 +116,10 @@ function evaluateMap(mapId, seedList = seeds) {
     };
     const shotRows = new Map(cards.map(c => [c.id, { rifleShots: 0, rifleHits: 0, rifleHeads: 0, sniperShots: 0, sniperHits: 0 }]));
     let roundAdapt = { commit: undefined, far: [], manDown: false };
+    const freshExec = () => ({ callAt: undefined, site: undefined, breach: false, entries: new Map(), firstEntry: undefined, utilBefore: 0, flashes: [],
+      ctAtPlant: 0, ctReachedBomb: false, retakeUtil: false, plantSeen: false });
+    let roundExec = freshExec();
+    let liveGrenades = new Map();
     let lastEvent = 0, lastPhase = sim.phase, liveStart = 0, sampleTick = 0, seedRoundsCounted = 0;
     let plantRecorded = false, plantCtCount = 0, plantTCount = 0, ctSavedThisPlant = false;
     const episodes = new Map(), stuckOpen = new Map(), openKills = [];
@@ -155,6 +162,8 @@ function evaluateMap(mapId, seedList = seeds) {
         roundDmgTo.clear();
         roundKillsByPlayer.clear();
         roundAdapt = { commit: undefined, far: [], manDown: false };
+        roundExec = freshExec();
+        liveGrenades = new Map();
       }
 
       if (sim.phase !== 'live' && lastPhase === 'live') {
@@ -208,9 +217,11 @@ function evaluateMap(mapId, seedList = seeds) {
         if (victim.attacking && !bombWasPlanted) {
           const tAlive = sim.actors.filter(a => a.attacking && (a.hp > 0 || a === victim)).length;
           const ctAlive = sim.actors.filter(a => !a.attacking && a.hp > 0).length;
-          if (ctAlive - tAlive >= 2) {
+          // Only deaths where grouping was possible: the last attacker alive is alone by definition.
+          const mates = sim.actors.filter(a => a.attacking && a.hp > 0 && a !== victim);
+          if (ctAlive - tAlive >= 2 && mates.length) {
             adapt.manDownDeaths++;
-            if (!sim.actors.some(a => a.attacking && a.hp > 0 && a !== victim && distance(a, victim) < 12)) adapt.manDownIsolated++;
+            if (!mates.some(a => distance(a, victim) < 12)) adapt.manDownIsolated++;
           }
         }
 
@@ -282,6 +293,38 @@ function evaluateMap(mapId, seedList = seeds) {
           }
         }
 
+        // Set pieces: the attackers' execute call, utility that lands before the entry, the entry itself, retakes.
+        {
+          const tTeam = sim.actors.find(a => a.attacking)?.team, ctTeam = sim.actors.find(a => !a.attacking)?.team;
+          const order = sim.informationOrders[tTeam];
+          if (order?.mode === 'execute' && sim.time < order.until && order.site) {
+            if (roundExec.callAt === undefined) { roundExec.callAt = sim.time; roundExec.site = order.site; }
+            if (order.executePhase === 'breach') roundExec.breach = true;
+          }
+          const sitePoint = roundExec.site ? sim.map.definition.sites[roundExec.site] : undefined;
+          const now = new Map(sim.grenades.map(g => [g.id, g]));
+          for (const [id, g] of liveGrenades) if (!now.has(id)) {
+            if (g.team === tTeam && sitePoint && roundExec.firstEntry === undefined && sim.bomb.status !== 'planted' && distance(g, sitePoint) < 20) {
+              roundExec.utilBefore++;
+              if (g.kind === 'flash') roundExec.flashes.push(sim.time);
+            }
+            if (g.team === ctTeam && sim.bomb.status === 'planted' && !roundExec.ctReachedBomb && distance(g, sim.bomb) < 18) roundExec.retakeUtil = true;
+          }
+          liveGrenades = new Map([...now].map(([id, g]) => [id, { id, kind: g.kind, team: g.team, x: g.x, z: g.z }]));
+          if (sitePoint && roundExec.callAt !== undefined && sim.bomb.status !== 'planted') {
+            // Entered means on the site itself (its 4.5 m plant radius plus a step), not waiting at an entrance choke.
+            for (const a of sim.actors) if (a.attacking && a.hp > 0 && !roundExec.entries.has(a.id) && distance(a, sitePoint) < 8) {
+              roundExec.entries.set(a.id, sim.time);
+              roundExec.firstEntry ??= sim.time;
+              for (const f of roundExec.flashes) if (sim.time - f >= 0 && sim.time - f <= 3) exec.flashToEntry.push((sim.time - f) * 1000);
+              roundExec.flashes = roundExec.flashes.filter(f => sim.time - f < 0);
+            }
+          }
+          if (sim.bomb.status === 'planted') {
+            if (!roundExec.plantSeen) { roundExec.plantSeen = true; roundExec.ctAtPlant = sim.actors.filter(a => !a.attacking && a.hp > 0).length; }
+            if (!roundExec.ctReachedBomb && sim.actors.some(a => !a.attacking && a.hp > 0 && distance(a, sim.bomb) < 8)) roundExec.ctReachedBomb = true;
+          }
+        }
         // A far defender keeps counting as a rotation after the plant: running to retake is the same response.
         for (const f of roundAdapt.far) {
           if (f.done) continue;
@@ -438,6 +481,17 @@ function evaluateMap(mapId, seedList = seeds) {
             kastRoundsTotal++;
           }
         }
+        // An execute round: the attackers called an execute and reached the site (or planted).
+        if (roundExec.callAt !== undefined && (roundExec.firstEntry !== undefined || plantRecorded)) {
+          exec.rounds++;
+          if (roundExec.utilBefore >= 2) exec.utilRounds++;
+          if (plantRecorded) exec.plantRounds++;
+          const times = [...roundExec.entries.values()].sort((a, b) => a - b);
+          if (times.length >= 3) exec.spreads.push(times[2] - times[0]);
+        }
+        if (roundExec.plantSeen && roundExec.ctAtPlant >= 2) { exec.retakes++; if (roundExec.retakeUtil) exec.retakeUtil++; }
+        const evals = sim.lastPlaybookEvaluations;
+        if (evals) for (const ev of Object.values(evals)) if (Number.isFinite(ev?.fidelity)) exec.fidelity.push(ev.fidelity * 100);
         if (roundAdapt.manDown && !plantRecorded && !tWon) {
           adapt.manDownLostRounds++;
           if (sim.actors.some(a => a.attacking && a.hp > 0)) adapt.manDownLostSaved++;
@@ -568,10 +622,16 @@ function evaluateMap(mapId, seedList = seeds) {
     ctEarlyMapPresencePct: samplePct(adapt.earlyCtForward, adapt.earlyCtSeconds),
     manDownIsolatedDeathPct: samplePct(adapt.manDownIsolated, adapt.manDownDeaths),
     manDownLostRoundSavePct: samplePct(adapt.manDownLostSaved, adapt.manDownLostRounds),
+    executeUtilityPct: samplePct(exec.utilRounds, exec.rounds),
+    flashToEntryMs: exec.flashToEntry.length ? med(exec.flashToEntry) : undefined,
+    entrySpreadSec: exec.spreads.length ? med(exec.spreads) : undefined,
+    executeToPlantPct: samplePct(exec.plantRounds, exec.rounds),
+    playbookFidelityPct: exec.fidelity.length ? exec.fidelity.reduce((sum, v) => sum + v, 0) / exec.fidelity.length : undefined,
+    ctRetakeUtilityPct: samplePct(exec.retakeUtil, exec.retakes),
   };
 
   for (const key of Object.keys(metrics)) if (metrics[key] === undefined) delete metrics[key];
-  return { mapId, roundsTotal, legacyMetrics, metrics, playerRatings, stareWhy, utility, playerRows, adapt };
+  return { mapId, roundsTotal, legacyMetrics, metrics, playerRatings, stareWhy, utility, playerRows, adapt, exec };
 }
 
 /** Mean Spearman rho over an attribute's stats (NaN when no stat has enough pairs). */
@@ -582,7 +642,7 @@ function fidelityRho(rows, attribute, stats) {
 
 function scoreMap(mapId) {
   const run = evaluateMap(mapId);
-  const { roundsTotal, legacyMetrics, playerRatings, stareWhy, utility, adapt } = run;
+  const { roundsTotal, legacyMetrics, playerRatings, stareWhy, utility, adapt, exec } = run;
   const metrics = { ...run.metrics };
   let fidelityPlayers = 0;
   if (withFidelity) {
@@ -597,7 +657,7 @@ function scoreMap(mapId) {
     });
   }
   const legacyScorecard = scoreCs2MatchRealism(legacyMetrics);
-  const eightScorecard = scoreCs2MatchRealism(without(metrics, [...ADAPTATION_KEYS, ...FIDELITY_KEYS]));
+  const eightScorecard = scoreCs2MatchRealism(without(metrics, [...ADAPTATION_KEYS, ...FIDELITY_KEYS, ...EXECUTION_KEYS]));
   const scorecard = scoreCs2MatchRealism(metrics);
   const avgRating = Math.round((playerRatings.reduce((s, r) => s + r.rating, 0) / Math.max(1, playerRatings.length)) * 100) / 100;
   const topStares = Object.entries(stareWhy).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -615,6 +675,7 @@ function scoreMap(mapId) {
     topStares,
     utilityCounts: utility,
     adaptationCounts: adapt,
+    executionCounts: { rounds: exec.rounds, utilRounds: exec.utilRounds, plantRounds: exec.plantRounds, spreads: exec.spreads.length, flashEntries: exec.flashToEntry.length, retakes: exec.retakes, retakeUtil: exec.retakeUtil },
     metrics,
   };
 }
@@ -639,6 +700,8 @@ if (asJson) {
     if (r.topStares.length) console.log('  Top stare states:', r.topStares.map(([k, v]) => `${k}=${v}`).join(', '));
     const a = r.adaptationCounts;
     console.log(`  Adaptation samples: far CTs at commit ${a.farAtCommit} (responded ${a.farResponded}), lock ${a.lockedSamples}/${a.commitSamples}, early CT forward ${a.earlyCtForward}/${a.earlyCtSeconds}, man-down T deaths ${a.manDownDeaths} (isolated ${a.manDownIsolated}), man-down lost rounds ${a.manDownLostRounds} (saved ${a.manDownLostSaved})`);
+    const x = r.executionCounts;
+    console.log(`  Execution samples: executes ${x.rounds} (utility first ${x.utilRounds}, planted ${x.plantRounds}, spreads ${x.spreads}), flash entries ${x.flashEntries}, retakes ${x.retakes} (utility first ${x.retakeUtil})`);
     if (r.fidelityPlayers) console.log('  Fidelity rho:', FIDELITY_KEYS.map(k => `${k.replace('fidelity', '')}=${Number.isFinite(r.metrics[k]) ? r.metrics[k].toFixed(2) : 'n/a'}`).join(', '));
   }
 }

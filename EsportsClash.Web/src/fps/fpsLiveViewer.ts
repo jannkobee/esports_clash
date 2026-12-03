@@ -34,7 +34,7 @@ import { createViewmodelSwitch, stepViewmodelSwitch } from './fpsViewmodelSwitch
 import type {Vec} from './fpsMeshSculpt.ts';
 import {addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, ACTION_TRAVEL, buildReceiver, buildWeaponMagazine, SCULPTED_RECEIVERS, weaponHandling } from './fpsWeaponDetail.ts';
 import {createViewmodelMotion,liveViewmodelKick,operativeDrawPose,operativeGaitPose,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
-import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
+import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,operativeTorsoFrontAt,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
 
 /**
  * How far along its hand-toss flight a dropped item is (0 = leaving the hand, 1 = on the floor). Uses the
@@ -115,6 +115,11 @@ export interface OperativeView {
   head: TransformNode;
   magazine: Mesh;
   crouchPose: number;
+  /** Upper-body crouch (the ground crouch, released toward standing in the air). */
+  torsoCrouch?: number;
+  /** Shoulder height above the root when standing on the ground, and the extra rise the airborne pose gives it. */
+  standShoulderY?: number;
+  airShoulderLift?: number;
   stairY?: number;
   utilityPinAt?: number;
   stridePhase: number;
@@ -153,6 +158,56 @@ export interface ActorView {
   /** Floor height under a foot at (x, z) for a player standing at height y (stairs and ramps). */
   floorAt?:(x:number,z:number,y:number,level?:LivePlayer['level'])=>number;
   stairsAt?:(point:LivePlayer)=>boolean;
+}
+
+/** A held weapon's extent in its own frame (metres), from its meshes. */
+const weaponBoundsCache = new WeakMap<TransformNode, { min: Vector3; max: Vector3 }>();
+function weaponBounds(gun: TransformNode): { min: Vector3; max: Vector3 } {
+  const cached = weaponBoundsCache.get(gun);
+  if (cached) return cached;
+  gun.computeWorldMatrix(true);
+  const toLocal = gun.getWorldMatrix().clone().invert();
+  const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
+  for (const mesh of gun.getChildMeshes()) {
+    if (!mesh.getTotalVertices()) continue;
+    mesh.computeWorldMatrix(true);
+    for (const corner of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
+      const q = Vector3.TransformCoordinates(corner, toLocal);
+      min.minimizeInPlace(q); max.maximizeInPlace(q);
+    }
+  }
+  const bounds = Number.isFinite(min.z) ? { min, max } : { min: Vector3.Zero(), max: Vector3.Zero() };
+  weaponBoundsCache.set(gun, bounds);
+  return bounds;
+}
+const TORSO_CHAIN: TransformNode[] = [];
+const TORSO_ROT = new Matrix(), TORSO_INV = new Matrix(), TORSO_P = new Vector3(), TORSO_C = new Vector3();
+/**
+ * How far a held weapon must move forward so its rear half stays in front of the drawn torso: the gun's rear
+ * points (from its own bounds) are taken into the chest joint's frame and compared with the model's baked torso
+ * front surface. The chest pose is last frame's; the body's position is this frame's.
+ */
+/** A joint's world matrix with its whole parent chain refreshed (this frame's body placement, last frame's pose). */
+function freshJointWorld(joint: TransformNode): Matrix {
+  TORSO_CHAIN.length = 0;
+  for (let n: TransformNode | null = joint; n; n = n.parent instanceof TransformNode ? n.parent : null) TORSO_CHAIN.push(n);
+  for (let i = TORSO_CHAIN.length - 1; i >= 0; i--) TORSO_CHAIN[i].computeWorldMatrix(true);
+  return joint.getWorldMatrix();
+}
+function torsoClearance(rig: RiggedOperativeInstance, gun: TransformNode, at: Vector3, yaw: number, pitch: number, roll: number): number {
+  const front = rig.torsoFront, chest = rig.bones.Chest;
+  if (!front || !chest) return 0;
+  freshJointWorld(chest).invertToRef(TORSO_INV);
+  Matrix.RotationYawPitchRollToRef(yaw, pitch, roll, TORSO_ROT);
+  const { min, max } = weaponBounds(gun);
+  let need = 0;
+  for (const z of [min.z, min.z * .5, 0]) for (const y of [min.y, max.y]) {
+    Vector3.TransformCoordinatesFromFloatsToRef(0, y, z, TORSO_ROT, TORSO_P).addInPlace(at);
+    Vector3.TransformCoordinatesToRef(TORSO_P, TORSO_INV, TORSO_C);
+    const surface = operativeTorsoFrontAt(front, Vector3.Dot(TORSO_C, front.right), Vector3.Dot(TORSO_C, front.up));
+    if (Number.isFinite(surface)) need = Math.max(need, surface + .012 - Vector3.Dot(TORSO_C, front.forward));
+  }
+  return need;
 }
 
 const isPistolEquipped = (weapon: LiveEquippedWeapon): boolean =>
@@ -457,6 +512,9 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     view.operative.landSquash = Math.min(1, (view.operative.landSquash ?? 0) + .85 * impactScale);
     view.operative.lastAirVel = 0;
   }
+  // The upper body's crouch: in the air the rig plays its jump pose (legs tucked, torso at standing height), so the
+  // gun, hands and torso anchors follow that pose instead of the ground crouch, blended like the rig's clips.
+  const torsoCrouch = view.operative.torsoCrouch = mix(view.operative.torsoCrouch ?? crouchPose, airborne ? 0 : crouchPose, 1 - Math.exp(-sampleDt * 14));
   view.operative.wasAirborne = airborne;
   view.operative.prevJumpY = jumpY;
   view.operative.landSquash = (view.operative.landSquash ?? 0) * Math.exp(-sampleDt * 15);
@@ -613,19 +671,19 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     : 0;
   const shoulderX = SHOULDER_X;
   // Subtle heel-strike pelvis weight absorption stays on pelvis/legs only (arms/weapon stay CS2-steady).
-  const spineHeight = 1.05 - .35 * crouchPose - .065 * landSquash - underhandDip + gait.pelvisBob;
-  const shoulderY = 1.29 - .35 * crouchPose - .065 * landSquash - underhandDip;
+  const spineHeight = 1.05 - .35 * torsoCrouch - .065 * landSquash - underhandDip + gait.pelvisBob;
+  const shoulderY = 1.29 - .35 * torsoCrouch - .065 * landSquash - underhandDip;
   const combatStanceYaw = !inUtilityPrep && !isThrowing && player.equipped !== 'knife' && player.equipped !== 'bomb'
     ? (scopedAds > 0 ? .16 + scopedAds * .08 : pistolGrip ? .06 : .14)
     : 0;
 
   view.operative.spine.position.y = spineHeight;
-  view.operative.spine.rotation.x = .16 * crouchPose + sprintLean + accelPitchLean + slopeLean + .14 * landSquash + .04 * reloadWeight + pouchReach * .08 - shotKick * .06 - flinch * .09 + scopedAds * .04 + breathe * .004;
+  view.operative.spine.rotation.x = .16 * torsoCrouch + sprintLean + accelPitchLean + slopeLean + .14 * landSquash + .04 * reloadWeight + pouchReach * .08 - shotKick * .06 - flinch * .09 + scopedAds * .04 + breathe * .004;
   view.operative.spine.rotation.y = combatStanceYaw - pouchReach * .15 + flinch * .055 * flinchDir;
   // Hips/torso shift over the stance leg and absorb counter-strafe/flinch weight; weapon and head stay level.
   view.operative.spine.rotation.z = -aimLatNorm * walkAmount * .028 + accelRollLean + boltCycling * .07 + flinch * .075 * flinchDir + gait.pelvisRoll;
 
-  view.operative.headPivot.rotation.x = -.06 * crouchPose - totalPitch * .72 + .06 * landSquash + (pouchReach + insertPhase * .4) * .20 + scopedAds * .11 - flinch * .07 + rackPhase * .06 - accelPitchLean * .35;
+  view.operative.headPivot.rotation.x = -.06 * torsoCrouch - totalPitch * .72 + .06 * landSquash + (pouchReach + insertPhase * .4) * .20 + scopedAds * .11 - flinch * .07 + rackPhase * .06 - accelPitchLean * .35;
   view.operative.headPivot.rotation.y = isBlinded ? -.24 * blindBlend : flinch * .045 * flinchDir;
   view.operative.headPivot.rotation.z = aimLatNorm * walkAmount * .018 - accelRollLean * .3 - scopedAds * (isBoltWeapon ? .18 : .14) + boltCycling * .06 + flinch * .045 * flinchDir;
 
@@ -648,12 +706,23 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   const profile = WEAPON_GRIP_PROFILES[player.equipped] ?? DEFAULT_GRIP_PROFILE;
   const pitchRad = Math.min(1, player.weaponReady / .35) * .45 + reloadWeight * .32 + pouchReach * .08 - magSlap * .12 - totalPitch * .85 - (tpKick ? recoilImpulse * tpKick.pitch * 1.9 : shotKick * (pistolGrip ? .22 : .14)) - rackPhase * .14;
 
+  // In the air the rig draws its jump pose, which carries the shoulders higher above the root than standing: the
+  // gun (and with it the hands, solved onto its grips) follows the drawn shoulder, measured on this rig.
+  let shoulderLift = 0;
+  const shoulderJoint = view.operative.rigged?.bones.RightUpperArm;
+  if (shoulderJoint) {
+    const above = freshJointWorld(shoulderJoint).m[13] - view.operative.root.position.y;
+    if (!airborne && torsoCrouch < .1) view.operative.standShoulderY = mix(view.operative.standShoulderY ?? above, above, 1 - Math.exp(-sampleDt * 4));
+    const lift = airborne && view.operative.standShoulderY !== undefined ? above - view.operative.standShoulderY : 0;
+    shoulderLift = view.operative.airShoulderLift = mix(view.operative.airShoulderLift ?? 0, lift, 1 - Math.exp(-sampleDt * 20));
+  }
   let gunRight = profile.rightOffset;
   let gunFwd = profile.fwd;
-  let localGunY = (1.05 - .35 * crouchPose) - .065 * landSquash + profile.yOffset;
+  let localGunY = (1.05 - .35 * torsoCrouch) - .065 * landSquash + profile.yOffset + shoulderLift;
   let gunYawOffset = profile.yawOffset;
   let gunRotX = pitchRad;
   let gunRotZ = 0;
+  let longGunHold = false;
 
   if (planting) {
     const plant = Math.min(1, player.channel / 3.2);
@@ -688,7 +757,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   } else if (inUtilityPrep || isThrowing) {
     gunRight = .2 + (overhandGunLift > .08 ? .07 : 0);
     gunFwd = .35 - (overhandGunLift > .08 ? .08 : 0);
-    localGunY = (1.05 - .36 * crouchPose) - .065 * landSquash - underhandGunDrop + overhandGunLift;
+    localGunY = (1.05 - .36 * torsoCrouch) - .065 * landSquash - underhandGunDrop + overhandGunLift + shoulderLift;
     gunYawOffset = 0;
     gunRotX = Math.min(1, player.weaponReady / .35) * .5 - totalPitch * .85 - shotKick * .16;
   } else {
@@ -703,13 +772,14 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     const holdBreatheY = breathe * .0022 * swayDamp;
     // Stride-coupled micro-roll only (never bounces gun height vertically while walking).
     const strideRoll = Math.sin(view.operative.stridePhase) * .008 * walkAmount * (1 - crouchPose * .5) * swayDamp;
-    const crouchBrace = view.operative.rigged && Object.hasOwn(LIVE_WEAPONS, player.equipped) ? crouchPose : 0;
+    const crouchBrace = view.operative.rigged && Object.hasOwn(LIVE_WEAPONS, player.equipped) ? torsoCrouch : 0;
     gunRight = profile.rightOffset + crouchBrace * (profile.pistol ? -.008 : -.014) + scopedAds * (profile.pistol ? 0 : -.025) + (draw?.out ?? 0);
     const shouldered = view.operative.rigged && !profile.pistol && player.equipped !== 'knife' && player.equipped !== 'bomb'
-      ? (profile.shoulder ?? 0) + .062 * crouchPose
+      ? (profile.shoulder ?? 0) + .062 * torsoCrouch
       : 0;
     gunFwd = profile.fwd + shouldered + fwdKick + pitchFwdAdj - (draw?.back ?? 0);
-    localGunY = (1.05 - .35 * crouchPose) - .065 * landSquash + profile.yOffset + pitchLift - reloadWeight * .09 + magSlap * .02 - (heavyGrip ? .02 : 0) - (draw?.drop ?? 0) + holdBreatheY + crouchBrace * .012;
+    longGunHold = !!view.operative.rigged && !profile.pistol && player.equipped !== 'knife' && player.equipped !== 'bomb';
+    localGunY = (1.05 - .35 * torsoCrouch) - .065 * landSquash + profile.yOffset + shoulderLift + pitchLift - reloadWeight * .09 + magSlap * .02 - (heavyGrip ? .02 : 0) - (draw?.drop ?? 0) + holdBreatheY + crouchBrace * .012;
     gunYawOffset = profile.yawOffset + (draw?.yaw ?? 0);
     gunRotX += (draw?.tilt ?? 0) + holdBreatheX;
     gunRotZ = player.equipped === 'knife'
@@ -718,6 +788,13 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   }
 
   const gunY = localGunY + drawY;
+  // A long gun is held in front of the body it is drawn against: the stock rests against the shoulder and the
+  // receiver in front of the vest, never inside them. The hands follow, since they are solved onto the grips.
+  if (longGunHold && view.gunNode && view.operative.rigged) {
+    const gunYaw = player.yaw + gunYawOffset + (player.recoilYaw ?? 0) * .35;
+    const at = new Vector3(player.x + forwardX * gunFwd + rightX * gunRight, gunY, player.z + forwardZ * gunFwd + rightZ * gunRight);
+    gunFwd += torsoClearance(view.operative.rigged, view.gunNode, at, gunYaw, gunRotX, gunRotZ);
+  }
   if (view.gunNode) {
     view.gunNode.position.set(player.x + forwardX * gunFwd + rightX * gunRight, gunY, player.z + forwardZ * gunFwd + rightZ * gunRight);
     view.gunNode.rotation.y = player.yaw + gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? recoilImpulse * tpKick.yawKick * .6 * shotBurstSign : 0);
@@ -741,9 +818,9 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   let rigLeftHold: OperativeHandHold = profile.leftHold ?? (profile.pistol ? 'pistol' : 'support');
   let leftMagazineGrip = 0;
   let rigRightHold: OperativeHandHold = 'grip';
-  const rigHandDrop = -.37 * crouchPose;
+  const rigHandDrop = -.37 * torsoCrouch;
   // Fresh magazines come from the chest pouches, which lean forward with a crouched torso.
-  const rigPouch: readonly [number, number, number] = [-.075, 1.12 - .33 * crouchPose, .215 + .15 * crouchPose];
+  const rigPouch: readonly [number, number, number] = [-.075, 1.12 - .33 * torsoCrouch, .215 + .15 * torsoCrouch];
 
   if (planting) {
     const plant = Math.min(1, player.channel / 3.2), tap = Math.sin(plant * 22) * .04;
@@ -970,7 +1047,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     }
   }
   const spineRx=view.operative.spine.rotation.x,spineRz=view.operative.spine.rotation.z;
-  const neckLen=.49-.02*crouchPose;
+  const neckLen=.49-.02*torsoCrouch;
   const hx=-Math.sin(spineRz)*.38,hz=Math.sin(spineRx)*.38;
   view.operative.headPivot.position.set(
     hx*ct+hz*st,
@@ -1018,6 +1095,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       isBomb: player.equipped === 'bomb',
       isBlinded,
       isBoltWeapon,
+      longGun: longGunHold,
       boltCycling,
       currentTime,
       elapsed: sampleDt,

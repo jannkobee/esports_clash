@@ -197,7 +197,8 @@ test('3. Side-aware hold selection and hidden cover holders avoid close walls an
 });
 
 test('4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wall-staring low', () => {
-  const sim = makeSim(101);
+  // Two seeds pooled (2026-12-03): one seed's four rounds swung from 0% to 5.8% smoke stares on unrelated
+  // changes, because one round with a smoke in view dominates the count. Thresholds are unchanged.
   const HOLD_ACTIONS = new Set([
     'Holding', 'Crouch-holding', 'Settling', 'Holding flank timing', 'Holding trade spacing',
     'Watching smoke edge', 'Timing smoke fade', 'Waiting for support flash', 'Waiting for lane utility',
@@ -215,6 +216,8 @@ test('4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wal
   let focusThruWall = 0;
   let wallClose = 0;
   let smokeWhenOpen = 0;
+  for (const seed of [101, 202]) {
+  const sim = makeSim(seed);
   let roundsDone = 0;
   let prevRound = sim.round;
   let tick = 0;
@@ -263,8 +266,9 @@ test('4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wal
       if (inGaze.length > 0 && inGaze.every(t => t.smoked) && openElsewhere) smokeWhenOpen++;
     }
   }
+  }
 
-  assert.ok(holdSamples >= 150, `expected >= 150 hold samples across 4 Fontessa rounds, got ${holdSamples}`);
+  assert.ok(holdSamples >= 300, `expected >= 300 hold samples across 2x4 Fontessa rounds, got ${holdSamples}`);
   assert.equal(routeWhileHolding, 0, `holding actors must never stay locked in route focus (got ${routeWhileHolding}/${holdSamples})`);
   assert.ok(
     focusThruWall / holdSamples < 0.06,

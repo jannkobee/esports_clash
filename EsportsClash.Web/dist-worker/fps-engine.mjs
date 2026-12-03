@@ -367454,7 +367454,6 @@ function createLiveMapRuntime(definition, existingTerrain) {
 		wallLookup,
 		navNodes: nodes,
 		neighbors,
-		elevationDrops: definition.elevationDrops,
 		jumpablePerches,
 		authoredSmokeLineups: definition.authoredSmokeLineups,
 		openingLineups: definition.authoredSmokeLineups.filter((l) => l.phase === "opening"),
@@ -368160,160 +368159,6 @@ const FOUNTAIN_SHAPES = [
 		radius: .16
 	}
 ];
-const LIVE_ELEVATION_DROPS = [
-	{
-		id: "mid-window-drop",
-		name: "Mid window drop",
-		from: {
-			minX: -1.4,
-			maxX: 2.8,
-			minZ: 17.1,
-			maxZ: 20.4
-		},
-		landing: {
-			x: .6,
-			z: 15.1
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "b-apartments-west-drop",
-		name: "B apartments west drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: 14.8,
-			maxZ: 17.6
-		},
-		landing: {
-			x: 28,
-			z: 17
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "b-apartments-west-drop-north",
-		name: "B apartments north balcony drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: 17.6,
-			maxZ: 21.6
-		},
-		landing: {
-			x: 28.2,
-			z: 19.6
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "b-apartments-north-drop",
-		name: "B apartments north drop",
-		from: {
-			minX: 32.2,
-			maxX: 33.4,
-			minZ: 19.5,
-			maxZ: 21.8
-		},
-		landing: {
-			x: 32.8,
-			z: 23.6
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "market-gallery-drop-south",
-		name: "Market south gallery drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: -26.5,
-			maxZ: -19
-		},
-		landing: {
-			x: 28,
-			z: -22.5
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "market-terrace-drop",
-		name: "Market gallery drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: -17.5,
-			maxZ: -15
-		},
-		landing: {
-			x: 28,
-			z: -15.8
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "market-gallery-drop-mid",
-		name: "Market mid gallery drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: -10,
-			maxZ: -4
-		},
-		landing: {
-			x: 28,
-			z: -7
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "market-gallery-drop-north",
-		name: "Market north gallery drop",
-		from: {
-			minX: 30.4,
-			maxX: 33.4,
-			minZ: 3,
-			maxZ: 7
-		},
-		landing: {
-			x: 28,
-			z: 5
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "bridge-canal-drop",
-		name: "Bridge to canal bank drop",
-		from: {
-			minX: -1.6,
-			maxX: 1.6,
-			minZ: 2.9,
-			maxZ: 5.6
-		},
-		landing: {
-			x: 3.1,
-			z: 4.2,
-			level: "canal"
-		},
-		minForwardDot: .35
-	},
-	{
-		id: "bridge-canal-drop-west",
-		name: "Bridge to west canal bank drop",
-		from: {
-			minX: -1.6,
-			maxX: 1.6,
-			minZ: 2.9,
-			maxZ: 5.6
-		},
-		landing: {
-			x: -3.1,
-			z: 4.2,
-			level: "canal"
-		},
-		minForwardDot: .35
-	}
-];
 const marketPassageNodes = Array.from({ length: 8 }, (_, i) => ({
 	x: 16.9,
 	z: 16 + i
@@ -368467,7 +368312,6 @@ const FONTESSA_MAP_DEFINITION = {
 		maxHeight: 2.36,
 		shapes: FOUNTAIN_SHAPES
 	} },
-	elevationDrops: LIVE_ELEVATION_DROPS,
 	perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table/,
 	resolveAssetStyle: (id) => liveVillageAsset(id),
 	tactical: {
@@ -368926,7 +368770,6 @@ function getFontessaExhibitionRuntime() {
 			...FONTESSA_MAP_DEFINITION.terrainSpec,
 			groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches
 		},
-		elevationDrops: LIVE_ELEVATION_DROPS.filter((drop) => !drop.id.startsWith("market-gallery-") && drop.id !== "market-terrace-drop"),
 		perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|market-delivery-crate/,
 		jumpShortcuts: [{
 			action: "Climbing the market delivery crates",
@@ -369216,6 +369059,43 @@ function evaluateRetakeVsSaveEV(ctx) {
 	};
 }
 /**
+* How outnumbered a side is (0 = even or ahead, toward 1 = hopeless), from Lanchester's square law over the
+* lawful player counts (own team and the kill feed). 4v5 ≈ .22, 3v5 ≈ .47, 2v4 = .6, 1v3 = .8, 1v4 ≈ .88.
+*/
+function liveOutnumbered(alive, enemies) {
+	if (alive <= 0 || enemies <= 0) return 0;
+	const lanchester = alive * alive / (alive * alive + enemies * enemies);
+	return clamp$6((.5 - lanchester) * 2, 0, 1);
+}
+/**
+* Continuous EV of pressing on toward a plant vs preserving weapons, for attackers before the plant.
+* Uses the same Lanchester odds as the retake model; the clock left after travel and the plant takes the
+* place of the defuse slack. Scaled to the attackers' tactical-opportunity scores (an execute is ~3–5), so
+* even rounds, eco rounds, pistol rounds and match points keep attacking while hopeless gun rounds save.
+*/
+function evaluateAttackVsSaveEV(ctx) {
+	const margin = ctx.remaining - ctx.travelSeconds - ctx.plantSeconds;
+	const a2 = ctx.alive * ctx.alive;
+	const lanchester = a2 / Math.max(1, a2 + ctx.enemies * ctx.enemies);
+	const gear = clamp$6(ctx.gearValueRatio, 0, 1.15);
+	const stakes = Math.max(.75, ctx.roundStakes);
+	if (!Number.isFinite(margin) || margin < 0) return {
+		pWin: 0,
+		saveScore: 1.2 + 3.8 * (1 - lanchester) * Math.max(.35, gear) / stakes,
+		hopeless: true
+	};
+	const clockOdds = clamp$6((margin - 12) / 30, -.25, .08);
+	const utilityOdds = Math.min(.1, ctx.utilityCount * .02);
+	const pWin = clamp$6(lanchester * .92 + utilityOdds + clockOdds, .02, .92);
+	const saveLean = ((ctx.saveCalling ?? .5) - .5) * 1.6;
+	const earlyRound = clamp$6((ctx.remaining - 35) / 45, 0, 1) * 1.4;
+	return {
+		pWin,
+		saveScore: -.4 + (1 - pWin) ** 2 * gear * (3.6 + ctx.economyPriority * 2.4 + saveLean) / stakes - ctx.aggression * .6 - earlyRound,
+		hopeless: false
+	};
+}
+/**
 * Continuous tactical value of the individual 'save' action inside evaluatePlayerAction().
 * Eliminates the binary legal:cannotReach ban so operatives always weigh survival/economy
 * against fighting based on their own gear, odds, HP, stakes, and DNA/personality.
@@ -369223,6 +369103,7 @@ function evaluateRetakeVsSaveEV(ctx) {
 function evaluateActionSaveValue(ctx) {
 	if (ctx.defuseImpossible && !ctx.attacking && ctx.planted) return 3 - (ctx.exitFrag - .5) * .35;
 	if (ctx.teamCalledSave && !ctx.attacking && ctx.planted) return 2.65 + ctx.teamEconomy * .55 - (ctx.exitFrag - .5) * .35;
+	if (ctx.teamCalledSave && ctx.attacking && !ctx.planted) return 2.45 + ctx.teamEconomy * .55 - (ctx.exitFrag - .5) * .35 - (ctx.seenEnemies > 0 ? .9 : 0);
 	if (ctx.enemies <= 0) return -4;
 	const gear = clamp$6(ctx.weaponCost / 3e3, 0, 1.25);
 	const a2 = ctx.alive * ctx.alive;
@@ -369515,6 +369396,10 @@ function evaluateLiveTacticalOpportunities(ctx) {
 			add("save", site, hopeless ? 12 : ev ? ev.saveScore : expensive ? 6.5 + identity.economy : 1 + identity.economy, hopeless ? "No reachable defuse before detonation" : ev && ev.saveScore > ev.retakeScore ? "Expected retake odds favor preserving equipment for next round" : "Retake has little slack and an unfavorable isolated contest", !hopeless && (ctx.activeDefuse || ctx.enemies === 0) ? "A viable objective is already being completed" : void 0);
 		}
 	} else if (ctx.attacking) {
+		const outnumbered = liveOutnumbered(ctx.alive, ctx.enemies);
+		const riskLean = lean(identity.risk);
+		const manDownContact = outnumbered * Math.max(.3, 1.5 - identity.aggression * .6 - riskLean * .6);
+		const manDownSplit = outnumbered * Math.max(.2, .9 - riskLean * .4);
 		const staleContinue = ctx.current?.id === `continue:${ctx.currentSite}` && ctx.current.age > 4;
 		const midRoundUrgency = ctx.remaining < 65 ? Math.min(1, (65 - ctx.remaining) / 35) : 0;
 		add("continue", ctx.currentSite, (ctx.current?.active ? staleContinue ? 2.3 : 3.1 : 1.8) - midRoundUrgency, "Keep taking useful space while retaining the opening intention");
@@ -369537,9 +369422,9 @@ function evaluateLiveTacticalOpportunities(ctx) {
 			const readyConvert = ctx.bombCarried && s.near >= 2 && s.supported && s.carrierSeconds < 7.5 && !s.delayed && evidence.confirmed < 3;
 			const urgency = ctx.remaining < urgentBelow ? 1.5 : 0;
 			const unsupportedRisk = !s.supported && ctx.alive > 1 ? 1.35 - identity.aggression * .65 : 0;
-			add("contact", s.site, 2.1 + local + identity.patience * .6 + conversion + (readyConvert && (s.utility === 0 || evidence.strength < .35) ? .45 : 0) + urgency - resistance - stackHere - Number(s.delayed) * 1.3 - unsupportedRisk, "Nearby entry and trade support can take contact without waiting for a full set", infeasible ?? (s.ready === 0 ? "No armed player near the entry" : void 0), s.travelSeconds);
-			add("execute", s.site, 2 + local + Math.min(1.5, s.utility * .25) + identity.structure * .7 + conversion + (readyConvert ? .55 : 0) + urgency - resistance * .65 - stackHere * .8, s.delayed ? "Use available utility to reopen the delayed approach" : "Use available utility and support on the current threats", infeasible ?? (s.near === 0 ? "No nearby group to support an entry" : void 0), s.travelSeconds);
-			add("split", s.site, 2.4 + local + Number(ctx.midControlled) * .8 + identity.adaptation * .6 + conversion + (readyConvert ? .55 : 0) - resistance * .6 - stackHere * .6, "Convert existing Mid position into a second entry with the main group", infeasible ?? (!s.splitReady ? "No separate reachable approach with carrier support" : void 0), s.travelSeconds);
+			add("contact", s.site, 2.1 + local + identity.patience * .6 + conversion + (readyConvert && (s.utility === 0 || evidence.strength < .35) ? .45 : 0) + urgency - resistance - stackHere - Number(s.delayed) * 1.3 - unsupportedRisk - manDownContact, "Nearby entry and trade support can take contact without waiting for a full set", infeasible ?? (s.ready === 0 ? "No armed player near the entry" : void 0), s.travelSeconds);
+			add("execute", s.site, 2 + local + Math.min(1.5, s.utility * .25) + identity.structure * .7 + conversion + (readyConvert ? .55 : 0) + urgency - resistance * .65 - stackHere * .8 + outnumbered * identity.structure * .35, s.delayed ? "Use available utility to reopen the delayed approach" : "Use available utility and support on the current threats", infeasible ?? (s.near === 0 ? "No nearby group to support an entry" : void 0), s.travelSeconds);
+			add("split", s.site, 2.4 + local + Number(ctx.midControlled) * .8 + identity.adaptation * .6 + conversion + (readyConvert ? .55 : 0) - resistance * .6 - stackHere * .6 - manDownSplit, "Convert existing Mid position into a second entry with the main group", infeasible ?? (!s.splitReady ? "No separate reachable approach with carrier support" : void 0), s.travelSeconds);
 			const crossingRead = ((oppositeIncoming?.confidence ?? 0) - (incoming?.confidence ?? 0)) * singleContactWeight;
 			const relative = (opposite.strength - evidence.strength) * .75 + forecastPivot;
 			const tm = identity.timeManagement ?? .5;
@@ -369556,8 +369441,27 @@ function evaluateLiveTacticalOpportunities(ctx) {
 		const regrouping = ctx.current?.id === `regroup:${ctx.currentSite}` && ctx.current.active && ctx.current.age < 8;
 		const here = ctx.sites.find((s) => s.site === ctx.currentSite);
 		const gathered = !!here && here.supported && here.near >= Math.min(3, ctx.alive);
-		const regroupCost = (ctx.remaining < 22 ? 2.4 : 0) + (gathered && ctx.recentLosses === 0 ? 2.6 : 0) + (ctx.recentLosses === 0 && !unsupportedLead && !regrouping ? 2.6 - identity.structure * .4 : 0) + (ctx.current?.id === `regroup:${ctx.currentSite}` && ctx.current.age >= 8 ? 2.4 : 0);
-		add("regroup", ctx.currentSite, 1.8 + ctx.recentLosses * 1.5 + identity.structure * .5 + unsupportedLead - regroupCost, unsupportedLead ? "Protect the numbers advantage: pair up before taking the next fight" : gathered && ctx.recentLosses === 0 ? "The group is together: take the next action" : "Recover support and timing after losses or a separated entry");
+		const regroupCost = (ctx.remaining < 22 ? 2.4 : 0) + (gathered && ctx.recentLosses === 0 ? 2.6 : 0) + (ctx.recentLosses === 0 && !unsupportedLead && !regrouping ? (2.6 - identity.structure * .4) * (1 - outnumbered) : 0) + (ctx.current?.id === `regroup:${ctx.currentSite}` && ctx.current.age >= 8 ? 2.4 : 0);
+		const manDownRegroup = gathered ? 0 : outnumbered * (1.7 + identity.structure * .5 + lean(identity.regroup) * .9);
+		add("regroup", ctx.currentSite, 1.8 + ctx.recentLosses * 1.5 + identity.structure * .5 + unsupportedLead + manDownRegroup - regroupCost, unsupportedLead ? "Protect the numbers advantage: pair up before taking the next fight" : manDownRegroup > 0 && ctx.recentLosses === 0 ? `Down ${ctx.alive}v${ctx.enemies}: group up and trade instead of taking fights alone` : gathered && ctx.recentLosses === 0 ? "The group is together: take the next action" : "Recover support and timing after losses or a separated entry", ctx.alive <= 1 ? "No teammate left to regroup with" : void 0);
+		if (ctx.gearValueRatio !== void 0) {
+			const reach = ctx.sites.map((s) => ctx.bombCarried ? s.carrierSeconds : s.travelSeconds + 6).filter(Number.isFinite);
+			const fastest = reach.length ? Math.min(...reach) : 12;
+			const ev = evaluateAttackVsSaveEV({
+				alive: ctx.alive,
+				enemies: ctx.enemies,
+				remaining: ctx.remaining,
+				travelSeconds: fastest,
+				plantSeconds: planting,
+				utilityCount: Math.max(0, ...ctx.sites.map((s) => s.utility)),
+				gearValueRatio: ctx.gearValueRatio,
+				roundStakes: ctx.roundStakes ?? 1,
+				economyPriority: identity.economy,
+				aggression: identity.aggression,
+				saveCalling: identity.saveCalling
+			});
+			add("save", ctx.currentSite, ev.saveScore, ev.hopeless ? "No plant fits the clock — keep the weapons for next round" : `${ctx.alive}v${ctx.enemies} with ${Math.round(ctx.remaining)} s left — the hit costs more than the weapons are worth`, ctx.enemies === 0 ? "Nobody left to save from" : void 0);
+		}
 	} else {
 		const quietCost = Math.min(1.4, Math.max(0, ((ctx.quietSeconds ?? 0) - 8) / 12));
 		add("contain", void 0, 3 + Math.max(0, advantage) * .45 + identity.structure * .5 - quietCost, "Keep site coverage and complementary crossfires while checking lawful pressure");
@@ -372258,7 +372162,7 @@ function rankLiveTacticalPlays(plays, ctx, map) {
 		const coverage = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor);
 		const pressure = belief.pressureAt(play.point, eta + 1);
 		const watchPressure = belief.pressureAt(play.watch, eta + 2);
-		const mobility = eta * (.055 + .025 * (1 - ctx.initiative)) + Math.max(0, eta - 5) * .06;
+		const mobility = (1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0))) * (eta * (.055 + .025 * (1 - ctx.initiative)) + Math.max(0, eta - 5) * .06);
 		return {
 			play,
 			eta,
@@ -372308,9 +372212,10 @@ function rankLiveTacticalPlays(plays, ctx, map) {
 		const escape = exposed[0] && canReachLocalCover(play.point, exposed[0].point, map) ? (.04 + .31 * injury) * exposed[0].confidence : 0;
 		const geometry = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor, map.sightline);
 		const angleQuality = ((map.sightline(play.point, play.watch) ? geometry.crossfire : 0) - coverage.crossfire) * crossfireWeight + (geometry.trade - coverage.trade) * tradeValue;
+		const reading = (ctx.positioning ?? .5) - .5;
 		return [{
 			play,
-			score: score + cover + escape + intercept + angleQuality - nearby * (.1 + .8 * injury) - congestion * .32 - exposure * (.045 + .13 * injury) - route.exposure * (.014 + .025 * ctx.discipline) - Math.max(0, route.seconds - eta) * .095 - Math.max(0, route.seconds + 2 - ctx.remaining) * .22
+			score: score + cover + escape + intercept + angleQuality - nearby * Math.max(0, .1 + .8 * injury + reading * .5) - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06) - route.exposure * (.014 + .025 * ctx.discipline) - (1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0))) * Math.max(0, route.seconds - eta) * .095 - Math.max(0, route.seconds + 2 - ctx.remaining) * .22
 		}];
 	}).sort((a, b) => b.score - a.score);
 }
@@ -373994,22 +373899,6 @@ const SPILLWAY_MAP_DEFINITION = {
 			shapes: GARDENS_FOUNTAIN_SHAPES
 		}
 	},
-	elevationDrops: [{
-		id: "control-deck-drop",
-		name: "Control Deck railing drop",
-		from: {
-			minX: 20,
-			maxX: 28,
-			minZ: 26,
-			maxZ: 28.5
-		},
-		fromLevel: "upper",
-		landing: {
-			x: 24,
-			z: 22.5
-		},
-		minForwardDot: .3
-	}],
 	perchIgnorePattern: /outer-|spine-|wall|cliff|parapet|rail|roof|pillar|hut|booth|truck|van|underfill|retaining|divider|bank|jail/,
 	resolveAssetStyle: resolveSpillwayAsset,
 	tactical: {
@@ -375761,6 +375650,163 @@ function advanceLiveAimYaw(yaw, desired, mechanics, dt, sensitivityFactor = 1) {
 }
 
 //#endregion
+//#region src/fps/fpsLiveBallistics.ts
+/**
+* Hit volumes of the operative model, in metres above the feet. They follow the visible mesh: the head is a
+* skull-sized ellipsoid (narrower than it is tall or deep, never bigger than the drawn head), the neck a
+* short column, the chest and the abdomen elliptic cylinders (wider than deep) and the legs two separate
+* cylinders with a gap between them. A crouch lowers the head 0.37 m and folds the legs, as the model does.
+*/
+const LIVE_HITBOX = {
+	head: {
+		centreOffset: .01,
+		halfWidth: .09,
+		halfHeight: .113,
+		halfDepth: .1
+	},
+	neck: {
+		radius: .055,
+		bottom: 1.38,
+		top: 1.46
+	},
+	stand: {
+		chest: {
+			halfWidth: .2,
+			halfDepth: .135,
+			bottom: 1,
+			top: 1.4
+		},
+		abdomen: {
+			halfWidth: .165,
+			halfDepth: .115,
+			bottom: .74,
+			top: 1
+		},
+		legs: {
+			radius: .08,
+			side: .105,
+			forward: 0,
+			bottom: .05,
+			top: .76
+		}
+	},
+	crouch: {
+		chest: {
+			halfWidth: .2,
+			halfDepth: .14,
+			bottom: .8,
+			top: 1.08
+		},
+		abdomen: {
+			halfWidth: .165,
+			halfDepth: .125,
+			bottom: .52,
+			top: .8
+		},
+		legs: {
+			radius: .09,
+			side: .11,
+			forward: .08,
+			bottom: .05,
+			top: .54
+		}
+	}
+};
+const LIVE_CROUCH_HEAD_DROP = .37;
+function liveActorHeadY(actor) {
+	return 1.54 - (actor.crouch ? LIVE_CROUCH_HEAD_DROP : 0) + (actor.jumpY ?? 0);
+}
+function liveRayDirection(yaw, pitch) {
+	const horizontal = Math.cos(pitch);
+	return {
+		x: Math.sin(yaw) * horizontal,
+		y: Math.sin(pitch),
+		z: Math.cos(yaw) * horizontal
+	};
+}
+/** Ray against an ellipsoid (half-axes across, up, along the facing) centred at `center`, facing `yaw`. */
+function rayEllipsoidHit(from, direction, center, yaw, ax, ay, az, maxDistance) {
+	const s = Math.sin(yaw), c = Math.cos(yaw);
+	const rx = from.x - center.x, ry = from.y - center.y, rz = from.z - center.z;
+	const ox = (rx * c - rz * s) / ax, oy = ry / ay, oz = (rx * s + rz * c) / az;
+	const dx = (direction.x * c - direction.z * s) / ax, dy = direction.y / ay, dz = (direction.x * s + direction.z * c) / az;
+	const a = dx * dx + dy * dy + dz * dz, b = 2 * (ox * dx + oy * dy + oz * dz), k = ox * ox + oy * oy + oz * oz - 1;
+	const discriminant = b * b - 4 * a * k;
+	if (a < 1e-12 || discriminant < 0) return void 0;
+	const root = Math.sqrt(discriminant), near = (-b - root) / (2 * a), far = (-b + root) / (2 * a);
+	const hit = near >= 0 ? near : far >= 0 ? far : void 0;
+	return hit !== void 0 && hit <= maxDistance ? hit : void 0;
+}
+/** Ray against a vertical elliptic cylinder (half-axes across/along the facing) between `minY` and `maxY`. */
+function rayEllipticCylinderHit(from, direction, x, z, yaw, ax, az, minY, maxY, maxDistance) {
+	const s = Math.sin(yaw), c = Math.cos(yaw), rx = from.x - x, rz = from.z - z;
+	return rayCylinderHit({
+		x: (rx * c - rz * s) / ax,
+		y: from.y,
+		z: (rx * s + rz * c) / az
+	}, {
+		x: (direction.x * c - direction.z * s) / ax,
+		y: direction.y,
+		z: (direction.x * s + direction.z * c) / az
+	}, 0, 0, 1, minY, maxY, maxDistance);
+}
+function rayCylinderHit(from, direction, x, z, radius, minY, maxY, maxDistance) {
+	const ox = from.x - x, oz = from.z - z, a = direction.x ** 2 + direction.z ** 2, b = 2 * (ox * direction.x + oz * direction.z), c = ox * ox + oz * oz - radius * radius;
+	let radialStart = 0, radialEnd = maxDistance;
+	if (a < 1e-12) {
+		if (c > 0) return void 0;
+	} else {
+		const discriminant = b * b - 4 * a * c;
+		if (discriminant < 0) return void 0;
+		const root = Math.sqrt(discriminant), near = (-b - root) / (2 * a), far = (-b + root) / (2 * a);
+		radialStart = Math.max(0, near);
+		radialEnd = Math.min(maxDistance, far);
+	}
+	let verticalStart = 0, verticalEnd = maxDistance;
+	if (Math.abs(direction.y) < 1e-10) {
+		if (from.y < minY || from.y > maxY) return void 0;
+	} else {
+		const a = (minY - from.y) / direction.y, b = (maxY - from.y) / direction.y;
+		verticalStart = Math.max(0, Math.min(a, b));
+		verticalEnd = Math.min(maxDistance, Math.max(a, b));
+	}
+	const hit = Math.max(radialStart, verticalStart);
+	return hit <= Math.min(radialEnd, verticalEnd) ? hit : void 0;
+}
+/**
+* Intersects the operative's head, neck, chest, abdomen and legs separately. The first surface hit owns the
+* hit region: only the head volume is 'head'; everything else (neck, torso, legs) is 'body'.
+*/
+function traceLiveActorHit(from, direction, maxDistance, target) {
+	const jumpY = target.jumpY ?? 0, yaw = target.yaw ?? 0, headSpec = LIVE_HITBOX.head;
+	const head = rayEllipsoidHit(from, direction, {
+		x: target.x,
+		y: liveActorHeadY(target) + headSpec.centreOffset,
+		z: target.z
+	}, yaw, headSpec.halfWidth, headSpec.halfHeight, headSpec.halfDepth, maxDistance);
+	const pose = target.crouch ? LIVE_HITBOX.crouch : LIVE_HITBOX.stand;
+	let body;
+	const take = (hit) => {
+		if (hit !== void 0 && (body === void 0 || hit < body)) body = hit;
+	};
+	if (!target.crouch) {
+		const neck = LIVE_HITBOX.neck;
+		take(rayCylinderHit(from, direction, target.x, target.z, neck.radius, neck.bottom + jumpY, neck.top + jumpY, maxDistance));
+	} else take(rayCylinderHit(from, direction, target.x, target.z, LIVE_HITBOX.neck.radius, pose.chest.top + jumpY, pose.chest.top + .06 + jumpY, maxDistance));
+	for (const part of [pose.chest, pose.abdomen]) take(rayEllipticCylinderHit(from, direction, target.x, target.z, yaw, part.halfWidth, part.halfDepth, part.bottom + jumpY, part.top + jumpY, maxDistance));
+	const legs = pose.legs, s = Math.sin(yaw), c = Math.cos(yaw);
+	for (const side of [-1, 1]) take(rayCylinderHit(from, direction, target.x + side * legs.side * c + legs.forward * s, target.z - side * legs.side * s + legs.forward * c, legs.radius, legs.bottom + jumpY, legs.top + jumpY, maxDistance));
+	if (head === void 0 && body === void 0) return void 0;
+	return head !== void 0 && (body === void 0 || head <= body) ? {
+		distance: head,
+		region: "head"
+	} : {
+		distance: body,
+		region: "body"
+	};
+}
+
+//#endregion
 //#region src/fps/fpsLiveGunplay.ts
 /**
 * Counter-Strike-style gunplay for the live exhibition.
@@ -375920,44 +375966,118 @@ function liveAimTargetSize(distance, head) {
 		halfHeight: Math.atan(.32 / d)
 	};
 }
-/** Distance (m) inside which this weapon family can realistically one-tap a skull-sized head, at precision 1. */
-const HEAD_REACH = {
-	deagle: 22,
-	usp_s: 21,
-	p250: 19,
-	fiveseven: 19,
-	glock: 15,
-	pistol: 15,
-	tec9: 14,
-	cz75: 10,
-	ak47: 17,
-	m4a1_s: 17,
-	rifle: 16,
-	budget_ct: 15,
-	budget_t: 15,
-	smg: 8.5,
-	mp9: 8.5,
-	mac10: 8,
-	scout: 50
+const erf = (x) => {
+	const a = Math.abs(x), t = 1 / (1 + .3275911 * a);
+	const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-a * a);
+	return x < 0 ? -y : y;
 };
+/** Probability that a centred normal error with this sigma lands inside [lo, hi]. */
+const liveBandHit = (lo, hi, sigma) => sigma <= 1e-9 ? Number(lo <= 0 && hi >= 0) : .5 * (erf(hi / (sigma * Math.SQRT2)) - erf(lo / (sigma * Math.SQRT2)));
+/** Expected shots to drain `hp` with independent head/body hit chances (misses repeat the shot). */
+function liveExpectedShotsToKill(hp, headDamage, bodyDamage, pHead, pBody) {
+	const pHit = pHead + pBody;
+	if (pHit < 1e-4) return Infinity;
+	const memo = /* @__PURE__ */ new Map();
+	const expect = (left) => {
+		if (left <= 0) return 0;
+		const key = Math.ceil(left);
+		const known = memo.get(key);
+		if (known !== void 0) return known;
+		const value = (1 + pHead * expect(key - headDamage) + pBody * expect(key - bodyDamage)) / pHit;
+		memo.set(key, value);
+		return value;
+	};
+	return expect(hp);
+}
+/** Hand error at the trigger pull (rad): measured crosshair error against a still target matches it within ~20%. */
+const liveAimSteadiness = (precision, pressure = 0) => (.0025 + (1 - clamp01(precision)) * .006) * (1 + .6 * clamp01(pressure));
+/** Seconds a tracker trails a strafing target, measured from simulated rifle duels (0.06-0.11 s across skill). */
+const LIVE_TRACKING_LAG = .09;
 /**
-* Head, neck or centre mass, from whether the small head is realistically hittable for this shooter. A
-* one-tap weapon at close range in precise hands goes for the head; at mid/long range, mid-spray, against
-* a moving target or under pressure, average shooters put the crosshair on the chest and let the spray work.
-* The AWP (lethal to the chest) and shotguns (pellet spread) aim centre mass. Decision-only: it chooses the
-* aim point; the hand still has to get there and every bullet still flies with its normal error.
+* Chance that a shot aimed at height `aimY` (centre line of the target) lands on the head and on the rest of the
+* body, for independent normal errors across (sigmaX) and up (sigmaY), in metres at the target. The regions are
+* the trace's own volumes (`LIVE_HITBOX`) seen from the shooter: the head ellipsoid in slices above what covers its
+* base (the neck standing, the chest crouched), the standing neck, chest and abdomen widened by how side-on the
+* target stands, and the two legs. Every volume but the head is a body hit, as in `traceLiveActorHit`.
 */
-function liveAimZone(input) {
-	const base = HEAD_REACH[input.weapon];
-	if (!base) return "body";
-	const p = clamp01(input.precision);
-	const sniper = input.weapon === "scout";
-	let reach = base * (sniper ? .45 + .55 * p : p <= .6 ? Math.max(0, p * 1.1 - .05) : .61 + Math.pow((p - .6) / .4, 1.15) * .99);
-	if (input.spraying && !sniper) return input.distance <= 5.5 && p > .65 ? "neck" : "body";
-	reach *= 1 - .32 * clamp01((input.targetSpeed ?? 0) / 2.5);
-	reach *= 1 - .22 * clamp01(input.pressure ?? 0);
-	if (input.distance <= reach) return "head";
-	return input.distance <= reach * 2 + 3 ? "neck" : "body";
+function liveAimRegionHit(aimY, sigmaX, sigmaY, crouch, sideOn = 0) {
+	const band = (lo, hi, sigma) => hi <= lo ? 0 : liveBandHit(lo, hi, sigma);
+	const across = (lo, hi) => band(lo, hi, sigmaX), up = (lo, hi) => band(lo - aimY, hi - aimY, sigmaY);
+	const s = clamp01(sideOn), c = Math.sqrt(1 - s * s), wide = (w, depth) => Math.hypot(w * c, depth * s);
+	const spec = LIVE_HITBOX.head, pose = crouch ? LIVE_HITBOX.crouch : LIVE_HITBOX.stand;
+	const headY = 1.54 - (crouch ? .37 : 0) + spec.centreOffset, headHalf = wide(spec.halfWidth, spec.halfDepth);
+	const headFloor = crouch ? pose.chest.top : LIVE_HITBOX.neck.top;
+	let head = 0;
+	const slices = 8;
+	for (let i = 0; i < slices; i++) {
+		const lo = Math.max(headFloor, headY - spec.halfHeight + 2 * spec.halfHeight * i / slices), hi = headY - spec.halfHeight + 2 * spec.halfHeight * (i + 1) / slices;
+		if (hi <= lo) continue;
+		const half = headHalf * Math.sqrt(Math.max(0, 1 - (((lo + hi) / 2 - headY) / spec.halfHeight) ** 2));
+		head += across(-half, half) * up(lo, hi);
+	}
+	const chestHalf = wide(pose.chest.halfWidth, pose.chest.halfDepth), abdomenHalf = wide(pose.abdomen.halfWidth, pose.abdomen.halfDepth);
+	let body = crouch ? 0 : across(-LIVE_HITBOX.neck.radius, LIVE_HITBOX.neck.radius) * up(pose.chest.top, LIVE_HITBOX.neck.top);
+	body += across(-chestHalf, chestHalf) * up(pose.chest.bottom, pose.chest.top);
+	body += across(-abdomenHalf, abdomenHalf) * up(pose.abdomen.bottom, pose.abdomen.top);
+	const legs = pose.legs, centre = legs.side * c, inner = Math.max(0, centre - legs.radius), outer = centre + legs.radius;
+	const legsAcross = inner > 0 ? 2 * across(inner, outer) : across(-outer, outer);
+	body += legsAcross * up(legs.bottom, Math.min(legs.top, pose.abdomen.bottom));
+	return {
+		head,
+		body
+	};
+}
+/**
+* Where the shooter puts the crosshair is the shooter's choice: for the head, the collar and the chest, it
+* estimates from its own aim spread (hand steadiness under pressure, the gun's current spread, lag on a moving
+* target, a running spray) how often a shot would land on the head and on the rest of the body, turns that into
+* expected shots to kill with the weapon's real damage (headshot multiplier, armour, range falloff, pellets) and
+* the health it believes the target has, adds the time to settle the crosshair onto a target that size, and takes
+* the fastest expected kill. Patient, tap-minded players weigh settling time less. Nothing about the weapon or
+* range is a rule: a body shot that already kills (AWP), a spray, a moving target or a long range simply make the
+* chest faster, and a steadier hand keeps the head worth it further out.
+*/
+function chooseLiveAimPoint(input) {
+	const w = LIVE_WEAPONS[input.weapon];
+	const d = Math.max(.5, input.distance), p = clamp01(input.precision);
+	const crouch = !!input.targetCrouch;
+	const aimY = {
+		head: 1.54 - (crouch ? .37 : 0) + LIVE_HITBOX.head.centreOffset,
+		neck: crouch ? 1.03 : 1.4,
+		body: crouch ? .8 : 1.12
+	};
+	const moving = clamp01(input.moving ?? 0);
+	const cone = .41 * (input.spread ?? (w.spread + .022 * moving) * (moving > .05 ? 1.5 + 2 * moving : 1));
+	const track = Math.max(0, input.targetSpeed ?? 0) * LIVE_TRACKING_LAG / d;
+	const spray = input.spraying ? (.003 + .0018 * Math.min(10, input.sprayIndex ?? 0)) * (1.2 - .7 * p) : 0;
+	const hand = liveAimSteadiness(p, input.pressure);
+	const sigmaX = Math.hypot(hand, track, cone, spray) * d, sigmaY = Math.hypot(hand, cone, spray) * d;
+	const falloff = Math.max(.4, 1 - (w.rangeLoss ?? .2) * Math.max(0, d - 12) / 53);
+	const pellets = w.pellets ? w.pellets * Math.max(.08, 1 - d / 15) : 1;
+	const body = w.damage * falloff * pellets * (input.armored ?? true ? w.armorScale ?? .78 : 1);
+	const head = body * w.headshotMultiplier;
+	const hp = Math.max(1, Math.min(100, input.targetHp ?? 100));
+	const offset = Math.max(.015, input.crosshairOffset ?? .04);
+	const settleRate = (.045 + (1 - p) * .085) * (1 + .5 * clamp01(input.pressure ?? 0));
+	const patienceWeight = 1.25 - clamp01(input.patience ?? .5) * .5;
+	const seconds = {};
+	for (const zone of [
+		"head",
+		"neck",
+		"body"
+	]) {
+		const hit = liveAimRegionHit(aimY[zone], sigmaX, sigmaY, crouch, input.targetSideOn ?? 0);
+		const shots = liveExpectedShotsToKill(hp, head, body, hit.head, hit.body);
+		seconds[zone] = settleRate * Math.log2(1 + offset / liveAimTargetSize(d, zone).halfHeight) * patienceWeight + w.interval * Math.max(0, shots - 1);
+	}
+	return {
+		zone: [
+			"head",
+			"neck",
+			"body"
+		].reduce((best, z) => seconds[z] < seconds[best] ? z : best, "body"),
+		seconds
+	};
 }
 /**
 * Whether the crosshair is close enough to the intended point for this shooter to pull the trigger.
@@ -376404,7 +376524,8 @@ function computeLiveAnticipationReadiness(input) {
 	let readiness = 0;
 	if (input.isTradeTarget) readiness += .42 * (.5 + clamp01(input.tradingSkill ?? .5) * .5) * (.6 + clamp01(input.communication ?? .5) * .4);
 	if (input.angularError < .22) readiness += (1 - Math.max(0, input.angularError) / .22) * .28 * (.4 + clamp01(input.crosshairSkill ?? .5) * .6);
-	if (input.isPeekingContact || input.isPreAimedContact) readiness += .18;
+	const peekReady = input.isPeekingContact ? .18 * (.45 + clamp01(input.peekingSkill ?? .5) * 1.1) : 0;
+	readiness += Math.max(peekReady, input.isPreAimedContact ? .18 : 0);
 	if (input.partnerFightingNear) readiness += .16;
 	readiness = Math.max(0, Math.min(.62, readiness));
 	return {
@@ -384066,163 +384187,6 @@ function canReachLiveOpeningLineup(travelMeters, liveElapsed, remaining, utility
 }
 
 //#endregion
-//#region src/fps/fpsLiveBallistics.ts
-/**
-* Hit volumes of the operative model, in metres above the feet. They follow the visible mesh: the head is a
-* skull-sized ellipsoid (narrower than it is tall or deep, never bigger than the drawn head), the neck a
-* short column, the chest and the abdomen elliptic cylinders (wider than deep) and the legs two separate
-* cylinders with a gap between them. A crouch lowers the head 0.37 m and folds the legs, as the model does.
-*/
-const LIVE_HITBOX = {
-	head: {
-		centreOffset: .01,
-		halfWidth: .09,
-		halfHeight: .113,
-		halfDepth: .1
-	},
-	neck: {
-		radius: .055,
-		bottom: 1.38,
-		top: 1.46
-	},
-	stand: {
-		chest: {
-			halfWidth: .2,
-			halfDepth: .135,
-			bottom: 1,
-			top: 1.4
-		},
-		abdomen: {
-			halfWidth: .165,
-			halfDepth: .115,
-			bottom: .74,
-			top: 1
-		},
-		legs: {
-			radius: .08,
-			side: .105,
-			forward: 0,
-			bottom: .05,
-			top: .76
-		}
-	},
-	crouch: {
-		chest: {
-			halfWidth: .2,
-			halfDepth: .14,
-			bottom: .8,
-			top: 1.08
-		},
-		abdomen: {
-			halfWidth: .165,
-			halfDepth: .125,
-			bottom: .52,
-			top: .8
-		},
-		legs: {
-			radius: .09,
-			side: .11,
-			forward: .08,
-			bottom: .05,
-			top: .54
-		}
-	}
-};
-const LIVE_CROUCH_HEAD_DROP = .37;
-function liveActorHeadY(actor) {
-	return 1.54 - (actor.crouch ? LIVE_CROUCH_HEAD_DROP : 0) + (actor.jumpY ?? 0);
-}
-function liveRayDirection(yaw, pitch) {
-	const horizontal = Math.cos(pitch);
-	return {
-		x: Math.sin(yaw) * horizontal,
-		y: Math.sin(pitch),
-		z: Math.cos(yaw) * horizontal
-	};
-}
-/** Ray against an ellipsoid (half-axes across, up, along the facing) centred at `center`, facing `yaw`. */
-function rayEllipsoidHit(from, direction, center, yaw, ax, ay, az, maxDistance) {
-	const s = Math.sin(yaw), c = Math.cos(yaw);
-	const rx = from.x - center.x, ry = from.y - center.y, rz = from.z - center.z;
-	const ox = (rx * c - rz * s) / ax, oy = ry / ay, oz = (rx * s + rz * c) / az;
-	const dx = (direction.x * c - direction.z * s) / ax, dy = direction.y / ay, dz = (direction.x * s + direction.z * c) / az;
-	const a = dx * dx + dy * dy + dz * dz, b = 2 * (ox * dx + oy * dy + oz * dz), k = ox * ox + oy * oy + oz * oz - 1;
-	const discriminant = b * b - 4 * a * k;
-	if (a < 1e-12 || discriminant < 0) return void 0;
-	const root = Math.sqrt(discriminant), near = (-b - root) / (2 * a), far = (-b + root) / (2 * a);
-	const hit = near >= 0 ? near : far >= 0 ? far : void 0;
-	return hit !== void 0 && hit <= maxDistance ? hit : void 0;
-}
-/** Ray against a vertical elliptic cylinder (half-axes across/along the facing) between `minY` and `maxY`. */
-function rayEllipticCylinderHit(from, direction, x, z, yaw, ax, az, minY, maxY, maxDistance) {
-	const s = Math.sin(yaw), c = Math.cos(yaw), rx = from.x - x, rz = from.z - z;
-	return rayCylinderHit({
-		x: (rx * c - rz * s) / ax,
-		y: from.y,
-		z: (rx * s + rz * c) / az
-	}, {
-		x: (direction.x * c - direction.z * s) / ax,
-		y: direction.y,
-		z: (direction.x * s + direction.z * c) / az
-	}, 0, 0, 1, minY, maxY, maxDistance);
-}
-function rayCylinderHit(from, direction, x, z, radius, minY, maxY, maxDistance) {
-	const ox = from.x - x, oz = from.z - z, a = direction.x ** 2 + direction.z ** 2, b = 2 * (ox * direction.x + oz * direction.z), c = ox * ox + oz * oz - radius * radius;
-	let radialStart = 0, radialEnd = maxDistance;
-	if (a < 1e-12) {
-		if (c > 0) return void 0;
-	} else {
-		const discriminant = b * b - 4 * a * c;
-		if (discriminant < 0) return void 0;
-		const root = Math.sqrt(discriminant), near = (-b - root) / (2 * a), far = (-b + root) / (2 * a);
-		radialStart = Math.max(0, near);
-		radialEnd = Math.min(maxDistance, far);
-	}
-	let verticalStart = 0, verticalEnd = maxDistance;
-	if (Math.abs(direction.y) < 1e-10) {
-		if (from.y < minY || from.y > maxY) return void 0;
-	} else {
-		const a = (minY - from.y) / direction.y, b = (maxY - from.y) / direction.y;
-		verticalStart = Math.max(0, Math.min(a, b));
-		verticalEnd = Math.min(maxDistance, Math.max(a, b));
-	}
-	const hit = Math.max(radialStart, verticalStart);
-	return hit <= Math.min(radialEnd, verticalEnd) ? hit : void 0;
-}
-/**
-* Intersects the operative's head, neck, chest, abdomen and legs separately. The first surface hit owns the
-* hit region: only the head volume is 'head'; everything else (neck, torso, legs) is 'body'.
-*/
-function traceLiveActorHit(from, direction, maxDistance, target) {
-	const jumpY = target.jumpY ?? 0, yaw = target.yaw ?? 0, headSpec = LIVE_HITBOX.head;
-	const head = rayEllipsoidHit(from, direction, {
-		x: target.x,
-		y: liveActorHeadY(target) + headSpec.centreOffset,
-		z: target.z
-	}, yaw, headSpec.halfWidth, headSpec.halfHeight, headSpec.halfDepth, maxDistance);
-	const pose = target.crouch ? LIVE_HITBOX.crouch : LIVE_HITBOX.stand;
-	let body;
-	const take = (hit) => {
-		if (hit !== void 0 && (body === void 0 || hit < body)) body = hit;
-	};
-	if (!target.crouch) {
-		const neck = LIVE_HITBOX.neck;
-		take(rayCylinderHit(from, direction, target.x, target.z, neck.radius, neck.bottom + jumpY, neck.top + jumpY, maxDistance));
-	} else take(rayCylinderHit(from, direction, target.x, target.z, LIVE_HITBOX.neck.radius, pose.chest.top + jumpY, pose.chest.top + .06 + jumpY, maxDistance));
-	for (const part of [pose.chest, pose.abdomen]) take(rayEllipticCylinderHit(from, direction, target.x, target.z, yaw, part.halfWidth, part.halfDepth, part.bottom + jumpY, part.top + jumpY, maxDistance));
-	const legs = pose.legs, s = Math.sin(yaw), c = Math.cos(yaw);
-	for (const side of [-1, 1]) take(rayCylinderHit(from, direction, target.x + side * legs.side * c + legs.forward * s, target.z - side * legs.side * s + legs.forward * c, legs.radius, legs.bottom + jumpY, legs.top + jumpY, maxDistance));
-	if (head === void 0 && body === void 0) return void 0;
-	return head !== void 0 && (body === void 0 || head <= body) ? {
-		distance: head,
-		region: "head"
-	} : {
-		distance: body,
-		region: "body"
-	};
-}
-
-//#endregion
 //#region src/fps/fpsLiveAttributes.ts
 const unit$1 = (value) => Math.max(0, Math.min(1, (value ?? 50) / 100));
 function liveSkills(stats) {
@@ -386570,7 +386534,7 @@ function formatProCoachingCue(reviews, team) {
 //#endregion
 //#region src/fps/fpsCs2Scoring.ts
 /**
-* Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7-Pillar Match Realism Scorecard.
+* Real-CS2 Player Rating (HLTV 2.1/3.0-calibrated) & 7–11-Pillar Match Realism Scorecard.
 *
 * Target bands are grounded in:
 * 1) Parsed Tier-1 CS2 pro demo: PARIVISION vs. FlyQuest (de_inferno, 30 rounds,
@@ -388264,6 +388228,10 @@ const LIVE_THROW_LABELS = {
 	overhead: "High lob"
 };
 const LIVE_FPS_STEP = 1 / 30;
+/** Highest ledge a bot will drop from by choice (metres); the map has no fall damage, this is a human limit. */
+const LIVE_MAX_LEDGE_DROP = 3.6;
+/** How long a defender's death on a site keeps weight as evidence of an attack there (e-folding seconds). */
+const LIVE_FALLEN_SITE_MEMORY_SECONDS = 22;
 /** Browser-local live exhibition. Never creates an official match report or career write. */
 var FpsLiveSimulation = class {
 	map;
@@ -388838,6 +388806,10 @@ var FpsLiveSimulation = class {
 	};
 	/** Per-player match consistency (0..1): scales execution noise only, never a mean accuracy/damage/reaction bonus. */
 	matchConsistency = /* @__PURE__ */ new Map();
+	/** Next time each bot may scan its surroundings for a ledge worth dropping off (route choice, not every tick). */
+	ledgeScanAt = /* @__PURE__ */ new Map();
+	/** Each saver's self-chosen spot for this round (re-scored when it expires or the area turns dangerous). */
+	saveSpots = /* @__PURE__ */ new Map();
 	diagnostics = {};
 	/** Effective consistency for this match (diagnostics and tests; never shown to viewers). */
 	executionConsistency(id) {
@@ -389648,9 +389620,11 @@ var FpsLiveSimulation = class {
 			y: (p.crouch ? 1.08 : 1.6) + p.jumpY,
 			z: p.z
 		};
-		const range = distance$3(p, aim), pitch = Math.atan2(liveActorHeadY(target) - from.y, range || 1);
+		const head = liveActorHeadY(target), chosen = p.sampledHeadY;
+		const aimY = chosen !== void 0 && Math.abs(chosen - head) < .9 ? chosen : head;
+		const range = distance$3(p, aim), pitch = Math.atan2(aimY - from.y, range || 1);
 		const direction = liveRayDirection(heading(p, aim), pitch);
-		const maxDist = Math.hypot(range, liveActorHeadY(target) - from.y);
+		const maxDist = Math.hypot(range, aimY - from.y);
 		return this.actors.find((ally) => ally !== p && ally.team === p.team && ally.hp > 0 && !!traceLiveActorHit(from, direction, maxDist, ally));
 	}
 	allyBlocksShot(p, target) {
@@ -390667,16 +390641,79 @@ var FpsLiveSimulation = class {
 	* so the next hit starts together. Players already there, the carrier, fighters, lurkers on a held route
 	* and players busy with utility keep their own decisions.
 	*/
+	/**
+	* A saver picks its own spot from the walkable nav graph instead of an authored list: outside the danger
+	* radius, away from enemies it lawfully knows about and from the team's forecast pressure, quick to reach,
+	* apart from teammates' spots and, for attackers, deep from both plant sites where late hunts start. A
+	* defender saving after the plant also values a sightline onto a forecast enemy pocket (exit frags).
+	*/
+	chooseSaveSpot(p, danger, minDangerDist, beliefs, allies, routeTo) {
+		const cached = this.saveSpots.get(p.id);
+		const known = beliefs.filter((b) => b.certainty >= .3 && b.age < 8);
+		const threatAt = (pt) => known.reduce((sum, b) => sum + b.certainty * Math.exp(-distance$3(pt, b) / 12), 0);
+		if (cached && cached.round === this.round && this.time < cached.until && distance$3(cached.point, danger) >= minDangerDist && threatAt(cached.point) < .5) return cached;
+		const attackSave = p.attacking && this.bomb.status !== "planted";
+		const sites = this.map.definition.sites, belief = this.tacticalBeliefFor(p);
+		const pockets = attackSave ? [] : belief.pockets.filter((k) => k.confidence > .12).slice(0, 4);
+		const mateSpots = allies.filter((a) => a !== p).map((a) => this.saveSpots.get(a.id)).filter((s) => !!s && s.round === this.round).map((s) => s.point);
+		const best = this.map.navNodes.filter((n) => {
+			const d = distance$3(p, n);
+			return d > 2 && d < 45 && distance$3(n, danger) >= minDangerDist && !this.activeFireAt(n, .4);
+		}).map((n) => {
+			const eta = distance$3(p, n) / LIVE_RUN_SPEED;
+			const depth = attackSave ? Math.min(distance$3(n, sites.A), distance$3(n, sites.B)) : 0;
+			const crowd = mateSpots.reduce((sum, m) => sum + Math.exp(-distance$3(n, m) / 3), 0);
+			return {
+				n,
+				partial: eta * .4 + threatAt(n) * 6 + belief.pressureAt(n, eta + 2) * 3 - depth * .12 + crowd * 1.5
+			};
+		}).sort((a, b) => a.partial - b.partial).slice(0, 8).map(({ n, partial }) => {
+			const r = routeTo(n);
+			const watch = pockets.find((k) => distance$3(n, k.point) > 6 && distance$3(n, k.point) < 32 && this.map.sightline(n, k.point))?.point;
+			return {
+				n,
+				watch,
+				score: Number.isFinite(r.seconds) ? partial - distance$3(p, n) / LIVE_RUN_SPEED * .4 + r.seconds * .4 + r.exposure * 4 - (watch ? 2.2 : 0) : Infinity
+			};
+		}).filter((c) => Number.isFinite(c.score)).sort((a, b) => a.score - b.score)[0];
+		if (!best) return void 0;
+		const chosen = {
+			point: { ...best.n },
+			...best.watch ? { watch: { ...best.watch } } : {},
+			until: this.time + 6,
+			round: this.round
+		};
+		this.saveSpots.set(p.id, chosen);
+		return chosen;
+	}
 	regroupGoal(p, allies) {
 		const order = this.informationOrders[p.team];
 		if (!p.attacking || order.mode !== "recheck" || !order.opportunityId?.startsWith("regroup:") || !liveOrderActive(order, this.time) || this.time < (order.readyAt ?? 0) || this.bomb.status !== "carried" || p.bomb || p.flankTiming || p.smokeLineupId || p.utilityPreparation || this.duelCommitted(p) || this.inImmediateFight(p) || p.retreatUntil > this.time) return;
-		const site = order.site ?? this.site, carrier = allies.find((a) => a.bomb);
-		const rally = this.map.definition.tactical[site].rally;
-		const reference = carrier ?? p;
-		const point = [...rally].sort((a, b) => distance$3(a, reference) - distance$3(b, reference))[0];
+		const site = order.site ?? this.site, point = order.point;
 		if (!point || distance$3(p, point) < (p.intent.startsWith("Regroup at ") ? 3.5 : 6)) return;
 		p.intent = `Regroup at ${this.map.callout(point)} before the next ${site} hit`;
 		return point;
+	}
+	/**
+	* The caller picks where the team gathers from the walkable nav graph around the device (or the team when it
+	* is dropped): short for every living teammate to reach, away from enemies the caller lawfully knows about and
+	* from forecast pressure, and still oriented toward the next hit.
+	*/
+	chooseRegroupPoint(caller, allies, site) {
+		const carrier = allies.find((a) => a.bomb);
+		const cx = allies.reduce((sum, a) => sum + a.x, 0) / Math.max(1, allies.length), cz = allies.reduce((sum, a) => sum + a.z, 0) / Math.max(1, allies.length);
+		const reference = carrier ?? [...allies].sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz))[0] ?? caller;
+		const known = liveIntelBeliefs(caller.intel, this.time).filter((b) => b.certainty >= .3 && b.age < 8);
+		const belief = this.tacticalBeliefFor(caller), target = this.map.definition.sites[site];
+		const best = this.map.navNodes.filter((n) => distance$3(n, reference) < 16 && !this.activeFireAt(n, .4)).map((n) => {
+			const gather = allies.reduce((sum, a) => sum + distance$3(a, n), 0) / Math.max(1, allies.length) / LIVE_RUN_SPEED;
+			const threat = known.reduce((sum, b) => sum + b.certainty * Math.exp(-distance$3(n, b) / 10), 0);
+			return {
+				n,
+				score: gather * .35 + threat * 5 + belief.pressureAt(n, gather + 1) * 3 + distance$3(n, target) * .025
+			};
+		}).sort((a, b) => a.score - b.score)[0];
+		return best ? { ...best.n } : void 0;
 	}
 	attackLurkGoal(p, allies, routeTo) {
 		if (!p.attacking || this.diagnostics.staticRoles || p.bomb || p.channel > 0 || this.bomb.status !== "carried" || this.duelCommitted(p) || this.inImmediateFight(p) || p.smokeLineupId || p.utilityPreparation || p.retreatUntil > this.time) return;
@@ -394227,6 +394264,7 @@ var FpsLiveSimulation = class {
 		const otherPressure = clamp$3(Math.max(oppositeIntel.strength, assessment.Mid.strength * .38, calledPressure * .91) + .16 * Math.min(1, oppositeIntel.confirmed / 2) + (oppositeIntel.corroborated ? .1 : 0) + (orderedElsewhere && order.evidence === "device" ? .5 : 0), 0, 1);
 		const coverage = allies.reduce((total, mate) => total + (mate === p ? 0 : Math.exp(-distance$3(mate, sites[home]) / 11) * Math.exp(-distance$3(mate.goal ?? mate, sites[home]) / 15)), 0);
 		const support = allies.reduce((total, mate) => total + (mate === p ? 0 : Math.exp(-distance$3(mate, sites[otherHome]) / 12)), 0);
+		const guardIntent = clamp$3(allies.reduce((total, mate) => total + (mate === p ? 0 : Math.exp(-distance$3(mate.goal ?? mate, sites[home]) / 12)), 0), 0, 1);
 		const commitment = p.target ? Math.exp(-Math.max(0, this.time - p.seenAt) / .65) : 0;
 		const scores = evaluateLiveLanePosition({
 			localPressure,
@@ -394299,7 +394337,8 @@ var FpsLiveSimulation = class {
 				save: scores.hold - 2.1 + softSave,
 				assigned: scores.check
 			};
-			const siteProtection = homeDuty * (Math.exp(-distance$3(play.point, sites[home]) / 18) - Math.exp(-homeDistance / 18));
+			const taskRelease = play.key === "assigned:territory" ? clamp$3(.45 + initiative * .45, 0, .9) * guardIntent : 0;
+			const siteProtection = homeDuty * (1 - taskRelease) * (Math.exp(-distance$3(play.point, sites[home]) / 18) - Math.exp(-homeDistance / 18));
 			return (pinned ?? values[play.kind]) + siteProtection;
 		};
 		const respondingRetain = !!response && (p.tacticalChoice?.key === response.key || responder && p.tacticalChoice?.key.startsWith("retake:"));
@@ -394315,7 +394354,9 @@ var FpsLiveSimulation = class {
 			discipline: team.plan.structure,
 			crossfire,
 			tradeFor: p.tradeFor,
-			retainedKey
+			retainedKey,
+			committedTravel: (play) => play.key === "assigned:territory" ? guardIntent : play.key.startsWith("assigned:") ? 1 : 0,
+			positioning: this.skill(p, "positioning", p.skills.gameSense)
 		}, this.map);
 		const commitBonus = retainedKey ? .88 * Math.exp(-Math.max(0, p.stuckFor) / 1.5) * (respondingRetain ? 1 : Math.max(.05, 1 - otherPressure * 1.45)) : 0;
 		return ranked.reduce((best, row) => {
@@ -394429,20 +394470,24 @@ var FpsLiveSimulation = class {
 		return p.blinded < .2 && distance$3(p, point) < 55 && Math.abs(angle(heading(p, point) - p.yaw)) < .82 && this.map.sightline(p, point, eyeY, targetY) && !this.smokes.some((s) => liveSmokeOccludes(p, point, eyeY, targetY, s, this.time));
 	}
 	/**
-	* A defending site has fallen when its own defenders are dead there. Teammates know where their
-	* friends died (kill feed and death calls), so this is lawful information, not a hidden read.
+	* A defending site has fallen when defenders died there recently and nobody holds it now. Teammates know
+	* where their friends died (kill feed and death calls), so this is lawful information, not a hidden read.
+	* A loss is evidence that fades (the attackers move on), and any living defender on the site holds it,
+	* whatever the setup assigned: a rotation that has arrived re-holds the site instead of keeping the call.
 	*/
 	fallenDefenseSite(allies) {
 		if (!allies.length || allies[0].attacking || this.bomb.status === "planted") return void 0;
 		const sites = this.map.definition.sites;
 		let best;
 		for (const site of ["A", "B"]) {
-			const deaths = this.corpses.filter((c) => !c.attacking && c.at >= this.roundLiveAt && (this.map.intelArea(c) === site || distance$3(c, sites[site]) < 18)).length;
-			if (!deaths) continue;
-			const homeAlive = allies.filter((a) => this.defenseHome(a) === site && distance$3(a, sites[site]) < 30).length;
-			if ((homeAlive === 0 || deaths >= 2 && homeAlive <= 1) && (!best || deaths > best.deaths)) best = {
+			const lost = this.corpses.filter((c) => !c.attacking && c.at >= this.roundLiveAt && (this.map.intelArea(c) === site || distance$3(c, sites[site]) < 18));
+			if (!lost.length) continue;
+			const pressure = lost.reduce((sum, c) => sum + Math.exp(-Math.max(0, this.time - c.at) / 22), 0);
+			const holders = allies.filter((a) => distance$3(a, sites[site]) < 24).length;
+			if ((holders === 0 && pressure >= .5 || holders <= 1 && pressure >= 1.4) && (!best || pressure > best.pressure)) best = {
 				site,
-				deaths
+				deaths: lost.length,
+				pressure
 			};
 		}
 		return best;
@@ -394451,6 +394496,7 @@ var FpsLiveSimulation = class {
 	callFallenSiteRotation(p, allies, assessment) {
 		const fallen = this.fallenDefenseSite(allies);
 		if (!fallen) return false;
+		if (assessment[fallen.site === "A" ? "B" : "A"].strength > fallen.pressure * .8 + assessment[fallen.site].strength) return false;
 		const order = this.informationOrders[p.team];
 		const observedBomb = hasObservedBomb(p.intel, this.time);
 		const committed = !!this.diagnostics.staticRoles || fallen.deaths >= 2 || assessment[fallen.site].strength >= 1.6 || !!observedBomb && liveIntelArea(observedBomb, this.map.intelArea) === fallen.site;
@@ -394844,7 +394890,7 @@ var FpsLiveSimulation = class {
 				participantsAvailable: order.responders.every((id) => allies.some((a) => a.id === id))
 			} : void 0,
 			allLocatedSite: !attacking ? locatedSite : void 0,
-			gearValueRatio: !attacking && planted && allies.length ? Math.min(1.25, allies.reduce((sum, a) => sum + LIVE_WEAPONS[a.weapon].cost, 0) / allies.length / 3e3) : void 0,
+			gearValueRatio: (!attacking && planted || attacking && !planted) && allies.length ? Math.min(1.25, allies.reduce((sum, a) => sum + LIVE_WEAPONS[a.weapon].cost, 0) / allies.length / 3e3) : void 0,
 			roundStakes: (() => {
 				const target = this.round <= 30 ? 16 : 19 + 3 * Math.floor((this.round - 31) / 6);
 				const lastOfHalf = this.round === 15 || this.round === 30 || this.round > 30 && (this.round - 30) % 3 === 0;
@@ -394866,7 +394912,10 @@ var FpsLiveSimulation = class {
 				uncertainty: this.tVal(p, "uncertaintyTolerance"),
 				advantageProtection: this.tVal(p, "numericalAdvantageProtection"),
 				lateRound: this.tVal(p, "lateRoundCalling"),
-				timeManagement: this.tVal(p, "timeManagement")
+				timeManagement: this.tVal(p, "timeManagement"),
+				saveCalling: this.tVal(p, "saveCalling"),
+				regroup: this.tVal(p, "regroupPreference"),
+				risk: this.tVal(p, "riskCalling")
 			},
 			priorSite: this.protocol.site,
 			priorKind: attacking ? this.tacticArchetype.startsWith("rush") ? "contact" : this.tacticArchetype.startsWith("split") ? "split" : "probe" : "contain",
@@ -394963,8 +395012,9 @@ var FpsLiveSimulation = class {
 			"execute",
 			"split"
 		].includes(choice.kind);
-		const mode = isAttack ? "execute" : choice.kind === "contain" ? "hold" : choice.kind === "regroup" ? "recheck" : choice.kind === "rotate" ? "rotate" : choice.kind === "reinforce" ? "reinforce" : "probe";
+		const mode = isAttack ? "execute" : choice.kind === "contain" || choice.kind === "save" ? "hold" : choice.kind === "regroup" ? "recheck" : choice.kind === "rotate" ? "rotate" : choice.kind === "reinforce" ? "reinforce" : "probe";
 		let responders = allies.map((a) => a.id), point;
+		if (attacking && choice.kind === "regroup") point = this.chooseRegroupPoint(p, allies, targetSite);
 		if (crossing) {
 			responders = [crossing.lead.id, ...crossing.cover ? [crossing.cover.id] : []];
 			point = crossing.read.point;
@@ -394981,7 +395031,7 @@ var FpsLiveSimulation = class {
 			return a ? this.map.pathLength(a, point) : 0;
 		}).filter(Number.isFinite)) / LIVE_WALK_SPEED : 0;
 		const travelDuration = Math.min(18, Math.max(8, Math.ceil((choice.travelSeconds || 6) + 4)));
-		const duration = isAttack ? 18 : mode === "probe" ? Math.min(18, 5 + probeWalk) : mode === "rotate" || mode === "reinforce" ? travelDuration : 6;
+		const duration = isAttack ? 18 : choice.kind === "save" ? 12 : mode === "probe" ? Math.min(18, 5 + probeWalk) : mode === "rotate" || mode === "reinforce" ? travelDuration : 6;
 		if (mode === "probe") this.nextInformationProbe[p.team] = this.time + duration + 8;
 		if (mode === "hold") responders = [];
 		if (attacking && targetSite !== this.site) {
@@ -395055,7 +395105,7 @@ var FpsLiveSimulation = class {
 				ally.nextThink = Math.min(ally.nextThink, readyAt);
 			}
 		}
-		if (mode !== "hold") this.radio(p, `IGL: ${label} — ${choice.reason}`, true);
+		if (mode !== "hold" || choice.kind === "save") this.radio(p, `IGL: ${label} — ${choice.reason}`, true);
 	}
 	callFromInformation(p, allies) {
 		const assessment = p.profile ? interpretFpsInformation(p.profile, p.intel, this.time, this.map.intelArea) : assessLiveIntel(p.intel, this.time, this.map.intelArea), order = this.informationOrders[p.team];
@@ -396788,6 +396838,7 @@ var FpsLiveSimulation = class {
 				partnerFightingNear: partnerFightingTarget,
 				tradingSkill: this.skill(p, "trading", p.skills.teamwork),
 				crosshairSkill: this.skill(p, "crosshairPlacement", p.skills.mechanics),
+				peekingSkill: this.skill(p, "peeking", p.skills.mechanics),
 				communication: this.identity.teams[p.team].chemistry.communication
 			}) : {
 				reactionScale: 1,
@@ -396825,14 +396876,22 @@ var FpsLiveSimulation = class {
 				...target.level ? { level: target.level } : {}
 			};
 			const autoSpraying = !liveBoltAction(p.weapon) && (LIVE_WEAPONS[p.weapon].category !== "pistol" || p.weapon === "cz75") && (p.burst >= 2 || (p.sprayIndex ?? 0) >= 3);
-			const zone = liveAimZone({
+			const dealt = target.damageLedger?.get(p.id)?.damage ?? 0;
+			const zone = chooseLiveAimPoint({
 				weapon: p.weapon,
 				distance: distance$3(p, target),
 				precision: this.skill(p, "precision", p.skills.mechanics),
 				spraying: autoSpraying,
+				sprayIndex: p.sprayIndex,
+				spread: this.shotSpread(p, (p.burst ?? 0) + 1, p.sprayIndex ?? 0).spread,
 				targetSpeed: target.speed,
-				pressure: p.pressure
-			});
+				targetCrouch: target.crouch,
+				targetSideOn: Math.abs(Math.sin(angle((target.yaw ?? 0) - heading(target, p)))),
+				pressure: p.pressure,
+				targetHp: 100 - dealt,
+				crosshairOffset: Math.abs(angle(heading(p, target) - p.yaw)),
+				patience: (this.tVal(p, "tapPreference") + this.tVal(p, "triggerPatience")) / 2
+			}).zone;
 			p.sampledAimZone = zone;
 			const aimHeight = zone === "head" ? liveActorHeadY(target) - target.jumpY + LIVE_HITBOX.head.centreOffset : zone === "neck" ? target.crouch ? 1.03 : 1.4 : target.crouch ? .8 : 1.12;
 			const nextAimY = partial ? vis.y : target.jumpY + aimHeight;
@@ -397043,7 +397102,8 @@ var FpsLiveSimulation = class {
 			exitFrag: this.tVal(p, "exitFrag"),
 			seenEnemies: seen.length
 		});
-		const savePull = cannotDefuse ? 1.4 : 0;
+		const savePull = cannotDefuse ? 1.4 : p.attacking && !plantedNow && savingRetake ? 1.1 : 0;
+		const outnumberedCaution = plantedNow ? 0 : liveOutnumbered(allies.length, livingEnemies) * clamp$3(1.2 - outnumRisk * .8, .2, 1.2) * Math.min(1, allies.length - 1);
 		const pressureCommit = seen.some((t) => {
 			const actor = this.actors.find((a) => a.id === t.id && a.hp > 0);
 			return !!actor && this.computeDuelCommitment(p, actor, seen.length, knownNearby).score >= .6;
@@ -397062,7 +397122,7 @@ var FpsLiveSimulation = class {
 			{
 				action: "pressure",
 				legal: true,
-				tacticalValue: basePressure - savePull + (executing ? this.skill(p, "coordination", p.skills.teamwork) * .45 : 0) + (seen.some((t) => t.blinded > .2 || t.reload > 0) || pressureCommit ? judgment * .35 : 0) + (timingWindow ? this.skill(p, "timing", 0) * .3 : 0) + (punishWindow ? .4 : 0) + (partnerFighting ? .32 : 0) + huntDrive + postPlantTendency + awpAggr + flashFollowBias + bias.pressure,
+				tacticalValue: basePressure - savePull - outnumberedCaution * .4 + (executing ? this.skill(p, "coordination", p.skills.teamwork) * .45 : 0) + (seen.some((t) => t.blinded > .2 || t.reload > 0) || pressureCommit ? judgment * .35 : 0) + (timingWindow ? this.skill(p, "timing", 0) * .3 : 0) + (punishWindow ? .4 : 0) + (partnerFighting ? .32 : 0) + huntDrive + postPlantTendency + awpAggr + flashFollowBias + bias.pressure,
 				instruction: identity.instruction === "initiative" ? 1 : team.plan.aggression
 			},
 			{
@@ -397074,7 +397134,7 @@ var FpsLiveSimulation = class {
 			{
 				action: "coordinate",
 				legal: true,
-				tacticalValue: .35 + basePostCoord - savePull + coordination + (partnerFighting ? .25 : 0) + (advProtect > .6 && allies.length > livingEnemies ? .12 : 0) + bias.coordinate,
+				tacticalValue: .35 + basePostCoord - savePull + outnumberedCaution * .3 + coordination + (partnerFighting ? .25 : 0) + (advProtect > .6 && allies.length > livingEnemies ? .12 : 0) + bias.coordinate,
 				instruction: identity.instruction === "support" ? 1 : team.plan.structure
 			},
 			{
@@ -397227,41 +397287,13 @@ var FpsLiveSimulation = class {
 			}
 			safeZoneAnchor = goal;
 		} else if (p.decision === "save" && !(p.attacking && this.bomb.status === "planted")) {
-			const tactical = this.map.definition.tactical, dangerSite = this.bomb.status === "planted" ? this.bomb : primary;
+			const dangerSite = this.bomb.status === "planted" ? this.bomb : primary;
 			const minDangerDist = this.bomb.status === "planted" ? LIVE_C4_RULES.safeDistance : 24;
-			const spawn = this.map.definition.spawns[p.attacking ? "attackers" : "defenders"];
-			const savePool = [
-				...tactical.A.staging,
-				...tactical.B.staging,
-				...tactical.A.holds,
-				...tactical.B.holds,
-				{
-					x: spawn.x + (p.slot - 2) * 3,
-					z: spawn.z,
-					level: spawn.level
-				}
-			].map((pt) => this.map.safePoint(pt)).filter((pt) => distance$3(pt, dangerSite) >= minDangerDist && !this.activeFireAt(pt, .4));
-			const exitLanes = [
-				...tactical.A.entries,
-				...tactical.B.entries,
-				tactical.mid.control
-			];
-			const scoredSave = savePool.map((pt) => {
-				const watchesLane = exitLanes.find((l) => distance$3(pt, l) > 6 && distance$3(pt, l) < 32 && this.map.sightline(pt, l));
-				const r = sharedRouteTo(pt);
-				return {
-					pt,
-					watchesLane,
-					score: (Number.isFinite(r.seconds) ? r.seconds * .4 : 40) + r.exposure * 4 - (watchesLane ? 2.2 : 0)
-				};
-			}).sort((a, b) => a.score - b.score)[0];
-			goal = scoredSave?.pt ?? {
-				x: spawn.x + (p.slot - 2) * 3,
-				z: spawn.z,
-				level: spawn.level
-			};
-			if (scoredSave?.watchesLane) p.watchPoint = { ...scoredSave.watchesLane };
-			p.intent = cannotDefuse ? "Preserve equipment: hold exit lane away from blast" : "Conserve high-value rifle and watch for exit frags";
+			const attackSave = p.attacking && this.bomb.status !== "planted";
+			const spot = this.chooseSaveSpot(p, dangerSite, minDangerDist, beliefs, allies, sharedRouteTo);
+			goal = spot?.point ?? this.map.safePoint(p);
+			if (spot?.watch) p.watchPoint = { ...spot.watch };
+			p.intent = cannotDefuse ? "Preserve equipment: hold a spot away from blast" : attackSave ? "Save the weapons: fall back out of the defenders' reach" : "Conserve high-value rifle and watch for exit frags";
 		} else if (this.bomb.status === "planted") {
 			const site = this.bomb.site ?? this.site;
 			if (p.attacking) {
@@ -397717,7 +397749,8 @@ var FpsLiveSimulation = class {
 							discipline,
 							crossfire: this.tVal(p, "crossfirePreference"),
 							tradeFor: p.tradeFor,
-							retainedKey: p.probeGoal
+							retainedKey: p.probeGoal,
+							positioning: this.skill(p, "positioning", p.skills.gameSense)
 						}, this.map);
 						tacticalScores = new Map(ranked.map(({ play, score }) => [play.key, score]));
 						if (ranked.length) candidates = ranked.map(({ play }) => ({
@@ -399612,7 +399645,7 @@ var FpsLiveSimulation = class {
 					const contactBias = contact ? Math.cos(angle(heading(p, candidate) - heading(p, contact))) * .22 : 0;
 					return [{
 						point: candidate,
-						score: .77 * intelStrength + .22 * unchecked - .35 * clear - .88 * (smoke ? 1 : 0) + (entry.isWatch ? .62 : 0) + entry.roleBonus + predicted * .72 + (belief?.pressureAt(candidate, 2) ?? 0) * .18 + contactBias + .07 * Math.cos(angle(heading(p, candidate) - p.yaw)) - .19 * range / (range + 15) - spawnBackPen
+						score: .77 * intelStrength + .22 * unchecked - .35 * clear - (smoke ? .88 + .55 * (1 - Math.min(1, intelStrength)) : 0) + (entry.isWatch ? .62 : 0) + entry.roleBonus + predicted * .72 + (belief?.pressureAt(candidate, 2) ?? 0) * .18 + contactBias + .07 * Math.cos(angle(heading(p, candidate) - p.yaw)) - .19 * range / (range + 15) - spawnBackPen
 					}];
 				});
 				point = selectLivePosition(ranked)?.point ?? this.pickOpenCorridorPoint(p, eyeY, contact ?? watch);
@@ -399900,6 +399933,106 @@ var FpsLiveSimulation = class {
 		}
 		if (this.actors.some((a) => a !== p && a.hp > 0 && Math.abs(a.jumpY - floor) < .85 && distance$3(a, landing) < .7)) return;
 		return landing;
+	}
+	/**
+	* Dropping off a ledge is the bot's own route choice, read from the terrain rather than authored drop spots:
+	* looking off the edge along its route, where would it land, can its body clear the gap (the vault
+	* traversal's own rule: anything up to knee-and-a-half height is climbed over), and how much walking does
+	* it save to its goal? The saving, less the forecast danger at the landing, feeds the jump decision.
+	*/
+	chooseLedgeDrop(p) {
+		const goal = p.goal ?? p.path[p.path.length - 1];
+		if (!goal || this.time < (this.ledgeScanAt.get(p.id) ?? -Infinity)) return void 0;
+		this.ledgeScanAt.set(p.id, this.time + .3);
+		const terrain = this.map.terrain, curH = terrain.groundHeight(p);
+		if (Math.abs(p.jumpY - curH) > .35) return void 0;
+		const clearanceY = curH + 1.05;
+		const pathless = !p.path.length;
+		if (pathless && (distance$3(p, goal) <= 1.5 || Number.isFinite(this.map.pathLength(p, goal)))) return void 0;
+		const towardGoal = heading(p, goal), towardNext = p.path[0] ? heading(p, p.path[0]) : towardGoal;
+		const headings = pathless ? Array.from({ length: 8 }, (_, i) => towardGoal + i * Math.PI / 4) : [
+			towardGoal,
+			towardNext,
+			towardGoal + .6,
+			towardGoal - .6,
+			towardGoal + 1.2,
+			towardGoal - 1.2
+		];
+		const landings = [];
+		for (const h of headings) for (const hop of [
+			1.8,
+			2.6,
+			3.4
+		]) {
+			const raw = {
+				x: p.x + Math.sin(h) * hop,
+				z: p.z + Math.cos(h) * hop
+			};
+			const floor = terrain.floorAt(raw, curH);
+			if (curH - floor < .75 || curH - floor > 3.6) continue;
+			const landing = [
+				"street",
+				"canal",
+				"upper"
+			].map((level) => level === "street" ? { ...raw } : {
+				...raw,
+				level
+			}).find((c) => terrain.levelAllowed(c) && Math.abs(terrain.groundHeight(c) - floor) < .08 && this.map.walkable(c));
+			if (!landing || terrain.riverWater(landing) || this.activeFireAt(landing, .4)) continue;
+			if (landings.some((l) => distance$3(l.landing, landing) < .8)) continue;
+			const landingLevel = landing.level ?? "street";
+			const footprint = [
+				[0, 0],
+				[1, 0],
+				[-1, 0],
+				[0, 1],
+				[0, -1]
+			].map(([ox, oz]) => ({
+				x: landing.x + ox * LIVE_ACTOR_RADIUS,
+				z: landing.z + oz * LIVE_ACTOR_RADIUS
+			}));
+			if (["street", "upper"].filter((level) => level !== landingLevel).some((level) => footprint.some((at) => {
+				const above = level === "street" ? at : {
+					...at,
+					level
+				};
+				if (!terrain.levelAllowed(above)) return false;
+				const deck = terrain.groundHeight(above);
+				return deck > floor + .1 && deck < floor + 1.72 + .1;
+			})) || this.map.actorSolids(landing, floor, 1.72).some((w) => segmentHitsWall(landing, landing, w, .35))) continue;
+			let previous = p, clear = true;
+			for (let i = 1; i <= 6 && clear; i++) {
+				const point = {
+					x: p.x + (landing.x - p.x) * i / 6,
+					z: p.z + (landing.z - p.z) * i / 6,
+					level: p.level
+				};
+				clear = !this.map.actorSolids(point, curH, 1.3).some((w) => w.height > clearanceY && segmentHitsWall(previous, point, w, .35));
+				previous = point;
+			}
+			if (clear) landings.push({
+				landing,
+				landingY: floor,
+				hop
+			});
+		}
+		if (!landings.length) return void 0;
+		const stranded = pathless, walking = stranded ? Infinity : this.map.pathLength(p, goal);
+		if (!stranded && !Number.isFinite(walking)) return void 0;
+		const belief = this.tacticalBeliefFor(p);
+		const best = landings.map((l) => {
+			const via = l.hop + this.map.pathLength(l.landing, goal);
+			const saved = stranded ? Number.isFinite(via) ? Infinity : -Infinity : walking - via;
+			return {
+				...l,
+				gain: Math.min(1.2, saved / LIVE_RUN_SPEED / 3) - belief.pressureAt(l.landing, 1) * .6
+			};
+		}).filter((l) => Number.isFinite(l.gain)).sort((a, b) => b.gain - a.gain)[0];
+		return best && best.gain > 0 ? {
+			landing: best.landing,
+			landingY: best.landingY,
+			gain: best.gain
+		} : void 0;
 	}
 	tryBotJumpSpot(p, dt, keepAim) {
 		const contact = p.contact;
@@ -400622,30 +400755,19 @@ var FpsLiveSimulation = class {
 				return;
 			}
 		}
-		if (next && this.canChooseBotJump(p) && this.botJumpValue(p, .72, keepAim) > 0) {
-			const dest = p.goal ?? next, dx = dest.x - p.x, dz = dest.z - p.z, dDest = Math.hypot(dx, dz) || 1;
-			const drop = this.map.elevationDrops.find((d) => {
-				if (d.fromLevel && d.fromLevel !== (p.level ?? "street")) return false;
-				if (p.x < d.from.minX || p.x > d.from.maxX || p.z < d.from.minZ || p.z > d.from.maxZ) return false;
-				const curH = this.map.terrain.groundHeight(p), landH = this.map.terrain.groundHeight(d.landing);
-				if (Math.abs(p.jumpY - curH) > .35 || curH - landH < .75) return false;
-				const ldx = d.landing.x - p.x, ldz = d.landing.z - p.z, ld = Math.hypot(ldx, ldz) || 1;
-				return dx / dDest * (ldx / ld) + dz / dDest * (ldz / ld) >= d.minForwardDot;
-			});
-			if (drop && this.startBotJump(p, 4.83, true)) {
-				const curH = this.map.terrain.groundHeight(p);
-				p.vaultDrop = {
-					target: { ...drop.landing },
-					landingY: this.map.terrain.groundHeight(drop.landing),
-					clearanceY: curH + 1.05,
-					startedAt: this.time,
-					until: this.time + 1.35
-				};
-				p.path = [drop.landing, ...p.goal ? this.map.findPath(drop.landing, p.goal) : []];
-				p.action = "Vaulting down";
-				this.radio(p, `Dropping out of ${drop.name} — flanking fast!`);
-				return;
-			}
+		const ledge = (next || p.goal) && this.canChooseBotJump(p) ? this.chooseLedgeDrop(p) : void 0;
+		if (ledge && this.botJumpValue(p, ledge.gain, keepAim) > 0 && this.startBotJump(p, 4.83, true)) {
+			p.vaultDrop = {
+				target: { ...ledge.landing },
+				landingY: ledge.landingY,
+				clearanceY: this.map.terrain.groundHeight(p) + 1.05,
+				startedAt: this.time,
+				until: this.time + 1.35
+			};
+			p.path = [ledge.landing, ...p.goal ? this.map.findPath(ledge.landing, p.goal) : []];
+			p.action = "Vaulting down";
+			if (p.flankTiming?.triggered) this.radio(p, `Dropping into ${this.map.callout(ledge.landing)} on the flank!`);
+			return;
 		}
 		if (!next) {
 			if (p.smokeLineupId) {
@@ -401360,6 +401482,31 @@ var FpsLiveSimulation = class {
 		});
 		this.hear(player, phase === "landing" ? 14 : 18, "footstep");
 	}
+	/** The spread the next shot leaves the barrel with. `fire` uses it, and so does the shooter choosing where to aim. */
+	shotSpread(p, shotBurst, sprayIndex) {
+		const weapon = LIVE_WEAPONS[p.weapon];
+		const unscopedSniper = weapon.category === "sniper" && p.scopeState !== "scoped";
+		const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
+		const isSmg = weapon.category === "smg";
+		const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
+		const movement = crabWalk ? rawMove * .2 : rawMove;
+		const stationary = p.speed <= .12 && !p.jump;
+		const settleWindow = liveAccuracySettleTime(p.crouch);
+		const precisionReady = stationary && this.time - p.stillSince >= settleWindow || crabWalk;
+		const scopedPrecision = liveBoltAction(p.weapon) ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
+		const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
+		const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
+		const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
+		const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp$3(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
+		const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
+		const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
+		return {
+			spread: baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex),
+			baseSpread,
+			precisionReady,
+			panicRatio
+		};
+	}
 	fire(p, target) {
 		if (p.equipped !== p.weapon || p.weaponReady > 0 || p.reload > 0 || p.utilityPreparation || p.ammo <= 0) return;
 		if (LIVE_WEAPONS[p.weapon].category === "sniper") {
@@ -401424,23 +401571,9 @@ var FpsLiveSimulation = class {
 			p.nextShot += .1 + (1 - this.skill(p, "recoilControl", p.skills.recoilControl)) * .06;
 			p.burst = 0;
 		}
-		const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
-		const isSmg = weapon.category === "smg";
-		const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
-		const movement = crabWalk ? rawMove * .2 : rawMove;
-		const stationary = p.speed <= .12 && !p.jump;
-		const settleWindow = liveAccuracySettleTime(p.crouch);
-		const precisionReady = stationary && this.time - p.stillSince >= settleWindow || crabWalk;
 		const boltAction = liveBoltAction(p.weapon);
-		const scopedPrecision = boltAction ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
-		const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
-		const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
-		const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
 		const sprayIndex = p.sprayIndex ?? 0;
-		const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp$3(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
-		const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
-		const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
-		const spread = baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex);
+		const { spread, baseSpread, precisionReady, panicRatio } = this.shotSpread(p, shotBurst, sprayIndex);
 		const input = (p.profile ? detailedInputError(p.profile, p.pressure, this.executionRandom, LIVE_WEAPONS[p.weapon].category === "sniper", this.skill(p, "consistency", .5)) * .75 : 0) + panicRatio * .022 * (this.executionRandom() + this.executionRandom() - 1);
 		const recoilControl = this.skill(p, "recoilControl", p.skills.recoilControl);
 		const trueRecoil = liveSprayOffset(p.weapon, sprayIndex, p.crouch);

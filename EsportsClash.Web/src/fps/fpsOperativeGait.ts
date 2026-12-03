@@ -59,7 +59,8 @@ export function operativeGaitParams(speed: number, crouch: number, forward: numb
   const fwd = Math.max(0, forward), back = Math.max(0, -forward), side = Math.abs(lateral);
   const total = Math.max(1e-4, fwd + back + side);
   const byDir = (f: number, b: number, s: number) => (f * fwd + b * back + s * side) / total;
-  const stride = Math.max(0.34, STRIDE(speed) * byDir(1, 0.84, 0.81) * mix(1, 0.80, crouch) * mix(1, .76, stair));
+  // A crouched body takes short, quick steps (shorter still sideways) instead of lunging from a low pelvis.
+  const stride = Math.max(0.34, STRIDE(speed) * byDir(1, 0.84, mix(0.81, 0.70, crouch)) * mix(1, 0.62, crouch) * mix(1, .76, stair));
   const reach = byDir(mix(0.73, 0.67, run), 0.60, 0.56) * mix(1, 0.78, crouch);
   const duty = clamp(Math.min(mix(mix(DUTY(speed), 0.64, crouch), .55, stair * .62), reach / stride), 0.24, 0.74);
   return {
@@ -72,7 +73,10 @@ export function operativeGaitParams(speed: number, crouch: number, forward: numb
     lift: byDir(mix(0.067, 0.167, run), 0.064, mix(0.061, 0.098, run)) * mix(1, 0.75, crouch) + stair * .075,
     run,
     crouch,
-    width: mix(mix(0.095, 0.070, run), 0.125, Math.max(crouch, side / total * 0.5)),
+    // A crouched side-step never crosses the feet: the lead foot steps out and the trailing foot closes in, so
+    // the stance width covers half of what a planted foot travels sideways, plus room for the boots.
+    width: Math.max(mix(mix(0.095, 0.070, run), 0.125 + 0.025 * crouch, Math.max(crouch, side / total * 0.5)),
+      (stride * duty * 0.5 * (side / total) + 0.07) * crouch),
   };
 }
 
@@ -294,7 +298,8 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
         const left = foot.timed ? Math.max(0, 1 - foot.u) * 0.16 * state.speed : (foot.u >= 1 ? -phase : 1 - phase) * p.stride;
         const ahead = foot.timed ? p.bias + p.stance * 0.25 : p.bias + p.stance * 0.5;
         const toX = neutralX + dirX * (left + ahead), toZ = neutralZ + dirZ * (left + ahead);
-        settleSwing(foot, other, side, input, toX, toZ, input.feetYaw + side * 0.07, p, dt);
+        // Crouched, the toes turn out and the knees track over them (the leg solver aims the knee along the foot).
+        settleSwing(foot, other, side, input, toX, toZ, input.feetYaw + side * (0.07 + 0.2 * input.crouch), p, dt);
         if (!foot.swinging) foot.rest = phase >= p.duty;
       } else {
         foot.lift = 0;

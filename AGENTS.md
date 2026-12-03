@@ -56,7 +56,47 @@
 - **Edit large files sequentially or atomically.** Never issue parallel `edit_file` calls against the same large source file (such as `fpsLiveSimulation.ts`); concurrent write races can truncate trailing lines. Apply multi-region edits sequentially or through one atomic script, then verify line count and `tsc -b`.
 - **Replace `aimFocus` on source transitions and keep moving trade pre-aim unprojected.** In `preAim()`, renewing `focus.until` across a `"route"` → `"hold"` transition traps stationary bots staring at their arrival feet; only renew in-place when `focus.source === source && !changed`, and project wall-blocked contacts to visible corners for stationary holds/sound checks without pinning moving trade-swingers onto the near door frame.
 - **Use complete study plans in report fixtures.** Version 3/4 learning reports require the persisted study domain as well as the version.
+- **Bots choose destinations and movement from the map.** Do not add authored go-here point lists (staging/rally/hold/entry arrays) or fixed-spot movement triggers (drop rectangles, scripted jumps) for bot behavior. Generate candidates from the nav graph or terrain and score them with lawful information, tendencies and attributes. Fixed coordinates belong only in test fixtures. (Owner, 2026-12-03.)
+- **Test physics strictly and decisions as properties.** Keep tests strict for physics, rendering and game rules. Never pin one bot decision in a fixed scenario ("must call save", "must aim at the neck", one-seed thresholds): test direction (worse odds make saving more likely), invariants (no impossible or illegal choice) and multi-seed distributions. A rewritten test must still fail on a deliberate break of the logic it guards. (Owner, 2026-12-03.)
+- **Measure route progress along the walkable path.** A rotation can leave the straight line before it closes in. Use `pathLength`, not straight-line distance, in movement-response metrics.
+- **Check that a level exists before reading its floor.** `groundHeight` at the `upper` level returns the base height where no upper floor exists. Gate with `terrain.levelAllowed` first.
+- **Let the clock shape a save.** A man-down team with a long clock plays for picks. A save value without a clock term saved 1v2 and 2v3 rounds with 85+ s left and cut plants from 48% to 34%.
+- **Calibrate a bot's self-estimate against the engine it predicts.** A choice that scores hit chances must use the trace's own volumes and the measured shot error. An aim model that ignored the neck covering the head and assumed half the real error sent 55–70% of rifle shots to the collar, which reversed Rifling's headshot gradient (ρ +0.36 → −0.21).
+- **Contain hidden table labels inside their scroll wrapper.** Position the wrapper and check document width at 320px; an absolutely positioned screen-reader label can leak horizontal overflow despite a scrolling table.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
+
+## Bot-chosen aim point, animation fit and team execution pillar (2026-12-03, pass 2)
+
+Read [the record's pass-2 section](docs/fps-adaptation-and-bot-choice-20261203.md#pass-2-later-on-3-december-2026-bot-chosen-aim-point-animation-fit-team-execution-pillar) before changing `chooseLiveAimPoint` / `liveAimRegionHit` / `liveAimSteadiness` / `LIVE_TRACKING_LAG`, `shotSpread()` / `fire()`, `allyBlockingShot()`, the CT `guardIntent`, crouched gait in `fpsOperativeGait.ts`, `torsoCrouch` / `airShoulderLift` / `torsoClearance` in `fpsLiveViewer.ts`, `bakeOperativeTorsoFront`, or the 11th scorecard pillar.
+
+- **Aim point is the bot's choice.** `liveAimZone` / `HEAD_REACH` are deleted. The shooter takes the fastest expected kill over head, collar and chest, from its own error and the weapon's damage. Keep the self-estimate calibrated to the engine: hit chances come from the trace's own volumes (strict test against traced rays), the spread is the one `fire()` uses (`shotSpread`, no random draws), and hand error and tracking lag match measured duels.
+- **Line of fire.** `allyBlockingShot()` traces the chosen aim line, not the head line (strict test).
+- **Animation fit (strict tests on the real rigs).** Crouched strafes keep knees 188 mm apart (was 60); a crouch-jump keeps the gun at the shoulder (7 mm vs 517 mm) with both hands on it; rifles, the AWP and the MP9 stay outside chest and vest (0–10 mm vs 23–48 mm).
+- **Scorecard.** Optional Team Execution & Set Pieces pillar after Identity Fidelity; benchmarks except playbook fidelity are estimates.
+- **Verified (Fontessa, 96 rounds vs HEAD `5c373e4`, second seed set in brackets).** 8-pillar 86.1 → 85.5 [87.9]; Adaptation 74.8 → 79.6 [69.2]; man-down isolated deaths 75.3% → 56.7% [51.6%]. `check:game` 926/966 with HEAD's 30 failures by name; build and worker bundle pass.
+- **Open.** Headshot kills 33.5% → 22–26%: honest bots aim at the chest beyond ~20 m because rifle first-shot error at range is about 25 cm against an 18 cm-wide head. Raising first-shot accuracy is an owner decision. Identity fidelity 77.8 → 65–71. The owner's headshot-reward request has a proposed plan in the record and needs the owner's OK. About 106 decision-pinning assertions are still to convert.
+
+## Adaptation, map awareness and bot-chosen movement (2026-12-03)
+
+Read [the record](docs/fps-adaptation-and-bot-choice-20261203.md) before changing `fallenDefenseSite()` / `callFallenSiteRotation()`, `rankLiveTacticalPlays` `committedTravel` / `positioning`, the CT `taskRelease`, `liveOutnumbered` / `evaluateAttackVsSaveEV` / the attackers' save option, `outnumberedCaution`, `chooseSaveSpot`, `chooseRegroupPoint`, `chooseLedgeDrop`, peek readiness (`peekingSkill`) or the 9th/10th scorecard pillars.
+
+- **Scorecard.** Optional Adaptation & Map Awareness and Player Identity Fidelity pillars sit after the eight existing ones, whose indices and weights are unchanged. The runner prints 10-, 8- and 7-pillar overalls; use `--fidelity` for attribute ρ.
+- **CT calls.** Losses on a site fade (22 s), any living defender on a site holds it, and fresher evidence elsewhere lets the full evaluator decide. The fallen-site call no longer pre-empts every other CT call for the rest of the round.
+- **Choices, not scripts (owner rule).** No authored drop list exists any more.
+  - Save spots and regroup points are chosen from the nav graph by lawful threat, forecast pressure and travel.
+  - Ledge drops are read from the terrain and taken when they shorten the route, or when a bot is stranded with no route.
+  - About 127 authored-point references remain in `fpsLiveSimulation.ts`; converting them is the follow-up.
+- **Man-down.** The T caller weighs a regroup and a clock- and gear-aware save. Outnumbered players with a teammate alive push less and play together more. The save pull grows as the clock runs down.
+- **Verified (Fontessa, 64 rounds vs HEAD).**
+  - 8-pillar 86.1 → 88.5, 7-pillar 84.4 → 87.2, all-pillar 80.2 → 84.7.
+  - CT lock 20.4% → 0.9%; rotation response 24.1% → 34.4%; T win 26.6% → 37.5%.
+  - `fpsAdaptationAndChoice20261203` 9/9, each test break-verified.
+  - `check:game` 921/961 with the same 30 failures as HEAD by name; build and worker bundle pass.
+  - **Open:** headshot kills 39.6% → 28.6% (pistol and sniper kills); man-down saves and isolated deaths are noisy and not clearly improved.
+
+## Hexafrags Control owner console (2026-12-03)
+
+Read [the renovation record](docs/agent-handoff.md#hexafrags-control-owner-console-renovation-3-december-2026) before changing the owner shell, console observations, match inspection, telemetry presentation or legacy navigation. Landing is `/evolution/overview`. Preserve study/API routes, persistent owner sign-in, read-only observations, private DNA/learner redaction, bounded failure queries, and explicit missing/stale telemetry states. Recorded replays on disabled maps must not be reported as pending worker allocations. This task does not qualify the existing failing FPS/world-voice tests or authorize changing their policies.
 
 ## Legacy avatar pipeline retired (3 December 2026)
 

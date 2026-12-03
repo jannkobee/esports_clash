@@ -12,6 +12,7 @@ import {
   Skeleton,
   TransformNode,
   Vector3,
+  VertexBuffer,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/index.js';
 import type { OperativeForce } from './fpsOperativeDesign.ts';
@@ -159,6 +160,57 @@ interface SampledClip {
   hipPosTrack?: { evaluate(frame: number): Vector3 };
 }
 
+/**
+ * The front surface of a model's torso (body and gear) in the chest joint's frame, baked once from its bind pose:
+ * how far forward the surface reaches at each (side, height) cell. Held weapons are kept in front of it.
+ */
+export interface OperativeTorsoFront {
+  right: Vector3; up: Vector3; forward: Vector3;
+  bin: number; minRight: number; minUp: number; cols: number; rows: number;
+  /** Furthest forward surface per cell (m); -Infinity where the torso has no surface. */
+  depth: Float32Array;
+}
+const TORSO_FRONT_BONES = /(Hips|Spine|Spine1|Chest)$/;
+export function bakeOperativeTorsoFront(skeleton: Skeleton, meshes: readonly Mesh[]): OperativeTorsoFront | undefined {
+  const chest = skeleton.bones.find(b => b.name.endsWith('Chest'));
+  if (!chest) return undefined;
+  const toChest = chest.getAbsoluteInverseBindMatrix();
+  // glTF mesh space: the model faces +Z, its right is -X.
+  const right = Vector3.TransformNormal(new Vector3(-1, 0, 0), toChest).normalize();
+  const up = Vector3.TransformNormal(new Vector3(0, 1, 0), toChest).normalize();
+  const forward = Vector3.TransformNormal(new Vector3(0, 0, 1), toChest).normalize();
+  const bin = .04, minRight = -.36, minUp = -.72, cols = 18, rows = 32;
+  const depth = new Float32Array(cols * rows).fill(-Infinity);
+  const local = new Vector3();
+  for (const mesh of meshes) {
+    if (!/Body|Gear/.test(mesh.name)) continue;
+    const pos = mesh.getVerticesData(VertexBuffer.PositionKind);
+    const idx = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind), wts = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
+    if (!pos || !idx || !wts) continue;
+    for (let v = 0; v < pos.length / 3; v++) {
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (wts[v * 4 + k] > wts[v * 4 + best]) best = k;
+      if (!TORSO_FRONT_BONES.test(skeleton.bones[idx[v * 4 + best]]?.name ?? '')) continue;
+      Vector3.TransformCoordinatesFromFloatsToRef(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], toChest, local);
+      const col = Math.floor((Vector3.Dot(local, right) - minRight) / bin), row = Math.floor((Vector3.Dot(local, up) - minUp) / bin);
+      if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+      const i = row * cols + col;
+      depth[i] = Math.max(depth[i], Vector3.Dot(local, forward));
+    }
+  }
+  return { right, up, forward, bin, minRight, minUp, cols, rows, depth };
+}
+/** Forward surface depth of the torso around a chest-frame point (the cell and its neighbours), or -Infinity. */
+export function operativeTorsoFrontAt(front: OperativeTorsoFront, right: number, up: number): number {
+  const c = Math.floor((right - front.minRight) / front.bin), r = Math.floor((up - front.minUp) / front.bin);
+  let d = -Infinity;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const cc = c + dc, rr = r + dr;
+    if (cc >= 0 && cc < front.cols && rr >= 0 && rr < front.rows) d = Math.max(d, front.depth[rr * front.cols + cc]);
+  }
+  return d;
+}
+
 export interface RiggedOperativeInstance {
   force: OperativeForce;
   id: string;
@@ -166,6 +218,8 @@ export interface RiggedOperativeInstance {
   meshes: Mesh[];
   shadowCasters: Mesh[];
   skeleton: Skeleton;
+  /** Torso front surface in the chest frame (shared per model). */
+  torsoFront?: OperativeTorsoFront;
   bones: Record<OperativeBoneName, TransformNode>;
   boneList: TransformNode[];
   bindLocalPos: Vector3[];
@@ -234,6 +288,8 @@ export interface RiggedOperativeAnimationInput {
   isBomb: boolean;
   isBlinded: boolean;
   isBoltWeapon: boolean;
+  /** A stocked long gun is shouldered: the firing elbow sits out so the forearm runs beside the stock. */
+  longGun?: boolean;
   boltCycling: number;
   currentTime: number;
   elapsed: number;
@@ -442,6 +498,7 @@ export class OperativeRigLibrary {
   private readonly loading = new Map<OperativeForce, Promise<AssetContainer | undefined>>();
   private disposed = false;
   private readonly errors = new Map<OperativeForce, Error>();
+  private readonly torsoFronts = new Map<OperativeForce, OperativeTorsoFront | null>();
   /** Light limit of each material before any operative was loaded. */
   private readonly lightLimits = new WeakMap<Material, number>();
 
@@ -661,6 +718,8 @@ export class OperativeRigLibrary {
       Jump: 0,
     };
 
+    let torsoFront = this.torsoFronts.get(force);
+    if (torsoFront === undefined) { torsoFront = bakeOperativeTorsoFront(skeleton, meshes) ?? null; this.torsoFronts.set(force, torsoFront); }
     return {
       force,
       id,
@@ -668,6 +727,7 @@ export class OperativeRigLibrary {
       meshes,
       shadowCasters,
       skeleton,
+      ...(torsoFront ? { torsoFront } : {}),
       bones,
       boneList,
       bindLocalPos,
@@ -732,6 +792,7 @@ function solveRiggedArmIK(
   targetGltf: Vector3,
   blendWeight: number,
   torsoTwist: number,
+  elbowOut = 0,
 ): void {
   if (blendWeight <= 0.001) return;
   const shParentIdx = side === 'left' ? BONE_INDEX.LeftShoulder : BONE_INDEX.RightShoulder;
@@ -762,7 +823,7 @@ function solveRiggedArmIK(
 
   // Outward-downward elbow pole in the aim frame, turned into glTF RH root space (+X = left, -X = right)
   const sideSign = side === 'left' ? 1 : -1;
-  const pole = aimToRootRef(-sideSign * 0.34, -0.90, -0.16, torsoTwist, IK_POLE);
+  const pole = aimToRootRef(-sideSign * (0.34 + 0.36 * elbowOut), -0.90, -0.16, torsoTwist, IK_POLE);
   const dotPD = Vector3.Dot(pole, dir);
   pole.x -= dir.x * dotPD; pole.y -= dir.y * dotPD; pole.z -= dir.z * dotPD;
   if (pole.lengthSquared() < 1e-6) pole.set(sideSign, -1, 0);
@@ -904,6 +965,7 @@ function holdWithHand(
   weight: number,
   handWeight: number,
   magazineGrip = 0,
+  elbowOut = 0,
 ): void {
   if (weight <= 0.001) return;
   const shoulder = side === 'left' ? BONE_INDEX.LeftShoulder : BONE_INDEX.RightShoulder;
@@ -923,7 +985,7 @@ function holdWithHand(
     rotateVecByQuatRef(HAND_PALM, HAND_Q, HAND_X);
     IK_TARGET.subtractInPlace(HAND_X);
   }
-  solveRiggedArmIK(rig, side, IK_TARGET, weight, torsoTwist);
+  solveRiggedArmIK(rig, side, IK_TARGET, weight, torsoTwist, elbowOut);
   if (oriented) {
     computeRigFK(rig, shoulder, hand);
     orientHeldHand(rig, side, HAND_Q, weight * handWeight);
@@ -1281,7 +1343,7 @@ export function applyRiggedOperativeAnimation(
   rig.rightHandWeight = settle(rig.rightHandWeight, rightHold === 'free' ? 0 : 1);
   rig.leftHandWeight = settle(rig.leftHandWeight, leftHold === 'free' ? 0 : 1);
   if (input.rightGripTarget && rig.rightHoldWeight > 0.001) {
-    holdWithHand(rig, 'right', input.rightGripTarget, rightHold, input.gunRotation, twist, rig.rightHoldWeight, rig.rightHandWeight);
+    holdWithHand(rig, 'right', input.rightGripTarget, rightHold, input.gunRotation, twist, rig.rightHoldWeight, rig.rightHandWeight, 0, input.longGun ? 1 : 0);
   }
   if (input.leftGripTarget && rig.leftHoldWeight > 0.001) {
     holdWithHand(rig, 'left', input.leftGripTarget, leftHold, input.gunRotation, twist, rig.leftHoldWeight, rig.leftHandWeight, input.leftMagazineGrip);

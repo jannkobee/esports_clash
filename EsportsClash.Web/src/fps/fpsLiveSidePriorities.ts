@@ -373,10 +373,14 @@ export function evaluateAttackVsSaveEV(ctx: {
   const utilityOdds = Math.min(0.1, ctx.utilityCount * 0.02);
   const pWin = clamp(lanchester * 0.92 + utilityOdds + clockOdds, 0.02, 0.92);
   const saveLean = ((ctx.saveCalling ?? 0.5) - 0.5) * 1.6;
+  // With a long clock, a man-down team still plays for a pick or information, and hiding that long is itself
+  // risky; the pull to save grows as the clock runs down.
+  const earlyRound = clamp((ctx.remaining - 35) / 45, 0, 1) * 1.4;
   const saveScore =
     -0.4 +
     ((1 - pWin) ** 2 * gear * (3.6 + ctx.economyPriority * 2.4 + saveLean)) / stakes -
-    ctx.aggression * 0.6;
+    ctx.aggression * 0.6 -
+    earlyRound;
   return { pWin, saveScore, hopeless: false };
 }
 
