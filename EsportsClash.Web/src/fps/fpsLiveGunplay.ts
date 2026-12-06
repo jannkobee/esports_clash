@@ -1,4 +1,4 @@
-import type { LiveWeapon } from './fpsLiveWeapons.ts';
+import type { LiveWeapon, LiveWeaponCone } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
 import { LIVE_HITBOX } from './fpsLiveBallistics.ts';
@@ -218,6 +218,34 @@ export function liveExpectedShotsToKill(hp: number, headDamage: number, bodyDama
   return expect(hp);
 }
 
+// The Negev's opening radii are drawn toward the rim until its third recoil step.
+function negevRadiusPower(weapon: LiveWeapon, index: number): number {
+  return weapon === 'negev' && index < 3 ? 2 ** (3 - Math.floor(Math.max(0, index))) : 0;
+}
+
+export function liveSpreadSigma(weapon: LiveWeapon, width: number, index = 0): number {
+  const power = negevRadiusPower(weapon, index);
+  // Uniform angle gives E[cos²(theta)] = 1/2 and uniform radius gives E[r²] = 1/3.
+  // The legacy difference of two uniform draws also has per-axis variance width²/6.
+  return width * (power ? Math.sqrt((1 - 2 / (power + 1) + 1 / (2 * power + 1)) / 2) : 1 / Math.sqrt(6));
+}
+
+/** Sample the two independent radial offsets in the plane perpendicular to the barrel. */
+export function liveShotAngles(weapon: LiveWeapon, cone: LiveWeaponCone | undefined, width: number, index: number,
+  yaw: number, pitch: number, random: () => number): {yaw: number; pitch: number} {
+  if (!cone) return { yaw: yaw + (random() + random() - 1) * width, pitch: pitch + (random() + random() - 1) * width };
+  const power = negevRadiusPower(weapon, index);
+  const scale = width / cone.width;
+  const first = random(), angle1 = random() * 2 * Math.PI;
+  const second = random(), angle2 = random() * 2 * Math.PI;
+  const a = (power ? 1 - first ** power : first) * cone.standing * scale;
+  const b = (power ? 1 - second ** power : second) * cone.intrinsic * scale;
+  const right = a * Math.cos(angle1) + b * Math.cos(angle2);
+  const up = a * Math.sin(angle1) + b * Math.sin(angle2);
+  const horizontal = Math.cos(pitch) - up * Math.sin(pitch);
+  return { yaw: yaw + Math.atan2(right, horizontal), pitch: Math.atan2(Math.sin(pitch) + up * Math.cos(pitch), Math.hypot(right, horizontal)) };
+}
+
 export interface LiveAimPointInput {
   weapon: LiveWeapon;
   distance: number;
@@ -231,7 +259,7 @@ export interface LiveAimPointInput {
    * movement, stance, settling, bloom). Without it, an estimate from the weapon and `moving` is used.
    */
   spread?: number;
-  /** Shooter's own movement 0..1 of run speed (only used without `spread`), and the target's speed in m/s. */
+  /** Shooter's own movement 0..1 of run speed (only used without `spread`), and the target's speed across the sightline in m/s. */
   moving?: number;
   targetSpeed?: number;
   targetCrouch?: boolean;
@@ -253,11 +281,14 @@ export interface LiveAimPointChoice {
   seconds: Record<LiveAimZone, number>;
 }
 
-/** Hand error at the trigger pull (rad): measured crosshair error against a still target matches it within ~20%. */
-export const liveAimSteadiness = (precision: number, pressure = 0): number =>
-  (.0025 + (1 - clamp01(precision)) * .006) * (1 + .6 * clamp01(pressure));
-/** Seconds a tracker trails a strafing target, measured from simulated rifle duels (0.06-0.11 s across skill). */
-export const LIVE_TRACKING_LAG = .09;
+/** Central 68% absolute trigger errors against settled targets, measured independently on each axis. */
+export const liveAimSteadiness = (precision: number, pressure = 0, vertical = false): number => {
+  const imprecision = 1 - clamp01(precision);
+  return vertical ? (.0013 + .00175 * imprecision) * (1 + .2 * clamp01(pressure))
+    : (.0015 + .00505 * imprecision) * (1 + .9 * clamp01(pressure));
+};
+/** Median signed lag from transverse target velocity at the trigger in both 96-round samples. */
+export const LIVE_TRACKING_LAG = .10;
 
 /**
  * Chance that a shot aimed at height `aimY` (centre line of the target) lands on the head and on the rest of the
@@ -309,14 +340,13 @@ export function chooseLiveAimPoint(input: LiveAimPointInput): LiveAimPointChoice
   const d = Math.max(.5, input.distance), p = clamp01(input.precision);
   const crouch = !!input.targetCrouch;
   const aimY: Record<LiveAimZone, number> = { head: 1.54 - (crouch ? .37 : 0) + LIVE_HITBOX.head.centreOffset, neck: crouch ? 1.03 : 1.4, body: crouch ? .8 : 1.12 };
-  // Angular error at the trigger pull, as the shot applies it: the hand's steadiness, the gun's spread (a
-  // triangular cone, sigma ~0.41 x spread), lag on a strafing target (across only) and a running spray's residual.
+  // Combine independent angular errors in quadrature at the target plane.
   const moving = clamp01(input.moving ?? 0);
-  const cone = .41 * (input.spread ?? (w.spread + .022 * moving) * (moving > .05 ? 1.5 + 2 * moving : 1));
+  const cone = liveSpreadSigma(input.weapon, input.spread ?? (w.spread + .022 * moving) * (moving > .05 ? 1.5 + 2 * moving : 1), input.sprayIndex);
   const track = Math.max(0, input.targetSpeed ?? 0) * LIVE_TRACKING_LAG / d;
   const spray = input.spraying ? (.003 + .0018 * Math.min(10, input.sprayIndex ?? 0)) * (1.2 - .7 * p) : 0;
-  const hand = liveAimSteadiness(p, input.pressure);
-  const sigmaX = Math.hypot(hand, track, cone, spray) * d, sigmaY = Math.hypot(hand, cone, spray) * d;
+  const sigmaX = Math.hypot(liveAimSteadiness(p, input.pressure), track, cone, spray) * d;
+  const sigmaY = Math.hypot(liveAimSteadiness(p, input.pressure, true), cone, spray) * d;
   const falloff = Math.max(.4, 1 - (w.rangeLoss ?? .2) * Math.max(0, d - 12) / 53);
   const pellets = w.pellets ? w.pellets * Math.max(.08, 1 - d / 15) : 1;
   const body = w.damage * falloff * pellets * ((input.armored ?? true) ? w.armorScale ?? .78 : 1);

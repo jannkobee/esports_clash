@@ -15,7 +15,10 @@ export interface LiveWeaponStats {
   readonly reserve: number;
   readonly damage: number;
   readonly interval: number;
+  /** Combined standing width. Its square is the sum of the two radial components' squares. */
   readonly spread: number;
+  readonly cone?: LiveWeaponCone;
+  readonly unscopedCone?: LiveWeaponCone;
   readonly reload: number;
   readonly headshotMultiplier: number;
   readonly side?: 'ct' | 't' | 'both';
@@ -40,29 +43,45 @@ export const liveDrawTime = (weapon: LiveEquippedWeapon): number => {
   return 0.45;
 };
 
+export interface LiveWeaponCone {
+  readonly standing: number;
+  readonly intrinsic: number;
+  readonly width: number;
+}
+
+function weaponCone(standing: number, intrinsic: number): LiveWeaponCone {
+  return { standing, intrinsic, width: Math.hypot(standing, intrinsic) };
+}
+
+// Tangent slopes from CS2 weapons.vdata. See the Phase 1 handoff for modes and the legacy rifle fit.
+function accuracy(standing: number, intrinsic: number, unscopedStanding?: number, unscopedIntrinsic = intrinsic) {
+  const cone = weaponCone(standing, intrinsic);
+  return { spread: cone.width, cone, unscopedCone: unscopedStanding === undefined ? undefined : weaponCone(unscopedStanding, unscopedIntrinsic) };
+}
+
 /** Original exhibition armory. Legacy IDs stay stable for stored/local compatibility. */
 export const LIVE_WEAPONS:Record<LiveWeapon,LiveWeaponStats>={
  pistol:{name:'Peregrine P9',cost:300,magazine:12,reserve:48,damage:25,interval:.28,spread:.019,reload:1.8,headshotMultiplier:3,side:'both',category:'pistol',rangeLoss:.32,killReward:250},
- usp_s:{name:'Warden .45',cost:200,magazine:12,reserve:48,damage:25,interval:.23,spread:.013,reload:1.85,headshotMultiplier:3.1,side:'ct',category:'pistol',rangeLoss:.28,killReward:250},
- glock:{name:'Ember 9',cost:200,magazine:20,reserve:80,damage:23,interval:.20,spread:.019,reload:1.7,headshotMultiplier:3,side:'t',category:'pistol',rangeLoss:.34,killReward:250},
+ usp_s:{name:'Warden .45',cost:200,magazine:12,reserve:48,damage:25,interval:.23,...accuracy(.0049, .0015),reload:1.85,headshotMultiplier:3.1,side:'ct',category:'pistol',rangeLoss:.28,killReward:250},
+ glock:{name:'Ember 9',cost:200,magazine:20,reserve:80,damage:23,interval:.20,...accuracy(.0056, .002),reload:1.7,headshotMultiplier:3,side:'t',category:'pistol',rangeLoss:.34,killReward:250},
  p250:{name:'Sidewinder 250',cost:300,magazine:13,reserve:52,damage:28,interval:.21,spread:.015,reload:1.75,headshotMultiplier:3.05,side:'both',category:'pistol',rangeLoss:.30,armorScale:.80,killReward:250},
  fiveseven:{name:'Vanguard 5.7',cost:500,magazine:20,reserve:80,damage:29,interval:.18,spread:.014,reload:1.9,headshotMultiplier:3.1,side:'ct',category:'pistol',rangeLoss:.26,armorScale:.86,killReward:250},
  tec9:{name:'Riot-9',cost:500,magazine:18,reserve:72,damage:30,interval:.17,spread:.018,reload:1.85,headshotMultiplier:3.05,side:'t',category:'pistol',rangeLoss:.28,armorScale:.85,killReward:250},
- cz75:{name:'Hornet Auto',cost:500,magazine:12,reserve:24,damage:24,interval:.105,spread:.023,reload:2.25,headshotMultiplier:2.85,side:'both',category:'pistol',rangeLoss:.38,armorScale:.76,killReward:200},
- deagle:{name:'Kestrel .50',cost:700,magazine:7,reserve:35,damage:44,interval:.38,spread:.013,reload:2.2,headshotMultiplier:3.2,side:'both',category:'pistol',rangeLoss:.18,armorScale:.90,killReward:250},
- rifle:{name:'Ardent AR-4',cost:2750,magazine:30,reserve:90,damage:27,interval:.105,spread:.013,reload:2.45,headshotMultiplier:3.4,category:'rifle',rangeLoss:.15,killReward:250},
- m4a1_s:{name:'Sentinel S4',cost:2950,magazine:25,reserve:75,damage:27,interval:.095,spread:.0115,reload:2.45,headshotMultiplier:3.95,side:'ct',category:'rifle',armorScale:.78,rangeLoss:.14,killReward:250},
- ak47:{name:'Outrider R7',cost:2850,magazine:30,reserve:90,damage:29,interval:.105,spread:.0135,reload:2.55,headshotMultiplier:4.5,side:'t',category:'rifle',armorScale:.78,rangeLoss:.17,killReward:250},
+ cz75:{name:'Hornet Auto',cost:500,magazine:12,reserve:24,damage:24,interval:.105,...accuracy(.01043, .003),reload:2.25,headshotMultiplier:2.85,side:'both',category:'pistol',rangeLoss:.38,armorScale:.76,killReward:200},
+ deagle:{name:'Kestrel .50',cost:700,magazine:7,reserve:35,damage:44,interval:.38,...accuracy(.0042, .002),reload:2.2,headshotMultiplier:3.2,side:'both',category:'pistol',rangeLoss:.18,armorScale:.90,killReward:250},
+ rifle:{name:'Ardent AR-4',cost:2750,magazine:30,reserve:90,damage:27,interval:.105,...accuracy(.0056, .00055),reload:2.45,headshotMultiplier:3.4,category:'rifle',rangeLoss:.15,killReward:250},
+ m4a1_s:{name:'Sentinel S4',cost:2950,magazine:25,reserve:75,damage:27,interval:.095,...accuracy(.0049, .0005),reload:2.45,headshotMultiplier:3.95,side:'ct',category:'rifle',armorScale:.78,rangeLoss:.14,killReward:250},
+ ak47:{name:'Outrider R7',cost:2850,magazine:30,reserve:90,damage:29,interval:.105,...accuracy(.00641, .0006),reload:2.55,headshotMultiplier:4.5,side:'t',category:'rifle',armorScale:.78,rangeLoss:.17,killReward:250},
  budget_ct:{name:'Halberd B3',cost:1950,magazine:25,reserve:75,damage:24,interval:.105,spread:.014,reload:2.65,headshotMultiplier:3.75,side:'ct',category:'rifle',rangeLoss:.20,killReward:300},
  budget_t:{name:'Talon R3',cost:1800,magazine:30,reserve:90,damage:26,interval:.11,spread:.016,reload:2.6,headshotMultiplier:3.6,side:'t',category:'rifle',rangeLoss:.22,killReward:300},
  smg:{name:'Swift-25',cost:1200,magazine:25,reserve:100,damage:20,interval:.085,spread:.0175,reload:2.15,headshotMultiplier:2.5,category:'smg',rangeLoss:.42,killReward:600},
- mp9:{name:'Vector C9',cost:1300,magazine:30,reserve:120,damage:20,interval:.075,spread:.0165,reload:2.2,headshotMultiplier:2.6,side:'ct',category:'smg',rangeLoss:.40,killReward:600},
- mac10:{name:'Rook M10',cost:1100,magazine:30,reserve:90,damage:21,interval:.08,spread:.0185,reload:2.15,headshotMultiplier:2.5,side:'t',category:'smg',rangeLoss:.43,killReward:600},
- mag7:{name:'Bastion-5',cost:1400,magazine:5,reserve:25,damage:19,interval:.90,spread:.055,reload:2.7,headshotMultiplier:1.8,side:'ct',category:'shotgun',pellets:8,rangeLoss:.5,killReward:700},
- nova:{name:'Wayfarer-8',cost:1150,magazine:8,reserve:32,damage:18,interval:.95,spread:.05,reload:3,headshotMultiplier:1.9,side:'t',category:'shotgun',pellets:8,rangeLoss:.5,killReward:700},
- sniper:{name:'Longwatch A9',cost:5200,magazine:5,reserve:20,damage:105,interval:1.45,spread:.0028,reload:3.4,headshotMultiplier:2,category:'sniper',armorScale:1,rangeLoss:.04,killReward:100},
- scout:{name:'Trailfinder S8',cost:1900,magazine:10,reserve:40,damage:62,interval:1.18,spread:.004,reload:2.9,headshotMultiplier:2.5,category:'sniper',rangeLoss:.12,killReward:250},
- negev:{name:'Bulwark N100',cost:2200,magazine:100,reserve:200,damage:23,interval:.08,spread:.024,reload:4.5,headshotMultiplier:3,category:'heavy',rangeLoss:.25,killReward:300},
+ mp9:{name:'Vector C9',cost:1300,magazine:30,reserve:120,damage:20,interval:.075,...accuracy(.009, .0006),reload:2.2,headshotMultiplier:2.6,side:'ct',category:'smg',rangeLoss:.40,killReward:600},
+ mac10:{name:'Rook M10',cost:1100,magazine:30,reserve:90,damage:21,interval:.08,...accuracy(.0133, .0006),reload:2.15,headshotMultiplier:2.5,side:'t',category:'smg',rangeLoss:.43,killReward:600},
+ mag7:{name:'Bastion-5',cost:1400,magazine:5,reserve:25,damage:19,interval:.90,...accuracy(.007, .04),reload:2.7,headshotMultiplier:1.8,side:'ct',category:'shotgun',pellets:8,rangeLoss:.5,killReward:700},
+ nova:{name:'Wayfarer-8',cost:1150,magazine:8,reserve:32,damage:18,interval:.95,...accuracy(.007, .04),reload:3,headshotMultiplier:1.9,side:'t',category:'shotgun',pellets:8,rangeLoss:.5,killReward:700},
+ sniper:{name:'Longwatch A9',cost:5200,magazine:5,reserve:20,damage:105,interval:1.45,...accuracy(.002, .0002, .0808),reload:3.4,headshotMultiplier:2,category:'sniper',armorScale:1,rangeLoss:.04,killReward:100},
+ scout:{name:'Trailfinder S8',cost:1900,magazine:10,reserve:40,damage:62,interval:1.18,...accuracy(.003, .00023, .0317, .00028),reload:2.9,headshotMultiplier:2.5,category:'sniper',rangeLoss:.12,killReward:250},
+ negev:{name:'Bulwark N100',cost:2200,magazine:100,reserve:200,damage:23,interval:.08,...accuracy(.01017, .002),reload:4.5,headshotMultiplier:3,category:'heavy',rangeLoss:.25,killReward:300},
 };
 export const LIVE_WEAPON_TIERS:Record<LiveWeapon,number>={sniper:5,scout:3,rifle:4,m4a1_s:4,ak47:4,budget_ct:3,budget_t:3,negev:3,smg:2,mp9:2,mac10:2,mag7:2,nova:2,deagle:1.9,fiveseven:1.7,tec9:1.7,cz75:1.6,p250:1.4,pistol:1,usp_s:1,glock:1};
 

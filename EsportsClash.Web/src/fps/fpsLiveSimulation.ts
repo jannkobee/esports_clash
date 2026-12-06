@@ -15,7 +15,7 @@ import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import { type LiveSmokeLineup } from './fpsLiveLineups.ts';
 import { planLiveSmokes, liveSmokeRequest } from './fpsSmokePlanner.ts';
 import { classifyFpsUtilityThrow, judgeFpsUtilityOutcome, FPS_UTILITY_PURPOSE_LABELS, type FpsUtilityIntent, type FpsUtilityOutcome, type FpsUtilityRoundPhase } from './fpsUtilityPurpose.ts';
-import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveSprayOffset, livePredictedSprayPull, sampleLiveSprayBias, liveSprayDelta, liveViewPunchScale, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveSprayBloom, evaluateLiveSprayCadence, liveTriggerReady, liveBoltAction, chooseLiveAimPoint, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
+import { startLiveManualAim, stepLiveManualAim, liveAimTargetSize, liveSprayOffset, livePredictedSprayPull, sampleLiveSprayBias, liveSprayDelta, liveViewPunchScale, recoverLiveSpray, liveSpamInaccuracy, liveSprayRecovery, liveSprayBloom, evaluateLiveSprayCadence, liveTriggerReady, liveBoltAction, liveShotAngles, chooseLiveAimPoint, computeLiveAnticipationReadiness, applyLiveAimPunch, type LiveManualAim, type LiveAimSkills, type LiveAimZone } from './fpsLiveGunplay.ts';
 import { FpsUtilityLearner, FPS_FLASH_ALLY_HAZARD_LIMIT, findFpsThrowSpot, fpsBelievedDetonation, fpsFlashAllyHazard, fpsThrowSpotFailing, fpsUtilitySpot, fpsUtilitySpotKey, fpsUtilityThrowKey, scoreFpsPopFlashCandidate, type FpsThrowPlan, type FpsUtilityLearningOptions, type FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import { seedFpsUtilityBrain } from './fpsUtilityBrainStorage.ts';
 import { canPeripherallyNotice, selectSmartDefenseHold, selectComplementaryWatchPoint, evaluateTeammateCombatOrientation, evaluateRetakeCohesion } from './fpsSpatialAwareness.ts';
@@ -5856,6 +5856,7 @@ export class FpsLiveSimulation {
       const spraying=!!target&&!liveBoltAction(p.weapon)&&p.burst>0&&(p.sprayIndex??0)>=1&&this.time-p.lastShot<liveSprayRecovery(p.weapon).delay+.05;
       p.sprayTransferUntil=spraying?this.time+.25+this.skill(p,'recoilControl',p.skills.recoilControl)*.25+(this.tVal(p,'sprayTransfer')-.5)*.16:undefined;
       this.movementLearner(p.team)?.close(p.id);p.target=target?.id;p.targetCommitUntil=this.time+clamp(.65-(this.tVal(p,'targetSwitching')-.5)*.35,.35,.9);p.shotCommitUntil=0;if(!target){p.pitch=0;p.sprayAnchor=undefined;p.sprayBias=undefined;}else if(!spraying){p.sprayAnchor=undefined;p.sprayBias=undefined;}p.acquired=this.time;p.strafeUntil=0;p.strafeSettleUntil=this.time+.3;p.triggerDisciplineUntil=undefined;p.engagementShots=0;p.engagementDamaged=false;p.aimPoint=undefined;p.previousSight=undefined;p.trackingPoint=undefined;
+      p.sampledHeadY=undefined;p.sampledAimZone=undefined;
       // Wake immediately when a target disappears behind cover, or wake nearby allies within 18m when entering combat.
       if(prevTarget&&!target){
         p.nextThink=this.time;
@@ -5903,26 +5904,39 @@ export class FpsLiveSimulation {
       // Aim follows sampled personal vision; if head is behind smoke and only a shoulder/edge sticks out, target that exposed silhouette point.
       const vis=this.visiblePoint(p,target,false);
       const partial=!!vis&&(Math.abs(vis.x-target.x)>.02||Math.abs(vis.z-target.z)>.02||Math.abs(vis.y-liveActorHeadY(target))>.05);
+      const previousPartial=p.aimPartial;
       p.aimPartial=partial;
       p.aimPoint=partial?{x:vis.x,z:vis.z,...(target.level?{level:target.level}:{})}:{x:target.x,z:target.z,...(target.level?{level:target.level}:{})};
       // Head, collar or chest is the shooter's own choice: the fastest expected kill from its aim spread, the
       // weapon's damage and what it lawfully knows of the target (posture, speed, damage it dealt itself).
       const autoSpraying=!liveBoltAction(p.weapon)&&(LIVE_WEAPONS[p.weapon].category!=='pistol'||p.weapon==='cz75')&&(p.burst>=2||(p.sprayIndex??0)>=3);
       const dealt=target.damageLedger?.get(p.id)?.damage??0;
-      const zone=chooseLiveAimPoint({weapon:p.weapon,distance:distance(p,target),precision:this.skill(p,'precision',p.skills.mechanics),
-        spraying:autoSpraying,sprayIndex:p.sprayIndex,spread:this.shotSpread(p,(p.burst??0)+1,p.sprayIndex??0).spread,targetSpeed:target.speed,
+      const previous=p.previousSight, elapsed=previous?this.time-previous.at:0;
+      const vx=previous&&elapsed>0?clamp((p.aimPoint.x-previous.x)/elapsed,-5,5):0;
+      const vz=previous&&elapsed>0?clamp((p.aimPoint.z-previous.z)/elapsed,-5,5):0;
+      const sightYaw=heading(p,target);
+      // Between sightings use observed displacement perpendicular to the sightline. On acquisition
+      // the direction of travel is unknown; an isotropic heading has RMS transverse speed v/sqrt(2).
+      const transverseSpeed=previous&&elapsed>0?Math.abs(vx*Math.cos(sightYaw)-vz*Math.sin(sightYaw)):target.speed*Math.SQRT1_2;
+      const range=distance(p,target);
+      // Forecast the first eligible trigger state. The gun cannot fire a running rifle shot
+      // at this range, even if the target was first observed while crossing a lane.
+      const waitingForSettle=!liveAccurateShotReady(p.weapon,p.speed,p.jump,this.time-p.stillSince,p.crouch,range);
+      const triggerSpread=this.shotSpread(p,(p.burst??0)+1,p.sprayIndex??0,waitingForSettle?'settled':'bot');
+      const zone=chooseLiveAimPoint({weapon:p.weapon,distance:range,precision:this.skill(p,'precision',p.skills.mechanics),
+        spraying:autoSpraying,sprayIndex:p.sprayIndex,spread:triggerSpread.spread,targetSpeed:transverseSpeed,
         targetCrouch:target.crouch,targetSideOn:Math.abs(Math.sin(angle((target.yaw??0)-heading(target,p)))),pressure:p.pressure,targetHp:100-dealt,crosshairOffset:Math.abs(angle(heading(p,target)-p.yaw)),
         patience:(this.tVal(p,'tapPreference')+this.tVal(p,'triggerPatience'))/2}).zone;
+      const sameAimPoint=p.sampledAimZone===zone&&previousPartial===partial;
       p.sampledAimZone=zone;
       const aimHeight=zone==='head'?liveActorHeadY(target)-target.jumpY+LIVE_HITBOX.head.centreOffset
         :zone==='neck'?(target.crouch?1.03:1.4):(target.crouch?.8:1.12);
       const nextAimY=partial?vis.y:target.jumpY+aimHeight;
-      p.sampledHeadY=this.time-p.seenAt<.35&&p.sampledHeadY!==undefined&&Math.abs(nextAimY-p.sampledHeadY)<.75
+      p.sampledHeadY=sameAimPoint&&this.time-p.seenAt<.35&&p.sampledHeadY!==undefined&&Math.abs(nextAimY-p.sampledHeadY)<.75
         ?p.sampledHeadY+(nextAimY-p.sampledHeadY)*.68
         :nextAimY;
       if(p.profile){
-        const previous=p.previousSight,elapsed=previous?this.time-previous.at:0,tracking=this.skill(p,'tracking',p.skills.mechanics);
-        const vx=previous&&elapsed>0?clamp((p.aimPoint.x-previous.x)/elapsed,-5,5):0,vz=previous&&elapsed>0?clamp((p.aimPoint.z-previous.z)/elapsed,-5,5):0;
+        const tracking=this.skill(p,'tracking',p.skills.mechanics);
         const desired={x:p.aimPoint.x+vx*tracking*.1,z:p.aimPoint.z+vz*tracking*.1};
         const blend=.25+tracking*.75;
         p.trackingPoint=p.trackingPoint?{x:p.trackingPoint.x+(desired.x-p.trackingPoint.x)*blend,z:p.trackingPoint.z+(desired.z-p.trackingPoint.z)*blend}:desired;
@@ -9904,25 +9918,30 @@ export class FpsLiveSimulation {
     this.hear(player, phase === "landing" ? 14 : 18, "footstep");
   }
   /** The spread the next shot leaves the barrel with. `fire` uses it, and so does the shooter choosing where to aim. */
-  private shotSpread(p:Actor,shotBurst:number,sprayIndex:number) {
+  private shotSpread(p:Actor,shotBurst:number,sprayIndex:number,mode:'bot'|'human'|'settled'='bot') {
     const weapon = LIVE_WEAPONS[p.weapon];
     const unscopedSniper = weapon.category === "sniper" && p.scopeState !== "scoped";
-    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
+    const settled = mode === 'settled';
+    const human = mode === 'human';
+    const speed = settled ? 0 : p.speed, airborne = !settled && p.jump;
+    const crabWalk = p.crouch && !airborne && weapon.category !== "sniper" && speed <= 1.6;
     const isSmg = weapon.category === "smg";
-    const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED);
+    const rawMove = speed / (isSmg ? 8 : LIVE_RUN_SPEED);
     const movement = crabWalk ? rawMove * .2 : rawMove;
-    const stationary = p.speed <= .12 && !p.jump;
+    const stationary = speed <= .12 && !airborne;
     const settleWindow = liveAccuracySettleTime(p.crouch);
-    const precisionReady = stationary && this.time - p.stillSince >= settleWindow || crabWalk;
+    const precisionReady = settled || stationary && this.time - p.stillSince >= settleWindow || crabWalk;
     const boltAction = liveBoltAction(p.weapon);
-    const scopedPrecision = boltAction ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
+    const cone = unscopedSniper ? weapon.unscopedCone : weapon.cone;
+    const standing = cone?.width ?? weapon.spread;
+    const scopedPrecision = boltAction && !unscopedSniper && !precisionReady ? .68 / .4 : 1;
     const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
     const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + Math.max(0, Math.min(1, movement)) * 2 : isLightPistol && !precisionReady ? 1 + Math.max(0, Math.min(1, movement)) * .85 : 1;
     const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
-    const panicRatio = this.time < (p.panicUntil ?? 0) ? clamp(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
+    const panicRatio = !human && this.time < (p.panicUntil ?? 0) ? clamp(((p.panicUntil ?? 0) - this.time) / .85, 0, 1) : 0;
     const moveSpread = Math.max(0, Math.min(1, movement)) * (isSmg ? .01 : .022);
-    const baseSpread = ((p.profile ? weapon.spread + moveSpread : liveAimSpread(p.skills, weapon.spread, p.pressure, p.exertion, movement, shotBurst)) + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * (p.jump ? 2.5 : 1) * (1 + panicRatio * .45);
-    return { spread: baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex), baseSpread, precisionReady, panicRatio };
+    const baseSpread = (human || p.profile ? standing + moveSpread : liveAimSpread(p.skills, standing, p.pressure, p.exertion, movement, shotBurst)) * scopedPrecision * stanceAccuracy * settlingPenalty * (airborne ? 2.5 : 1) * (1 + panicRatio * .45);
+    return { cone, spread: baseSpread * liveSprayBloom(p.weapon, shotBurst, sprayIndex) * liveSpamInaccuracy(p.weapon, sprayIndex), baseSpread, precisionReady, panicRatio };
   }
 
   private fire(p:Actor,target:Actor) {
@@ -9991,13 +10010,13 @@ export class FpsLiveSimulation {
     }
     const boltAction = liveBoltAction(p.weapon);
     const sprayIndex = p.sprayIndex ?? 0;
-    const { spread, baseSpread, precisionReady, panicRatio } = this.shotSpread(p, shotBurst, sprayIndex);
+    const { cone, spread, baseSpread, precisionReady, panicRatio } = this.shotSpread(p, shotBurst, sprayIndex);
     const input = (p.profile ? detailedInputError(p.profile, p.pressure, this.executionRandom, LIVE_WEAPONS[p.weapon].category === "sniper", this.skill(p, "consistency", .5)) * .75 : 0) + panicRatio * .022 * (this.executionRandom() + this.executionRandom() - 1);
     const recoilControl = this.skill(p, "recoilControl", p.skills.recoilControl);
     const trueRecoil = liveSprayOffset(p.weapon, sprayIndex, p.crouch);
-    const yaw = p.yaw + (this.executionRandom() + this.executionRandom() - 1) * spread + input + trueRecoil.yaw;
     const desiredPitch = Math.atan2(liveActorHeadY(target) - fromY, d || 1);
-    const pitch = (p.pitch ?? desiredPitch) + (this.executionRandom() + this.executionRandom() - 1) * spread + trueRecoil.pitch;
+    const { yaw, pitch } = liveShotAngles(p.weapon, cone, spread, sprayIndex,
+      p.yaw + input + trueRecoil.yaw, (p.pitch ?? desiredPitch) + trueRecoil.pitch, this.executionRandom);
     const stepDelta = liveSprayDelta(p.weapon, sprayIndex + 1, p.crouch);
     p.sprayIndex = boltAction ? 0 : sprayIndex + 1;
     const vp = liveViewPunchScale(p.weapon);
@@ -11545,19 +11564,9 @@ export class FpsLiveSimulation {
       if (this.informationOrders[p.team].mode === "execute" || this.bomb.status === "planted") recordTeamChaos(this.timing[p.team], area, this.time);
       recordTeamChaos(this.timing[other(p.team)], area, this.time);
     }
-    const crabWalk = p.crouch && !p.jump && weapon.category !== "sniper" && p.speed <= 1.6;
-    const isSmg = weapon.category === "smg";
-    const rawMove = p.speed / (isSmg ? 8 : LIVE_RUN_SPEED), movement = crabWalk ? rawMove * .2 : rawMove;
-    const precisionReady = p.speed <= .12 && !p.jump && this.time - p.stillSince >= liveAccuracySettleTime(p.crouch) || crabWalk;
-    const scopedPrecision = boltAction ? p.scopeState === "scoped" ? precisionReady ? .4 : .68 : 1 : 1;
-    const isLightPistol = weapon.category === "pistol" && p.weapon !== "deagle";
-    const settlingPenalty = (weapon.category === "rifle" || weapon.category === "sniper" || p.weapon === "deagle") && !precisionReady ? 1.5 + clamp(movement, 0, 1) * 2 : isLightPistol && !precisionReady ? 1 + clamp(movement, 0, 1) * .85 : 1;
-    const stanceAccuracy = p.crouch ? precisionReady ? .64 : .92 : 1;
-    const sprayIndex = p.sprayIndex ?? 0, sprayBloom = liveSprayBloom(p.weapon, p.burst, sprayIndex);
-    const moveSpread = clamp(movement, 0, 1) * (isSmg ? .01 : .022);
-    const spread = (weapon.spread + moveSpread + (unscopedSniper ? .13 : 0)) * scopedPrecision * stanceAccuracy * settlingPenalty * sprayBloom * (p.jump ? 2.5 : 1) * liveSpamInaccuracy(p.weapon, sprayIndex);
-    const yaw = p.yaw + (this.executionRandom() + this.executionRandom() - 1) * spread;
-    const pitch = p.pitch + (this.executionRandom() + this.executionRandom() - 1) * spread;
+    const sprayIndex = p.sprayIndex ?? 0;
+    const { spread, cone } = this.shotSpread(p, p.burst, sprayIndex, 'human');
+    const { yaw, pitch } = liveShotAngles(p.weapon, cone, spread, sprayIndex, p.yaw, p.pitch, this.executionRandom);
     const delta = liveSprayDelta(p.weapon, sprayIndex + 1, p.crouch);
     const vp = liveViewPunchScale(p.weapon);
     const crouchPunchScale = p.crouch ? .85 : 1;

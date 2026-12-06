@@ -39,7 +39,7 @@ const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
 // Optional metrics without a sample are omitted instead of scored as zero.
 const samplePct = (a, b) => (b > 0 ? (a / b) * 100 : undefined);
 
-function evaluateMap(mapId, seedList = seeds) {
+function collectMap(mapId, seedList) {
   let roundsTotal = 0, tWins = 0, plants = 0, postPlantTWins = 0, explosions = 0, defuses = 0;
   let manDownCtDefuses = 0, ctEmpty4Plus = 0;
   let ctPostPlantSaves = 0, evenOrUpCtSaves = 0, ctRetakeTrickleDeaths = 0, ctPostPlantDeaths = 0;
@@ -567,6 +567,29 @@ function evaluateMap(mapId, seedList = seeds) {
     utilDamageTotal += actorUtilSum > 0 ? actorUtilSum : seedOutcomeUtilDmg;
   }
 
+  return {
+    roundsTotal, tWins, plants, postPlantTWins, explosions, defuses,
+    manDownCtDefuses, ctEmpty4Plus, ctPostPlantSaves, evenOrUpCtSaves, ctRetakeTrickleDeaths, ctPostPlantDeaths,
+    ctFarSamples, ctFarSlowWalk, ctFarKnife, carrierDeaths, carrierIsolated, killsTotal,
+    hsKillsTotal, killsT, killsCT, tradedT, tradedCT, teamKills,
+    postRoundKills, stuckEpisodes, engagements, stares, whiffs, utilDamageTotal,
+    totalDamageAll, utilityThrownTotal, kastRoundsTotal, playerRoundSlots, counterStrafeAcc, counterStrafeTotal,
+    spatial, macroKinds, utility, roundSecs, carrierAllyDists, ttd,
+    stepMs, stareWhy, playerRatings, adapt, playerRows, exec,
+  };
+}
+
+function summarizeMap(mapId, sample) {
+  const {
+    roundsTotal, tWins, plants, postPlantTWins, explosions, defuses,
+    manDownCtDefuses, ctEmpty4Plus, ctPostPlantSaves, evenOrUpCtSaves, ctRetakeTrickleDeaths, ctPostPlantDeaths,
+    ctFarSamples, ctFarSlowWalk, ctFarKnife, carrierDeaths, carrierIsolated, killsTotal,
+    hsKillsTotal, killsT, killsCT, tradedT, tradedCT, teamKills,
+    postRoundKills, stuckEpisodes, engagements, stares, whiffs, utilDamageTotal,
+    totalDamageAll, utilityThrownTotal, kastRoundsTotal, playerRoundSlots, counterStrafeAcc, counterStrafeTotal,
+    spatial, macroKinds, utility, roundSecs, carrierAllyDists, ttd,
+    stepMs, stareWhy, playerRatings, adapt, playerRows, exec,
+  } = sample;
   const sideSamples = spatial.T.samples + spatial.CT.samples;
   const movingSamples = spatial.T.moving + spatial.CT.moving;
   const actorSamples = spatial.T.actorSamples + spatial.CT.actorSamples;
@@ -640,8 +663,30 @@ function fidelityRho(rows, attribute, stats) {
   return rhos.length ? rhos.reduce((s, v) => s + v, 0) / rhos.length : NaN;
 }
 
-function scoreMap(mapId) {
-  const run = evaluateMap(mapId);
+// The optional audit reuses each seeded match for its individual score, seed block and pooled
+// score. Pool counts and raw observations before computing rates, medians or correlations.
+const blockSize = Number(arg('seed-block', '0'));
+if (!Number.isSafeInteger(blockSize) || blockSize < 0) throw new Error('--seed-block must be a nonnegative integer');
+const seedSamples = new Map();
+function mergeSamples(values) {
+  const first = values[0];
+  if (Array.isArray(first)) return values.flat();
+  if (first instanceof Set) return new Set(values.flatMap(value => [...value]));
+  if (typeof first === 'number') return values.reduce((sum, value) => sum + value, 0);
+  const keys = new Set(values.flatMap(value => Object.keys(value)));
+  return Object.fromEntries([...keys].map(key => [key, mergeSamples(values.map(value => value[key]).filter(v => v !== undefined))]));
+}
+function evaluateMap(mapId, seedList) {
+  if (!blockSize) return summarizeMap(mapId, collectMap(mapId, seedList));
+  const samples = seedList.map(seed => {
+    const key = mapId + '/' + seed;
+    if (!seedSamples.has(key)) seedSamples.set(key, collectMap(mapId, [seed]));
+    return seedSamples.get(key);
+  });
+  return summarizeMap(mapId, samples.length === 1 ? samples[0] : mergeSamples(samples));
+}
+function scoreMap(mapId, seedList = seeds) {
+  const run = evaluateMap(mapId, seedList);
   const { roundsTotal, legacyMetrics, playerRatings, stareWhy, utility, adapt, exec } = run;
   const metrics = { ...run.metrics };
   let fidelityPlayers = 0;
@@ -680,14 +725,22 @@ function scoreMap(mapId) {
   };
 }
 
-const results = maps.map(scoreMap);
+const results = maps.map(mapId => scoreMap(mapId));
+const breakdown = blockSize ? maps.map(mapId => ({
+  mapId,
+  blocks: Array.from({length: Math.ceil(seeds.length / blockSize)}, (_, i) => {
+    const block = seeds.slice(i * blockSize, (i + 1) * blockSize);
+    return { seeds: block, result: scoreMap(mapId, block) };
+  }),
+  perSeed: seeds.map(seed => ({ seed, eight: scoreMap(mapId, [seed]).eightPillarOverall })),
+})) : undefined;
 const combine = key => Math.round((results.reduce((s, r) => s + r[key], 0) / results.length) * 10) / 10;
 const combinedOverall = combine('overall');
 const combinedEightOverall = combine('eightPillarOverall');
 const combinedLegacyOverall = combine('legacyOverall');
 
 if (asJson) {
-  console.log(JSON.stringify({ combinedOverall, combinedEightOverall, combinedLegacyOverall, results }, null, 2));
+  console.log(JSON.stringify({ combinedOverall, combinedEightOverall, combinedLegacyOverall, results, breakdown }, null, 2));
 } else {
   console.log(`\n=== CS2 REALISM SCORECARD (All ${results[0]?.pillars.length ?? 0} pillars: ${combinedOverall}/100 | 8-Pillar: ${combinedEightOverall}/100 | Legacy 7-Pillar: ${combinedLegacyOverall}/100) ===`);
   for (const r of results) {

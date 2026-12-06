@@ -442,3 +442,92 @@ test('per-weapon recoil signatures differentiate kick pitch, roll, decay and pis
   assert.ok(deagle.slideTravel > usp.slideTravel && usp.slideTravel > 0 && ak.slideTravel === 0, 'pistols blow back slides while rifles/SMGs stay fixed');
   assert.ok(negev.chatter > ak.chatter && ak.chatter > m4.chatter, 'heavy full-auto platforms vibrate harder than suppressed rifles');
 });
+
+test('settled shots follow the weapon cone in both firing paths and widen while moving and airborne', () => {
+  // Valve primary/suppressed/scoped mode radii. The generic rifle is fitted to the AK/M4 trace curves.
+  const radii = { ak47:[.00641,.0006], m4a1_s:[.0049,.0005], rifle:[.0056,.00055],
+    usp_s:[.0049,.0015], glock:[.0056,.002], deagle:[.0042,.002], cz75:[.01043,.003],
+    mp9:[.009,.0006], mac10:[.0133,.0006], nova:[.007,.04], mag7:[.007,.04],
+    negev:[.01017,.002], scout:[.003,.00023], sniper:[.002,.0002] };
+  const {sim, shooter, enemy} = scene();
+  sim.human = {punch:0, punchYaw:0};
+  sim.executionRandom = rng(1272);
+  // Unit mechanical multiplier for the legacy profile. Detailed input error belongs to the duel audit.
+  shooter.profile = undefined;
+  shooter.skills = {...shooter.skills, mechanics:.8/1.1};
+  Object.assign(shooter, {yaw:0, pitch:0, pressure:0, exertion:0, panicUntil:0, acquired:sim.time});
+  enemy.id = 'prediction:cone-test';
+  const endTrace = Symbol('sampled');
+  let x, y;
+  sim.traceShot = (_actor, yaw, pitch) => {
+    x = Math.tan(yaw);
+    y = Math.tan(pitch) / Math.cos(yaw);
+    throw endTrace;
+  };
+  function measure(weapon, human, speed, jump, scope, radius) {
+    const n = 3000;
+    let sum = 0, centre = 0, max = 0;
+    for (let i = 0; i < n; i++) {
+      Object.assign(shooter, {weapon, equipped:weapon, ammo:5, sprayIndex:0, burst:0, engagementShots:0,
+        speed, jump, scopeState:scope, scopedAt:0, nextShot:0, stillSince:0, glockBurstRemaining:0});
+      x = y = NaN;
+      try { if (human) sim.fireHuman(shooter); else sim.fire(shooter, enemy); }
+      catch (error) { if (error !== endTrace) throw error; }
+      assert.equal(shooter.ammo, 4, 'the trigger fired');
+      const r = Math.hypot(x, y);
+      sum += r*r;
+      if (r < radius/4) centre++;
+      max = Math.max(max, r);
+    }
+    return {moment:sum/n, central:centre/n, max};
+  }
+  for (const [weapon, [a,b]] of Object.entries(radii)) for (const human of [true,false]) {
+    const scope = liveBoltAction(weapon) ? 'scoped' : 'unscoped';
+    const scale = weapon === 'negev' ? 1-2/9+1/17 : 1/3;
+    const expected = scale*(a*a+b*b);
+    const actual = measure(weapon,human,0,false,scope,a+b);
+    const label = weapon+' '+(human?'human':'bot');
+    assert.ok(Math.abs(actual.moment/expected-1) < .075, label+' radial second moment '+actual.moment/expected);
+    assert.ok(actual.max <= (a+b)*1.000001, label+' support');
+    if (weapon === 'ak47') assert.ok(actual.central > .21 && actual.central < .32, label+' centre density '+actual.central);
+    const run = measure(weapon,human,4,false,scope,a+b);
+    const air = measure(weapon,human,0,true,scope,a+b);
+    assert.ok(run.moment > 1.35*actual.moment && air.moment > 4*actual.moment, label+' movement/jump');
+  }
+  Object.assign(enemy, {x:shooter.x, z:shooter.z+4});
+  for (const [weapon,a,b] of [['sniper',.0808,.0002], ['scout',.0317,.00028]]) for (const human of [true,false]) {
+    const hip = measure(weapon,human,0,false,'unscoped',a+b);
+    assert.ok(Math.abs(3*hip.moment/(a*a+b*b)-1) < .075, weapon+' unscoped width');
+  }
+});
+
+test('greater execution precision extends the range at which a head aim is worth its settling time', () => {
+  const reaches = [.2,.55,.9].map(precision => {
+    const distances = [];
+    for (const weapon of ['ak47','m4a1_s','rifle','usp_s','deagle']) {
+      for (const targetSpeed of [0,.6,1.2]) for (const pressure of [0,.4,.8]) {
+        let reach = 0;
+        for (let distance=2; distance<=60; distance+=2) {
+          if (chooseLiveAimPoint({weapon,precision,distance,targetSpeed,pressure}).zone === 'head') reach = distance;
+        }
+        distances.push(reach);
+      }
+    }
+    return distances.reduce((sum, distance) => sum + distance, 0) / distances.length;
+  });
+  assert.ok(reaches[0] < reaches[1] && reaches[1] < reaches[2], 'mean head reach in metres '+reaches);
+});
+test('a change of chosen point passes its height to the manual aim without blending in the previous point', () => {
+  const {sim, shooter, enemy} = scene('ak47');
+  shooter.yaw = headingTo(shooter, enemy);
+  sim.perceive(shooter);
+  assert.equal(shooter.target, enemy.id);
+  assert.equal(shooter.aimPartial, false);
+  const heights = {head:1.55, neck:1.4, body:1.12};
+  const prior = shooter.sampledAimZone === 'body' ? 'head' : 'body';
+  Object.assign(shooter, {sampledAimZone:prior, sampledHeadY:enemy.jumpY+heights[prior], seenAt:sim.time});
+  sim.perceive(shooter);
+  assert.notEqual(shooter.sampledAimZone, prior, 'the fixture crosses a choice transition');
+  const actual = shooter.sampledHeadY - enemy.jumpY;
+  assert.ok(Math.abs(actual-heights[shooter.sampledAimZone]) < 1e-7, 'height passed to the hand '+actual);
+});

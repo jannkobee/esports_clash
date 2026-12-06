@@ -63,6 +63,7 @@
 - **Let the clock shape a save.** A man-down team with a long clock plays for picks. A save value without a clock term saved 1v2 and 2v3 rounds with 85+ s left and cut plants from 48% to 34%.
 - **Calibrate a bot's self-estimate against the engine it predicts.** A choice that scores hit chances must use the trace's own volumes and the measured shot error. An aim model that ignored the neck covering the head and assumed half the real error sent 55–70% of rifle shots to the collar, which reversed Rifling's headshot gradient (ρ +0.36 → −0.21).
 - **Contain hidden table labels inside their scroll wrapper.** Position the wrapper and check document width at 320px; an absolutely positioned screen-reader label can leak horizontal overflow despite a scrolling table.
+- **Check the commanded point and the eligible trigger state.** When a shooter changes aim zone or opponent, compare the height passed to the hand with the new choice. Compare the spread forecast at sighting with the spread when firing becomes legal.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
 
 ## Bot-chosen aim point, animation fit and team execution pillar (2026-12-03, pass 2)

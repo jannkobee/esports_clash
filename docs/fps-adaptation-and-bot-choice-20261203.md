@@ -278,3 +278,160 @@ Checks on the final source:
 - The execution benchmarks other than playbook fidelity are estimates. Flash-to-entry (1.3–2.0 s) and entry spread (7–8 s) sit outside their bands.
 - Man-down saves and isolated deaths, CT rotation response and side balance are within run-to-run noise at 96 rounds.
 - Spillway untested (disabled).
+
+## Phase 1 (3 December 2026) — weapon accuracy and the shooter's estimate
+
+### Measurement baseline
+
+The pre-change source was clean at `8fe9702c3e897a989ff71bbd5b6e97d7519771f7`. Fontessa ran for eight rounds per seed, with multiples of 101 from 101 to 1212 (A) and 1313 to 2424 (B). The original scorecard ran each block separately, with `--fidelity --fidelity-seeds= --json`. A reproduced 25.68% headshot kills, 90.2 Gunplay and 85.5 eight-pillar. B reproduced 22.22%, 86.2 and 87.9. Stuck episodes were 0 and 16.
+
+### CS2 reference and model units
+
+The extracted game file has SHA-256 `cc04aa26fd8d4a34119df7c4b7f4f29c7ebe0c7862ce78e0a2a753642502ba0a`. The table below gives the actual `m_flInaccuracyStand`, `m_flSpread`, `m_flInaccuracyCrouch`, `m_flInaccuracyMove`, `m_flInaccuracyJump` and `m_flInaccuracyJumpInitial` fields in **mm of radial displacement per metre**. Multiply the stored slopes by 1,000 for this table. The angular radius is `atan(slope)`. Movement and jump columns are game parameters, not final cones at every speed or at every instant of a jump. The separate `m_flInaccuracyJumpApex` is 331.55 for the Deagle and zero for the other listed CS2 weapons. [Valve weapon data at the pinned tracking revision](https://github.com/SteamTracking/GameTracking-CS2/blob/04d3e4a67ac60168d0e79594c69a2116bb3b7278/game/csgo/pak01_dir/scripts/weapons.vdata) · [Suppressed, scoped and primary modes cross-checked against SlothSquadron's weapon spreadsheet](https://docs.google.com/spreadsheets/d/11tDzUNBq9zIX6_9Rel__fdAUezAQzSnh5AVYzCP060c/htmlview/sheet?gid=0&headers=true)
+
+| Weapon and mode | Standing | Spread | Crouched | Move | Jump | Jump initial |
+|---|---:|---:|---:|---:|---:|---:|
+| AK-47 | 6.41 | 0.60 | 4.81 | 175.06 | 140.76 | 100.94 |
+| M4A1-S, suppressed | 4.90 | 0.50 | 4.10 | 122.00 | 99.70 | 96.77 |
+| Ardent AR-4, fictional generic rifle | 5.60 fitted | 0.55 proxy | — | — | — | — |
+| USP-S, suppressed | 4.90 | 1.50 | 3.68 | 13.87 | 94.48 | 96.60 |
+| Glock, semi-auto | 5.60 | 2.00 | 4.20 | 10.00 | 87.87 | 96.62 |
+| Desert Eagle, primary | 4.20 | 2.00 | 2.18 | 48.10 | 40.55 | 548.82 |
+| CZ75-Auto | 10.43 | 3.00 | 7.60 | 13.41 | 92.96 | 96.62 |
+| MP9 | 9.00 | 0.60 | 8.00 | 29.04 | 50.00 | 37.28 |
+| MAC-10 | 13.30 | 0.60 | 9.98 | 13.99 | 33.30 | 34.99 |
+| Nova | 7.00 | 40.00 | 5.25 | 36.75 | 126.31 | 109.70 |
+| MAG-7 | 7.00 | 40.00 | 5.25 | 15.99 | 50.09 | 52.64 |
+| Negev | 10.17 | 2.00 | 7.63 | 159.14 | 292.23 | 116.29 |
+| SSG 08, scoped | 3.00 | 0.23 | 2.80 | 123.45 | 5.72 | 208.72 |
+| SSG 08, unscoped | 31.70 | 0.28 | 23.78 | 123.45 | 5.72 | 208.72 |
+| AWP, scoped | 2.00 | 0.20 | 1.50 | 176.48 | 133.83 | 172.86 |
+| AWP, unscoped | 80.80 | 0.20 | 60.60 | 176.48 | 133.83 | 172.86 |
+
+The observed CS2 accuracy boundary is circular, with maximum slope equal to standing inaccuracy plus intrinsic spread. The implementation uses two independent vectors, each with a uniform azimuth and a radius uniform from zero to its own maximum. Their per-axis variance is `(standing² + intrinsic²) / 6`. This density and the Negev opening radius transform are supported by the earlier Counter-Strike firing implementation. The current CS2 data verifies the bounds. An exact seed-by-seed match against a current CS2 binary was unavailable. The game's existing single traced shotgun ray and range-weighted pellet damage are retained. [CS2 controlled impact observation](https://www.reddit.com/r/GlobalOffensive/comments/1wtfj48/cs2s_weapon_debug_spread_show_circle_is_too_large/) · [Earlier engine sampling law](https://github.com/perilouswithadollarsign/cstrike15_src/blob/master/game/shared/cstrike15/fx_cs_shared.cpp)
+
+The Ardent has no CS2 entry. Its reference is the equally weighted head-hit curve of the AK and silenced M4 in this game's traced standing hitbox. The measured targets at 10/20/30/40 m were 100.0/86.7/58.5/43.7%. Holding intrinsic spread at the midpoint of the two weapons and fitting standing inaccuracy gave 100.0/87.6/58.0/43.3%, versus 80.4/31.6/16.1/9.7% originally. Each rate used 30,000 seeded, mechanically settled rays with the crosshair centred on the head. These rates exclude hand error.
+
+### Phase 1 verification (5 December 2026)
+
+Both original 96-round scorecards reproduced every deterministic metric with the prototype observers installed. Only wall-clock timing was excluded from that comparison. The 192-round figures pool raw counts and observations before scoring.
+
+| Measure | A before → after | B before → after | Pooled before → after |
+|---|---:|---:|---:|
+| hsKillPct | 25.68 → 43.27 | 22.22 → 40.77 | 23.93 → 42.05 |
+| gunplay | 90.20 → 100.00 | 86.20 → 100.00 | 88.60 → 100.00 |
+| eightPillarOverall | 85.50 → 90.10 | 87.90 → 86.90 | 85.00 → 88.40 |
+| identity | 65.20 → 70.60 | 70.60 → 55.00 | 68.00 → 60.60 |
+| execution | 67.30 → 67.80 | 62.80 → 66.30 | 64.80 → 66.50 |
+| timeToFirstDamageP50Ms | 433.33 → 400.00 | 400.00 → 366.67 | 433.33 → 400.00 |
+| whiffRatePct | 1.15 → 0.65 | 1.02 → 0.59 | 1.08 → 0.62 |
+| avgRoundSeconds | 63.60 → 64.59 | 63.56 → 58.72 | 63.58 → 61.66 |
+| tTradedPct | 8.59 → 11.53 | 13.37 → 9.90 | 10.91 → 10.69 |
+| ctTradedPct | 16.88 → 12.81 | 11.32 → 15.28 | 13.91 → 13.92 |
+| tWinPct | 26.04 → 36.46 | 37.50 → 28.12 | 31.77 → 32.29 |
+| stuckEpisodes | 0.00 → 3.00 | 16.00 → 0.00 | 16.00 → 3.00 |
+| stepMsP50 | 0.82 → 0.56 | 0.80 → 0.52 | 0.81 → 0.54 |
+
+Mean paired change in the per-seed eight-pillar score +2.21, 95% paired-seed bootstrap interval [-1.08, +5.68]. Scores for individual seeds and pooled scores have different denominators.
+
+Rifle correlations use the scorecard eligibility threshold of ten rifle hits per player. Terciles retain ties at the upper boundary and divide head hits by all rifle hits in that group. TTK here measures acquisition to lethal shot on the same visible target. Opening counts are firearm kills. Cadence groups successive rifle shots separated by at most 1.55 weapon intervals.
+
+Baseline
+
+```text
+A rifle eligible, rho, bins (n heads hits %) 97 -0.084 [(32, 45, 682, 6.6), (34, 76, 758, 10.0), (31, 43, 708, 6.1)]
+A TTK ms, n 800.0 584 firearm T openings 29 95
+awp shots hits kills head-kills 67 42 42 0
+rifles shots hits kills head-kills 6580 2249 420 127
+pistol rounds shots hits kills head-kills 1174 457 83 18
+A rifle firing strings 1/2-4/5+ 3044 [1119, 1820, 105]
+B rifle eligible, rho, bins (n heads hits %) 85 -0.081 [(30, 38, 503, 7.6), (26, 42, 553, 7.6), (29, 45, 742, 6.1)]
+B TTK ms, n 733.333 597 firearm T openings 32 96
+awp shots hits kills head-kills 98 68 68 1
+rifles shots hits kills head-kills 5868 1977 366 108
+pistol rounds shots hits kills head-kills 1199 470 86 15
+B rifle firing strings 1/2-4/5+ 2793 [1097, 1602, 94]
+pool rifle eligible, rho, bins (n heads hits %) 182 -0.081 [(63, 84, 1197, 7.0), (60, 118, 1311, 9.0), (59, 87, 1438, 6.1)]
+pool TTK ms, n 766.667 1181 firearm T openings 61 191
+awp shots hits kills head-kills 165 110 110 1
+rifles shots hits kills head-kills 12448 4226 786 235
+pistol rounds shots hits kills head-kills 2373 927 169 33
+pool rifle firing strings 1/2-4/5+ 5837 [2216, 3422, 199]
+pool band moving spray n handX_rms handY_rms rayRad_p50[in mrad] handAbsXY68 lag sec
+0 False 0 846 5.568 5.322 7.71 5.07 2.69 None
+0 False 1 758 10.897 13.098 10.815 6.08 7.33 None
+0 False 2 71 26.379 29.825 24.503 24.19 20.39 None
+0 True 0 500 13.37 6.189 10.524 9.93 2.8 0.108
+0 True 1 616 20.768 9.891 13.394 12.53 7.02 0.144
+0 True 2 61 50.984 24.421 26.265 23.27 14.43 0.228
+1 False 0 1213 4.764 6.472 7.477 3.74 2.01 None
+1 False 1 1166 11.058 12.479 9.158 4.24 5.63 None
+1 False 2 187 46.283 19.302 16.3 10.34 12.19 None
+1 True 0 794 12.405 4.636 9.162 7.56 2.1 0.098
+1 True 1 976 20.195 9.752 11.902 9.96 5.16 0.143
+1 True 2 153 61.569 18.169 23.05 27.67 11.92 0.224
+2 False 0 800 3.046 4.081 7.048 2.47 1.73 None
+2 False 1 843 8.439 6.91 8.735 2.9 4.09 None
+2 False 2 305 18.605 16.033 12.917 6.69 10.06 None
+2 True 0 665 13.718 3.638 9.056 6.61 1.55 0.097
+2 True 1 690 17.885 6.628 10.911 9.51 3.61 0.149
+2 True 2 193 19.979 11.823 13.249 10.0 6.63 0.139
+```
+
+Final
+
+```text
+A rifle eligible, rho, bins (n heads hits %) 92 0.275 [(31, 77, 610, 12.6), (31, 83, 595, 13.9), (30, 118, 633, 18.6)]
+A TTK ms, n 666.667 621 firearm T openings 32 96
+awp shots hits kills head-kills 24 16 16 0
+rifles shots hits kills head-kills 5347 1957 445 213
+pistol rounds shots hits kills head-kills 1055 409 85 30
+A rifle firing strings 1/2-4/5+ 2432 [752, 1604, 76]
+B rifle eligible, rho, bins (n heads hits %) 88 0.502 [(29, 47, 512, 9.2), (31, 80, 596, 13.4), (28, 119, 609, 19.5)]
+B TTK ms, n 700.0 603 firearm T openings 28 96
+awp shots hits kills head-kills 79 62 61 0
+rifles shots hits kills head-kills 5125 1856 395 195
+pistol rounds shots hits kills head-kills 919 435 82 25
+B rifle firing strings 1/2-4/5+ 2385 [769, 1561, 55]
+pool rifle eligible, rho, bins (n heads hits %) 180 0.384 [(60, 124, 1122, 11.1), (60, 153, 1138, 13.4), (60, 247, 1295, 19.1)]
+pool TTK ms, n 700.0 1224 firearm T openings 60 192
+awp shots hits kills head-kills 103 78 77 0
+rifles shots hits kills head-kills 10472 3813 840 408
+pistol rounds shots hits kills head-kills 1974 844 167 55
+pool rifle firing strings 1/2-4/5+ 4817 [1521, 3165, 131]
+pool band moving spray n handX_rms handY_rms rayRad_p50[in mrad] handAbsXY68 lag sec
+0 False 0 668 5.841 4.354 5.939 4.81 2.74 None
+0 False 1 569 9.978 10.234 8.948 5.46 6.62 None
+0 False 2 26 58.657 31.334 30.523 37.69 21.95 None
+0 True 0 396 13.483 5.408 8.108 9.23 2.73 0.114
+0 True 1 456 22.21 9.474 10.819 11.41 6.22 0.14
+0 True 2 14 39.104 15.471 32.688 32.39 11.94 0.192
+1 False 0 922 5.98 4.308 5.012 3.81 2.13 None
+1 False 1 1002 8.736 12.488 7.375 4.44 6.01 None
+1 False 2 98 23.938 19.795 14.625 15.59 12.62 None
+1 True 0 675 15.025 3.752 7.112 7.82 2.04 0.098
+1 True 1 910 20.362 10.555 10.042 10.9 5.33 0.151
+1 True 2 72 40.283 22.251 16.231 24.41 11.36 0.183
+2 False 0 625 4.6 5.857 4.432 2.7 1.63 None
+2 False 1 735 10.091 11.226 6.867 3.38 4.57 None
+2 False 2 233 18.031 11.554 11.034 7.8 8.85 None
+2 True 0 568 13.958 4.026 7.393 8.1 1.51 0.098
+2 True 1 701 22.567 7.208 9.687 11.79 3.82 0.154
+2 True 2 205 35.44 9.935 14.935 19.67 6.96 0.216
+```
+
+The first fit used 1,490 stationary first-shot rifle observations from block A. A 68th-percentile absolute-error fit gave separate horizontal and vertical scales. The signed median lag on moving targets was 98 ms in A and 101 ms in B. The runtime uses 100 ms applied to observed movement across the sightline. The central error estimates describe the core of the distribution. The tables above also show RMS, which includes large misses.
+
+In a separate 24-round diagnostic, 21/27 stationary first head aims passed a height at least 4 cm below the choice to the hand. A controlled chest-to-head change supplied 1.4124 m for a 1.55 m choice. The new point now goes directly to the existing manual hand solver on a transition. In 90/177 stationary first body aims, the choice used over twice the width present at the actual trigger. A shooter waiting for the existing accuracy rule now forecasts settled spread. Both changes apply across aim zones.
+
+Reproduce from EsportsClash.Web with the following command, replacing SEEDS with the comma-separated multiples of 101 from 101 through 2424. The audit emits individual shot measurements to the indicated file and pooled, block and per-seed scores to standard output.
+
+```text
+node --experimental-strip-types scripts/audit-shot-error.mjs --maps=fontessa --seeds=SEEDS --rounds=8 --fidelity --fidelity-seeds= --seed-block=12 --json --shots=shots.ndjson
+```
+
+Error-table precision bands are below 0.4, 0.4 to below 0.7, and 0.7 or higher. Moving means target speed above 0.3 m/s. Spray groups are index below 0.1, below 3, and 3 or higher. Horizontal hand error includes the separately observed trigger input. Angular errors are in mrad and signed tracking lag is in seconds.
+
+The raw Phase 1 baseline suite passed 926 of 966, with 30 failures and ten skips. Final `check:game` passed 932 of 974, with 32 failures and ten skips. All three new tests passed. The spread test rejected the original AK and a disabled jump multiplier. Flattening precision gave identical 20.58 m head reach in all three bands and failed the property. The transition fixture failed with the original blend. The production build including TypeScript, worker build, worker syntax check and a rendered Chrome dev preview passed.
+
+Three additional failures by name relative to the starting checkout reproduced with the original three gunplay modules substituted into the final workspace. Concurrent model changes added sculpted receivers beyond the geometry fixture inventory, leaving missing expected muzzle coordinates, and the sniper left-hand fixture measured 40 mm against a 15 mm tolerance. The original CPU-budget failure passed in the final suite. The complete working tree therefore misses the requested no-new-failures-by-name check even though those three failures reproduce independently of Phase 1. The intermediate scorecard shared machine time with other Node tests and is excluded from performance comparisons.
