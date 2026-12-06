@@ -200,13 +200,16 @@ export function bakeOperativeTorsoFront(skeleton: Skeleton, meshes: readonly Mes
   }
   return { right, up, forward, bin, minRight, minUp, cols, rows, depth };
 }
-/** Forward surface depth of the torso around a chest-frame point (the cell and its neighbours), or -Infinity. */
-export function operativeTorsoFrontAt(front: OperativeTorsoFront, right: number, up: number): number {
-  const c = Math.floor((right - front.minRight) / front.bin), r = Math.floor((up - front.minUp) / front.bin);
+/**
+ * Forward surface depth of the torso over a chest-frame patch (every cell within `half` metres of the point, at
+ * least its own cell), or -Infinity.
+ */
+export function operativeTorsoFrontAt(front: OperativeTorsoFront, right: number, up: number, half = front.bin): number {
+  const c0 = Math.floor((right - half - front.minRight) / front.bin), c1 = Math.floor((right + half - front.minRight) / front.bin);
+  const r0 = Math.floor((up - half - front.minUp) / front.bin), r1 = Math.floor((up + half - front.minUp) / front.bin);
   let d = -Infinity;
-  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-    const cc = c + dc, rr = r + dr;
-    if (cc >= 0 && cc < front.cols && rr >= 0 && rr < front.rows) d = Math.max(d, front.depth[rr * front.cols + cc]);
+  for (let rr = Math.max(0, r0); rr <= Math.min(front.rows - 1, r1); rr++) {
+    for (let cc = Math.max(0, c0); cc <= Math.min(front.cols - 1, c1); cc++) d = Math.max(d, front.depth[rr * front.cols + cc]);
   }
   return d;
 }
@@ -305,6 +308,11 @@ export interface RiggedOperativeAnimationInput {
   };
   /** Upper-body yaw relative to the planted feet (Babylon LH radians, positive turns right). */
   torsoTwist?: number;
+  /**
+   * A shouldered long gun's bladed stance (radians, positive turns right): the chest turns off the aim so the support
+   * shoulder comes forward to the handguard, while the head turns back onto the aim.
+   */
+  stanceBlade?: number;
   /** Weapon orientation in the aim frame; orients the hands on their grips. */
   gunRotation?: OperativeGunRotation;
   /** Aim-frame (Babylon LH: +X right, +Y up, +Z along the aim yaw) points the palms close on. */
@@ -823,7 +831,8 @@ function solveRiggedArmIK(
 
   // Outward-downward elbow pole in the aim frame, turned into glTF RH root space (+X = left, -X = right)
   const sideSign = side === 'left' ? 1 : -1;
-  const pole = aimToRootRef(-sideSign * (0.34 + 0.36 * elbowOut), -0.90, -0.16, torsoTwist, IK_POLE);
+  // A shouldered gun lifts the firing elbow, which opens the shoulder pocket for the stock.
+  const pole = aimToRootRef(-sideSign * (0.34 + 0.36 * elbowOut), -0.90 + 0.35 * elbowOut, -0.16, torsoTwist, IK_POLE);
   const dotPD = Vector3.Dot(pole, dir);
   pole.x -= dir.x * dotPD; pole.y -= dir.y * dotPD; pole.z -= dir.z * dotPD;
   if (pole.lengthSquared() < 1e-6) pole.set(sideSign, -1, 0);
@@ -1013,7 +1022,8 @@ function plantRiggedLegs(rig: RiggedOperativeInstance, at: NonNullable<RiggedOpe
     LEG_TARGETS[i].set(-(dx * cos - dz * sin), ankle.y - at.y, dx * sin + dz * cos);
   });
   const hipL = rig.scratchWorldPos[BONE_INDEX.LeftUpLeg], hipR = rig.scratchWorldPos[BONE_INDEX.RightUpLeg];
-  const drop = operativePelvisDrop([hipL, hipR], LEG_TARGETS);
+  const maxDrop = mix(mix(0.14, 0.20, feet.stair), 0.22, feet.params.crouch);
+  const drop = operativePelvisDrop([hipL, hipR], LEG_TARGETS, maxDrop);
   // The pelvis follows at a bounded speed; a leg that cannot reach for a frame simply stays straight.
   feet.drop += clamp((drop - feet.drop) * (1 - Math.exp(-dt * (drop > feet.drop ? 26 : 10))),
     -mix(.55, 1.6, feet.stair) * dt, mix(.95, 2.8, feet.stair) * dt);
@@ -1034,12 +1044,13 @@ function plantRiggedLegs(rig: RiggedOperativeInstance, at: NonNullable<RiggedOpe
     const reach = clamp(raw, 0.06, thigh + shin - 0.0015);
     const cosA = clamp((thigh * thigh + reach * reach - shin * shin) / (2 * thigh * reach), -1, 1);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    // Knees track over the toes, opening slightly outward.
+    // Knees track forward over the toes with a modest natural opening (avoids bow-legged crouch squats while keeping knees clear).
     const footYaw = -(feet.feet[i].yaw - at.yaw);
-    const open = Math.atan2(Math.sin(footYaw), Math.cos(footYaw)) * 0.75 + (side === 'left' ? 0.10 : -0.10);
+    const open = Math.atan2(Math.sin(footYaw), Math.cos(footYaw)) * 0.64 + (side === 'left' ? 0.08 : -0.08);
     const pole = LEG_POLE.set(Math.sin(open), 0, Math.cos(open));
     const along = Vector3.Dot(pole, dir);
     pole.x -= dir.x * along; pole.y -= dir.y * along; pole.z -= dir.z * along;
+    if (pole.lengthSquared() < 1e-5) pole.set(side === 'left' ? 0.15 : -0.15, 0, 1);
     pole.normalize();
     const knee = LEG_KNEE.set(hip.x + dir.x * thigh * cosA + pole.x * thigh * sinA, hip.y + dir.y * thigh * cosA + pole.y * thigh * sinA, hip.z + dir.z * thigh * cosA + pole.z * thigh * sinA);
     const ankle = LEG_ANKLE.set(hip.x + dir.x * reach, hip.y + dir.y * reach, hip.z + dir.z * reach);
@@ -1063,7 +1074,7 @@ function plantRiggedLegs(rig: RiggedOperativeInstance, at: NonNullable<RiggedOpe
 /** Yaws one bone about the body's vertical axis, whatever lean its parents carry. */
 function yawBoneAboutVertical(rig: RiggedOperativeInstance, boneIdx: number, parentIdx: number, angle: number): void {
   if (Math.abs(angle) < 1e-5) return;
-  computeRigFK(rig, 0, BONE_INDEX.Chest);
+  computeRigFK(rig, 0, boneIdx);
   Quaternion.RotationAxisToRef(UNIT_Y, angle, TWIST_Q);
   TWIST_Q.multiplyToRef(rig.scratchWorldRots[boneIdx], TWIST_WORLD);
   rig.scratchWorldRots[parentIdx].conjugateToRef(TWIST_PARENT);
@@ -1300,6 +1311,21 @@ export function applyRiggedOperativeAnimation(
 
   addEuler('Spine1', (-aimPitch * 0.22 - kickPitch * 0.35) * pitchScale, 0, 0);
   addEuler('Chest', (-aimPitch * 0.30 - kickPitch * 0.45) * pitchScale, 0, input.boltCycling * 0.06);
+  // Subtle directional posture counterbalance for backpedaling, crouch-backpedaling, and lateral strafing.
+  if (!input.airborne && !input.planting && !input.defusing && input.walkAmount > 0.05) {
+    const backShare = Math.max(0, -input.forward) * input.walkAmount;
+    const latShare = input.lateral * input.walkAmount;
+    const crouchScale = 1 - 0.35 * input.crouchPose;
+    if (backShare > 0.05) {
+      // Lean the pelvis/lower spine slightly upright when backpedaling so the torso stays balanced over trailing heels.
+      addEuler('Hips', -0.055 * backShare * (0.6 + 0.5 * input.crouchPose), 0, 0);
+      addEuler('Spine', 0.045 * backShare * (0.6 + 0.5 * input.crouchPose), 0, 0);
+    }
+    if (Math.abs(latShare) > 0.08) {
+      addEuler('Hips', 0, 0, -0.035 * latShare * crouchScale);
+      addEuler('Spine', 0, 0, 0.025 * latShare * crouchScale);
+    }
+  }
   if (overhand) {
     const { coil, drive, follow } = overhand;
     addEuler('Spine1', .07 * follow, -.07 * coil + .08 * drive + .14 * follow, 0);
@@ -1323,6 +1349,15 @@ export function applyRiggedOperativeAnimation(
   yawBoneAboutVertical(rig, BONE_INDEX.Spine, BONE_INDEX.Hips, -twist * 0.34);
   yawBoneAboutVertical(rig, BONE_INDEX.Spine1, BONE_INDEX.Spine, -twist * 0.36);
   yawBoneAboutVertical(rig, BONE_INDEX.Chest, BONE_INDEX.Spine1, -twist * 0.30);
+  const blade = clamp(input.stanceBlade ?? 0, -0.8, 0.8);
+  if (Math.abs(blade) > 1e-4) {
+    yawBoneAboutVertical(rig, BONE_INDEX.Spine1, BONE_INDEX.Spine, -blade * 0.45);
+    yawBoneAboutVertical(rig, BONE_INDEX.Chest, BONE_INDEX.Spine1, -blade * 0.55);
+    yawBoneAboutVertical(rig, BONE_INDEX.Neck, BONE_INDEX.Chest, blade * 0.55);
+    yawBoneAboutVertical(rig, BONE_INDEX.Head, BONE_INDEX.Neck, blade * 0.45);
+    // The support shoulder reaches forward (the collarbone protracts) to bring the hand to the handguard.
+    yawBoneAboutVertical(rig, BONE_INDEX.LeftShoulder, BONE_INDEX.Chest, -blade * 0.8);
+  }
 
   computeRigFK(rig);
   if (input.footing) plantRiggedLegs(rig, input.footing, dt);

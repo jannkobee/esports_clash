@@ -55,13 +55,11 @@ export interface LiveGrenade extends FpsPoint {
   vx:number;vy:number;vz:number;releaseAt:number;detonateAt:number;coordinated:boolean;
   protocolAt?:number;throwStyle?:LiveThrowStyle;
 }
-export function launchLiveGrenade(
-  id: number, kind: LiveGrenadeKind, actorId: string, team: FpsTeamId,
-  from: FpsPoint, to: FpsPoint, now: number, coordinated = false,
-  throwStyle: LiveThrowStyle = 'standard', height = 1.55,
-  momentum: FpsPoint = { x: 0, z: 0 }, authoredFlightTime?: number,
-  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
-): LiveGrenade {
+/** The initial motion shared by release and geometric clearance calculations. */
+export function liveGrenadeLaunchMotion(
+  kind: LiveGrenadeKind, from: FpsPoint, to: FpsPoint, throwStyle: LiveThrowStyle, height: number,
+  momentum: FpsPoint, authoredFlightTime: number | undefined, runtime: LiveMapRuntime,
+) {
   const phys = LIVE_THROW_PHYSICS[throwStyle] ?? LIVE_THROW_PHYSICS.standard;
   const isJump = throwStyle === 'jump' || throwStyle === 'crouch-jump' || throwStyle === 'walk-jump' || throwStyle === 'run-jump';
   const floor = runtime.terrain.groundHeight(from);
@@ -90,6 +88,17 @@ export function launchLiveGrenade(
     const clampScale = phys.maxLaunchSpeed / totalSpeed;
     vx *= clampScale; vy *= clampScale; vz *= clampScale;
   }
+  return { y, vx, vy, vz, flight };
+}
+
+export function launchLiveGrenade(
+  id: number, kind: LiveGrenadeKind, actorId: string, team: FpsTeamId,
+  from: FpsPoint, to: FpsPoint, now: number, coordinated = false,
+  throwStyle: LiveThrowStyle = 'standard', height = 1.55,
+  momentum: FpsPoint = { x: 0, z: 0 }, authoredFlightTime?: number,
+  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+): LiveGrenade {
+  const { y, vx, vy, vz, flight } = liveGrenadeLaunchMotion(kind, from, to, throwStyle, height, momentum, authoredFlightTime, runtime);
   const base: LiveGrenade = {
     id, kind, actorId, team, x: from.x, y, z: from.z, level: from.level, vx, vz,
     vy, releaseAt: now, detonateAt: now + flight, coordinated, throwStyle,
@@ -101,6 +110,14 @@ export function launchLiveGrenade(
   return base;
 }
 
+/** How far above the crosshair a grenade leaves the hand, as in CS (radians). A thrower looks this much below the launch. */
+export function liveThrowViewLift(throwStyle: LiveThrowStyle): number {
+  return throwStyle === 'underhand' ? .05 : .12;
+}
+/** Where a thrower looks to send a grenade off at `launchPitch` (the inverse of the view lift). */
+export function liveThrowViewPitch(launchPitch: number, throwStyle: LiveThrowStyle): number {
+  return Math.max(-1.4, Math.min(1.4, launchPitch - liveThrowViewLift(throwStyle)));
+}
 /**
  * A grenade thrown by a person along their view (exhibition control): the style's throw speed along the
  * look direction, lifted a little above the crosshair as in CS, plus the thrower's momentum. Flight,
@@ -113,7 +130,7 @@ export function launchLiveGrenadeFromView(
   runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
 ): LiveGrenade {
   const phys = LIVE_THROW_PHYSICS[throwStyle] ?? LIVE_THROW_PHYSICS.standard;
-  const elevation = Math.max(-1.4, Math.min(1.4, pitch + (throwStyle === 'underhand' ? .05 : .12)));
+  const elevation = Math.max(-1.4, Math.min(1.4, pitch + liveThrowViewLift(throwStyle)));
   const horizontal = Math.cos(elevation) * phys.speed;
   const base: LiveGrenade = {
     id, kind, actorId, team, x: from.x, y: height, z: from.z, level: from.level,

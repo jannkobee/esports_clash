@@ -715,7 +715,10 @@ export function evaluateCombatCoverTradeoff(ctx: {
 }
 
 /**
- * Continuous Wait-for-Trade-Partner vs. Take-Space-Now evaluation for the entry player.
+ * Continuous Wait-for-Trade-Partner / Incoming-Site-Smoke vs. Take-Space-Now evaluation for the entry player.
+ * Lets disciplined entries pause briefly behind cover while a teammate's site smoke is prepping or flying
+ * (instead of dry-swinging across an open bridge right before the smoke blooms), while aggressive entries
+ * or tight round clocks can still push immediately.
  */
 export function evaluateEntryWaitTradeoff(ctx: {
   remaining: number;
@@ -725,13 +728,26 @@ export function evaluateEntryWaitTradeoff(ctx: {
   playDiscipline: number;
   sacrificialEntry: number;
   executing: boolean;
-}): { shouldWait: boolean; waitScore: number; goScore: number } {
+  /** Seconds until a teammate's staging/prepping/in-flight smoke in this area blooms (undefined when none). */
+  smokeIncomingSec?: number;
+  /** 0..1 player early-aggression tendency (high values favor dry-swinging; low values wait for smoke). */
+  earlyAggression?: number;
+}): { shouldWait: boolean; waitScore: number; goScore: number; waitingForSmoke: boolean } {
   const clockUrgency = clamp((38 - ctx.remaining) / 22, 0, 1.5);
   const separation = clamp((ctx.partnerDistance - 6) / 12, 0, 1.2);
   const patience = ctx.synchronizedPeek * 0.5 + ctx.playDiscipline * 0.3 + (1 - ctx.sacrificialEntry) * 0.2;
-  const waitScore = separation * (0.55 + patience * 0.95) - ctx.entryWaited * 0.22;
-  const goScore = 0.68 + clockUrgency * 1.15 + (ctx.executing ? 0.65 : 0) + ctx.sacrificialEntry * 0.45;
-  return { shouldWait: waitScore > goScore, waitScore, goScore };
+  const traderWait = separation * (0.55 + patience * 0.95) - ctx.entryWaited * 0.22;
+  const smokeIncoming = ctx.smokeIncomingSec !== undefined && Number.isFinite(ctx.smokeIncomingSec)
+    && ctx.smokeIncomingSec >= 0 && ctx.smokeIncomingSec <= 6.0;
+  const aggro = clamp(ctx.earlyAggression ?? 0.5, 0, 1);
+  const smokeImminence = smokeIncoming ? Math.exp(-Math.max(0, ctx.smokeIncomingSec! - 0.5) / 3.8) : 0;
+  const smokeWait = smokeIncoming
+    ? smokeImminence * (0.98 + patience * 0.92 - aggro * 0.42 + (ctx.executing ? 0.52 : 0)) - ctx.entryWaited * 0.18
+    : -1;
+  const waitScore = Math.max(traderWait, smokeWait);
+  const goScore = 0.68 + clockUrgency * 1.15 + (ctx.executing ? 0.65 : 0) + ctx.sacrificialEntry * 0.45 + (smokeIncoming ? (aggro - 0.5) * 0.35 : 0);
+  const shouldWait = waitScore > goScore;
+  return { shouldWait, waitScore, goScore, waitingForSmoke: shouldWait && smokeWait >= traderWait };
 }
 
 /**
@@ -974,4 +990,59 @@ export function evaluateFollowVsSpread(ctx: {
     clamp(ctx.freedom, 0, 1) * 0.24 -
     (ctx.isPairedEntry ? 0.28 : 0);
   return { follow: followScore > spreadScore, followScore, spreadScore };
+}
+
+/**
+ * Continuous valuation of throwing a concealment / crossing smoke to hide movement (Mid take,
+ * rotation, split, or choke crossing) across a watched or unchecked sightline. Works for any
+ * weapon class (riflers, AWPers, SMGs, pistols) using only lawful information, attributes, and
+ * player tendencies — never a rigid gate.
+ */
+export function evaluateConcealmentSmokeScore(ctx: {
+  moving: boolean;
+  attacking: boolean;
+  liveElapsed: number;
+  laneRange: number;
+  rangeDisadvantage: number;
+  enemyLongThreat: number;
+  uncheckedUncertainty: number;
+  crossingExposure: number;
+  teammatesCrossing: number;
+  utilitySkill: number;
+  positioningSkill: number;
+  visionDenial: number;
+  intentConcealment: number;
+  exposureMinimization: number;
+  openingUtility: number;
+  earlyAggression: number;
+  conservationPull: number;
+}): { score: number; shouldSmoke: boolean } {
+  if (!ctx.moving || ctx.laneRange < 14) {
+    return { score: -1, shouldSmoke: false };
+  }
+  const earlyPhase = clamp(1 - ctx.liveElapsed / 32, 0, 1);
+  const sightSpan = clamp((ctx.laneRange - 14) / 20, 0, 1);
+  const concealmentDrive =
+    clamp(ctx.visionDenial, 0, 1) * 0.34 +
+    clamp(ctx.intentConcealment, 0, 1) * 0.30 +
+    clamp(ctx.exposureMinimization, 0, 1) * 0.22 +
+    earlyPhase * clamp(ctx.openingUtility, 0, 1) * 0.22;
+  const skillAwareness =
+    clamp(ctx.utilitySkill, 0, 1) * 0.34 +
+    clamp(ctx.positioningSkill, 0, 1) * 0.24;
+  const groupPayoff = Math.min(0.32, Math.max(0, ctx.teammatesCrossing) * 0.14);
+  const dryDuelLean = (clamp(ctx.earlyAggression, 0, 1) - 0.5) * (0.42 + earlyPhase * 0.36);
+  const score =
+    -0.18 +
+    clamp(ctx.crossingExposure, 0, 1.2) * 0.44 +
+    clamp(ctx.uncheckedUncertainty, 0, 1) * (0.28 + sightSpan * 0.22) +
+    clamp(ctx.rangeDisadvantage, 0, 1) * 0.78 +
+    clamp(ctx.enemyLongThreat, 0, 1) * 0.46 +
+    concealmentDrive +
+    skillAwareness +
+    groupPayoff +
+    (ctx.attacking && earlyPhase > 0.25 ? 0.14 : 0) -
+    dryDuelLean -
+    Math.max(0, ctx.conservationPull);
+  return { score, shouldSmoke: score > 0.98 };
 }

@@ -1,4 +1,4 @@
-import type { Mesh, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { Quaternion, Vector3, type Mesh, type Scene, type StandardMaterial, type TransformNode } from '@babylonjs/core';
 import { buildBaked, bumpAt, clamp01, hexTint, Sculpt, sculptParts, smooth01, vAdd, vCross, vDot, vMix, vNorm, vScale, vSub, type Tint, type Vec } from './fpsMeshSculpt.ts';
 import type { OperativeStyleProfile } from './fpsOperativeDesign.ts';
 import type { WeaponHandling } from './fpsWeaponDetail.ts';
@@ -125,6 +125,17 @@ export function solveViewmodelHand(o: Pick<ViewmodelArmOptions, 'side' | 'hold' 
   return { turn, wrist, heel, forearm, bend: Math.acos(Math.max(-1, Math.min(1, vDot(heel, forearm)))), palm, index, pad };
 }
 
+interface TriggerFingerMetadata { triggerAxis: Vector3 }
+/** How far the trigger finger curls at a full squeeze (radians): about 4 mm of travel at the pad. */
+export const TRIGGER_SQUEEZE = .13;
+/** Curls a trigger finger made by `buildViewmodelArm` by `amount` (0 resting on the trigger, 1 squeezed). */
+export function squeezeTriggerFinger(finger: Mesh, amount: number): void {
+  const meta = finger.metadata as TriggerFingerMetadata | undefined;
+  if (!meta?.triggerAxis || !finger.rotationQuaternion) return;
+  // The hand's bend grows by turning the finger clockwise about the knuckle's axis.
+  Quaternion.RotationAxisToRef(meta.triggerAxis, -TRIGGER_SQUEEZE * Math.max(0, Math.min(1, amount)), finger.rotationQuaternion);
+}
+
 /** Makes one arm; meshes are parented to `parent` and share its frame. Where the hand goes does not change its shape. */
 export function buildViewmodelArm(o: ViewmodelArmOptions): Mesh[] {
   const { id, scene, getMat, style, side, parent } = o;
@@ -135,6 +146,13 @@ export function buildViewmodelArm(o: ViewmodelArmOptions): Mesh[] {
     mesh.parent = parent;
     // The wrist is the mesh's own origin, so a part reports where the hand is.
     mesh.position.set(wrist[0], wrist[1], wrist[2]);
+    if (part.name === 'trigger-finger') {
+      // The trigger finger turns about its own knuckle, across the hand, to squeeze the trigger.
+      const knuckle = pose.turn(INDEX_ROOT), axis = pose.turn([0, 0, 1]);
+      mesh.setPivotPoint(new Vector3(knuckle[0], knuckle[1], knuckle[2]));
+      mesh.rotationQuaternion = Quaternion.Identity();
+      mesh.metadata = { triggerAxis: new Vector3(axis[0], axis[1], axis[2]).normalize() } satisfies TriggerFingerMetadata;
+    }
     return mesh;
   });
 }

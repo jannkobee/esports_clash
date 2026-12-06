@@ -33,7 +33,8 @@ export type FpsAudioCue =
   | { kind: 'footstep'; stance: 'walk' | 'run' | 'crouch'; x: number; z: number; y?: number; level?: FpsTerrainLevel; surface?: LiveSurfaceAcoustic }
   | { kind: 'jump'; phase: 'takeoff' | 'landing'; x: number; z: number; y?: number; level?: FpsTerrainLevel; surface?: LiveSurfaceAcoustic }
   | { kind: 'bombTick'; urgency: 'normal' | 'urgent' | 'final'; x: number; z: number }
-  | { kind: 'impact'; region: 'head' | 'body'; lethal: boolean; x: number; z: number }
+  // The ids are absent in replays recorded before 6 December 2026; those hits are heard positionally only.
+  | { kind: 'impact'; region: 'head' | 'body'; lethal: boolean; x: number; z: number; shooterId?: string; victimId?: string }
   | { kind: 'nearMiss'; x: number; z: number }
   | { kind: 'grenadeThrow'; grenade: LiveGrenadeKind; x: number; y?: number; z: number; throwStyle?: LiveThrowStyle }
   | { kind: 'smokeBloom'; x: number; y?: number; z: number }
@@ -42,9 +43,10 @@ export type FpsAudioCue =
   | { kind: 'fireIgnite'; x: number; y?: number; z: number }
   | { kind: 'bombPlant'; phase: 'start' | 'complete'; x: number; z: number }
   | { kind: 'bombDefuse'; phase: 'start' | 'tick' | 'complete'; x: number; z: number }
-  | { kind: 'bombExplode'; x: number; y?: number; z: number };
+  | { kind: 'bombExplode'; x: number; y?: number; z: number }
+  | { kind: 'destructibleBreak'; material: 'wood' | 'metal' | 'glass'; x: number; y?: number; z: number };
 
-export interface FpsAudioListener { x: number; z: number; yaw: number }
+export interface FpsAudioListener { id?: string; x: number; z: number; yaw: number }
 
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 
@@ -63,6 +65,36 @@ const GUNSHOT_SAMPLES: readonly GunshotSample[] = [
   { weapon: 'ak47', file: 'ak.mp3', start: .035, duration: .105, gain: .85 },
   { weapon: 'm4a1_s', file: 'm4.mp3', start: .031, duration: .32, gain: .54 },
   { weapon: 'deagle', file: 'deagle.mp3', start: .017, duration: .48, gain: .74 },
+];
+
+type HeadshotLayer =
+  | { kind: 'tone'; at: number; dur: number; from: number; to: number; level: number; reflect: number }
+  | { kind: 'noise'; at: number; dur: number; from: number; to: number; level: number; reflect: number; filter: BiquadFilterType; q: number; warm?: boolean };
+
+// Both headshots open with the same skull snap, so a headshot is known from its first milliseconds.
+const SKULL_SNAP: HeadshotLayer = { kind: 'noise', at: 0, dur: .012, filter: 'highpass', from: 5000, to: 3500, q: .7, level: .9, reflect: .05 };
+
+// Layers in playing order. Times in seconds; levels at full volume.
+// A headshot the target survives: a dry crack, short so a spray's hits do not pile up.
+export const HEADSHOT_CRACK_LAYERS: readonly HeadshotLayer[] = [
+  SKULL_SNAP,
+  { kind: 'noise', at: .002, dur: .07, filter: 'bandpass', from: 800, to: 600, q: 1.6, level: 1.4, reflect: .08 },
+  { kind: 'noise', at: .004, dur: .03, filter: 'bandpass', from: 2200, to: 1600, q: 2.5, level: .8, reflect: .06 },
+  { kind: 'tone', at: .004, dur: .12, from: 110, to: 70, level: .4, reflect: .06 },
+];
+
+// A killing headshot: the snap, a deep punch, a low crunch, a wet gush of falling spurts and a spray patter.
+export const HEADSHOT_KILL_LAYERS: readonly HeadshotLayer[] = [
+  SKULL_SNAP,
+  { kind: 'tone', at: .006, dur: .3, from: 60, to: 35, level: .6, reflect: .08 },
+  { kind: 'noise', at: .003, dur: .09, filter: 'bandpass', from: 600, to: 350, q: 1.2, level: 1.2, reflect: .08, warm: true },
+  { kind: 'noise', at: .015, dur: .16, filter: 'bandpass', from: 2400, to: 900, q: 1.4, level: 1, reflect: .14, warm: true },
+  { kind: 'noise', at: .06, dur: .18, filter: 'bandpass', from: 1900, to: 700, q: 1.4, level: .8, reflect: .14, warm: true },
+  { kind: 'noise', at: .11, dur: .2, filter: 'bandpass', from: 1500, to: 550, q: 1.3, level: .6, reflect: .14, warm: true },
+  { kind: 'noise', at: .17, dur: .22, filter: 'bandpass', from: 1200, to: 500, q: 1.2, level: .45, reflect: .14, warm: true },
+  { kind: 'noise', at: .26, dur: .05, filter: 'bandpass', from: 2600, to: 2000, q: 1.5, level: .2, reflect: .2 },
+  { kind: 'noise', at: .34, dur: .05, filter: 'bandpass', from: 2200, to: 1700, q: 1.5, level: .15, reflect: .2 },
+  { kind: 'noise', at: .2, dur: .38, filter: 'bandpass', from: 3000, to: 1800, q: .9, level: .14, reflect: .2 },
 ];
 
 function createSoftClipCurve(): Float32Array<ArrayBuffer> {
@@ -190,6 +222,50 @@ export function extractFootstepSlices(
   }));
 }
 
+/** One layer of a synthesized report: filtered noise, swept from `freq` to `to` (Hz), starting `at` s after the shot. */
+interface ReportNoise { type: BiquadFilterType; freq: number; to: number; dur: number; gain: number; q: number; warm?: boolean; at?: number; reflect: number }
+/**
+ * A synthesized gunshot: the crack of the muzzle blast, the chamber's falling thump, the gas and room tail, and the
+ * action cycling afterwards (s after the shot and Hz), heard only close by. Every weapon has its own.
+ */
+export interface GunshotSignature {
+  crack: ReportNoise;
+  body: { wave: OscillatorType; from: number; to: number; dur: number; gain: number; reflect: number };
+  tail: ReportNoise;
+  action?: readonly (readonly [number, number])[];
+  /** A suppressor keeps its crack and tail bright at any distance (no muffling with range). */
+  suppressed?: boolean;
+}
+const noise = (type: BiquadFilterType, freq: number, to: number, dur: number, gain: number, q: number, reflect: number, warm = false, at = 0): ReportNoise => ({ type, freq, to, dur, gain, q, reflect, warm, at });
+export const GUNSHOT_SIGNATURES: Readonly<Record<LiveWeapon, GunshotSignature>> = {
+  // Handguns: short, bright snaps; heavier calibres keep more thump.
+  pistol: { crack: noise('highpass', 1250, 780, .052, .68, .9, .28), body: { wave: 'sine', from: 165, to: 58, dur: .11, gain: .28, reflect: .18 }, tail: noise('bandpass', 1150, 520, .13, .24, .7, .35, false, .01) },
+  glock: { crack: noise('highpass', 1420, 860, .046, .64, 1.0, .26), body: { wave: 'sine', from: 182, to: 66, dur: .09, gain: .24, reflect: .16 }, tail: noise('bandpass', 1320, 600, .11, .22, .8, .32, false, .009) },
+  usp_s: { crack: noise('bandpass', 2750, 950, .048, .34, 1.4, .08), body: { wave: 'triangle', from: 165, to: 58, dur: .055, gain: .16, reflect: .06 }, tail: noise('highpass', 3200, 2100, .035, .14, .9, .05, false, .014), action: [[.05, 2600]], suppressed: true },
+  p250: { crack: noise('highpass', 1360, 820, .056, .72, .95, .31), body: { wave: 'triangle', from: 168, to: 56, dur: .12, gain: .31, reflect: .19 }, tail: noise('bandpass', 1240, 540, .13, .26, .72, .34, false, .01) },
+  fiveseven: { crack: noise('highpass', 1950, 920, .048, .74, 1.1, .32), body: { wave: 'triangle', from: 210, to: 74, dur: .09, gain: .26, reflect: .14 }, tail: noise('bandpass', 1650, 680, .12, .26, .8, .30, false, .008) },
+  tec9: { crack: noise('bandpass', 1480, 760, .054, .72, 1.0, .30), body: { wave: 'sine', from: 158, to: 54, dur: .10, gain: .30, reflect: .17 }, tail: noise('bandpass', 1120, 510, .11, .24, .75, .28, false, .01) },
+  cz75: { crack: noise('bandpass', 1820, 840, .042, .64, 1.15, .22), body: { wave: 'sine', from: 174, to: 62, dur: .075, gain: .22, reflect: .12 }, tail: noise('bandpass', 1320, 540, .085, .20, .85, .22, false, .008) },
+  deagle: { crack: noise('highpass', 1100, 620, .075, .92, .85, .45), body: { wave: 'triangle', from: 152, to: 42, dur: .24, gain: .48, reflect: .28 }, tail: noise('bandpass', 1250, 520, .14, .56, 1.5, .45, true) },
+  // Submachine guns: light, fast and papery; the C9 is the sharpest, the M10 the most blatty.
+  smg: { crack: noise('bandpass', 1750, 740, .055, .62, 1.1, .25), body: { wave: 'sine', from: 148, to: 52, dur: .09, gain: .26, reflect: .15 }, tail: noise('bandpass', 960, 480, .11, .24, .7, .32, true, .01) },
+  mp9: { crack: noise('bandpass', 2100, 900, .044, .58, 1.3, .22), body: { wave: 'sine', from: 172, to: 64, dur: .07, gain: .22, reflect: .13 }, tail: noise('highpass', 1500, 820, .09, .20, .8, .28, false, .008) },
+  mac10: { crack: noise('bandpass', 1350, 640, .060, .66, .95, .27), body: { wave: 'triangle', from: 128, to: 46, dur: .10, gain: .30, reflect: .16 }, tail: noise('lowpass', 1100, 420, .12, .26, .7, .34, true, .012) },
+  // Rifles: a hard crack over a mid-range bark and a long outdoor tail.
+  rifle: { crack: noise('highpass', 1450, 720, .062, .80, .9, .36), body: { wave: 'triangle', from: 140, to: 46, dur: .15, gain: .40, reflect: .22 }, tail: noise('bandpass', 980, 400, .20, .32, .65, .46, true, .014) },
+  m4a1_s: { crack: noise('bandpass', 2350, 950, .048, .44, 1.4, .08), body: { wave: 'triangle', from: 140, to: 58, dur: .055, gain: .22, reflect: .06 }, tail: noise('highpass', 3200, 2100, .035, .14, .9, .05, false, .014), suppressed: true },
+  ak47: { crack: noise('highpass', 1320, 680, .068, .84, .85, .38), body: { wave: 'triangle', from: 132, to: 42, dur: .17, gain: .44, reflect: .24 }, tail: noise('bandpass', 920, 380, .22, .32, .6, .48, true, .016) },
+  budget_ct: { crack: noise('highpass', 1680, 820, .056, .76, 1.0, .33), body: { wave: 'triangle', from: 156, to: 52, dur: .13, gain: .36, reflect: .2 }, tail: noise('bandpass', 1120, 460, .18, .30, .7, .42, true, .012) },
+  budget_t: { crack: noise('highpass', 1180, 600, .072, .82, .8, .40), body: { wave: 'sawtooth', from: 118, to: 40, dur: .16, gain: .30, reflect: .24 }, tail: noise('lowpass', 1050, 360, .21, .34, .6, .50, true, .016) },
+  // Heavy guns: a deep, rolling chug.
+  negev: { crack: noise('highpass', 1240, 640, .064, .72, .85, .38), body: { wave: 'triangle', from: 98, to: 40, dur: .17, gain: .38, reflect: .24 }, tail: noise('bandpass', 760, 320, .24, .36, .55, .52, true, .016) },
+  mag7: { crack: noise('bandpass', 1150, 420, .11, .92, .7, .45), body: { wave: 'triangle', from: 86, to: 30, dur: .28, gain: .58, reflect: .3 }, tail: noise('lowpass', 1200, 260, .28, .50, .6, .5, true, .015) },
+  nova: { crack: noise('bandpass', 1040, 380, .12, .94, .65, .46), body: { wave: 'triangle', from: 78, to: 28, dur: .30, gain: .60, reflect: .3 }, tail: noise('lowpass', 1100, 240, .30, .50, .6, .52, true, .015), action: [[.27, 1500], [.33, 1150]] },
+  // Rifles with a bolt: a cracking report, a long rolling tail and the bolt worked after it.
+  scout: { crack: noise('highpass', 1850, 720, .09, .78, .8, .55), body: { wave: 'triangle', from: 142, to: 48, dur: .26, gain: .42, reflect: .35 }, tail: noise('lowpass', 1400, 240, .28, .38, .6, .65, true, .012), action: [[.35, 2200], [.415, 1750]] },
+  sniper: { crack: noise('highpass', 1550, 720, .09, 1.05, .8, .55), body: { wave: 'triangle', from: 105, to: 28, dur: .44, gain: .64, reflect: .35 }, tail: noise('lowpass', 1400, 240, .48, .62, .6, .65, true, .012), action: [[.48, 2200], [.545, 1750]] },
+};
+
 /** Procedural + sampled tactical Web Audio sound stage with dynamics, courtyard reflections, and weapon/utility signatures. */
 export class FpsBroadcastAudio {
   private context?: AudioContext;
@@ -290,6 +366,7 @@ export class FpsBroadcastAudio {
     if (!context || context.state !== 'running') return;
     const spatial = cue.kind === 'bombExplode'
       ? { ...this.spatial(cue.x, cue.z, listener), gain: clamp(1 - Math.hypot(cue.x - listener.x, cue.z - listener.z) / 145, .32, 1) }
+      : cue.kind === 'impact' ? this.impactSpatial(cue, listener)
       : this.spatial(cue.x, cue.z, listener);
     if ((cue.kind === 'footstep' && spatial.range > (cue.stance === 'crouch' ? 11 : cue.stance === 'run' ? 30 : 22))
       || (cue.kind === 'bombTick' && spatial.range > 24)
@@ -316,7 +393,33 @@ export class FpsBroadcastAudio {
       case 'bombPlant': this.playBombPlant(context, cue.phase, spatial.gain, spatial.pan); break;
       case 'bombDefuse': this.playBombDefuse(context, cue.phase, spatial.gain, spatial.pan); break;
       case 'bombExplode': this.playBombExplode(context, spatial.gain, spatial.pan); break;
+      case 'destructibleBreak': this.playDestructibleBreak(context, cue.material, spatial.gain, spatial.pan); break;
     }
+  }
+
+  private playDestructibleBreak(context: AudioContext, material: 'wood' | 'metal' | 'glass', gain: number, pan: number): void {
+    const now = context.currentTime;
+    const dur = material === 'metal' ? .26 : .22;
+    const len = Math.floor(context.sampleRate * dur);
+    const buffer = context.createBuffer(1, len, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / context.sampleRate;
+      const env = Math.exp(-t * (material === 'wood' ? 18 : 13)) * (1 + .45 * Math.sin(t * 210));
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = context.createBufferSource();
+    src.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = material === 'wood' ? 920 : material === 'metal' ? 1680 : 2800;
+    filter.Q.value = material === 'wood' ? 1.1 : 2.2;
+    const amp = context.createGain();
+    amp.gain.setValueAtTime(gain * .62, now);
+    const panner = context.createStereoPanner();
+    panner.pan.value = clamp(pan, -1, 1);
+    src.connect(filter).connect(amp).connect(panner).connect(this.master ?? context.destination);
+    src.start(now);
   }
 
   private getContext(): AudioContext | undefined {
@@ -477,6 +580,18 @@ export class FpsBroadcastAudio {
     this.releaseVoice(src, startAt + realDuration + .02);
   }
 
+  /**
+   * A headshot is heard at full volume by the gunner (from the victim's side) and by the player hit (centred), wherever
+   * they are. Everyone else, and every body hit, hears it from the victim's position.
+   */
+  private impactSpatial(cue: Extract<FpsAudioCue, { kind: 'impact' }>, listener: FpsAudioListener): { gain: number; pan: number; range: number } {
+    const spatial = this.spatial(cue.x, cue.z, listener);
+    if (cue.region !== 'head' || listener.id === undefined) return spatial;
+    if (listener.id === cue.victimId) return { gain: 1, pan: 0, range: 0 };
+    if (listener.id === cue.shooterId) return { gain: 1, pan: spatial.pan, range: 0 };
+    return spatial;
+  }
+
   private spatial(x: number, z: number, listener: FpsAudioListener): { gain: number; pan: number; range: number } {
     const dx = x - listener.x, dz = z - listener.z;
     const range = Math.hypot(dx, dz);
@@ -575,96 +690,13 @@ export class FpsBroadcastAudio {
         1, 'lowpass', 16000 * distanceMute * distanceMute, .18, undefined, .003);
       return;
     }
-
-    if (weapon === 'usp_s' || weapon === 'm4a1_s') {
-      const m4 = weapon === 'm4a1_s';
-      // Crisp bolt/slide clack + tight suppressed baffle gas hiss
-      this.playNoiseBurst(context, now, .048, pan, (m4 ? .44 : .34) * distanceGain, 'bandpass', m4 ? 2350 : 2750, 950, 1.4, false, .08);
-      this.playTone(context, 'triangle', now, .055, m4 ? 140 : 165, 58, (m4 ? .22 : .16) * distanceGain, pan, .06);
-      this.playNoiseBurst(context, now + .014, .035, pan, .14 * distanceGain, 'highpass', 3200, 2100, .9, false, .05);
-      return;
-    }
-
-    if (weapon === 'sniper' || weapon === 'scout') {
-      const awp = weapon === 'sniper';
-      this.playNoiseBurst(context, now, .09, pan, (awp ? 1.05 : .78) * distanceGain, 'highpass', (awp ? 1550 : 1850) * distanceMute, 720, .8, false, .55);
-      this.playTone(context, 'triangle', now, awp ? .44 : .26, awp ? 105 : 142, awp ? 28 : 48, (awp ? .64 : .42) * distanceGain, pan, .35);
-      this.playNoiseBurst(context, now + .012, awp ? .48 : .28, pan, (awp ? .62 : .38) * distanceGain, 'lowpass', 1400 * distanceMute, 240, .6, true, .65);
-      // Mechanical bolt cycle click-clack after shot
-      const rackDelay = awp ? .48 : .35;
-      if (range < 32) {
-        this.playNoiseBurst(context, now + rackDelay, .045, pan, .11 * distanceGain, 'bandpass', 2200, 1600, 2.2, false, .08);
-        this.playNoiseBurst(context, now + rackDelay + .065, .055, pan, .12 * distanceGain, 'bandpass', 1750, 2600, 2.4, false, .08);
-      }
-      return;
-    }
-
-    if (weapon === 'mag7' || weapon === 'nova') {
-      this.playNoiseBurst(context, now, .11, pan, .92 * distanceGain, 'bandpass', 1150 * distanceMute, 420, .7, false, .45);
-      this.playTone(context, 'triangle', now, .28, 86, 30, .58 * distanceGain, pan, .3);
-      this.playNoiseBurst(context, now + .015, .28, pan, .5 * distanceGain, 'lowpass', 1200 * distanceMute, 260, .6, true, .5);
-      if (weapon === 'nova' && range < 26) {
-        this.playNoiseBurst(context, now + .27, .05, pan, .1 * distanceGain, 'bandpass', 1500, 2100, 1.8, false, .06);
-      }
-      return;
-    }
-
-    if (weapon === 'deagle') {
-      this.playNoiseBurst(context, now, .075, pan, .92 * distanceGain, 'highpass', 1100 * distanceMute, 620, .85, false, .45);
-      this.playNoiseBurst(context, now, .14, pan, .56 * distanceGain, 'bandpass', 1250, 520, 1.5, true, .45);
-      this.playTone(context, 'triangle', now, .24, 152, 42, .48 * distanceGain, pan, .28);
-      return;
-    }
-
-    if (weapon === 'fiveseven') {
-      this.playNoiseBurst(context, now, .048, pan, .74 * distanceGain, 'highpass', 1950 * distanceMute, 920, 1.1, false, .32);
-      this.playTone(context, 'triangle', now, .09, 210, 74, .26 * distanceGain, pan, .14);
-      this.playNoiseBurst(context, now + .008, .12, pan, .26 * distanceGain, 'bandpass', 1650, 680, .8, false, .30);
-      return;
-    }
-
-    if (weapon === 'tec9') {
-      this.playNoiseBurst(context, now, .054, pan, .72 * distanceGain, 'bandpass', 1480 * distanceMute, 760, 1.0, false, .30);
-      this.playTone(context, 'sine', now, .10, 158, 54, .30 * distanceGain, pan, .17);
-      this.playNoiseBurst(context, now + .01, .11, pan, .24 * distanceGain, 'bandpass', 1120, 510, .75, false, .28);
-      return;
-    }
-
-    if (weapon === 'cz75') {
-      this.playNoiseBurst(context, now, .042, pan, .64 * distanceGain, 'bandpass', 1820 * distanceMute, 840, 1.15, false, .22);
-      this.playTone(context, 'sine', now, .075, 174, 62, .22 * distanceGain, pan, .12);
-      this.playNoiseBurst(context, now + .008, .085, pan, .20 * distanceGain, 'bandpass', 1320, 540, .85, false, .22);
-      return;
-    }
-
-    if (weapon === 'p250') {
-      this.playNoiseBurst(context, now, .056, pan, .72 * distanceGain, 'highpass', 1360 * distanceMute, 820, .95, false, .31);
-      this.playTone(context, 'triangle', now, .12, 168, 56, .31 * distanceGain, pan, .19);
-      this.playNoiseBurst(context, now + .01, .13, pan, .26 * distanceGain, 'bandpass', 1240, 540, .72, false, .34);
-      return;
-    }
-
-    if (weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10') {
-      const mac = weapon === 'mac10';
-      this.playNoiseBurst(context, now, .055, pan, .62 * distanceGain, 'bandpass', (mac ? 1350 : 1750) * distanceMute, 740, 1.1, false, .25);
-      this.playTone(context, 'sine', now, .09, mac ? 128 : 148, 52, .26 * distanceGain, pan, .15);
-      this.playNoiseBurst(context, now + .01, .11, pan, .24 * distanceGain, 'bandpass', 960, 480, .7, true, .32);
-      return;
-    }
-
-    if (weapon === 'glock' || weapon === 'pistol') {
-      this.playNoiseBurst(context, now, .052, pan, .68 * distanceGain, 'highpass', 1250 * distanceMute, 780, .9, false, .28);
-      this.playTone(context, 'sine', now, .11, 165, 58, .28 * distanceGain, pan, .18);
-      this.playNoiseBurst(context, now + .01, .13, pan, .24 * distanceGain, 'bandpass', 1150, 520, .7, false, .35);
-      return;
-    }
-
-    // AK-47 / Rifle / Negev: full-bore 7.62mm punch + aggressive midrange bark + outdoor slapback
-    const negev = weapon === 'negev';
-    this.playNoiseBurst(context, now, .068, pan, (negev ? .72 : .84) * distanceGain, 'highpass', 1320 * distanceMute, 680, .85, false, .38);
-    this.playNoiseBurst(context, now + .004, .12, pan, (negev ? .44 : .52) * distanceGain, 'bandpass', 820 * distanceMute, 420, 1.15, true, .42);
-    this.playTone(context, 'triangle', now, .17, negev ? 98 : 132, 42, (negev ? .38 : .44) * distanceGain, pan, .24);
-    this.playNoiseBurst(context, now + .016, .22, pan, .32 * distanceGain, 'bandpass', 920 * distanceMute, 380, .6, true, .48);
+    const sig = GUNSHOT_SIGNATURES[weapon], muffle = sig.suppressed ? 1 : distanceMute;
+    const layer = (n: ReportNoise) => this.playNoiseBurst(context, now + (n.at ?? 0), n.dur, pan, n.gain * distanceGain, n.type, n.freq * muffle, n.to, n.q, n.warm, n.reflect);
+    layer(sig.crack);
+    this.playTone(context, sig.body.wave, now, sig.body.dur, sig.body.from, sig.body.to, sig.body.gain * distanceGain, pan, sig.body.reflect);
+    layer(sig.tail);
+    // The bolt, pump or slide is only heard close by.
+    if (sig.action && range < 30) for (const [delay, freq] of sig.action) this.playNoiseBurst(context, now + delay, .05, pan, .11 * distanceGain, 'bandpass', freq, freq * 1.25, 2.2, false, .08);
   }
 
   private synthesizeBootImpact(
@@ -841,16 +873,21 @@ export class FpsBroadcastAudio {
     }
   }
 
+  /**
+   * Hit sounds (owner, 6 December 2026). A headshot the target survives is a short dry crack; a killing headshot is a
+   * deadly gush. Both open with the same skull snap. No tone reaches 1 kHz and nothing rings: no metallic helmet ping
+   * (5 December 2026). Body hits stay low and dull, so a headshot is always told apart.
+   */
   private playImpact(context: AudioContext, region: 'head' | 'body', lethal: boolean, distanceGain: number, pan: number): void {
-    const now = context.currentTime, head = region === 'head';
-    if (head) {
-      // Signature metallic helmet dink + crisp impact crunch
-      this.playTone(context, 'triangle', now, lethal ? .15 : .11, 2450, 1380, (lethal ? .22 : .16) * distanceGain, pan, .15);
-      this.playNoiseBurst(context, now, .09, pan, (lethal ? .24 : .18) * distanceGain, 'bandpass', 1850, 720, 1.4, false, .12);
-    } else {
-      this.playTone(context, 'sine', now, .095, 165, 52, .16 * distanceGain, pan, .1);
-      this.playNoiseBurst(context, now, .11, pan, (lethal ? .25 : .19) * distanceGain, 'bandpass', 780, 340, .8, true, .12);
+    const now = context.currentTime;
+    if (region === 'head') {
+      (lethal ? HEADSHOT_KILL_LAYERS : HEADSHOT_CRACK_LAYERS).forEach(layer => layer.kind === 'tone'
+        ? this.playTone(context, 'sine', now + layer.at, layer.dur, layer.from, layer.to, layer.level * distanceGain, pan, layer.reflect)
+        : this.playNoiseBurst(context, now + layer.at, layer.dur, pan, layer.level * distanceGain, layer.filter, layer.from, layer.to, layer.q, layer.warm ?? false, layer.reflect));
+      return;
     }
+    this.playTone(context, 'sine', now, .095, 165, 52, .16 * distanceGain, pan, .1);
+    this.playNoiseBurst(context, now, .11, pan, (lethal ? .25 : .19) * distanceGain, 'bandpass', 780, 340, .8, true, .12);
   }
 
   private playNearMiss(context: AudioContext, distanceGain: number, pan: number): void {

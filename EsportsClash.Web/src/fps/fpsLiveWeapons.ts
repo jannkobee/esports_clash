@@ -28,19 +28,24 @@ export interface LiveWeaponStats {
 }
 
 /** Knife is permanent secondary equipment; it never replaces or duplicates the bought gun. */
-export const LIVE_KNIFE = { name: 'Dock knife', reach: 1.35, windup: .16, interval: .8, damage: 45, backDamage: 90, draw: .3, runSpeed: 4.65 } as const;
+export const LIVE_KNIFE = { name: 'Dock knife', reach: 1.35, windup: .16, interval: .8, damage: 45, backDamage: 90, runSpeed: 4.65 } as const;
 
+/**
+ * Seconds from deciding to switch until the item can be used, close to CS2's deploy times. Long enough that a switch in
+ * the middle of a fight costs a duel: the first- and third-person draws play over exactly this time.
+ */
 export const liveDrawTime = (weapon: LiveEquippedWeapon): number => {
-  if (weapon === 'bomb') return .8;
-  if (weapon === 'knife') return LIVE_KNIFE.draw;
-  if (weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon === 'he') return 0.68;
-  if (weapon === 'sniper') return 0.85;
-  if (weapon === 'scout') return 0.75;
-  if (weapon === 'negev') return 1.1;
-  if (weapon === 'mag7' || weapon === 'nova') return 0.75;
-  if (weapon === 'rifle' || weapon === 'm4a1_s' || weapon === 'ak47'||weapon==='budget_ct'||weapon==='budget_t') return 0.65;
-  if (weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10') return 0.50;
-  return 0.45;
+  if (weapon === 'bomb') return 1.0;
+  if (weapon === 'knife') return 0.55;
+  if (weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon === 'he') return 0.85;
+  if (weapon === 'sniper') return 1.25;
+  if (weapon === 'scout') return 1.1;
+  if (weapon === 'negev') return 1.4;
+  if (weapon === 'mag7' || weapon === 'nova') return 1.0;
+  if (weapon === 'rifle' || weapon === 'm4a1_s' || weapon === 'ak47'||weapon==='budget_ct'||weapon==='budget_t') return 1.0;
+  if (weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10') return 0.85;
+  if (weapon === 'deagle' || weapon === 'cz75') return 0.9;
+  return 0.75;
 };
 
 export interface LiveWeaponCone {
@@ -71,7 +76,7 @@ export const LIVE_WEAPONS:Record<LiveWeapon,LiveWeaponStats>={
  deagle:{name:'Kestrel .50',cost:700,magazine:7,reserve:35,damage:44,interval:.38,...accuracy(.0042, .002),reload:2.2,headshotMultiplier:3.2,side:'both',category:'pistol',rangeLoss:.18,armorScale:.90,killReward:250},
  rifle:{name:'Ardent AR-4',cost:2750,magazine:30,reserve:90,damage:27,interval:.105,...accuracy(.0056, .00055),reload:2.45,headshotMultiplier:3.4,category:'rifle',rangeLoss:.15,killReward:250},
  m4a1_s:{name:'Sentinel S4',cost:2950,magazine:25,reserve:75,damage:27,interval:.095,...accuracy(.0049, .0005),reload:2.45,headshotMultiplier:3.95,side:'ct',category:'rifle',armorScale:.78,rangeLoss:.14,killReward:250},
- ak47:{name:'Outrider R7',cost:2850,magazine:30,reserve:90,damage:29,interval:.105,...accuracy(.00641, .0006),reload:2.55,headshotMultiplier:4.5,side:'t',category:'rifle',armorScale:.78,rangeLoss:.17,killReward:250},
+ ak47:{name:'Outrider R7',cost:2700,magazine:30,reserve:90,damage:34,interval:.100,...accuracy(.00641, .0006),reload:2.45,headshotMultiplier:4.5,side:'t',category:'rifle',armorScale:.79,rangeLoss:.14,killReward:250},
  budget_ct:{name:'Halberd B3',cost:1950,magazine:25,reserve:75,damage:24,interval:.105,spread:.014,reload:2.65,headshotMultiplier:3.75,side:'ct',category:'rifle',rangeLoss:.20,killReward:300},
  budget_t:{name:'Talon R3',cost:1800,magazine:30,reserve:90,damage:26,interval:.11,spread:.016,reload:2.6,headshotMultiplier:3.6,side:'t',category:'rifle',rangeLoss:.22,killReward:300},
  smg:{name:'Swift-25',cost:1200,magazine:25,reserve:100,damage:20,interval:.085,spread:.0175,reload:2.15,headshotMultiplier:2.5,category:'smg',rangeLoss:.42,killReward:600},

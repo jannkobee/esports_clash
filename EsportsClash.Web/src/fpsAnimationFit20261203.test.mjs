@@ -84,18 +84,26 @@ const HELD = /Hand|ForeArm|Forearm|Thumb|Index|Middle|Ring|Pinky/;
 function torsoSurface(rig) {
   const pts = [], nrm = [], grid = new Map(), cell = .04, key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
   for (const mesh of rig.meshes.filter(m => /Body|Gear/.test(m.name))) {
+    // Skinned here, never with applySkeleton: a clone shares the model's geometry, so applySkeleton would rewrite
+    // the vertices of every rig made from it and each later measurement would skin an already skinned body.
     const skel = mesh.skeleton; skel.prepare(true);
+    const mats = skel.getTransformMatrices(mesh), pos = mesh.getVerticesData(VertexBuffer.PositionKind), nor = mesh.getVerticesData(VertexBuffer.NormalKind);
     const idx = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind), wts = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
-    const copy = mesh.clone(`${mesh.name}-cpu`, null, true, false); copy.skeleton = skel; copy.applySkeleton(skel); copy.computeWorldMatrix(true);
-    const wm = copy.getWorldMatrix(), pos = copy.getVerticesData(VertexBuffer.PositionKind), nor = copy.getVerticesData(VertexBuffer.NormalKind);
+    mesh.computeWorldMatrix(true); const w = mesh.getWorldMatrix().m;
     for (let v = 0; v < pos.length / 3; v++) {
       let best = 0; for (let k = 1; k < 4; k++) if (wts[v * 4 + k] > wts[v * 4 + best]) best = k;
       if (HELD.test(skel.bones[idx[v * 4 + best]]?.name ?? '')) continue;
-      const q = Vector3.TransformCoordinates(new Vector3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]), wm);
+      const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], a = nor[v * 3], b = nor[v * 3 + 1], c = nor[v * 3 + 2];
+      let sx = 0, sy = 0, sz = 0, nx = 0, ny = 0, nz = 0;
+      for (let k = 0; k < 4; k++) {
+        const wt = wts[v * 4 + k]; if (!wt) continue; const o = idx[v * 4 + k] * 16;
+        sx += wt * (x * mats[o] + y * mats[o + 4] + z * mats[o + 8] + mats[o + 12]); sy += wt * (x * mats[o + 1] + y * mats[o + 5] + z * mats[o + 9] + mats[o + 13]); sz += wt * (x * mats[o + 2] + y * mats[o + 6] + z * mats[o + 10] + mats[o + 14]);
+        nx += wt * (a * mats[o] + b * mats[o + 4] + c * mats[o + 8]); ny += wt * (a * mats[o + 1] + b * mats[o + 5] + c * mats[o + 9]); nz += wt * (a * mats[o + 2] + b * mats[o + 6] + c * mats[o + 10]);
+      }
+      const q = new Vector3(sx * w[0] + sy * w[4] + sz * w[8] + w[12], sx * w[1] + sy * w[5] + sz * w[9] + w[13], sx * w[2] + sy * w[6] + sz * w[10] + w[14]);
       const k = key(q.x, q.y, q.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(pts.length);
-      pts.push(q); nrm.push(Vector3.TransformNormal(new Vector3(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]), wm).normalize());
+      pts.push(q); nrm.push(new Vector3(nx * w[0] + ny * w[4] + nz * w[8], nx * w[1] + ny * w[5] + nz * w[9], nx * w[2] + ny * w[6] + nz * w[10]).normalize());
     }
-    copy.dispose();
   }
   return q => { let best = -1, bd = Infinity; const cx = Math.floor(q.x / cell), cy = Math.floor(q.y / cell), cz = Math.floor(q.z / cell);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const i of grid.get(`${cx + a},${cy + b},${cz + c}`) ?? []) { const d = Vector3.DistanceSquared(q, pts[i]); if (d < bd) { bd = d; best = i; } }

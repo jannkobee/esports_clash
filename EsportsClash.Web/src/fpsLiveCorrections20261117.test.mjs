@@ -11,6 +11,7 @@ import {calculateLiveThrow,findFpsThrowSpot} from './fps/fpsUtilityBrain.ts';
 import {liveDropFlightProgress,liveDropLobHeight} from './fps/fpsLiveViewer.ts';
 import {directorBombFinaleSubject} from './fps/fpsBroadcastDirector.ts';
 import {classifyFpsUtilityThrow,judgeFpsUtilityOutcome} from './fps/fpsUtilityPurpose.ts';
+import {liveDrawTime} from './fps/fpsLiveWeapons.ts';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};
@@ -43,16 +44,18 @@ test('a spotted defender adds an execute smoke option on that sightline',()=>{
   assert.ok(changed.length>0,'a defender seen on some angle near the site changes which smokes are thrown');
 });
 
-test('a smoke drop is a physical handoff: the donor faces the teammate before it leaves the hand',()=>{
+test('a smoke drop is a physical handoff: the donor draws it and faces the teammate before it leaves the hand',()=>{
   const sim=game();quiet(sim);Object.assign(sim,{phase:'live',time:30,liveElapsed:10,remaining:80});
   const [donor,mate]=sim.actors.filter(a=>a.attacking);
   Object.assign(donor,{hp:100,x:-19,z:-12,yaw:Math.PI,smoke:1,flash:0,he:0,incendiary:0,lastDropAt:-100,damageAt:-100,seenAt:-100,lastShot:-100});
   Object.assign(mate,{hp:100,x:-19,z:-8,smoke:0});
-  assert.equal(sim.beginHandoff(donor,mate,'Dropping smoke',()=>{donor.smoke--;sim.droppedUtility.push({id:999,kind:'smoke',team:donor.team,at:sim.time,x:mate.x,z:mate.z,from:{x:donor.x,z:donor.z},airUntil:sim.time+.5,reservedFor:mate.id});},mate.id),true);
+  assert.equal(sim.beginHandoff(donor,mate,'Dropping smoke','smoke',()=>{donor.smoke--;sim.droppedUtility.push({id:999,kind:'smoke',team:donor.team,at:sim.time,x:mate.x,z:mate.z,from:{x:donor.x,z:donor.z},airUntil:sim.time+.5,reservedFor:mate.id});},mate.id),true);
   assert.equal(sim.droppedUtility.length,0,'nothing appears before the donor turns');
   let released=-1;
-  for(let i=0;i<60&&released<0;i++){sim.time+=1/30;sim.stepHandoff(donor,1/30);if(sim.droppedUtility.length)released=i;}
+  assert.equal(donor.equipped,'smoke','the donor takes the smoke out first');
+  for(let i=0;i<90&&released<0;i++){sim.time+=1/30;donor.weaponReady=Math.max(0,donor.weaponReady-1/30);sim.stepHandoff(donor,1/30);if(sim.droppedUtility.length)released=i;}
   assert.ok(released>2,'the donor needed time to turn around');
+  assert.ok(released/30>=liveDrawTime('smoke')-1/30,'the smoke left the hand only once drawn');
   assert.ok(Math.cos(Math.atan2(mate.x-donor.x,mate.z-donor.z)-donor.yaw)>.9,'facing the teammate at release');
   assert.equal(donor.smoke,0);
 });

@@ -1,3 +1,7 @@
+import { FONTESSA_HEAVEN_PATCHES } from './fpsFontessaAHeaven.ts';
+import { FONTESSA_MID_BRIDGE, FONTESSA_MID_BRIDGE_PATCHES } from './fpsFontessaMidBridge.ts';
+import { FONTESSA_SEWER_CUT_HOLES, FONTESSA_SEWER_FOOTPRINT, FONTESSA_SEWER_PATCHES, FONTESSA_SEWER_TERRACE_BOUNDS } from './fpsFontessaSewer.ts';
+import { FONTESSA_BAKERY_CULVERT, FONTESSA_BALCONY_FRONT, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_PATCHES, FONTESSA_GROUND_FINISHES, FONTESSA_EXHIBITION_CANAL, FONTESSA_EXHIBITION_OPEN_WATER, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_SPAWN_COURT, FONTESSA_SPAWN_STAIRS } from './fpsFontessaExpansion.ts';
 import type { FpsPoint, FpsTerrainLevel, FpsWall, LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 
 /** One source for the walkable stair treads, rendered stone and ballistic floor. */
@@ -23,9 +27,7 @@ export const LIVE_BRIDGE = { minX: -1.6, maxX: 1.6, deckY: 1, parapetY: 1.85, so
 export const LIVE_STEP_HEIGHT = .24;
 
 export const FONTESSA_CT_ENTRANCE = { minX: 2, maxX: 3.55, topY: 2.36, z: 26.5 };
-export const FONTESSA_CIVIC_ENTRANCE = { x: -15.5, minZ: 23.55, maxZ: 25.1, topY: 2.36, stairStartX: -13.85 };
 export const FONTESSA_STAIR_RAIL = { x: 1.12, minZ: 21.5, maxZ: 23.3, topY: 2.4, copingDepth: .09 };
-export const FONTESSA_MARKET_GALLERY = { startZ: -16, southStairsZ: -22, minX: 30.4, maxX: 33.4, height: 1.8 };
 
 
 export interface LiveTerrainSolid extends FpsWall {
@@ -47,10 +49,12 @@ export interface GroundPatch extends LiveGroundRect {
   excludedLevels?: readonly FpsTerrainLevel[];
   stair?: boolean;
   surface?: LiveSurfaceAcoustic;
+  climbable?: boolean;
   solidColor?: string;
   solidBaseY?: number;
   solidHeight?: number;
   noSolid?: boolean;
+  belowGrade?: boolean;
 }
 export interface LiveWaterVolume extends LiveGroundRect {
   id: string;
@@ -112,6 +116,7 @@ function patchApplies(patch: GroundPatch, level: FpsTerrainLevel): boolean {
     return patch.layer === 'upper';
   }
   if (patch.layer === 'upper') return false;
+  if (patch.layer === 'canal') return level === 'canal';
   if (patch.excludedLevels?.includes(level)) return false;
   if (level === 'canal' && (patch.suspended || patch.streetOnly)) return false;
   return true;
@@ -211,6 +216,21 @@ export function createLiveTerrainRuntime(spec: LiveTerrainSpec): LiveTerrainRunt
     }
 
     const candidates = patchesAt(point);
+    // A recessed street replaces the default street plane and its decorative finishes.
+    if (level === 'street') {
+      let recessed = -Infinity;
+      for (const patch of candidates) {
+        if (patch.belowGrade && contains(patch, point)) recessed = Math.max(recessed, patch.height);
+      }
+      if (Number.isFinite(recessed)) return recessed;
+    }
+    if (level === 'canal') {
+      let canalH = -Infinity;
+      for (const patch of candidates) {
+        if (patch.canal && contains(patch, point) && patchApplies(patch, level)) canalH = Math.max(canalH, patch.height);
+      }
+      if (Number.isFinite(canalH)) return canalH;
+    }
     for (const patch of candidates) {
       if (contains(patch, point) && patchApplies(patch, level)) {
         h = Math.max(h, patch.height);
@@ -419,6 +439,11 @@ export const LIVE_RIVER = LIVE_CANAL;
 export const LIVE_RIVER_BRIDGES = LIVE_CANAL_CROSSINGS;
 export const LIVE_OBJECT_PERCHES: readonly { id: string; x: number; z: number }[] = [];
 
+const townHallForecourt = { minX: -25.2, maxX: -20.8, minZ: 24.9, maxZ: 26.28 };
+const townHallForecourtSteps: GroundPatch[] = Array.from({ length: 3 }, (_, i) => ({
+  ...townHallForecourt, minZ: townHallForecourt.minZ + i * .46, maxZ: townHallForecourt.minZ + (i + 1) * .46,
+  height: (i + 1) * .15, surface: 'stone',
+}));
 const fontessaGroundPatches: GroundPatch[] = [
   { ...LIVE_MID_WINDOW, minX: -1.68, maxZ: 20.5, id: 'mid-window-room-floor', surface: 'wood' },
   { minX: -4.5, maxX: 1.2, minZ: 22.4, maxZ: 26.5, height: 1.8, id: 'mid-window-upper-gallery', surface: 'wood' },
@@ -480,10 +505,7 @@ const fontessaGroundPatches: GroundPatch[] = [
     height: apartment.height * (i + 1) / apartment.steps, surface: 'stone' as const,
   })),
   { minX: 28.4, maxX: 33.4, minZ: 14, maxZ: 14.8, height: 1.8, surface: 'wood' },
-  ...Array.from({ length: 3 }, (_, i) => ({
-    minX: -25.2, maxX: -20.8, minZ: 24.9 + i * .46, maxZ: 24.9 + (i + 1) * .46,
-    height: (i + 1) * .15, surface: 'stone' as const,
-  })),
+  ...townHallForecourtSteps,
 ];
 
 /** Segmented masonry vaults: the underside remains an open, shared collision arch. */
@@ -536,7 +558,7 @@ const fontessaTerrainSpec: LiveTerrainSpec = {
   ],
   terraceBounds: [
     { minX: 28.4, maxX: 33.4, minZ: -34, maxZ: 21.8 },
-    { minX: -25.2, maxX: -20.8, minZ: 24.9, maxZ: 26.28 },
+    townHallForecourt,
     { minX: -34, maxX: 34, minZ: -10.2, maxZ: 11.6 },
     { minX: -19, maxX: 4.7, minZ: 7.8, maxZ: 29.2 },
   ],
@@ -547,30 +569,41 @@ const fontessaTerrainSpec: LiveTerrainSpec = {
 
 export const FONTESSA_TERRAIN_RUNTIME = createLiveTerrainRuntime(fontessaTerrainSpec);
 
-const gallery = FONTESSA_MARKET_GALLERY;
+/** The covered eastern canal is street grade; the open reach has stone banks on both sides. */
 export const FONTESSA_EXHIBITION_TERRAIN = createLiveTerrainRuntime({
   ...fontessaTerrainSpec,
+  bounds: { ...FONTESSA_EXPANDED_BOUNDS, cellSize: 4 },
   groundPatches: [
-    ...fontessaGroundPatches.filter(patch =>
-      !patch.id?.startsWith('mid-window-side-stair-')
-      && !(patch.minX === gallery.minX && patch.maxX === gallery.maxX && patch.minZ < -12)),
-    ...Array.from({ length: LIVE_MID_PASSAGE.steps }, (_, i) => {
-      const depth = (LIVE_MID_PASSAGE.stairStart - FONTESSA_CIVIC_ENTRANCE.stairStartX) / LIVE_MID_PASSAGE.steps;
-      return {
-        minX: LIVE_MID_PASSAGE.stairStart - (i + 1) * depth, maxX: LIVE_MID_PASSAGE.stairStart - i * depth,
-        minZ: LIVE_MID_PASSAGE.stairMinZ, maxZ: LIVE_MID_PASSAGE.stairMaxZ,
-        height: (LIVE_MID_PASSAGE.steps - i) * .15, id: `mid-window-side-stair-${i}`, surface: 'stone' as const,
-      };
-    }),
-    ...Array.from({ length: 10 }, (_, step) => ({
-      id: `market-gallery-south-stair-${step}`,
-      minX: gallery.minX, maxX: gallery.maxX,
-      minZ: gallery.southStairsZ + step * .6, maxZ: gallery.southStairsZ + (step + 1) * .6,
-      height: (step + 1) * .18, surface: 'stone' as const,
-    })),
-    { id: 'market-gallery-deck', minX: gallery.minX, maxX: gallery.maxX,
-      minZ: gallery.startZ, maxZ: apartment.endZ, height: gallery.height, surface: 'wood' },
+    ...fontessaGroundPatches
+      .filter(p => !townHallForecourtSteps.includes(p) && !/^(bridge-|mid-window-(ct-interior-stair-|side-stair-|side-passage-floor))/.test(p.id ?? '')
+        && !(p.minX === 28.4 && p.minZ >= apartment.stairStart && p.maxZ <= 14.8)
+        && !(p.minX === apartment.minX && p.maxX === apartment.maxX && p.minZ < 0)
+        && !(p.suspended && p.minX < FONTESSA_GARDEN_BRIDGE.minX)
+        && !p.canal),
+    { id: 'b-market-balcony-floor', minX: apartment.minX, maxX: apartment.maxX,
+      minZ: FONTESSA_BALCONY_FRONT, maxZ: apartment.endZ, height: apartment.height, surface: 'wood' },
+    ...FONTESSA_MID_BRIDGE_PATCHES,
+    ...FONTESSA_EXPANDED_PATCHES,
+    ...FONTESSA_SEWER_PATCHES,
+    ...FONTESSA_GROUND_FINISHES.map(p => ({ ...p, height: 0, noSolid: true,
+      surface: p.kind === 'meadow' ? 'grass' as const : p.kind === 'gravel' ? 'concrete' as const : 'stone' as const })),
   ],
+  deepWaterZones: [{ id: 'canal', ...LIVE_CANAL, ...FONTESSA_EXHIBITION_CANAL, wadeable: false,
+    bridges: [FONTESSA_GARDEN_BRIDGE, FONTESSA_MID_BRIDGE, FONTESSA_BAKERY_CULVERT, FONTESSA_OVEN_LANE_BRIDGE] }],
+  canalBank: undefined,
+  terraceBounds: [
+    ...fontessaTerrainSpec.terraceBounds!.filter(rect => rect !== townHallForecourt),
+    ...FONTESSA_HEAVEN_PATCHES,
+    ...FONTESSA_SEWER_TERRACE_BOUNDS,
+  ],
+  canalFootprint: FONTESSA_SEWER_FOOTPRINT,
+  canalAccess: [],
+  cutHoles: [
+    ...FONTESSA_EXHIBITION_OPEN_WATER.map(span => ({ ...span, minZ: LIVE_CANAL.minZ, maxZ: LIVE_CANAL.maxZ })),
+    FONTESSA_SPAWN_COURT, ...FONTESSA_SPAWN_STAIRS,
+    ...FONTESSA_SEWER_CUT_HOLES,
+  ],
+  extraTerrainSolids: fontessaExtraSolids.filter(s => !/^(bridge-|canal-)/.test(s.id)),
 });
 
 export const LIVE_TERRAIN_SOLIDS: readonly LiveTerrainSolid[] = FONTESSA_TERRAIN_RUNTIME.terrainSolids;

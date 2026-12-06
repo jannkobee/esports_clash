@@ -25,10 +25,10 @@ export function GameModesProvider({ children }: { children: ReactNode }) {
       }
     };
     // StrictMode replays mount effects before this task runs, avoiding a cancelled first fetch.
+    // Modes change only by owner action, so a returning manager's focus is enough to pick one up.
     const initialLoad = window.setTimeout(load, 0);
-    const timer = window.setInterval(load, 15000);
     window.addEventListener('focus', load);
-    return () => { window.clearTimeout(initialLoad); controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', load); };
+    return () => { window.clearTimeout(initialLoad); controller.abort(); window.removeEventListener('focus', load); };
   }, []);
   return <Context.Provider value={modes}>{children}</Context.Provider>;
 }

@@ -130,8 +130,11 @@ test('freeze permits full-yaw teammate looks for CT and T without moving feet or
 test('both forces turn for a paid weapon pass and collect it only after flight',()=>{
  for(const attacking of [false,true]){
   const sim=game();sim.pendingBuys.clear();const side=sim.actors.filter(a=>a.attacking===attacking),donor=side[0],p=side[1],weapon=attacking?'ak47':'m4a1_s';
+  // The donor buys the gun for the teammate (its buy queue) and drops it after drawing it.
   p.buyAt=.8;sim.pendingBuys.set(p.id,{...p,cash:p.cash,weapon,giftFrom:donor.id,utilityStock:[]});
-  for(let i=0;i<25;i++)sim.step();
+  donor.buyAt=.8;sim.pendingBuys.set(donor.id,{...donor,cash:donor.cash,utilityStock:[]});sim.buyGifts.set(donor.id,[{to:p.id,weapon}]);
+  // The donor draws the gun before dropping it (its own draw time), so wait for the drop.
+  for(let i=0;i<90&&!sim.droppedWeapons.some(w=>w.reservedFor===p.id);i++)sim.step();
   const pass=sim.droppedWeapons.find(w=>w.reservedFor===p.id);assert.ok(pass);assert.equal(p.weapon,attacking?'glock':'usp_s');
   assert.equal(pass.from.x,donor.x);assert.ok(pass.fromY>1);assert.ok(Math.cos(donor.yaw-Math.atan2(p.x-donor.x,p.z-donor.z))>.95);
   for(let i=0;i<30;i++)sim.step();assert.equal(p.weapon,weapon);assert.equal(p.ammo,LIVE_WEAPONS[weapon].magazine);assert.ok(!sim.droppedWeapons.some(w=>w.reservedFor===p.id));
@@ -143,7 +146,7 @@ test('a paid utility reserve can be passed to a teammate without early collectio
   const sim=game();sim.pendingBuys.clear();for(const a of sim.actors)Object.assign(a,{flash:2,smoke:1,he:1,incendiary:0});
   const side=sim.actors.filter(a=>a.attacking===attacking),donor=side[0],p=side[1];Object.assign(p,{flash:0,smoke:0,he:0});
   donor.buyAt=.8;sim.pendingBuys.set(donor.id,{...donor,cash:donor.cash-300,utilityStock:['smoke']});
-  for(let i=0;i<25;i++)sim.step();const item=sim.droppedUtility.find(w=>w.reservedFor===p.id);assert.ok(item);assert.equal(p.smoke,0);
+  for(let i=0;i<90&&!sim.droppedUtility.some(w=>w.reservedFor===p.id);i++)sim.step();const item=sim.droppedUtility.find(w=>w.reservedFor===p.id);assert.ok(item);assert.equal(p.smoke,0);
   for(let i=0;i<30;i++)sim.step();assert.equal(p.smoke,1);assert.ok(p.flash+p.smoke+p.he+p.incendiary<=4);assert.equal(donor.cash,500);
  }
 });
@@ -171,7 +174,7 @@ test('concurrent utility passes reserve carry capacity and leave surplus stock o
  const sim=game();sim.pendingBuys.clear();for(const a of sim.actors)Object.assign(a,{flash:2,smoke:1,he:1,incendiary:0});
  const side=sim.actors.filter(a=>a.attacking),recipient=side[2];Object.assign(recipient,{flash:0,smoke:0,he:0});
  for(const donor of side.slice(0,2)){donor.buyAt=.8;sim.pendingBuys.set(donor.id,{...donor,cash:donor.cash-300,utilityStock:['smoke']});}
- for(let i=0;i<25;i++)sim.step();
+ for(let i=0;i<90&&sim.droppedUtility.length<2;i++)sim.step();
  assert.equal(sim.droppedUtility.filter(w=>w.reservedFor===recipient.id).length,1);assert.equal(sim.droppedUtility.filter(w=>!w.reservedFor).length,1);
  for(let i=0;i<30;i++)sim.step();assert.equal(recipient.smoke,1);assert.equal(sim.droppedUtility.length,1);
 });

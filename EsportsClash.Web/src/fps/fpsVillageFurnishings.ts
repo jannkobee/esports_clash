@@ -1,12 +1,13 @@
 import {MeshBuilder, Vector3, type Scene} from '@babylonjs/core';
-import {LIVE_FPS_MAP} from './fpsLiveMap.ts';
+import {LIVE_FPS_MAP, type LiveSolid} from './fpsLiveMap.ts';
 import type {VillageBuilder} from './fpsVillageArchitecture.ts';
 
 /** Native environment geometry: rooted trunks, branching crowns and street-use details. */
-export function buildVillageFurnishings(scene:Scene,{box,detail}:VillageBuilder):void {
-  for(const wall of LIVE_FPS_MAP.solids){
+export function buildVillageFurnishings(scene:Scene,{box,detail}:VillageBuilder, solids:readonly LiveSolid[]=LIVE_FPS_MAP.solids):void {
+  for(const wall of solids){
     const x=(wall.minX+wall.maxX)/2,z=(wall.minZ+wall.maxZ)/2;
     if(wall.id.startsWith('village-tree-')){
+      if(solids!==LIVE_FPS_MAP.solids)continue;
       const trunk=detail(MeshBuilder.CreateCylinder(`${wall.id}-bark`,{height:wall.height,diameterBottom:wall.maxX-wall.minX,diameterTop:.29,tessellation:14},scene),'#67543d');
       trunk.position.set(x,wall.height/2,z);
       for(let groove=0;groove<9;groove++){
@@ -36,6 +37,26 @@ export function buildVillageFurnishings(scene:Scene,{box,detail}:VillageBuilder)
       for(let plant=0;plant<7;plant++){
         const leaf=detail(MeshBuilder.CreateSphere(`residential-planter-herb-${plant}`,{diameter:.6,segments:6},scene),plant%2?'#849463':'#667b50');
         leaf.position.set(x+(plant%2-.5)*.45,wall.height+.24,z-1.05+plant*.35);leaf.scaling.y=.6;
+      }
+    }
+    if(wall.id.startsWith('market-balcony-climb-crate-')){
+      const base=wall.baseY??0,height=wall.height-base,width=wall.maxX-wall.minX,depth=wall.maxZ-wall.minZ;
+      box(`${wall.id}-body`,x,base+height/2,z,width-.08,height-.08,depth-.08,'#806548');
+      for(const side of [-1,1]){
+        const faceZ=z+side*(depth/2-.025),faceX=x+side*(width/2-.025);
+        for(const row of [0,1,2]){
+          const y=base+.12+row*(height-.24)/2;
+          box(`${wall.id}-front-rail-${side}-${row}`,x,y,faceZ,width,.075,.05,row%2?'#977550':'#73583f');
+          box(`${wall.id}-side-rail-${side}-${row}`,faceX,y,z,.05,.075,depth,row%2?'#977550':'#73583f');
+        }
+        for(const edge of [-1,1]){
+          box(`${wall.id}-corner-${side}-${edge}`,x+edge*(width/2-.07),base+height/2,faceZ,.1,height,.07,'#624b35');
+          box(`${wall.id}-side-corner-${side}-${edge}`,faceX,base+height/2,z+edge*(depth/2-.07),.07,height,.1,'#624b35');
+        }
+      }
+      for(let slat=0;slat<6;slat++){
+        box(`${wall.id}-top-slat-${slat}`,x,wall.height-.025,z-depth*.4+slat*depth*.16,width-.08,.05,.12,
+          slat%2?'#987753':'#73583f');
       }
     }
     if(wall.id.startsWith('village-bin-')){

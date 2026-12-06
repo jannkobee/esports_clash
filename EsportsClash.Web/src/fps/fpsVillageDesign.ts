@@ -9,6 +9,32 @@ export const VILLAGE_ASSETS:Record<string,VillageAsset>={
   'east-wall':asset('Residential garden boundary','wall','#c6b99d','stone'),
   'north-wall':asset('Civic courtyard boundary','wall','#c6b99d','stone'),
   'south-wall':asset('Village arrival gate boundary','wall','#b9ad92','stone'),
+  'arrival-mid-house':asset('Weavers house at the foot of the terrace','house','#cf9b73'),
+  'arrival-exchange-hall':asset('Merchants exchange in the southern Mid approach','civic','#c9a183'),
+  'arrival-delivery-house':asset('Flour merchant house splitting the bakery approach','house','#c99b76'),
+  'arrival-mid-house-wing':asset('Weavers workshop wing','shop','#d7b78f'),
+  'arrival-garden-inn':asset('Garden lane inn frontage','shop','#d5bb8b'),
+  'arrival-market-inn':asset('Market lane inn frontage','shop','#ce9c79'),
+  'arrival-west-residence':asset('Garden-side arrival residence','house','#d3bd91'),
+  'arrival-east-residence':asset('Market-side arrival residence','house','#c98f73'),
+  'civic-waterfront-house':asset('Quayside house beside the garden bridge','house','#cfb092'),
+  'civic-west-terrace':asset('West civic street facade','house','#c7a182'),
+  'civic-northwest-house':asset('Northwest civic residence','house','#ceae88'),
+  'garden-lane-cottage':asset('Carpenter workshop on the garden lane','shop','#c9a783'),
+  'market-oven-alley-house':asset('Bakers residence at the bend in Oven Lane','house','#d4b288'),
+  'market-oven-alley-crates':asset('Covered flour delivery bins','counter','#8b6c4e','timber'),
+  'market-oven-alley-bench':asset('Oven Lane bench','bench','#88704f','timber'),
+  'bakery-workbench':asset('Pastry workbench','counter','#896343','timber'),
+  'bakery-kiln-sideboard':asset('Bakers proofing sideboard','counter','#957655','timber'),
+  'mid-civic-return':asset('Town-hall wing beside Customs','civic','#ccab89'),
+  'garden-bank-cottage':asset('Garden gate cottage','house','#d2b690'),
+  'civic-annex-upper':asset('Town hall archive wing','civic','#bd9672'),
+  'market-east-bakery-annex':asset('Bakery storehouse across the buried canal','shop','#ca987a'),
+  'market-south-east-house':asset('Delivery lane residence','house','#c9ae88'),
+  'market-northeast-house':asset('North market residence','house','#c7a488'),
+  'civic-annex-north':asset('Town hall administration annex','civic','#d4c3a3'),
+  'garden-shed':asset('Garden tool shed','shop','#c9b58d','stone'),
+  'east-approach-house':asset('Bakery district residence','house','#d6a662'),
   'loading-office':asset('Village inn west wing','house','#d8b47c'),
   'pump-house':asset('Village inn east wing','house','#c47e64'),
   'mid-approach-screen':asset('Arrival information kiosk','shop','#dfd6c2'),
@@ -45,6 +71,36 @@ export const VILLAGE_ASSETS:Record<string,VillageAsset>={
   'b-apartments-back':asset('Warm terracotta market apartments','house','#d29a78'),
 };
 export function liveVillageAsset(id:string):VillageAsset {
+  if(/^arrival-court-(canopy|post)-/.test(id))return asset('Restaurant timber canopy','gallery','#a27854','timber');
+  if(id.startsWith('arrival-court-table-top-'))return asset('Outdoor restaurant table','gallery','#997f60','timber');
+  if(id.startsWith('arrival-court-table-stand-'))return asset('Cast metal restaurant table stand','gallery','#625c4c','metal');
+  if(id==='arrival-shop-rear-boundary'||id.startsWith('arrival-court-'))return asset('Arrival courtyard stonework','gallery','#b9a485','stone');
+  if(id.startsWith('arrival-shop-')||id.startsWith('arrival-restaurant-'))return asset('Street-level shop at T spawn','shop','#d6ad82','plaster');
+  if(id==='market-olive-bin')return asset('Market olive crate and bulk storage','counter','#887054','timber');
+  if(id.startsWith('garden-bench-'))return asset('Garden bench attached to the stone planter','bench','#987c52','timber');
+  if(id.startsWith('quay-rail-core-'))return asset('Quay iron railing','gallery','#536854','metal');
+  if(id.startsWith('mid-customs-booth-'))return asset('Masonry customs booth at the bridge landing','gallery','#b6a484','stone');
+  if(id==='market-annex-roof')return asset('Cutaway Customs market wing roof','gallery','#a86c4e','clay');
+  if(id.startsWith('market-balcony-climb-crate-'))return asset('Stacked timber market crates','gallery','#806548','timber');
+  if(id.startsWith('market-annex-interior-return-cap-'))return asset('Customs passage limestone return wall coping','gallery','#d2b898','stone');
+  if(id.startsWith('customs-forecourt-'))return asset('Customs forecourt masonry','gallery','#ba8068','plaster');
+  if(id.startsWith('a-arcade-')&&/bench|ledger/.test(id))
+    return asset('Market passage timber door and furnishings','gallery','#907252','timber');
+  if(id.startsWith('market-annex-'))return asset('Customs market wing masonry','gallery','#ba8068','plaster');
+  if(id.startsWith('mid-bridge-'))return asset('Ponte del Forno bridge masonry','gallery','#c6b28e','stone');
+  if(id.startsWith('oven-lane-'))return asset('Stone market entrance from Oven Lane','gallery','#c5b394','stone');
+  if(id.startsWith('bakery-')&&id.endsWith('-roof'))return asset('Cutaway clay roof','gallery','#b06d50','clay');
+  if(id.startsWith('a-crate-'))return asset('Penetrable timber delivery crate','gallery','#9c7d56','timber');
+  if(id.startsWith('a-heaven-')&&id.includes('-grille-'))return asset('Forged grille set into the civic gallery','gallery','#596154','metal');
+  if(id==='a-heaven-house-upper')return asset('Civic lookout house in lime plaster','gallery','#ccac86','plaster');
+  if(id.startsWith('a-heaven-house-')&&!id.startsWith('a-heaven-house-link')&&!id.includes('stair'))return asset('Civic lookout frontage','gallery','#ccac86','plaster');
+  if(id.startsWith('a-heaven-'))return asset('Town hall terrace masonry','gallery','#b5a38a','stone');
+  if(id==='bakery-workbench'||id==='bakery-kiln-sideboard')return VILLAGE_ASSETS[id];
+  if(/^bakery-(mixing-island|sacks-rack|timber-leaf-)/.test(id))return asset('Timber bakery furnishings and doors','counter','#95724f','timber');
+  if(id.startsWith('bakery-counter')||id==='bakery-flour-cabinet')return asset('Bakery shop furniture','counter','#92714f','timber');
+  if(id.startsWith('bakery-wall-')||id.startsWith('bakery-door-')||id.startsWith('bakery-north-recess'))return asset('Warm plaster over bakery masonry','gallery','#d5c6a5','plaster');
+  if(id.startsWith('bakery-'))return asset('Bakery hall and covered canal masonry','gallery','#c5b394','stone');
+  if(id.startsWith('terrace-')||id.startsWith('garden-')||id.startsWith('a-arcade-'))return VILLAGE_ASSETS[id]??asset('Village terrace, garden and arcade masonry','gallery','#c5b394','stone');
   const furniture=LIVE_WINDOW_FURNITURE.find(item=>item.id===id);
   if(furniture)return asset(furniture.purpose,furniture.kind,furniture.color,'timber');
   if(id.startsWith('mid-window-')&&id.endsWith('roof'))return asset('CT customs lookout and annex terracotta roof','gallery','#a66b4d','clay');

@@ -9,7 +9,10 @@ function connect(){
  connection.onclose=()=>{if(socket!==connection)return;socket=null;if(!users||document.hidden)return;retry=window.setTimeout(connect,Math.min(30000,1500*2**Math.min(attempt++,4)));if(!fallback)fallback=window.setInterval(()=>publish(),60000);};connection.onerror=()=>connection.close();
 }
 function visibility(){if(document.hidden){clearTimeout(retry);clearInterval(fallback);fallback=0;socket?.close();socket=null;}else if(users&&!socket){publish();connect();}}
-export function startWorldLive(){users++;if(users===1){document.addEventListener('visibilitychange',visibility);connect();}return()=>{users--;if(!users){document.removeEventListener('visibilitychange',visibility);clearTimeout(retry);clearInterval(fallback);fallback=0;socket?.close();socket=null;}};}
+// The last user's teardown waits one task: React remounts effects in development, and closing a
+// socket that is still connecting logs a browser warning for nothing.
+let teardown=0;
+export function startWorldLive(){users++;if(users===1){if(teardown){clearTimeout(teardown);teardown=0;}else{document.addEventListener('visibilitychange',visibility);connect();}}return()=>{users--;if(!users)teardown=window.setTimeout(()=>{teardown=0;if(users)return;document.removeEventListener('visibilitychange',visibility);clearTimeout(retry);clearInterval(fallback);fallback=0;socket?.close();socket=null;},0);};}
 
 export function onWorldUpdate(topics:string[],refresh:()=>void){const listener=(event:Event)=>{const changed=(event as CustomEvent<{topics?:string[]}>).detail?.topics;if(!changed||topics.some(t=>changed.includes(t)))refresh();};window.addEventListener(WORLD_UPDATED,listener);return()=>window.removeEventListener(WORLD_UPDATED,listener);}
 /**

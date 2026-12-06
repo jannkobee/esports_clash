@@ -56,6 +56,7 @@ class MatchDebrief
             'map' => $fps ? ['id' => $r['mapId'] ?? null, 'name' => $r['mapName'] ?? null] : null,
             'score' => $m->finalScore(), 'half_score' => $fps ? ($r['halfScore'] ?? null) : null, 'second_half_score' => $fps ? ($r['secondHalfScore'] ?? null) : null,
             'overtime_score' => $fps ? ($r['overtimeScore'] ?? null) : null, 'rounds' => $rounds,
+            ...($fps && isset($r['setPieces']) ? ['set_pieces' => $r['setPieces']] : []),
             'blue_kills' => $r['blueKills'] ?? null, 'red_kills' => $r['redKills'] ?? null, 'terminal_nexus' => $m->result['terminal_nexus'] ?? null,
             'players' => $players, 'events' => array_map(fn ($e) => array_intersect_key($e, array_flip(['second', 'text', 'type', 'sequence', 'tick'])), $r['events'] ?? []),
             'provenance' => 'verified', 'execution' => array_intersect_key($m->result['execution'] ?? [], array_flip(['mode', 'from_second', 'notice'])),

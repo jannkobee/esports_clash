@@ -27,7 +27,7 @@ import type { FpsAbility, FpsSkillProfile } from './fpsSkillProfile.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsThrowPlan, FpsUtilityLearningOptions, FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
-import type { FpsUtilityIntent } from './fpsUtilityPurpose.ts';
+import type { FpsSmokeGrade, FpsUtilityIntent } from './fpsUtilityPurpose.ts';
 
 export interface LivePlayer extends FpsPoint {
   id: string; name: string; team: FpsTeamId; attacking: boolean; role: FpsPrimaryRole; yaw: number; pitch?: number;
@@ -55,6 +55,8 @@ export interface LiveActor extends LivePlayer {
   pitch: number; preferSniper?: boolean;
   bombEscape?: { point: FpsPoint }; escapeCheckAt?: number; escapePlan?: ReturnType<typeof planLiveBombEscape>;
   buyLook?: { point: FpsPoint; until: number };
+  /** When the next purchase for a teammate can be made (the buy menu between items). */
+  buyStepAt?: number;
   reaction: number; slot: number; target?: string; acquired: number; nextShot: number;
   nextThink: number; decision: TacticalAction; goal?: FpsPoint; path: FpsPoint[]; contact?: FpsPoint;
   contactAt: number; lastMoved: number; utilityAt: number; damageAt: number; flashedBy?: string;
@@ -73,6 +75,7 @@ export interface LiveActor extends LivePlayer {
   lastJumpSpot?: { from: FpsPoint; watch: FpsPoint; at: number };
   cleared: Set<string>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
+  holdCrouch?: boolean; holdAnchor?: { origin: FpsPoint; point: FpsPoint; watch: FpsPoint };
   crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
   airLaunchVx?: number; airLaunchVz?: number; airCrouchTuck?: boolean; landRecoveryUntil?: number;
   lookAwayPoint?: FpsPoint & { y?: number }; lookAwayStarts?: number;
@@ -95,7 +98,7 @@ export interface LiveActor extends LivePlayer {
   trafficChoice?:{context:FpsTrafficContext;action:FpsTrafficAction;point?:FpsPoint;until:number;
     from:FpsPoint;forward:FpsPoint;blockerId:string;otherFrom:FpsPoint;otherForward:FpsPoint};
   suppression?: { smokeId: number; key: string; startedAt: number; shots: number; burstShots: number; nextBurstAt: number };
-  freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number;
+  freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number; knifeStalk?: {targetId: string; until: number};
   approachUntil?: number; radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
   knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number };
   reloadRounds: number;
@@ -105,14 +108,16 @@ export interface LiveActor extends LivePlayer {
   lastDropAt?: number;
   /** When the optic finished raising: a bolt-action shot needs a brief look through the scope first. */
   scopedAt?: number;
-  /** Passing an item to a teammate: turn to face them, then drop/toss it (never a teleport). */
-  handoff?: { point: FpsPoint; recipientId?: string; readyAt: number; giveUpAt: number; label: string; release: () => void };
+  /** Passing an item to a teammate: draw the item, turn to face them, then drop/toss it (never a teleport). */
+  handoff?: { point: FpsPoint; recipientId?: string; item: LiveEquippedWeapon; readyAt: number; giveUpAt: number; label: string; release: () => void };
   lastFireCallAt?: number;
   underFireAt?: number; underFireFrom?: FpsPoint; underFireKind?: 'hit' | 'near-miss'; underFireCount?: number; lastUnderFireRadioAt?: number;
   travelJump?: { route: LiveJumpShortcut; stage: number; airborne: boolean; until: number };
   travelJumpRetryAt?: number;
   vaultDrop?: { target: FpsPoint; landingY: number; clearanceY: number; startedAt: number; until: number };
   utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; intent?: FpsUtilityIntent };
+  /** Holds the thrower's facing through grenade releaseAt + follow-through so utilities never leave out the bot's back/side. */
+  throwLock?: { yaw: number; pitch: number; until: number };
   heardDefuseAt?: number;
   baitSwitch?: { partnerId: string; point: FpsPoint; until: number; role: 'bait' | 'swing' };
   perchGoal?: LiveJumpablePerch;
@@ -196,6 +201,7 @@ export interface LiveSimulationDiagnostics {
   /** Ablation: the caller uses the pre-2026-11-21 fixed call rules instead of the tactical opportunity evaluator (all else unchanged). */ fixedTactics?: boolean;
 }
 export interface LiveSimulationOptions {
+  freezeAimLearning?: boolean;
   diagnostics?: LiveSimulationDiagnostics; mapId?: LiveMapId; exhibitionMap?: boolean; utilityLearning?: FpsUtilityLearningOptions; episodeId?: string;
   onRoundComplete?: (round: LiveRoundTelemetry) => void;
   teamLearning?: Partial<Record<FpsTeamId, {
@@ -227,13 +233,41 @@ export interface LiveBlast extends FpsPoint { id: number; startedAt: number; end
 export interface LiveBloodMark extends FpsPoint { id: number; startedAt: number; region: 'head' | 'body'; radius: number }
 export interface LiveTeamPlan { buy: LiveBuyMode; buyReason: string; style: LiveAttackStyle | 'defense'; phase: LiveAttackPhase | 'hold'; site?: 'A' | 'B'; information: string; forces?: { allies: number; enemies: number } }
 export interface LiveFireCue { id: number; playerId: string; at: number; bearing: number; kind: 'hit' | 'near-miss'; strength: number }
+export interface LiveSmokeGradeRecord {
+  id: number;
+  round: number;
+  at: number;
+  team: FpsTeamId;
+  attacking: boolean;
+  actorId: string;
+  actorName: string;
+  callout: string;
+  area: string;
+  purpose: string;
+  grade: FpsSmokeGrade;
+  score: number;
+  accuracy: number;
+  safety: number;
+  sightlineDenial: number;
+  chokeClearance: number;
+  conversion: number;
+  selfBlocking: boolean;
+  exposedThrow: boolean;
+  sightlinesCut: number;
+  teammatesProtected: number;
+  enemiesDelayed: number;
+  summary: string;
+}
 export interface LiveSnapshot {
   version: 'hexatrick-live-exhibition-v19'; mapId: LiveMapId; mapName: string; time: number; round: number;
+  mapRuntimeId?: string;
   phase: 'freeze' | 'live' | 'post' | 'finished'; remaining: number; score: Record<FpsTeamId, number>;
   winner?: FpsTeamId; roundWinner?: FpsTeamId; roundReason: string; attackTeam: FpsTeamId;
   players: LivePlayer[]; events: LiveEvent[]; shots: LiveShot[]; smokes: LiveSmoke[]; fires: LiveFire[]; blasts: LiveBlast[]; bloodMarks: LiveBloodMark[];
   grenades: LiveGrenade[]; teams: Record<FpsTeamId, LiveTeamPlan>;
   droppedWeapons: DroppedWeapon[]; droppedUtility?: LiveDroppedUtility[]; droppedKits?: { id: number; x: number; z: number; level?: FpsPoint['level'] }[]; corpses?: LiveCorpse[]; teamReports?: LiveTeamReport[]; fireCues?: LiveFireCue[];
+  smokeGrades?: LiveSmokeGradeRecord[];
+  destructibles?: { id: string; broken: boolean; hp: number }[];
   bomb: { level?: FpsPoint['level']; status: 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; z: number; remaining: number; site?: 'A' | 'B'; plantStyle?: string; defuseStartedAt?: number; defusing?: boolean };
   learning?: FpsLearningStats; mechanicsLearning?: FpsMechanicsStats; movementLearning?: FpsMovementStats; utilityLearning?: FpsUtilityLearningStats; utilityLearningByTeam?: Record<FpsTeamId, FpsUtilityLearningStats>;
 }

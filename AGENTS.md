@@ -5,6 +5,7 @@
 - **Role and scope.** Work as the sole developer on the app. Ship small, complete changes that implement the request; do not add unrequested features or broaden scope.
 - **Plan before code.** Before changing application code, give the user a plan of no more than five steps, list the files to change and likely breakage, then wait for the user's OK.
 - **Run and verify.** For the Web app, run `cd EsportsClash.Web`, `npm install`, then `npm run dev` and open `http://localhost:5173`. From the repository root, use `npm run check:game` and `npm run build`; add focused tests for the changed behavior as appropriate. For backend or other services, follow that service's README and the relevant handoff record for its run and test commands.
+- **Follow the owner's check instructions.** A request to skip checks overrides the usual verification workflow. Stop any check already running when the owner asks to skip it.
 - **Done means verified.** A code task is complete when the app runs and relevant tests pass. In the final response, give the user three steps to check the result themselves.
 - **Protect project decisions.** Before changing a subsystem, read its linked handoff record. Preserve explicit owner decisions, compatibility contracts, frozen baselines and artifacts, and workflows marked blocked or unqualified unless the user asks to change them.
 - **Turn mistakes into rules.** If a mistake is identified, explain it in one line, fix it, and add a preventive rule here.
@@ -14,6 +15,8 @@
 - **"It predates this change" is not a diagnosis.** Before reporting an error as pre-existing, find out what it breaks for the player. Spillway's shader errors were passed over this way while they hid every weapon on the map.
 - **Write per-draw values to the effect.** A ShaderMaterial uploads its stored values before its bind observers run. A camera stored from an observer is the previous camera's; use `bindVolumeCamera`.
 - **Trim both layers of a revised floor.** Update decorative paving and render-only slabs with the terrain, and check a point on the old footprint so the removed surface cannot remain visible.
+- **Render water through covered culverts.** A covered Bakery floor and portal arches initially lacked the recessed water mesh beneath them; keep the water surface/bed continuous through covered spans while the walking floor stays dry, and test the viewer's Exhibition water segments.
+- **Keep canal mouths below the walking floor.** The Bakery arches exposed the shop floor from both bridges. Test opaque sight and bullet traces in both directions at player height and a clear trace through the submerged channel.
 - **Check HUD overlay anchors at narrow widths.** Test the toolbar with a real mobile viewport. Setting both top and bottom on an absolute toolbar can stretch it over the map.
 - **Give visible trim distinct faces.** Leave a break in the plinth at each door and let a coping replace the top of a wall instead of drawing both at the same height.
 - **Mount first-person weapons to the rendered camera.** Apply handling animation in camera space. The camera already includes local look and aim recoil.
@@ -26,6 +29,7 @@
 - **Pan gunshots from mono buffers.** A stereo panner can sum the original channels at hard pan. Verify left and right peak levels with the decoded recordings.
 - **Break the code to test the test.** A contact test passed with the hand moved 16 cm, because it measured the point the code aims at. Measure the drawn geometry, and confirm each new test fails on a deliberate break.
 - **Nothing is built during play.** Meshes made while a match runs are the main cause of lag. Sculpt through `sculptParts`, prepare ahead in stages, and keep hidden meshes away from Babylon.
+- **Keep independently toggled meshes out of static batches.** Static batching disposes the individual meshes. The Forno shutter stayed visible after breaking because its geometry had been merged into the scenery.
 - **Measure lag on a quiet machine with a used browser profile.** A simulation thread was proposed from step times taken while Docker was starving the machine; on a quiet one 0.1% of steps are slow, not 2%.
 - **A symptom is not a cause.** A draw clock stuck after rounds was reported as a knife re-drawn every tick, because the code looked that way. Count the calls before naming a cause.
 - **Test with what the caller passes.** AUTO's third person passed its test without a preview, which the broadcast always sends, and never ran in the app.
@@ -63,8 +67,219 @@
 - **Let the clock shape a save.** A man-down team with a long clock plays for picks. A save value without a clock term saved 1v2 and 2v3 rounds with 85+ s left and cut plants from 48% to 34%.
 - **Calibrate a bot's self-estimate against the engine it predicts.** A choice that scores hit chances must use the trace's own volumes and the measured shot error. An aim model that ignored the neck covering the head and assumed half the real error sent 55–70% of rifle shots to the collar, which reversed Rifling's headshot gradient (ρ +0.36 → −0.21).
 - **Contain hidden table labels inside their scroll wrapper.** Position the wrapper and check document width at 320px; an absolutely positioned screen-reader label can leak horizontal overflow despite a scrolling table.
+- **Recreate containers after deleting files they mount.** A container keeps the bind mounts it was created with. The 2026-12-03 legacy cleanup deleted mounted files without recreating `api`/`frontend-dev`, so the next Docker restart made empty folders at those paths, both exited 127 and `:8088` returned 502. Run `infrastructure/evolution/dev.ps1` after such a deletion and disable restarts on retired orphans.
+- **Keep page-wide helpers out of the engine's import graph.** One `isFpsReferenceSection` import in `hexapedia.ts` loaded Babylon and the simulation on the landing page and every workspace screen (536 preloaded files). Put shared constants in import-free modules, load 3D screens with `lazy()`, and keep `frontendLoading20261203.test.mjs` passing.
 - **Check the commanded point and the eligible trigger state.** When a shooter changes aim zone or opponent, compare the height passed to the hand with the new choice. Compare the spread forecast at sighting with the spread when firing becomes legal.
+- **A defuse needs the view on the device, and every start flag needs a stop.** A defuse that ignored the view could run with the bot looking away. Clear `bomb.defusing` (and similar start flags) wherever the action ends, or the HUD keeps showing it.
+- **Shot visuals follow the display clock.** Hold `lastShot`, `sprayIndex` and `lastSwing` from the previous snapshot until the interpolated clock reaches the new one, and filter tracers by `renderTime`. Otherwise the flash, tracer and trigger run ahead of the drawn body.
+- **A handoff draws the item first.** Equip it, wait for `weaponReady`, then drop it. Test helpers that hand items over must step the draw clock.
+- **Do not run `sed -i` on CRLF files in Git Bash.** It rewrites the line endings of the whole file. Edit with python or the Edit tool, preserving endings.
+- **Update hard-coded fixtures when a grip or hold profile changes.** A moved AWP socket failed `fpsOperativeVisuals` through a copied old value, not a real regression.
+- **Break-test shared files in place.** Make the deliberate break as a text edit and revert it. Never restore from a file copy, which can erase another worker's edit.
+- **Make the test reach the state the bug lived in.** The call-loop test moved the responders onto the site, which recorded the loss through a second path and hid a break of the fix. Reproduce the reported sequence (here: the call replaced before anyone arrives) and break each guard separately.
+- **One owner per team order.** A rule-based call and the scored evaluator must not both write `informationOrders` for the same situation. Give the event its own answered state and the evaluator's own id, and feed the event's evidence to the evaluator as a score input.
+- **Check route endpoints in travel direction.** Destination attachment must trace from the navigation node to the destination. Terrain clearance is directional at drops and steps. Keep departure and arrival endpoint caches separate.
+- **Build the worker from EsportsClash.Web.** Its entry path is relative to the working directory, even when the script is invoked by an absolute path.
+- **Test a call fix against every option that can replace it, including the default.** Rotations turned back because `contain` (hold the setup) priced nothing; 21 of 24 cancels were it, not the calls under test.
+- **Grow the shortlist with the pool.** Adding five generated holds to `chooseDefensePosition` pushed a cover player's intercept out of the top five. New candidates must not crowd out what would have been considered.
+- **A route must leave any spot a player can stand on.** A player nudged off the walkable floor after a ledge drop got an empty, cached route and froze for the round.
+- **Judge a hold by what it guards, not only by its safety.** Holds ranked by danger alone were the spots that could not see the site, and T win went to 79%. Score coverage of the objective with the exposure.
+- **Never roll a Babylon camera through `rotation.z`.** Babylon copies the whole tilt into `upVector` and keeps it; every later view was rolled. Set `upVector` each frame (`setLiveViewRoll`).
+- **Land the body wherever the air let it pass.** The railing-vault rule lets an airborne body over any solid up to 0.92 m; a deep table could still be under it on landing. Collision allowances in the air need a matching support rule.
+- **Cache only what the key determines.** Position danger was keyed by 1 m cell but computed at the caller's exact point when the cell centre was off the floor, so the first caller set the cell for everyone and a seeded test failed only inside the full run.
+- **Key position-danger origins with their coordinates and floor.** Rounding an origin to 0.1 m aliased points on opposite sides of a nearest-node boundary. The distance field, point danger and hold survey must agree on origin identity.
+- **One owner per player's weapon.** Post-round combat chose the knife and the roaming code chose the gun in the same tick; the draw restarted every second and the gun was never out. When two steps can equip, only one may decide.
+- **Attribute utility by release and detonation separately.** A grenade already in flight when the device is planted can affect a retake, but its release belongs to the pre-plant phase. Count a release only after the simulation clock reaches the grenade's release timestamp.
+- **Require evidence for smoke credit.** Missing landing error cannot count as a hit. Credit opening smoke impact only when the cloud cuts a real sightline and a protected advance or delayed push follows.
+- **Smoke-test scorecard changes through the CLI.** Carry exact counts through the same sample summary used for pooled and per-seed results, and check the emitted JSON against a completed round. New counts wired only into the formatter caused a reference error at the end of the run.
+- **Age the contact in stale-intel fixtures.** A post-plant test called its contact stale while setting its timestamp to the current tick. Compare the same scenario with no contact, a genuinely expired contact, and an audible defuse.
+- **Check utility arcs from the actual release.** The retake fixture used the actor centre and an automatic flash pop point to reconstruct a launch. Give an arc test its intended pop point, run the equip and release path, and measure the projectile the engine creates.
+- **Place the listener away from the source in audio routing tests.** At the source, positional sound is already full volume and centred, so a test of a "heard at full volume" override passed with the override deleted.
+- **Delete old output before re-rendering.** A failed preview render left the previous WAV, and its unchanged levels were read as the new result. Remove the output first, so that a failed run leaves nothing to measure.
+- **Match an approved visual reference at its defining shapes.** Fontessa's first implementation kept rectangular stair flights, block cover and sparse planting after a sketch with sweeping stairs, masonry arches and layered gardens was approved. Model those silhouettes and materials, then compare rendered views with the reference before calling the visual work complete.
+- **Trace openings from the approved plan.** The first Fontessa art pass kept extra bridges and doors from the old map. Close retired openings in terrain, physics, scenery and radar, and trace each connector from its actual landing.
+- **Check that a playable bend looks open from the approach.** Fontessa's market-side lane led into B, but the balcony face made the turn look closed. Review the opening at standing eye height and align the doorway, paving and trim with the real path.
+- **Check the approach from both sides of a narrow opening.** A courtyard planter pinched the A exit short of its jambs. Measure from inside the courtyard to beyond the exit after installing the furniture.
+- **Measure the turn from the bridge deck.** Both aisles around the Customs booth were walkable on their own, while the bridge landing could reach the bakery only by a long detour. Trace the route from the bridge approach around each side of new cover.
+- **Connect a new doorway to the floor outside it.** Check both floor heights, build the connecting treads and cut any gallery rail at the same opening.
+- **Share the junction of authored navigation links.** The rear Heaven and Town Hall paths were individually clear, but their endpoints differed by 5 cm. Use the same coordinate at the junction and test the whole route in both directions.
+- **Clear wall-mounted scenery from new openings.** Fontessa's backsite door had full collision clearance while a noticeboard and plinth crossed its rendered opening. Check the doorway at standing eye height from both sides.
+- **Pin the Fontessa layout for official matches.** New official allocations use the revised Fontessa runtime and carry its ID into replay frames. Allocations and recordings without a layout pin use legacy Fontessa. Geometry, destructibles, terrain, navigation and scenery belong to the map runtime.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
+
+## 5-factor smoke grading, throwable staging, anti-self-block & entry smoke-sync (2026-12-06)
+
+Read [the record](docs/fps-smoke-grading-and-a-attack-20261206.md) before changing `gradeFpsSmokeOutcome` / `judgeFpsUtilityOutcome` (`fpsUtilityPurpose.ts`), `canStageSmokeThrow` / `liveSmokeStagingSpot` / `liveSmokeRequest` (`fpsSmokePlanner.ts`), `evaluateEntryWaitTradeoff` (`fpsLiveSidePriorities.ts`), live smoke grading (`fpsLiveSimulation.ts`, `fpsEarlySpaceScoring.ts`, `fpsSetPieceScoring.ts`), or the smoke grade HUD & debrief panels (`FpsLiveBroadcast.tsx`, `FixtureReport.tsx`).
+
+- **Verify arc clearance and exclude own entries when planning attacking smokes.** Staging spots must pass `canStageSmokeThrow()` (including finite `pathLength(home, node)` and jump/walk-jump range with adjustment margin inside `42 m`) so bots never stage under roofs/tunnels or unreachable islands, and attacking smoke watchers must exclude own `site.entries` / T-side retake mouths while incorporating `liveSiteHolds()` so T smokes land deep on CT sightlines instead of self-smoking bridges or approaches.
+- **Hold thrower facing past `grenade.releaseAt`.** Clearing `utilityPreparation` before `grenade.releaseAt` (`+0.12..0.20 s`) lets `preAim()` spin bots away before the grenade leaves the hand; gate live release on yaw alignment (`≤ 0.14 rad`) and keep `p.throwLock` active through `releaseAt + 0.14 s` (cancelled on live duel target).
+- **Keep `fpsUtilityPurpose.ts` runtime-import-free.** `FixtureReport.tsx` imports `fpsSmokeGradeFromScore` directly; adding runtime imports from the engine/simulation there would pull Babylon into the landing/report bundle and fail `frontendLoading20261203.test.mjs`.
+
+## CT/T model detail, locomotion gait, weapon chest clearance & crouch-spam restrictions (2026-12-06)
+
+Read [the record](docs/fps-operative-gait-models-and-crouch-20261206.md) before changing `operativeGaitParams` / `stepOperativeFeet` / `settleSwing` (`fpsOperativeGait.ts`), `plantRiggedLegs` (`fpsOperativeRig.ts`), `SHOULDER_POCKET` / `TORSO_GAP` / `UNSTOCKED_TORSO_GAP` / `WEAPON_GRIP_PROFILES` (`fpsLiveViewer.ts`), the CT/T GLB model builder (`scripts/build-fps-operative-models.mjs`, `public/models/fps-operatives/*`), or ground crouch cooldown/fatigue and hold settling (`fpsLiveMovement.ts`, `fpsLivePositionDanger.ts`, `fpsLiveSimulation.ts`).
+
+- Strafe/diagonal stance widths stay bounded and mid-swing foot positions are clamped smoothly in the air (`airWeight` fades to 0 at lift-off and touchdown) so strafe reversals, crouch-strafes, crouch-walks, backpedaling, and stairs never splay legs into splits or squat the pelvis.
+- Third-person weapons and equipment sit cleanly forward of the chest (`glock`/`deagle` `+95 mm`, `tec9`/`cz75` `+85 mm`, unstocked SMGs/shotguns via `UNSTOCKED_TORSO_GAP = 62 mm`, shouldered rifles `+14..16 mm`, `knife` `+80 mm`, `bomb` `+90 mm`) while keeping all palms `< 15 mm` from grips.
+- Both CT (`14,058` verts) and T (`12,249` verts) GLBs keep 22 bones, 4 draw calls, 2 shadow casters, and `LIVE_HITBOX` bounds while adding rear/3P kit (CT hydration tube, chem-lights, callsign patch, comms cable, carabiner/flex-cuffs, IR strobe, bungees, boom mic; T rear canvas day-pack with cinch straps/buckles, bedroll, jacket yoke/epaulets, field watch, ribbed beanie) and boot/trouser detail.
+- Ground crouch cooldown (`LIVE_CROUCH_BASE_COOLDOWN = 0.65 s`, `LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE = 1.15 s`, decay `0.26 /s`), settled hold-crouch entry (`speed <= LIVE_CROUCH_SPEED`, `holdingSince >= 0.25 s`), and fixing the pre-move crouch-speed clear threshold (`> LIVE_CROUCH_SPEED + 0.35`) cut 4-seed bot rapid re-crouches (`< 1.2 s`) from `4 -> 0`.
+- Verified: **93/93** tests across 12 affected suites (including `fpsOperativeGaitHoldAndCrouch20261206` 4/4, break-tested in-place), `tsc -b`, worker bundle (`node --check`), and root `npm run build`. Vite dev server runs at `http://localhost:5173` (Chrome `DevToolsActivePort` not enabled on host).
+
+## Fontessa Exhibition sewer, Forno murder hole, Bakery culvert, Oven Lane canal & multi-corridor routing (2026-12-06; 2026-12-07 follow-up)
+
+Read [the record](docs/fps-fontessa-sewer-and-routes-20261206.md) before changing the underground Chiavica Storm Sewer (`fpsFontessaSewer.ts`, `fpsFontessaSewerScenery.ts`), `LiveDestructibleSpec` / Forno murder-hole shutter (`fpsLiveMapTypes.ts`, `fpsLiveSimulation.ts`, `fpsLiveViewer.ts`, `fpsBroadcastAudio.ts`), the covered Bakery culvert and open Oven Lane canal (`fpsFontessaExpansion.ts`, `fpsFontessaBakery.ts`, `fpsLiveTerrain.ts`, `fpsLiveViewer.ts`), geometry-scored holds (`fpsLivePositionDanger.ts`, `fpsSpatialAwareness.ts`, `fpsLiveSimulation.ts`), the Venetian Mid Bridge (`fpsFontessaMidBridge.ts`, `fpsFontessaBridgeScenery.ts`), A-site civic cover (`fpsFontessaMidScenery.ts`), the East Carriage House (`RIMESSA`, `fpsFontessaExpansionScenery.ts`), or nav-graph corridor discovery (`discoverSiteCorridors()` in `fpsLivePlanning.ts` / sector-saturation scoring in `fpsLiveBrain.ts`).
+
+- Ground-level Mid–B service passage is sealed into blind arches and replaced by the below-grade dog-leg **Chiavica Storm Sewer** (`y = -2.20 m`, `layer: 'canal'`, Mid & B Market manholes) while keeping Public Services above intact at `y = 0`; legacy replay `fontessa` is untouched.
+- `FORNO / PIAZZA` is now a waist-high sill + destructible wooden shutter (`hp: 20`, prebuilt meshes toggled via `isVisible`) that blocks vision until shot/knifed/HE'd, plays `destructibleBreak`, lawfully reveals the breaker via sound intel (`soundRadius: 28 m`), and resets intact every round.
+- Bakery floor covers the culvert; the water is rendered below the floor between the west/east portal arches. Indoor bridges, grates, quay rails, and waterwheel are removed. Open water resumes east of the Bakery across Oven Lane; the bridge is walkable and the decorative paving is cut around the channel. The Exhibition geometry/runtime remains separate from legacy replay `fontessa`.
+- Hold placement and crouching are scored from geometry, lawful information, and tendencies; local corner candidates and close cover retreats replace fixed hold coordinates or situational behavior gates.
+- `discoverSiteCorridors()` derives distinct approach/retake corridors from each map's nav graph & chokes (zero hardcoded bot coordinate lists); `chooseLiveApproach()` penalizes saturated sectors and rewards uncontested pinch corridors.
+- Verified: `122/122` tests across 11 focused suites (`fpsFontessaSewerAndRoutes20261206` 5/5 all break-tested, `fpsFontessaExpansion20261206` 12/12, `fpsFontessaVisual20261120` 9/9, `fpsLiveGraphics` 8/8, `fpsLiveRouting` 11/11, `fpsUtilityUnderstanding20261206` 7/7, `fpsBotDecisions20261205` 12/12, `fpsLiveCorrections20261117` 10/10, `fpsUtilityBrain` 23/23, `fpsBridgeBombAndBuy` 20/20, `frontendLoading20261203` 5/5), BabylonJS `NullEngine` Exhibition audit (`19,083` meshes, `0` aperture/paving obstructions), seeded match probe (sewer traversals + live shutter breaks), `tsc -b`, worker bundle, `validate-design.js`, and `npm run build`.
+- Follow-up verified: seeded holds improved crouch use `0.0% → 14.9%`, open holds `43.7% → 23.5%`, `coverStep` `0.0% → 6.3%` (baseline and final tick counts differ); 8 affected suites pass **74/74**, the Exhibition NullEngine route/paving checks pass, and TypeScript, worker build/syntax, and root build pass. The 10,000-ray audit has 38 global shoot-through findings but zero phantom blocks; no findings were on the revised culvert/canal/bridge/paving geometry. The local browser launched an Exhibition and rendered overview; close visual inspection and GPU/competitive qualification remain open.
+- Broad `npm run check:game` returned **1,016/1,048 passed, 22 failed** before an existing hold-angle test's fixed-coordinate assertion was updated for corner settling. That test now checks the local anchor and steady aim and passes by itself; the full broad suite was not rerun after this test-only update. Do not treat the other failures as qualified by the focused pass.
+
+## Bot utility understanding, CS2 buy caps and early smoke play (2026-12-06)
+
+Read [the record](docs/fps-utility-understanding-and-buy-caps-20261206.md) before changing `LIVE_UTILITY_ROUND_BUY_LIMIT` or teammate `utilityStock` sharing in `fpsLiveEconomy.ts`, `liveSmokeStagingSpot()` in `fpsSmokePlanner.ts`, `evaluateConcealmentSmokeScore()` in `fpsLiveSidePriorities.ts`, smoke-occluded route/play scoring in `fpsLivePlanning.ts` / `fpsLiveTacticalMind.ts`, or early CT territory caution in `fpsLiveTerritory.ts`.
+
+- CS2 per-round buy caps (`1 smoke, 1 HE, 1 incendiary, 2 flashes`) are enforced per player; full 4/4 squads buy 0 extra `utilityStock` (no spawn-floor dumping), pistol rounds skip donor stock drops, and the bomb carrier keeps their smoke in `stepLiveDrops()`.
+- `liveSmokeStagingSpot()` keeps staging within `7..24 m` (preserving Spillway reach) and strictly on the team's own side/half of each target; `move()` checks arrival against `this.smokeLaunchSpot(p, lineup)`.
+- Verified: `fpsUtilityUnderstanding20261206` 7/7 (all 7 break-tested), `fpsLiveCorrections20261117` 10/10, `fpsUtilityBrain` 23/23, `fpsBotDecisions20261205` 12/12, `fpsBridgeBombAndBuy` 20/20, `fpsFightQualityUtilAndSens20261202` 9/9, `tsc -b`, worker bundle, and `npm run build`.
+
+## Fontessa sketch fidelity and expanded exhibition (2026-12-06)
+
+Read [the record](docs/fps-fontessa-expansion-20261206.md) before changing the garden, ground-level spawn courtyard, canal and bridge, bakery connector, Customs wing, balcony climb, A arcade, expanded bounds, village detailing or their terrain and radar integration. The detailed revision uses `fpsFontessaCraft.ts`, `fpsFontessaGarden.ts`, `fpsFontessaBakery.ts` and `fpsFontessaExpansionScenery.ts` with shared geometry in `fpsFontessaExpansion.ts`. It is active through the Exhibition map runtime. Broad match audits and scorecards remain paused; focused geometry, routing, visual tests and a local browser review were run for the Customs follow-up. Full gameplay balance and GPU qualification remain pending.
+
+## Fontessa A Heaven, Public Services and Bakery Hall (2026-12-06)
+
+Read the [A backsite and cover update](docs/fps-fontessa-expansion-20261206.md#a-backsite-passage-clock-gallery-and-crate-cover) before moving the new doors, grilles, dead-lane closure or crates. Read the [rear-access A Heaven layout](docs/fps-fontessa-expansion-20261206.md#rear-access-a-heaven-and-the-wider-civic-courtyard) before editing the overlook, clock tower or Town Hall passage, and read the [Bakery Hall record](docs/fps-fontessa-expansion-20261206.md#low-a-heaven-and-the-bakery-hall-footprint) before editing its roof masses or covered canal. Keep the 0.75 m overlook accessible from the rear alley and Town Hall. Verify the CT route at navigation clearance and the jump down over the courtyard sill.
+
+## Customs connector and balcony climb follow-up (2026-12-06)
+
+Read [the record](docs/fps-fontessa-expansion-20261206.md#customs-connector-and-balcony-climb-follow-up) before changing the Exhibition Customs wing, its three doors and return wall, the Exhibition-only bin relocation, `GroundPatch.climbable` generation or `market-annex-roof`.
+
+- Customs is Exhibition-only; the replay map retains its original geometry and bin.
+- The new B balcony route is generated from climbable terrain patches and passed through the existing scored shortcut chooser. Do not add a fixed bot destination or jump trigger.
+- Final focused geometry/routing, graphics and visual suites pass; `npm run build` and the worker bundle pass. The root check reports 1,025 tests, 995 passed and 20 known baseline failures. Match audits, scorecards, GPU performance and competitive balance remain unqualified.
+
+## Headshot sounds for the gunner and the player hit (2026-12-06)
+
+Read [the record](docs/fps-headshot-recording-20261206.md) before changing `playImpact`, `HEADSHOT_CRACK_LAYERS` / `HEADSHOT_KILL_LAYERS`, `impactSpatial` or the `impact` audio cue.
+
+- **Owner decisions.**
+  - The headshot sound tells whether it killed, using the cue's `lethal` flag.
+  - A headshot the target survives is a short, dry **crack**: over by 0.2 s with no tail, so the hits of a spray do not pile up.
+  - A killing headshot is a deadly **gush**, over by 0.6 s: a deep 60 Hz punch, warm falling spurts and a spray patter.
+  - Both open with the same skull snap.
+  - The owner's recording and the five-layer knock were both rejected.
+  - This supersedes the crack of 5 December below. There is still no helmet ping: no tone at 1 kHz or above, and nothing rings.
+- **Who hears it.**
+  - The gunner and the player hit hear it at full volume at any distance. The gunner hears it from the victim's side; the player hit hears it centred.
+  - Anyone else, and every body hit, is heard from the victim's position and not beyond 26 m.
+  - The cue carries `shooterId` and `victimId`. Older replays lack them and play positionally only.
+- **Verified.**
+  - `fpsHeadshotSound20261206` 6/6 and `fpsHoldAndModels20261204` 10/10, with 15 deliberate breaks each caught.
+  - `check:game` 1023 tests: 993 passed, 20 failed, 10 skipped. The 18 baseline failures remain. The 2 others come from another worker's in-progress `fpsFontessaExpansion20261206` map tests, and that work's `fpsFontessaCraft.ts` breaks `tsc -b` and the build.
+  - The worker bundle passes.
+  - Previews were rendered from the engine code in headless Chrome. They were not heard in a running match.
+
+## CT rotations, site holds from the map, body-part vision, AUTO death cams and headshot rattle (2026-12-05, later)
+
+Read [the record](docs/fps-rotation-hold-vision-camera-20261205.md) before changing `contain` scoring or `deviceMemory` / `locatedMemory` in `fpsLiveOpportunities.ts`, `adoptArrivedResponders` / `responderPool` / `LIVE_SITE_HOLD_RADIUS`, `fpsLivePositionDanger.ts` (`livePositionDanger`, `liveSiteHolds`), the `danger` inputs of `rankLiveTacticalPlays` / `selectSmartDefenseHold`, `liveBodyVisionPoints` / `computeVisiblePoint`, `findPath`'s `unroutable` fallback, the landing rule in `advanceElevation`, post-round equipping, the director's death cam and pacing, `fpsCameraKick.ts` or the headshot sound.
+
+- **Rotations.**
+  - `contain` pays for the gap it leaves; device and location evidence fade instead of vanishing.
+  - Walking responders stay responders. One arrival radius (24 m).
+  - Rotate, reinforce and probe responders that a new call cuts short keep the destination.
+  - Turned back after a replaced call: 10 of 24 → 4 of 23.
+- **Holds.**
+  - Position danger is the share of the body seen by attacker approach sectors outside one watch cone.
+  - Generated holds are nav nodes 5 m or more off the site centre, valued by watched approach, plant-area coverage and danger.
+  - Danger is charged to held plays only.
+  - Holders within 5 m of the centre 23.2% → 6.4%.
+  - Holds ranked by danger alone could not see the site: T win was 79% on 24 Fontessa rounds.
+- **Vision.** Ten body points, head first; a body half behind a corner is seen where a bullet would hit it.
+- **AUTO.**
+  - Death cams (1.6 s) show some kills from the victim.
+  - Third person needs quiet and 8 s since the last first-person cut: 26.9% → 16.2%.
+  - Quiet savers lose the clutch bonus.
+  - One headshot crack with no helmet ping, and a first-person rattle.
+  - The roll goes through `upVector` (`setLiveViewRoll`): `rotation.z` left every later view tilted.
+- **Stuck players.**
+  - Routes leave a spot off the walkable floor.
+  - A body landing over a low solid stands on it (a learning match aborted on a player inside a table).
+  - Post-round, `chooseEquipment` alone owns the weapon while an opponent lives (the draw had restarted every second).
+- **Verified.**
+  - `check:game` tests 982/1012, 20 failures, all from the 25 baseline failures (5 fixed, none new).
+  - `tsc -b`, the root build and the worker bundle (`node --check`) pass.
+  - New `fpsRotationHoldVisionCamera20261205` 12 tests; every new test failed on a deliberate break.
+  - Fontessa scorecard (seeds 101/202/303, 24 rounds) 8-pillar 86.9, T win 66.7% (above the 42–56 band), post-plant T win 83.3%. Scorecard runs varied between 86.3 and 91.3 across the hold variants.
+- **Open.**
+  - T-sided balance and post-plant retakes.
+  - Danger assumes threats from the attackers' spawn and is unused after the plant.
+  - Director numbers were measured before the last hold changes.
+  - Step timing was measured on a loaded machine.
+  - The owner's exact screenshot round could not be replayed.
+
+## Fontessa retake and balance follow-up (2026-12-05)
+
+Read [the follow-up](docs/fps-rotation-hold-vision-camera-20261205.md#follow-up-retake-and-balance-measurements). The 24-round control was 66.7% T wins and 83.3% plant conversion, while 192 rounds were 31.25% T wins, 25.0% plants and 75.0% plant conversion. The scorecard prints exact counts for plants and wins before and after the plant. Its `--retake-trace=FILE` records the bomb and defender positions, starting utility, arrivals, releases, deaths, defuser elections and sticks. The live tactics test compares an expired contact and a sustained defuse sound across seeds and both sites. The candidate scores, director audit and browser timing are in the record.
+
+The danger cache is order-independent across nearby origins, and current Fontessa spawn scores and hold pools match the control. Entry-support timing was tested across all 192 rounds and missed both balance bands. Final `check:game` passed 986/1013, with 17 baseline failures by name and 10 skips. The root build, separate TypeScript check and worker build passed.
+
+## Draws, display-clock shots, handoffs, hold, models, sounds, defuse, trails, buy-phase jumps (2026-12-05)
+
+Read [the record](docs/fps-feel-and-models-20261205.md) before changing `liveDrawTime`, `interpolateLivePlayer` / `updateShotTracers` (display clock), the trigger squeeze (`viewmodelTriggerSqueeze`, `squeezeTriggerFinger`), `beginHandoff` / `releaseHandoff`, `SHOULDER_POCKET` / `TORSO_GAP`, the operative generator's kit, the knives in `fpsWeaponDetail.ts`, `GUNSHOT_SIGNATURES` / `playImpact`, the defuse view checks (`deviceInView`, `pullOffDefuse`), the grenade trail window or freeze-time jumping.
+
+- **Draws.** Each item has its own draw time (knife 0.55 s to Negev 1.4 s). First- and third-person draws end at `weaponReady`.
+- **Display clock.** Shots, tracers and the trigger finger follow the interpolated clock. The trigger starts pressing 45 ms before a shot.
+- **Handoff.** Equip, then drop.
+- **Hold.**
+  - Body intrusion 15.8 → 11.6 mm and mean chest gap 109.6 → 114.5 mm.
+  - The worst palm gap grew 17.2 → 20.1 mm.
+- **Models.**
+  - CT 13,362 and T 11,422 vertices; still 4 draws.
+  - Distinct knives: CT tanto, T bowie.
+- **Sounds.**
+  - Every gun has a distinct report.
+  - Helmet headshots ping; bare headshots crack.
+- **Defuse.**
+  - It needs a look-down; looking away cancels it and loses the progress.
+  - The HUD shows a progress bar.
+- **Trail.** Shows the last 1 s of the flight and fades from its tail.
+- **Freeze time.** Freeze-time jumps 59 → 0.
+- **Verified.** New `fpsHoldAndModels20261204.test.mjs` 10/10 (14 breaks each failed), `tsc -b`, `check:game`, build and worker bundle; see the record for counts. No browser or GPU check.
+
+## Bot decisions: call loop, utility information, throws, punishing, turning away, buying for teammates (2026-12-05)
+
+Read [the record](docs/fps-bot-decisions-20261205.md) before changing `callFallenSiteRotation()` / `fallenDefenseSite()` / `fallenAnswered`, `siteLosses` or `utilityPressure` in `evaluateLiveTacticalOpportunities`, `fpsLiveUtilityRead.ts`, throw-type choice under pressure (`fpsThrowExposure`, `liveThrowViewPitch`), `fpsLivePunish.ts` / `punishChoice`, `liveTurnAwayReaction`, or `buyQueues`.
+
+- **Call loop.**
+  - **Cause.** The fallen-site call and the evaluator replaced each other's orders, and the call re-fired as its own rotation moved players.
+  - **Fix.** A fallen site is answered once per death count. Its order carries the evaluator's id, and losses feed the evaluator.
+  - **Repeated radio lines per round.** T 14.2 → 5.8 and CT 10.8 → 4.3.
+  - **AWP holding still.** CT 13.9% → 51.8%.
+- **Utility as information.** Opponent utility a teammate heard or saw becomes decaying pressure per area, used as a score input in both sides' calls.
+- **Throws.** Under pressure the least exposed throw type that works wins. Launch pitch above 45° 57% → 46% overall and 52% → 39% under pressure.
+- **Punishing and turning away.**
+  - A bot facing an opponent who is not looking weighs shooting now, settling on the head or a knife, by the chance of the kill before the opponent turns.
+  - Looking away adds up to 0.22 s of reaction time.
+- **Buying for teammates.** One item at a time: buy, hand over, then the buyer's own loadout.
+- **Verified.**
+  - Scorecard 83.8 → 86.4 (8-pillar 89.7 → 90.9).
+  - `fpsBotDecisions20261205` 12/12, nine breaks each caught.
+  - Combined final `check:game` 961/998: the 27 failures are all among the 29 baseline failures, and 2 of those now pass.
+  - `tsc -b`, build and worker bundle pass.
+- **Open.** The new choices are scored, not learned per player. T trades 8.3%. No browser check.
+
+## Manager frontend: request errors, first load and top bar (2026-12-03)
+
+Read [the record](docs/agent-handoff.md#manager-frontend-request-errors-first-load-and-top-bar-3-december-2026) before changing `request()` / `sharedRequests.ts`, `worldLive.ts` teardown, `/game-modes` loading, the `/online` match summaries (`OnlineController::matchSummary`), lazy 3D screens in `App.tsx` / `OnlineNormalView` / `FixtureReport`, `fps/fpsReferenceSections.ts`, or the top bar's 1279 px breakpoint.
+
+- **No more self-cancelled requests.** Identical in-flight GETs are shared per account; aborts wait one task. The socket teardown waits one task too.
+- **`/online` lists summaries.** Open a match through `/online/matches/{id}` for its plan and report. Match list 2,889 kB → 6 kB.
+- **First load.** Production entry 536 files / 7,576 kB → 4 files / 268 kB; dev landing 322 requests / 63.5 MB → 43 / 9.7 MB.
+- **Verified.** New tests 5/5 (break-tested), `OnlineTest` 25/25 (`FPS_SIMULATION_VERSION=4`), `check:game` 933/973 with the same 30 failures by name, `tsc -b` and build pass. Signed-in screens were not traced in a browser.
 
 ## Bot-chosen aim point, animation fit and team execution pillar (2026-12-03, pass 2)
 

@@ -5,6 +5,8 @@ import { LIVE_WEAPONS, LIVE_WEAPON_TIERS, LIVE_SIDE_LOADOUTS, canBuyLiveWeapon, 
 export type LiveBuyMode='pistol'|'eco'|'half'|'force'|'full';
 export type LiveUtilityItem='flash'|'smoke'|'incendiary'|'he';
 export const LIVE_UTILITY_COST={flash:200,smoke:300,incendiary:500,he:300} as const;
+/** CS2 per-round purchase cap per player (grenades carried over from the prior round do not use this quota). */
+export const LIVE_UTILITY_ROUND_BUY_LIMIT:Readonly<Record<LiveUtilityItem,number>>=Object.freeze({smoke:1,he:1,incendiary:1,flash:2});
 export interface LiveBuyPlayer {preferSniper?:boolean;expectedRange?:number;holdChoke?:boolean;ammo?:number;reserve?:number;tendencies?:FpsTendencyValues;id:string;role:FpsPrimaryRole;cash:number;weapon:LiveWeapon;sidearm?:LiveWeapon;armor:number;kit:boolean;flash:number;smoke:number;incendiary:number;he:number;attacking:boolean;giftFrom?:string;utilityStock?:LiveUtilityItem[];restock?:boolean}
 export interface LiveBuyResult {mode:LiveBuyMode;players:LiveBuyPlayer[];spent:number;gifts:{from:string;to:string;weapon:LiveWeapon}[];reason:string}
 const pistol=(w:LiveWeapon)=>LIVE_WEAPONS[w].category==='pistol';
@@ -121,7 +123,10 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
   if(defuser&&pay(defuser,400))defuser.kit=true;
  }
  // Carry at most four grenades, at most two flashes and one of each other type.
- for(const p of [...ordered].sort((a,b)=>Number(b.role==='support')-Number(a.role==='support')||((b.tendencies?.utilityInvestment??50)-(a.tendencies?.utilityInvestment??50)))){
+ // Each player also obeys CS2's per-round purchase limit (1 smoke, 1 HE, 1 incendiary, 2 flashes bought this round).
+ const boughtByPlayer=new Map<string,Record<LiveUtilityItem,number>>();
+ const utilOrder=[...ordered].sort((a,b)=>Number(b.role==='support')-Number(a.role==='support')||((b.tendencies?.utilityInvestment??50)-(a.tendencies?.utilityInvestment??50)));
+ for(const p of utilOrder){
   const support=p.role==='support';
   const caller=p.role==='caller';
   const sniperRole=p.weapon==='sniper'||p.weapon==='scout'||p.preferSniper||p.role==='sniper';
@@ -135,11 +140,40 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
     :!p.attacking?['smoke','he','incendiary','flash']
     :['smoke','flash','he','incendiary'];
   const bought:Record<LiveUtilityItem,number>={flash:0,smoke:0,incendiary:0,he:0};
-  for(const kind of wanted)if(canCarryLiveUtility(p,kind)&&pay(p,LIVE_UTILITY_COST[kind])){p[kind]++;bought[kind]++;}
+  for(const kind of wanted){
+   if(bought[kind]<LIVE_UTILITY_ROUND_BUY_LIMIT[kind]&&canCarryLiveUtility(p,kind)&&pay(p,LIVE_UTILITY_COST[kind])){p[kind]++;bought[kind]++;}
+  }
+  boughtByPlayer.set(p.id,bought);
   if(!p.attacking&&!p.kit&&mode!=='eco'&&mode!=='pistol'&&players.filter(a=>a.kit).length<2&&pay(p,400))p.kit=true;
-  // Round purchase limits: two of each non-flash, four flashes, including carried purchases.
-  if(mode==='full'&&(support||caller))for(const kind of ['smoke','flash','flash','he','incendiary','he'] as LiveUtilityItem[]){
-   if(bought[kind]<(kind==='flash'?4:2)&&p.cash>=1200+LIVE_UTILITY_COST[kind]&&pay(p,LIVE_UTILITY_COST[kind])){p.utilityStock!.push(kind);bought[kind]++;}
+ }
+ // Teammate utility drops during buy phase: only buy within the donor's remaining CS2 per-round purchase quota
+ // (e.g. a carried-over smoke or unbought 2nd flash/HE) and only when a teammate actually has carry capacity for it.
+ // Pistol rounds ($800 budget) skip donor stock drops so buyers keep their own loadout clean.
+ if(mode!=='eco'&&mode!=='pistol'){
+  const projected=new Map(players.map(p=>[p.id,{flash:p.flash,smoke:p.smoke,incendiary:p.incendiary,he:p.he}]));
+  const shareOrder:LiveUtilityItem[]=['smoke','flash','he','incendiary'];
+  const donors=[...utilOrder].sort((a,b)=>Number(b.role==='support'||b.role==='caller')-Number(a.role==='support'||a.role==='caller')
+    ||((b.tendencies?.teamEconomicSupport??50)+(b.tendencies?.utilitySharing??50))-((a.tendencies?.teamEconomicSupport??50)+(a.tendencies?.utilitySharing??50))
+    ||b.cash-a.cash);
+  for(const donor of donors){
+   const bought=boughtByPlayer.get(donor.id)!;
+   const generous=donor.role==='support'||donor.role==='caller'||((donor.tendencies?.teamEconomicSupport??50)+(donor.tendencies?.utilitySharing??50))>=105;
+   if(!generous)continue;
+   const cashFloor=mode==='full'?1200:1800;
+   for(const kind of shareOrder){
+    while(bought[kind]<LIVE_UTILITY_ROUND_BUY_LIMIT[kind]&&donor.cash>=cashFloor+LIVE_UTILITY_COST[kind]){
+     const receiver=players
+      .filter(mate=>mate!==donor&&canCarryLiveUtility(projected.get(mate.id)!,kind)
+        &&(kind==='flash'?projected.get(mate.id)!.flash<2:projected.get(mate.id)![kind]===0))
+      .sort((a,b)=>(projected.get(a.id)![kind]-projected.get(b.id)![kind])
+        ||(liveUtilityCount(projected.get(a.id)!)-liveUtilityCount(projected.get(b.id)!))
+        ||a.cash-b.cash)[0];
+     if(!receiver||!pay(donor,LIVE_UTILITY_COST[kind]))break;
+     donor.utilityStock!.push(kind);
+     bought[kind]++;
+     projected.get(receiver.id)![kind]++;
+    }
+   }
   }
  }
  // Replace a saved low-tier primary only after all teammates' core equipment is funded.

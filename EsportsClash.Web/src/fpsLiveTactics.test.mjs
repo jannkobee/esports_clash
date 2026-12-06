@@ -17,7 +17,7 @@ const coach={tempo:.6,rigidity:.7,aggression:.5,preparation:.7,freedom:.5,econom
 const chemistry={trust:.6,communication:.6,understanding:.6,leadershipAcceptance:.6,roleCompetition:.3};
 const cards=Array.from({length:10},(_,i)=>({id:`tactics-${i}`,name:`Player ${i}`,stats:{rifling:80,positioning:80,entry:80,sniping:80,utility:80,shotcalling:80}}));
 const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assignments:{t:FPS_T_POSITIONS[(i)%5],ct:FPS_CT_POSITIONS[(i)%5]},personality:FPS_IDENTITY_PERSONALITIES[i],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
-const game=()=>new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity);
+const game=(seed=1337)=>new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity);
 
 test('CT opening formations rotate instead of repeating the same setup',()=>{
   const history=[];let previous;
@@ -29,15 +29,38 @@ test('CT opening formations rotate instead of repeating the same setup',()=>{
   }
 });
 
-test('post-plant Ts hold their assigned crossfire instead of investigating stale contacts',()=>{
-  const sim=game(),player=sim.actors.find(actor=>actor.attacking);
-  Object.assign(sim,{phase:'live',time:40,liveElapsed:25,attackTeam:player.team,site:'A',
-    bomb:{status:'planted',x:-23,z:21,site:'A',remaining:28}});
-  Object.assign(player,{hp:100,target:undefined,contact:{x:0,z:-21},contactAt:sim.time,intelManaged:false,
-    path:[],goal:undefined,peek:undefined,probeGoal:undefined});
-  sim.decide(player);
-  assert.ok(liveWalkable(player.goal));assert.ok(liveSightline(player.goal,player.watchPoint));assert.notDeepEqual(player.watchPoint,{x:0,z:-21});
-  assert.match(player.intent,/Priority [1-5]/);
+test('post-plant movement responds to a defuse sound and ignores expired contact',()=>{
+  const evaluate=(seed,site,contact,heardDefuseAt)=>{
+    const sim=game(seed);
+    const player=sim.actors.find(actor=>actor.attacking),defender=sim.actors.find(actor=>!actor.attacking);
+    for(const actor of sim.actors)actor.hp=0;
+    const plant=sim.map.definition.sites[site];
+    const start=sim.map.navNodes.find(node=>{
+      const distance=Math.hypot(node.x-plant.x,node.z-plant.z);
+      return distance>12&&distance<19&&!sim.map.sightline(node,plant)&&Number.isFinite(sim.map.pathLength(node,plant));
+    });
+    assert.ok(start,`reachable position out of sight of ${site}`);
+    Object.assign(sim,{phase:'live',time:40,liveElapsed:25,attackTeam:player.team,site,
+      bomb:{...plant,status:'planted',site,remaining:20}});
+    Object.assign(defender,{hp:100,...sim.map.definition.spawns.defenders});
+    Object.assign(player,{...start,hp:100,target:undefined,contact,contactAt:20,intelManaged:false,
+      heardDefuseAt,path:[],goal:undefined,peek:undefined,probeGoal:undefined});
+    sim.decide(player);
+    assert.ok(liveWalkable(player.goal));
+    if(heardDefuseAt===undefined)assert.ok(liveSightline(player.goal,player.watchPoint),`quiet hold has a line to its watch point at ${site}`);
+    return {goal:player.goal,watch:player.watchPoint,route:sim.map.pathLength(player.goal,plant)};
+  };
+  let closer=0;
+  for(const seed of [101,202,303]){
+    for(const site of ['A','B']){
+      const quiet=evaluate(seed,site);
+      assert.deepEqual(evaluate(seed,site,{x:0,z:-21}),quiet,'expired contact leaves the post-plant plan alone');
+      const defuse=evaluate(seed,site,undefined,37.6);
+      assert.ok(defuse.route<=quiet.route,'a sustained defuse sound never sends these players farther away');
+      if(defuse.route<quiet.route)closer++;
+    }
+  }
+  assert.ok(closer>0,'a sustained defuse sound should close the distance in some cases');
 });
 
 const encounter=()=>{
@@ -52,10 +75,13 @@ const encounter=()=>{
 test('holding a known angle keeps aim steady for the whole quiet period',()=>{
   const {sim,p}=encounter();
   Object.assign(p,{target:undefined,path:[],watchPoint:{x:-19,z:0},yaw:0,contact:undefined,contactAt:-100});
-  const samples=[];
-  for(let i=0;i<180;i++){sim.time+=1/30;sim.move(p,1/30);samples.push(p.yaw);}
+  const samples=[],positions=[];
+  for(let i=0;i<180;i++){sim.time+=1/30;sim.move(p,1/30);samples.push(p.yaw);positions.push({x:p.x,z:p.z});}
   assert.ok(Math.max(...samples.slice(120))-Math.min(...samples.slice(120))<.00001,'A stationary hold must settle on one stable prepared angle');
-  assert.equal(p.x,-19);assert.equal(p.z,-10);
+  const settled=positions.slice(120),x=settled.map(point=>point.x),z=settled.map(point=>point.z);
+  assert.ok(p.holdAnchor&&Math.hypot(p.holdAnchor.point.x-p.holdAnchor.origin.x,p.holdAnchor.point.z-p.holdAnchor.origin.z)<=1.5,
+    'Corner anchor is selected from the local search ring');
+  assert.ok(Math.max(...x)-Math.min(...x)<.02&&Math.max(...z)-Math.min(...z)<.02,'A settled hold does not oscillate between corner anchors');
 });
 
 test('small left/right steering waypoints do not sweep the crosshair off the route',()=>{
@@ -567,7 +593,7 @@ test('conversational flash, smoke lineup, and wide-swing comms coordinate teamma
   assert.ok(sim.teamReports.some(r=>r.actorId===trader.id&&/got your trade/.test(r.message)));
 });
 
-test('buy phase permits warmup activity (look, crouch, jump, inspect) with locked spawn feet and zero shots',()=>{
+test('buy phase permits warmup activity (look, crouch, inspect) with locked spawn feet, zero shots and no jumps',()=>{
   const sim=game();
   const spawns=sim.actors.map(p=>({x:p.x,z:p.z,yaw:p.yaw}));
   let sawJump=false,sawCrouch=false,sawYaw=false,sawInspect=false;
@@ -576,13 +602,15 @@ test('buy phase permits warmup activity (look, crouch, jump, inspect) with locke
     sim.actors.forEach((p,i)=>{
       assert.deepEqual({x:p.x,z:p.z},{x:spawns[i].x,z:spawns[i].z});
       assert.equal(p.impact.shots,0);
-      if(p.jump&&p.jumpY>0)sawJump=true;
+      if(p.jump)sawJump=true;
       if(p.crouch)sawCrouch=true;
       if(Math.abs(Math.atan2(Math.sin(p.yaw-spawns[i].yaw),Math.cos(p.yaw-spawns[i].yaw)))>.12)sawYaw=true;
       if(p.equipped==='knife')sawInspect=true;
     });
   }
-  assert.ok(sawJump&&sawCrouch&&sawYaw&&sawInspect,'Expected live warmup animation variety during freeze');
+  // Owner, 2026-12-04: nobody jumps in the buy phase.
+  assert.equal(sawJump,false,'Nobody jumps during freeze');
+  assert.ok(sawCrouch&&sawYaw&&sawInspect,'Expected live warmup animation variety during freeze');
   for(const p of sim.actors){
     assert.equal(p.crouch,false);
     assert.equal(p.equipped,p.weapon);

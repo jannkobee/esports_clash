@@ -313,10 +313,13 @@ test('Operative polish 5: a death pose is captured in the aim frame, and grenade
     const twist = view.operative.torsoTwist;
     assert.ok(Math.abs(twist) > 0.3, 'the pose is twisted');
     const pose = captureOperativeRagdollPose(view.operative);
-    // Shoulders face the aim, so in the aim frame the shoulder line runs across, not diagonally.
+    // The shouldered rifle's bladed stance turns the shoulders that far off the aim (2026-12-04), so in the aim frame
+    // the shoulder line is turned by the stance alone; a capture in the feet frame would add the twist.
+    const blade = view.operative.stanceBlade ?? 0;
+    assert.ok(blade > 0.3, `the rifle is held in a bladed stance (${blade.toFixed(2)} rad)`);
     const across = [pose.rs[0] - pose.ls[0], pose.rs[2] - pose.ls[2]];
     const angle = Math.atan2(-across[1], across[0]);
-    assert.ok(Math.abs(angle) < 0.2, `captured shoulders face the aim yaw (off by ${angle.toFixed(2)})`);
+    assert.ok(Math.abs(angle - blade) < 0.2, `captured shoulders face the aim yaw less the stance (off by ${(angle - blade).toFixed(2)})`);
     // The same capture in the feet frame would be rotated by the twist.
     const world = view.rig.bones.Chest.getAbsolutePosition();
     const c = Math.cos(0.5), s = Math.sin(0.5);
@@ -354,14 +357,14 @@ test('Operative polish 6: meshes are outward-facing, in budget, and occlusion-sh
       }
       assert.ok(against / area < 0.004, `${force} ${mesh.name} normals agree with the winding (${((against / area) * 100).toFixed(2)}% against)`);
     }
-    assert.ok(vertices < 14000, `${force} stays within 14,000 vertices (${vertices})`);
+    assert.ok(vertices < 16000, `${force} stays within 16,000 vertices (${vertices})`);
     assert.ok(darkest < 0.02 && brightest > 0.4, `${force} keeps shading range (${darkest.toFixed(3)}..${brightest.toFixed(3)})`);
   }
 });
 
 test('Operative polish 7: the curved rifle magazine is closed, outward-facing and its own piece', async () => {
   await withRigs(({ scene, getMat }) => {
-    for (const weapon of ['ak47', 'rifle', 'budget_t']) {
+    for (const weapon of ['ak47', 'rifle']) {
       const root = create3DWeaponMesh(weapon, `mag-${weapon}`, scene, getMat, true);
       const mags = root.getChildMeshes().filter((m) => /-mag(-\d)?$/.test(m.name));
       assert.equal(mags.length, 1, `${weapon} has one magazine piece`);

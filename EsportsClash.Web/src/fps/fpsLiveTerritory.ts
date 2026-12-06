@@ -276,6 +276,13 @@ export interface DefenseTerritoryActor {
   forward: number;
   aggression: number;
   lurking: number;
+  /** Optional continuous attributes/tendencies (0..1, default 0.5) shaping early dry-push appetite vs structured utility play. */
+  earlyAggression?: number;
+  openingPick?: number;
+  exposureMinimization?: number;
+  utilitySkill?: number;
+  positioningSkill?: number;
+  hasSmoke?: boolean;
   x: number;
   z: number;
 }
@@ -351,12 +358,18 @@ export function composeFreeDefenseTerritory(ctx: {
 
   // Cap opening map-control pushers at 2 CTs on rifle rounds (1 on pistol unless explicit aggressivePair)
   // so 3 CTs always anchor structured site crossfires instead of draining sites on tick 0.
+  // Scale early forward contest appetite continuously with the squad's aggression/openingPick vs
+  // Positioning/Utility/exposureMinimization — methodical high-Utility CTs prefer smoking & crossfiring
+  // over dry opening crunches, while aggressive/openingPick CTs still contest forward lanes.
   const maxAssigned = isPistol && !defensePlay.aggressivePair ? 1 : 2;
+  const meanEarlyDrive = allies.reduce((s, a) => s + ((a.earlyAggression ?? a.aggression) * 0.55 + (a.openingPick ?? a.aggression) * 0.45), 0) / Math.max(1, allies.length);
+  const meanMethodicalCaution = allies.reduce((s, a) => s + ((a.exposureMinimization ?? 0.5) * 0.45 + (a.positioningSkill ?? 0.5) * 0.30 + (a.utilitySkill ?? 0.5) * 0.25), 0) / Math.max(1, allies.length);
+  const dryPushLean = (meanEarlyDrive - 0.5) * 0.50 - (meanMethodicalCaution - 0.58) * 0.44;
   const wantsPairPush =
     maxAssigned >= 2 &&
     (defensePlay.aggressivePair ||
       defensePlay.midPushPair ||
-      (primary.score >= 1.0 && (mapCtrl + risk + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0)) >= 1.04));
+      (primary.score + dryPushLean >= 1.0 && (mapCtrl + risk + dryPushLean + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0)) >= 1.04));
 
   const used = new Set<string>();
   const siteGuardA = allies.filter(a => a.home === 'A').sort((a, b) => Number(b.duty === 'anchor') - Number(a.duty === 'anchor') || a.slot - b.slot)[0];
@@ -369,7 +382,9 @@ export function composeFreeDefenseTerritory(ctx: {
     .sort((a, b) => {
       const aHomeMatch = a.home === primary.area ? 0.35 : 0;
       const bHomeMatch = b.home === primary.area ? 0.35 : 0;
-      return (b.forward + b.aggression + bHomeMatch) - (a.forward + a.aggression + aHomeMatch) || a.slot - b.slot;
+      const aDrive = a.forward + a.aggression + ((a.earlyAggression ?? 0.5) - (a.exposureMinimization ?? 0.5)) * 0.45 + (a.hasSmoke ? 0.12 : 0) + aHomeMatch;
+      const bDrive = b.forward + b.aggression + ((b.earlyAggression ?? 0.5) - (b.exposureMinimization ?? 0.5)) * 0.45 + (b.hasSmoke ? 0.12 : 0) + bHomeMatch;
+      return bDrive - aDrive || a.slot - b.slot;
     });
 
   const result: LiveTerritoryAssignment[] = [];
@@ -415,22 +430,25 @@ export function composeFreeDefenseTerritory(ctx: {
     state.assignments.set(lead.id, leadTask);
     state.assignments.set(trade.id, tradeTask);
     result.push(leadTask, tradeTask);
-  } else if (mobilePool.length >= 1 && (primary.score >= 0.9 || infoDemand >= 0.55)) {
+  } else if (mobilePool.length >= 1 && (primary.score + dryPushLean * 0.7 >= 0.9 || infoDemand >= 0.55)) {
     const scout = mobilePool[0];
-    used.add(scout.id);
-    const scoutTask: LiveTerritoryAssignment = {
-      actorId: scout.id,
-      zoneId: primary.zoneId,
-      role: 'info_creep',
-      point: primaryZone.anchor,
-      fallback: primaryZone.fallback,
-      watch: primaryZone.watch,
-      until: now + 26,
-      creep: true,
-      reason: `Info-creep ${primary.area} forward lane for map control and sound`,
-    };
-    state.assignments.set(scout.id, scoutTask);
-    result.push(scoutTask);
+    const scoutLean = (scout.earlyAggression ?? scout.aggression) - (scout.exposureMinimization ?? 0.5);
+    if (scoutLean > -0.35 || infoDemand >= 0.62 || defensePlay.midPushPair || defensePlay.aggressivePair) {
+      used.add(scout.id);
+      const scoutTask: LiveTerritoryAssignment = {
+        actorId: scout.id,
+        zoneId: primary.zoneId,
+        role: 'info_creep',
+        point: primaryZone.anchor,
+        fallback: primaryZone.fallback,
+        watch: primaryZone.watch,
+        until: now + 26,
+        creep: true,
+        reason: `Info-creep ${primary.area} forward lane for map control and sound`,
+      };
+      state.assignments.set(scout.id, scoutTask);
+      result.push(scoutTask);
+    }
   }
 
   // Secondary quiet info-creep only if we haven't already committed 2 CTs to an opening crunch.
@@ -438,7 +456,7 @@ export function composeFreeDefenseTerritory(ctx: {
     result.length < maxAssigned
       ? allies.find(a => !used.has(a.id) && a.hp >= 65 && (a.position === 'CT_FLEX' || a.position === 'CT_ROTATOR' || a.forward > 0.58))
       : undefined;
-  if (spare && secondary.score >= 0.92 && !awpThreat) {
+  if (spare && secondary.score + dryPushLean * 0.6 >= 0.92 && !awpThreat) {
     const secZone = zones[secondary.zoneId];
     const secTask: LiveTerritoryAssignment = {
       actorId: spare.id,

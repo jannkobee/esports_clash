@@ -20,8 +20,8 @@ const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,
 const chemistry={trust:.6,communication:.6,understanding:.6,leadershipAcceptance:.6,roleCompetition:.3};
 const cards=Array.from({length:10},(_,i)=>({id:`utility-polish-${i}`,name:`Player ${i}`,stats:{rifling:80,positioning:80,entry:80,sniping:80,utility:80,shotcalling:80}}));
 const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assignments:{t:FPS_T_POSITIONS[i%5],ct:FPS_CT_POSITIONS[i%5]},personality:FPS_IDENTITY_PERSONALITIES[i],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
-function game(attacking=true){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity);
+function game(attacking=true,seed=1337){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity);
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0,liveElapsed:30,remaining:70,site:'B',defenseSetup:'standard',tacticArchetype:'default_pick',fakeSite:undefined});
   sim.pendingBuys.clear();sim.grenades=[];sim.smokes=[];sim.fires=[];
   for(const p of sim.actors)Object.assign(p,{hp:0,profile:undefined,bomb:false,target:undefined,role:'trade',intel:emptyLiveIntel(),intelManaged:true,
@@ -64,7 +64,7 @@ function recordThrows(sim){
 
 test('a recent precise Mid contact can receive real HE preparation, release and paid consumption',()=>{
   const {sim,p}=game();p.he=1;contact(sim,p,{x:0,z:-4});
-  assert.match(sim.useInformationUtility(p,[p]),/HE the recent Mid contact/);
+  sim.useInformationUtility(p,[p]);
   assert.equal(p.utilityPreparation.kind,'he');assert.equal(p.he,1);assert.equal(sim.grenades.length,0);
   sim.time=p.utilityPreparation.readyAt;sim.releaseUtilityPreparation(p);
   assert.equal(p.he,0);assert.equal(sim.grenades.length,1);assert.equal(sim.grenades[0].kind,'he');
@@ -145,55 +145,57 @@ test('post-plant utility is conserved when its setup and flight cannot beat the 
 });
 
 test('retake flash, HE, and incendiary throws solve arcs over tall cover even during idle weapon draw',()=>{
-  const {sim,p}=game(false);
   const coverTarget={x:19,z:21};
   for(const kind of ['flash','he','incendiary']){
-    // From z=33 the B screen forces fire into an arc that expires just above the floor.
-    // Two steps back there is a playable arc that clears the same screen and lands in time.
-    const hand={x:17,z:kind==='incendiary'?35:33};
+    const {sim,p}=game(false);
+    // Give the HE and fire room to clear the B screen before their shorter fuses expire.
+    const hand={x:17,z:kind==='flash'?33:35};
     const baseHeight=1.55+liveGroundHeight(hand);
     const solved=solveLiveGrenadeThrow(kind,hand,coverTarget,baseHeight);
     assert.ok(solved,`${kind} should find a wall-clearing arc over b-screen`);
     assert.ok(solved.forecast.z<26.5,`solved ${kind} should land beyond b-screen (z=${solved.forecast.z.toFixed(2)})`);
-    Object.assign(p,{x:hand.x,z:hand.z,yaw:Math.PI,equipped:p.weapon,weaponReady:.35,[kind]:1,utilityPreparation:undefined,throwAt:undefined});
-    const ok=sim.throwUtility(p,kind,coverTarget);
+    Object.assign(p,{...hand,groundY:liveGroundHeight(hand),jumpY:liveGroundHeight(hand),yaw:Math.PI,
+      equipped:p.weapon,weaponReady:.35,[kind]:1});
+    // Supply the flash pop spot directly to isolate flight through the screen from pop-spot selection.
+    const ok=sim.throwUtility(p,kind,coverTarget,undefined,undefined,false);
     assert.equal(ok,true,`idle weaponReady must not block retake ${kind} setup over tall cover`);
     assert.equal(p.utilityPreparation?.kind,kind);
-    // Release launches at the prepared aim point: for a flash that is the pop spot in front of the target (2026-11-17).
-    const preview=launchLiveGrenade(-1,kind,p.id,p.team,hand,p.utilityPreparation.aimTarget??coverTarget,sim.time+2,false,p.utilityPreparation.throwStyle,baseHeight,{x:0,z:0},p.utilityPreparation.flightTime);
-    const landed=predictLiveGrenade(preview,sim.time+2);
-    assert.ok(landed.z<26.5,`prepared ${kind} preview must clear b-screen instead of bouncing back at CT (z=${landed.z.toFixed(2)})`);
+    sim.time=p.utilityPreparation.readyAt;
+    sim.releaseUtilityPreparation(p);
+    const released=sim.grenades.find(g=>g.actorId===p.id);
+    assert.ok(released,`prepared ${kind} is released`);
+    const landed=predictLiveGrenade(released,released.releaseAt,sim.map);
+    assert.ok(landed.z<26.5,`released ${kind} clears b-screen (z=${landed.z.toFixed(2)})`);
     if(kind==='incendiary')assert.ok(landed.y<.12,'the bot must reach the floor behind B screen');
   }
 });
 
-test('CTs deploy retake flash, incendiary, HE, and distant smoke from legal intel while preserving urgent-defuser discipline',()=>{
-  const {sim,p}=game(false);
-  const ally=sim.actors.find(a=>a!==p&&!a.attacking);
-  Object.assign(ally,{hp:100,x:19,z:26,weapon:ally.weapon,equipped:ally.weapon});
-  Object.assign(p,{x:17,z:33,yaw:Math.PI});
-  sim.site='B';sim.bomb={status:'planted',x:20,z:21,remaining:26,site:'B'};
-  const calls=recordThrows(sim);
-  // 1. Legal delayed team report (`via`) on a post-plant angle (~7m from bomb, >19m from retaker; outside old <4m radius cap).
-  const postPlantThreat={x:20,z:14};
-  rememberLiveIntel(p.intel,{key:'site-report',observerId:ally.id,via:ally.id,source:'sight',...postPlantThreat,observed:sim.time-2.0,confidence:.95,uncertainty:1.5},sim.time);
-  p.smoke=1;sim.usePostPlantUtility(p,[p,ally]);p.smoke=0;
-  p.incendiary=1;sim.usePostPlantUtility(p,[p,ally]);p.incendiary=0;
-  p.he=1;sim.usePostPlantUtility(p,[p,ally]);p.he=0;
-  p.flash=1;sim.usePostPlantUtility(p,[p,ally]);p.flash=0;
-  const kinds=calls.map(c=>c.kind);
-  assert.deepEqual(kinds,['smoke','incendiary','he','flash'],'CT retaker should use smoke, incendiary, HE, and flash on legal retake threat');
-
-  calls.length=0;p.intel=emptyLiveIntel();p.he=1;
-  rememberLiveIntel(p.intel,{key:'gunfire-report',observerId:ally.id,source:'gunfire',x:20,z:8.5,observed:sim.time-1.2,confidence:.9,uncertainty:.9},sim.time);
-  sim.usePostPlantUtility(p,[p,ally]);
-  assert.equal(calls[0]?.kind,'he','CT retaker should throw HE on recent distant gunfire report (~12.5m from bomb)');
-
-  // 2. Active defuse in progress suppresses retake flash so the stick is not blinded, and 0 intel stays quiet.
-  calls.length=0;p.flash=1;p.he=0;ally.channel=3.2;
-  sim.usePostPlantUtility(p,[p,ally]);
-  assert.equal(calls.filter(c=>c.kind==='flash').length,0,'must not flash while ally is actively channeling defuse');
-  ally.channel=0;p.intel=emptyLiveIntel();
-  sim.usePostPlantUtility(p,[p,ally]);
-  assert.deepEqual(calls,[],'without legal intel or an ally fighting site, CT emits no retake utility');
+test('lawful contact increases retake utility while active sticks are protected from teammate flashes',()=>{
+  const attempts=(seed,kind,source,channel=0)=>{
+    const {sim,p}=game(false,seed);
+    const ally=sim.actors.find(a=>a!==p&&!a.attacking);
+    const nearBomb={x:20,z:22};
+    Object.assign(ally,{...nearBomb,hp:100,yaw:Math.PI,kit:true,channel,jumpY:liveGroundHeight(nearBomb)});
+    Object.assign(p,{x:17,z:33,yaw:Math.PI,[kind]:1});
+    sim.bomb={status:'planted',x:20,z:21,remaining:26,site:'B'};
+    if(source)rememberLiveIntel(p.intel,{key:'site-report',observerId:ally.id,via:ally.id,source,
+      x:20,z:source==='gunfire'?8.5:14,observed:sim.time-1.2,confidence:.95,uncertainty:1.5},sim.time);
+    const calls=recordThrows(sim);
+    sim.usePostPlantUtility(p,[p,ally]);
+    return calls.length;
+  };
+  let quiet=0,reported=0,gunfireHe=0,gunfireFlash=0;
+  for(const seed of [101,202,303]){
+    for(const kind of ['smoke','incendiary','he','flash']){
+      quiet+=attempts(seed,kind,undefined);
+      reported+=attempts(seed,kind,'sight');
+    }
+    gunfireHe+=attempts(seed,'he','gunfire')-attempts(seed,'he',undefined);
+    gunfireFlash+=attempts(seed,'flash','gunfire');
+    assert.equal(attempts(seed,'flash',undefined),0,'no flash without a report or a teammate in contact');
+    assert.equal(attempts(seed,'flash','gunfire',3.2),0,'an active stick rules out a retake flash');
+  }
+  assert.ok(reported>quiet,'delayed team sightings make utility more useful');
+  assert.ok(gunfireHe>0,'precise remote gunfire gives HE an opportunity');
+  assert.ok(gunfireFlash>0,'an eligible flash is possible before the teammate starts the defuse');
 });

@@ -905,8 +905,8 @@ const PALETTES = {
 // Body: torso, head, arms, gloves, trousers, boots
 // ---------------------------------------------------------------------------
 const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
-/** Woven cloth: faint large mottling so a flat colour does not read as plastic. */
-const cloth = (col, p, amount = 0.11) => scaleRgb(col, 1 - amount * 0.5 + amount * (0.6 * noise3(p[0] * 21 + 3, p[1] * 21, p[2] * 21 + 7) + 0.4 * noise3(p[0] * 60, p[1] * 60, p[2] * 60)));
+/** Woven cloth: tactile mottling and weave contrast so uniforms read as fabric rather than clay. */
+const cloth = (col, p, amount = 0.16) => scaleRgb(col, 1 - amount * 0.5 + amount * (0.58 * noise3(p[0] * 24 + 3, p[1] * 24, p[2] * 24 + 7) + 0.42 * noise3(p[0] * 68, p[1] * 68, p[2] * 68)));
 const HAND_AT = (side) => BONES[side > 0 ? BONE_INDEX.LeftHand : BONE_INDEX.RightHand].pos;
 
 function buildHand(body, side, force, pal) {
@@ -992,19 +992,26 @@ function buildBoot(body, gear, side, pal) {
     const wide = 1 - 0.16 * bump(z, 0.010, 0.075) - 0.08 * smoothstep(-0.02, -0.085, z) - 0.10 * smoothstep(0.13, 0.172, z);
     const toe = smoothstep(0.05, 0.17, z) * 0.010;
     const spring = y < 0.04 ? 0.007 * smoothstep(0.115, 0.172, z) : 0;
-    const p = [lx + c * hw * wide - side * toe, y + spring, z];
-    return part.v(p, z > 0.118 && y > 0.03 && y < 0.075 ? dark : col);
+    // Sole tread lugs around the base and reinforced heel counter / padded ankle collar.
+    const lug = y < 0.018 ? 0.0022 * Math.sin(z * 165) : 0;
+    const p = [lx + c * (hw * wide + lug) - side * toe, y + spring, z];
+    const toeCap = z > 0.114 && y > 0.028 && y < 0.078;
+    const heelCounter = z < -0.040 && y > 0.026 && y < 0.102;
+    const anklePad = y > 0.152;
+    const shade = toeCap || heelCounter ? dark : anklePad ? scaleRgb(boot, 0.64) : col;
+    return part.v(p, shade);
   }));
   part.grid(rings, true);
   part.fan(part.v([lx, 0, 0.03], sole), rings[0], true);
   part.fan(part.v([lx, 0.178, -0.004], dark), rings[rings.length - 1], false);
   const skin = skinLegOf(side);
   body.addPart(part, { skin, group, crease: 62 });
-  // Tongue and laces up the instep
+  // Tongue, laces, and rear pull-loop on the boot collar
   const lace = scaleRgb(boot, 0.45);
   for (const [y, z, w, tilt] of [[0.0800, 0.1225, 0.026, -0.72], [0.0930, 0.0985, 0.0265, -0.80], [0.1065, 0.0810, 0.027, -1.0], [0.1230, 0.0705, 0.028, -1.28], [0.1420, 0.0655, 0.029, -1.40]]) {
     addBox(gear, [lx - side * 0.002, y, z], [w, 0.0032, 0.0055], { color: lace, skin, group, bevel: 0.002, rot: [tilt + Math.PI / 2, 0, 0] });
   }
+  addBox(gear, [lx, 0.168, -0.072], [0.007, 0.015, 0.0045], { color: lace, skin, group, bevel: 0.002 });
 }
 
 function buildBody(body, gear, force, pal) {
@@ -1012,10 +1019,10 @@ function buildBody(body, gear, force, pal) {
   const cFabric = hexToLinear(pal.fabric), cDark = hexToLinear(pal.fabricDark), cTrousers = hexToLinear(pal.trousers);
   const cSkin = hexToLinear(pal.skin), cHood = hexToLinear(pal.balaclava), cWrap = hexToLinear(pal.secondaryAccent);
 
-  // Torso and neck. Cloth gathers above the belt and pulls across the ribs.
+  // Torso and neck. Cloth gathers above the belt, pulls across the ribs, and carries stitched jacket/shirt seams.
   const torsoCloth = (a, y) => {
     const p = torsoSurf(a, y);
-    const amp = 0.0030 * bump(y, 0.98, 0.10) + 0.0018 * bump(y, 1.12, 0.12);
+    const amp = 0.0036 * bump(y, 0.98, 0.10) + 0.0024 * bump(y, 1.12, 0.12) + 0.0020 * bump(y, 1.24, 0.08);
     const f = amp * Math.sin(y * 88 + 1.8 * Math.sin(a * 2) + 4 * noise3(Math.cos(a) * 2 + 4, y * 10, Math.sin(a) * 2));
     return [p[0] + Math.cos(a) * f, y, p[2] + Math.sin(a) * f];
   };
@@ -1024,8 +1031,14 @@ function buildBody(body, gear, force, pal) {
     if (y > 1.395) return isCT ? cHood : cSkin;
     if (y < 0.90 && isCT) return cloth(cTrousers, p);
     if (y < 0.80) return cloth(cTrousers, p);
-    const placket = !isCT && Math.sin(a) > 0.985 && y > 0.90 && y < 1.36;
-    return cloth(placket ? cDark : cFabric, p);
+    const frontCenter = Math.sin(a) > 0.982 && y > 0.90 && y < 1.36;
+    const backCenter = Math.sin(a) < -0.978 && y > 0.92 && y < 1.34;
+    const sideSeam = Math.abs(Math.sin(a)) < 0.075 && y > 0.90 && y < 1.26;
+    const backYoke = !isCT && Math.sin(a) < -0.25 && y > 1.275 && y < 1.375;
+    const ctKnitTorso = isCT && Math.abs(Math.cos(a)) < 0.86 && y > 0.91 && y < 1.33;
+    const base = backYoke ? cDark : ctKnitTorso ? scaleRgb(cFabric, 0.88) : cFabric;
+    const seamDark = frontCenter || backCenter || sideSeam ? 0.76 : 1;
+    return cloth(scaleRgb(base, seamDark), p);
   }, { skin: skinTorso, group: 'torso', crease: 80, capBottom: -0.006 });
 
   // Head
@@ -1065,7 +1078,17 @@ function buildBody(body, gear, force, pal) {
     const lgroup = side > 0 ? 'legL' : 'legR';
     const leg = legSurf(side);
     const legYs = [0.135, 0.150, 0.166, 0.182, 0.199, 0.217, 0.238, 0.266, 0.302, 0.340, 0.370, 0.394, 0.416, 0.438, 0.460, 0.486, 0.522, 0.570, 0.624, 0.680, 0.728, 0.766, 0.800, 0.832, 0.860, 0.880];
-    addSkinSurface(body, leg, legYs, 18, (_a, _y, p) => cloth(cTrousers, p), { skin: skinLegOf(side), group: lgroup, crease: 80, capTop: 0.002, capBottom: 0.004 });
+    // Subtle trouser outseam/inseam, knee-fold darkening, and ankle blousing over the boot collar.
+    addSkinSurface(body, (a, y) => {
+      const p = leg(a, y);
+      const blouse = 0.0045 * bump(y, 0.198, 0.042) + 0.0022 * bump(y, 0.425, 0.060) * Math.max(0, -Math.sin(a));
+      return [p[0] + Math.cos(a) * blouse, y, p[2] + Math.sin(a) * blouse];
+    }, legYs, 18, (a, y, p) => {
+      const seam = Math.abs(Math.sin(a)) < 0.08 && y > 0.19 && y < 0.84;
+      const rearCrease = Math.sin(a) < -0.55 && (bump(y, 0.43, 0.045) > 0.35 || bump(y, 0.20, 0.03) > 0.35);
+      const reinforce = y > 0.76 && Math.sin(a) < -0.35;
+      return cloth(scaleRgb(cTrousers, seam ? 0.82 : rearCrease ? 0.86 : reinforce ? 0.90 : 1), p);
+    }, { skin: skinLegOf(side), group: lgroup, crease: 80, capTop: 0.002, capBottom: 0.004 });
     buildBoot(body, gear, side, pal);
   }
 
@@ -1200,25 +1223,39 @@ function buildCtGear(gear, hw, pal) {
     for (const y of [0.496, 0.392]) buildLegStrap(gear, side, y, pal.trim, 0.018);
   }
 
-  // Back: hydration carrier, webbing, drag handle, radio with whip antenna
+  // Back: hydration carrier, webbing, drag handle, morale patch, chem-lights, drink tube, radio with whip antenna & comms cable
   addPatch(gear, backFace, { a: back, y: 1.168, w: 0.168, h: 0.238, t: 0.034, bevel: 0.016, nu: 3, nv: 4, color: pouch, skin, group, map: (u, v) => [-u * 0.014 * smoothstep(0.35, 1, v), 0, 0.008 * (1 - u * u) * (1 - v * v)] });
   for (const y of [1.222, 1.180, 1.138]) addPatch(gear, offsetSurface(torsoSurf, 0.0705), { a: back, y, w: 0.122, h: 0.014, t: 0.004, bevel: 0.0015, nu: 3, nv: 1, color: web, skin, group });
+  // Rear callsign patch & twin chem-lights on hydration pack
+  addPatch(gear, offsetSurface(torsoSurf, 0.071), { a: back, y: 1.258, w: 0.084, h: 0.030, t: 0.0035, bevel: 0.0015, nu: 2, nv: 1, color: pal.helmetTrim, skin, group, colorAt: (u, v, c) => (Math.abs(u) < 0.72 && Math.abs(v) < 0.45 ? hexToLinear(pal.accent) : c) });
+  for (const [cx, col] of [[0.056, '#4fa36b'], [0.072, '#3d8fa8']]) {
+    const cl = surfPoint(offsetSurface(torsoSurf, 0.070), torsoAngleAtX(cx, 1.158, true), 1.158, 0.006);
+    addTube(hw, [vec3Add(cl.p, [0, -0.044, 0]), vec3Add(cl.p, [0, 0.044, 0])], 0.0048, { segs: 5, color: col, skin: rigidAt(skin, cl.p), group });
+  }
+  // Hydration tube routed from pack top over the right shoulder strap to the chest
+  addTube(gear, [[-0.045, 1.286, -0.156], [-0.078, 1.335, -0.132], [-0.102, 1.372, -0.042], [-0.104, 1.348, 0.056], [-0.096, 1.275, 0.128]], 0.0068, { segs: 6, color: '#262d35', skin, group });
   addTube(gear, [[-0.030, 1.300, -0.128], [-0.026, 1.322, -0.140], [0, 1.331, -0.144], [0.026, 1.322, -0.140], [0.030, 1.300, -0.128]], 0.007, { segs: 6, color: pal.webbing, skin, group });
   const radio = surfPoint(offsetSurface(torsoSurf, 0.016), -38 * DEG, 1.140, 0.020), radioSkin = rigidAt(skin, [0.13, 1.16, -0.1]);
   const radioYaw = Math.atan2(radio.n[0], radio.n[2]);
   addBox(gear, radio.p, [0.032, 0.060, 0.021], { color: pal.pouch, skin: radioSkin, group, bevel: 0.008, rot: [0, radioYaw, 0] });
   addBox(gear, vec3Add(radio.p, [0, 0.066, 0]), [0.024, 0.016, 0.014], { color: pal.trim, skin: radioSkin, group, bevel: 0.004, rot: [0, radioYaw, 0] });
   addTube(gear, [0, 0.05, 0.11, 0.17, 0.215].map((d) => vec3Add(radio.p, [0.014 + d * 0.10, 0.074 + d, -d * 0.16])), [0.0058, 0.0046, 0.0040, 0.0036, 0.0032], { segs: 5, color: pal.trim, skin: radioSkin, group });
+  // Comms cable running from radio up into left shoulder strap
+  addTube(gear, [vec3Add(radio.p, [-0.014, 0.072, 0.002]), [0.122, 1.258, -0.108], [0.110, 1.335, -0.068], [0.102, 1.356, 0.018]], 0.0042, { segs: 5, color: '#1b2026', skin, group });
   const util = surfPoint(offsetSurface(torsoSurf, 0.016), 218 * DEG, 1.112, 0.018);
   addBox(gear, util.p, [0.040, 0.048, 0.019], { color: pal.pouch, skin: rigidAt(skin, util.p), group, bevel: 0.008, rot: [0, Math.atan2(util.n[0], util.n[2]), 0] });
 
-  // Belt line: medical pouch, dump pouch, defuse kit
+  // Belt line: medical pouch, dump pouch, defuse kit, flex-cuff loop & carabiner
   const beltFace = offsetSurface(torsoSurf, 0.004);
   addPatch(gear, beltFace, { a: -8 * DEG, y: 0.868, w: 0.088, h: 0.098, t: 0.038, bevel: 0.012, nu: 2, nv: 2, color: pouch, skin, group, map: (u, v) => [-u * 0.004 * v * v, 0, 0.004 * (1 - u * u)] });
   addPatch(gear, offsetSurface(torsoSurf, 0.043), { a: -8 * DEG, y: 0.884, w: 0.030, h: 0.030, t: 0.0035, bevel: 0.0015, nu: 1, nv: 1, color: pal.secondaryAccent, skin, group });
   addPatch(gear, beltFace, { a: -68 * DEG, y: 0.862, w: 0.125, h: 0.112, t: 0.030, bevel: 0.012, nu: 3, nv: 2, color: scaleRgb(pouch, 0.9), skin, group });
   addPatch(gear, beltFace, { a: -122 * DEG, y: 0.866, w: 0.090, h: 0.104, t: 0.036, bevel: 0.010, nu: 2, nv: 2, color: rig, skin, group });
   addPatch(gear, offsetSurface(torsoSurf, 0.040), { a: -122 * DEG, y: 0.890, w: 0.094, h: 0.046, t: 0.006, bevel: 0.003, sink: 0.022, nu: 2, nv: 1, color: web, skin, group });
+  // Carabiner clipped on rear-right belt & flex-cuff loop across rear center
+  const biner = surfPoint(offsetSurface(torsoSurf, 0.016), -146 * DEG, 0.892, 0.014);
+  addTube(hw, [[-0.012, 0.016, 0], [0.010, 0.016, 0], [0.013, -0.022, 0], [-0.010, -0.022, 0]].map((o) => vec3Add(biner.p, o)), 0.0038, { segs: 5, color: pal.hardware, skin: rigidAt(skin, biner.p), group, closed: true });
+  addTube(gear, [[-0.045, 0.928, -0.118], [-0.018, 0.955, -0.132], [0.018, 0.955, -0.132], [0.045, 0.928, -0.118]], 0.0042, { segs: 5, color: '#cbd1d6', skin, group });
 
   // Drop-leg holster on one rigid platform
   const rleg = legSurf(-1), legSkin = skinLegOf(-1);
@@ -1227,6 +1264,16 @@ function buildCtGear(gear, hw, pal) {
   const h = surfPoint(rleg, 178 * DEG, 0.705, 0.011);
   buildHolster(gear, hw, pal, ([o, u, f]) => [h.p[0] - o, h.p[1] + u, h.p[2] + f], rigidAt(legSkin, [0, 0.69, 0]), 'legR');
   for (const y of [0.735, 0.668]) buildLegStrap(gear, -1, y, pal.trim, 0.020);
+
+  // Left side of the carrier, clear of the gun: the black tanto in a sheath, handle up, and a tourniquet on the strap.
+  const sheath = surfPoint(offsetSurface(torsoSurf, 0.031), 30 * DEG, 1.080, 0.010), sheathYaw = Math.atan2(sheath.n[0], sheath.n[2]), sheathSkin = rigidAt(skin, sheath.p);
+  addBox(gear, sheath.p, [0.017, 0.064, 0.009], { color: '#22272c', skin: sheathSkin, group, bevel: 0.005, rot: [0, sheathYaw, 0] });
+  addBox(gear, vec3Add(sheath.p, [0, 0.040, 0]), [0.019, 0.010, 0.011], { color: pal.webbing, skin: sheathSkin, group, bevel: 0.003, rot: [0, sheathYaw, 0] });
+  addBox(hw, vec3Add(sheath.p, [0, 0.074, 0]), [0.024, 0.005, 0.009], { color: '#30363b', skin: sheathSkin, group, bevel: 0.002, rot: [0, sheathYaw, 0] });
+  addBox(hw, vec3Add(sheath.p, [0, 0.104, 0]), [0.0105, 0.026, 0.0105], { color: '#1d2125', skin: sheathSkin, group, bevel: 0.004, rot: [0, sheathYaw, 0] });
+  const tq = surfPoint(torsoSurf, torsoAngleAtX(0.100, 1.232, false), 1.232, 0.034), tqYaw = Math.atan2(tq.n[0], tq.n[2]), tqSkin = rigidAt(skin, tq.p);
+  addBox(gear, tq.p, [0.024, 0.034, 0.013], { color: '#1b1e21', skin: tqSkin, group, bevel: 0.006, rot: [0, tqYaw, 0] });
+  addBox(gear, vec3Add(tq.p, [0, -0.038, 0]), [0.012, 0.008, 0.006], { color: '#b8322c', skin: tqSkin, group, bevel: 0.002, rot: [0, tqYaw, 0] });
 }
 /** Straps that bridge belt and thigh. */
 function skinTorsoLeg(side) {
@@ -1269,8 +1316,28 @@ function buildTGear(gear, hw, pal) {
     const bk = surfPoint(torsoSurf, torsoAngleAtX(x, 1.236, false), 1.236, 0.0115);
     addBox(hw, bk.p, [0.0195, 0.0105, 0.004], { color: pal.hardware, skin: rigidAt(skin, bk.p), group, bevel: 0.0025, rot: [-0.12, Math.atan2(bk.n[0], bk.n[2]), 0] });
   }
-  // Waist strap closing the rig across the back
+  // Waist strap closing the rig across the back + compact weathered tactical day-pack with cinch straps & buckles
   addStrap(gear, range(8, -188, 14).map((d) => surfPoint(torsoSurf, d * DEG, 1.078, 0.002)), { w: 0.034, t: 0.006, color: web, skin, group });
+  addPatch(gear, offsetSurface(torsoSurf, 0.006), { a: back, y: 1.175, w: 0.188, h: 0.218, t: 0.044, bevel: 0.018, nu: 4, nv: 4, color: scaleRgb(rig, 0.95), skin, group, map: (u, v) => [-u * 0.012 * smoothstep(0.25, 1, v), 0, 0.010 * (1 - u * u) * (1 - v * v)] });
+  addPatch(gear, offsetSurface(torsoSurf, 0.050), { a: back, y: 1.242, w: 0.186, h: 0.088, t: 0.010, bevel: 0.005, sink: 0.026, nu: 4, nv: 2, color: pouch, skin, group, map: (u, v) => [0, v < 0 ? -0.010 * (1 - u * u) : 0, 0.004 * (1 - u * u)] });
+  addPatch(gear, offsetSurface(torsoSurf, 0.052), { a: back, y: 1.116, w: 0.126, h: 0.072, t: 0.016, bevel: 0.007, nu: 3, nv: 2, color: scaleRgb(pouch, 0.88), skin, group });
+  for (const dx of [-0.052, 0.052]) {
+    const a = torsoAngleAtX(dx, 1.185, true);
+    addPatch(gear, offsetSurface(torsoSurf, 0.060), { a, y: 1.182, w: 0.018, h: 0.184, t: 0.0045, bevel: 0.002, nu: 1, nv: 3, color: web, skin, group });
+    const bk = surfPoint(offsetSurface(torsoSurf, 0.066), a, 1.196);
+    addBox(hw, bk.p, [0.012, 0.009, 0.0045], { color: pal.hardware, skin: rigidAt(skin, bk.p), group, bevel: 0.002, rot: [0, Math.atan2(bk.n[0], bk.n[2]), 0] });
+  }
+  // Rolled bedroll / cordage under the pack & rear harness cross-ring
+  addTube(gear, [[-0.082, 1.050, -0.140], [0, 1.046, -0.148], [0.082, 1.050, -0.140]], [0.020, 0.022, 0.020], { segs: 8, color: scaleRgb(hexToLinear(pal.trousers), 0.85), skin, group });
+  // Stitched shoulder epaulets on the field jacket
+  for (const side of [1, -1]) {
+    const ep = shoulderPath(side * 0.135, 1.320, 1.332, 4, () => 0.006, () => ({ w: 0.032 }));
+    addStrap(gear, ep, { w: 0.032, t: 0.0045, color: pal.fabricDark, skin, group });
+  }
+  // Tactical field watch on the left forearm above the cloth wrap
+  addBand(gear, armSurf(1, () => 0), { y: 0.916, h: 0.018, t: 0.0042, bevel: 0.002, color: pal.trim, skin: skinArmOf(1), group: 'armL', segs: 14 });
+  const watchP = surfPoint(armSurf(1, () => 0), 15 * DEG, 0.916, 0.006);
+  addBox(hw, watchP.p, [0.008, 0.014, 0.014], { color: '#3b4249', skin: rigidAt(skinArmOf(1), watchP.p), group: 'armL', bevel: 0.003 });
 
   // Satchel on the left-rear hip
   const beltFace = offsetSurface(torsoSurf, 0.006);
@@ -1313,6 +1380,16 @@ function buildTGear(gear, hw, pal) {
     const a = -d * DEG, p = torsoSurf(a, 1.364), n = surfaceNormal(torsoSurf, a, 1.364), mid = Math.sin(d * DEG);
     return [p[0] + n[0] * 0.010, p[1] + 0.006 + 0.020 * mid, p[2] + n[2] * 0.010 - 0.016 * mid];
   }), range(8, 172, 10).map((d) => 0.010 + 0.025 * Math.sin(d * DEG) ** 0.8 + 0.003 * Math.sin(d * 0.21)), { segs: 9, color: hexToLinear(pal.fabricDark), colorAt: (k, c) => cloth(scaleRgb(c, 0.92 + 0.16 * Math.sin(k * 40) ** 2), [k * 3, 0, 0]), skin: skinTorso, group, flat: 0.64, crease: 85 });
+  // A radio clipped to the left harness strap, a canteen on the right rear of the belt and a cloth tied round the right thigh.
+  const radio = surfPoint(torsoSurf, torsoAngleAtX(0.104, 1.205, false), 1.205, 0.026), radioYaw = Math.atan2(radio.n[0], radio.n[2]), radioSkin = rigidAt(skin, radio.p);
+  addBox(gear, radio.p, [0.022, 0.046, 0.014], { color: '#2e3134', skin: radioSkin, group, bevel: 0.005, rot: [0, radioYaw, 0] });
+  addBox(hw, vec3Add(radio.p, [radio.n[0] * 0.0145, 0.012, radio.n[2] * 0.0145]), [0.014, 0.012, 0.002], { color: '#4b5157', skin: radioSkin, group, bevel: 0.001, rot: [0, radioYaw, 0] });
+  addTube(hw, [vec3Add(radio.p, [-0.012, 0.046, 0]), vec3Add(radio.p, [-0.013, 0.094, -0.004])], [0.0050, 0.0036], { segs: 6, color: '#1e2124', skin: radioSkin, group });
+  const canteen = surfPoint(offsetSurface(torsoSurf, 0.006), -148 * DEG, 0.872, 0.040), canteenSkin = rigidAt(skin, canteen.p);
+  addLathe(gear, vec3Add(canteen.p, [0, -0.066, 0]), [0, 1, 0], [[0.030, 0], [0.040, 0.010], [0.042, 0.050], [0.041, 0.100], [0.030, 0.124], [0.013, 0.130], [0.013, 0.142]], { segs: 12, color: '#5a5b3d', skin: canteenSkin, group, squash: 0.62 });
+  addLathe(hw, vec3Add(canteen.p, [0, 0.074, 0]), [0, 1, 0], [[0.016, 0], [0.016, 0.014], [0.011, 0.018]], { segs: 10, color: '#2b2d2f', skin: canteenSkin, group });
+  addBand(gear, legSurf(-1), { y: (a) => 0.700 + 0.006 * Math.sin(a * 2), h: 0.030, t: 0.0050, bevel: 0.003, color: '#6b5a3c', skin: skinLegOf(-1), group: 'legR', segs: 16 });
+  addTube(gear, [[-0.172, 0.704, 0.040], [-0.190, 0.676, 0.052], [-0.196, 0.640, 0.058]], [0.0060, 0.0052, 0.0040], { segs: 5, color: '#6b5a3c', skin: rigidAt(skinLegOf(-1), [-0.17, 0.70, 0.04]), group: 'legR', flat: 0.4 });
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,7 +1452,17 @@ function buildCtHeadgear(head, hw, pal) {
   const shroud = { a: front, skin, group, ev };
   addPatch(hw, shell, { ...shroud, y: 0.20, w: 0.058, h: 0.056, t: 0.0085, bevel: 0.004, nu: 2, nv: 2, color: '#39434e', map: (u, v) => [-u * 0.007 * smoothstep(0, 1, v), 0, 0] });
   addPatch(hw, offsetSurface(shell, 0.008, ev), { ...shroud, y: 0.205, w: 0.024, h: 0.030, t: 0.0045, bevel: 0.002, nu: 1, nv: 1, color: '#171b20' });
-  addBox(head, vec3Add(shell(-90 * DEG, 0.26), [0, 0.004, -0.008]), [0.030, 0.024, 0.011], { color: pal.helmetTrim, skin, group, bevel: 0.005, rot: [0.36, 0, 0] });
+  // Helmet rear battery counterweight pack, crown IR strobe, NVG retention bungees & headset boom mic
+  addBox(head, vec3Add(shell(-90 * DEG, 0.26), [0, 0.004, -0.008]), [0.034, 0.026, 0.013], { color: pal.helmetTrim, skin, group, bevel: 0.005, rot: [0.36, 0, 0] });
+  addBox(hw, vec3Add(shell(-90 * DEG, 0.72), [0, 0.007, -0.003]), [0.017, 0.009, 0.024], { color: '#2b323a', skin, group, bevel: 0.003, rot: [-0.28, 0, 0] });
+  for (const side of [1, -1]) {
+    addTube(head, [
+      vec3Add(shell(front - side * 14 * DEG, 0.20), [0, 0, 0.009]),
+      vec3Add(shell(front - side * 48 * DEG, 0.19), [side * 0.005, 0, 0.005]),
+      vec3Add(shell((side > 0 ? 6 : 174) * DEG, 0.16), [side * 0.008, 0, 0]),
+    ], 0.0026, { segs: 4, color: '#1c2128', skin, group });
+  }
+  addTube(hw, [[0.104, 1.536, 0.010], [0.095, 1.500, 0.064], [0.060, 1.484, 0.104], [0.032, 1.480, 0.118]], [0.0034, 0.0032, 0.0032, 0.0052], { segs: 5, color: '#20262e', skin, group });
 
   // Single-lens ballistic goggles on a strap
   const eye = 1.5595;
@@ -1399,12 +1486,12 @@ function buildCtHeadgear(head, hw, pal) {
 
 function buildTHeadgear(head, hw, pal) {
   const skin = rigidTo('Head'), group = 'torso', front = 90 * DEG;
-  // Knit cap with a rolled cuff, slouched at the back
+  // Knit cap with deeper vertical knit ribbing and a folded cuff, slouched at the back
   const rim = (a) => 1.589 - 0.030 * smoothstep(-0.1, 0.8, -Math.sin(a)) - 0.013 * Math.abs(Math.cos(a));
-  const cap = domeSurface({ cy: 1.584, ry: 0.134, rx: 0.1005, rzFront: 0.1125, rzBack: 0.1175, cz: -0.004, rim, shape: 0.80, lump: (a, s) => 0.0026 * Math.sin(a * 3 + s * 9) * s + 0.006 * Math.max(0, -Math.sin(a)) * bump(s, 0.45, 0.4) });
-  addDome(head, cap, { segs: 28, rows: 7, color: pal.helmet, skin, group, lip: 0.006, colorAt: (a, s, c) => scaleRgb(c, (Math.round(a / (Math.PI / 14)) % 2 ? 0.94 : 1.05) * (1 - 0.05 * s)) });
+  const cap = domeSurface({ cy: 1.584, ry: 0.134, rx: 0.1005, rzFront: 0.1125, rzBack: 0.1175, cz: -0.004, rim, shape: 0.80, lump: (a, s) => 0.0018 * Math.cos(a * 16) * (1 - s * 0.7) + 0.0024 * Math.sin(a * 3 + s * 9) * s + 0.006 * Math.max(0, -Math.sin(a)) * bump(s, 0.45, 0.4) });
+  addDome(head, cap, { segs: 32, rows: 8, color: pal.helmet, skin, group, lip: 0.006, colorAt: (a, s, c) => scaleRgb(c, (0.91 + 0.14 * (0.5 + 0.5 * Math.cos(a * 16))) * (1 - 0.07 * s)) });
   const ev = 0.02;
-  addBand(head, cap, { y: (a) => 0.105 + 0.008 * Math.sin(a * 3), h: 0.235, t: 0.0075, bevel: 0.030, color: pal.helmetTrim, skin, group, segs: 26, ev });
+  addBand(head, cap, { y: (a) => 0.105 + 0.008 * Math.sin(a * 3), h: 0.235, t: 0.0082, bevel: 0.030, color: pal.helmetTrim, skin, group, segs: 32, ev });
 
   // Scarf: one wrapped cloth from the collar up over the nose, in four uneven turns
   const red = hexToLinear(pal.shemagh), cream = hexToLinear(pal.shemaghAccent);
@@ -1541,7 +1628,7 @@ function plantFeet(pose, feet) {
     const hip = fk.worldPos[leg[0]], to = vec3Sub(ankles[i], hip);
     const d = clamp(Math.hypot(...to), 0.05, thigh + shin - 0.0015), dir = vec3Norm(to);
     const cosA = clamp((thigh * thigh + d * d - shin * shin) / (2 * thigh * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
-    const side = i === 0 ? 1 : -1, yaw = feet[i].yaw * 0.75 + side * 0.10;
+    const side = i === 0 ? 1 : -1, yaw = feet[i].yaw * 0.64 + side * 0.08;
     let pole = [Math.sin(yaw), 0, Math.cos(yaw)];
     const k = vec3Dot(pole, dir);
     pole = vec3Norm([pole[0] - dir[0] * k, pole[1] - dir[1] * k, pole[2] - dir[2] * k]);
@@ -1651,8 +1738,8 @@ function buildAllAnimationClips() {
 
   // Standing feet match the runtime's bladed stance (fpsOperativeGait.ts): left foot leading, right foot toed out.
   const stand = (crouch) => [
-    { x: lerp(0.125, 0.150, crouch), z: lerp(0.075, 0.150, crouch), yaw: lerp(0.10, 0.16, crouch), pitch: 0, lift: 0 },
-    { x: -lerp(0.135, 0.155, crouch), z: lerp(-0.085, -0.045, crouch), yaw: -lerp(0.34, 0.30, crouch), pitch: 0.28 * crouch, lift: 0 },
+    { x: lerp(0.120, 0.135, crouch), z: lerp(0.075, 0.140, crouch), yaw: lerp(0.09, 0.13, crouch), pitch: 0, lift: 0 },
+    { x: -lerp(0.130, 0.140, crouch), z: lerp(-0.085, -0.050, crouch), yaw: -lerp(0.28, 0.22, crouch), pitch: 0.24 * crouch, lift: 0 },
   ];
   // Shoulders counter-turn against the pelvis and the head stays level on the aim.
   const trunk = (lean, u, arms) => (pelvis) => ({

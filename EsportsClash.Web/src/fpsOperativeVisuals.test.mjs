@@ -280,7 +280,8 @@ test('two-handed weapon IK seats both palms on grips and forends within 15mm acr
       { weapon: 'usp_s', right: new Vector3(0, -0.045, -0.025), left: new Vector3(-0.020, -0.048, -0.008) },
       { weapon: 'mp9', right: new Vector3(0, -0.048, -0.015), left: new Vector3(0, -0.048, 0.138) },
       { weapon: 'nova', right: new Vector3(0, -0.050, -0.055), left: new Vector3(0, 0.008, 0.195) },
-      { weapon: 'sniper', right: new Vector3(0, -0.055, -0.115), left: new Vector3(0, 0.012, 0.125) },
+      // The support hand sits 40 mm further back under the AWP's forend since the 2026-12-04 hold pass.
+      { weapon: 'sniper', right: new Vector3(0, -0.055, -0.115), left: new Vector3(0, 0.012, 0.085) },
     ];
     const palmOffset = new Vector3(0, -0.24, 0);
     const op = createTacticalOperativeMesh('ct', 'ik-check', f.scene, f.getMat, 0);

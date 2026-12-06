@@ -15,8 +15,8 @@ const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{
   dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5,
 }])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
 
-function game(mapId='fontessa'){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity,{mapId});
+function game(mapId='fontessa',seed=1337){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity,{mapId});
   Object.assign(sim,{phase:'live',time:40,roundLiveAt:15,liveElapsed:25,remaining:75,site:'A',tacticArchetype:'default_pick',roundAttackPlay:undefined});
   sim.pendingBuys.clear();
   for(const p of sim.actors)Object.assign(p,{
@@ -65,24 +65,32 @@ test('utility noise on A preserves B coverage instead of forcing a full CT rotat
   assert.ok(bGuards.some(p=>!order.responders.includes(p.id)),'At least one B defender keeps coverage');
 });
 
-test('a low-slack 2v4 save call produces an actual escape path',()=>{
-  const sim=game(),defenders=sim.actors.filter(p=>!p.attacking),[a,b]=defenders;
-  for(const p of defenders.slice(2))p.hp=0;
-  const enemies=sim.actors.filter(p=>p.attacking);
-  enemies[0].hp=0;sim.confirmedDeaths.add(enemies[0].id);
-  const bomb={x:23,z:18.1,status:'planted',site:'B',remaining:8};
-  sim.bomb=bomb;sim.site='B';
-  Object.assign(a,{x:23,z:17.5,kit:true});
-  Object.assign(b,{x:20,z:24,kit:true});
-  const allies=[a,b],caller=sim.activeCaller(allies);
-  sim.callFromInformation(caller,allies);
-  const order=sim.informationOrders[caller.team];
-  assert.equal(order.opportunityId,'save:B');
-  sim.time=order.readyAt+.01;
-  sim.decide(a);
-  assert.ok(a.bombEscape,'The save must change physical behavior');
-  assert.ok(distance(a.bombEscape.point,bomb)>distance(a,bomb));
-  assert.ok(a.path.length,'The player receives an escape route');
+test('less defuse time increases saves and a called save produces an escape route',()=>{
+  function attempts(remaining){
+    let saves=0;
+    for(const seed of [101,202,303,404]){
+      const sim=game('fontessa',seed),defenders=sim.actors.filter(p=>!p.attacking),[a,b]=defenders;
+      for(const p of defenders.slice(2))p.hp=0;
+      const enemies=sim.actors.filter(p=>p.attacking);
+      enemies[0].hp=0;sim.confirmedDeaths.add(enemies[0].id);
+      const bomb={x:23,z:18.1,status:'planted',site:'B',remaining};
+      sim.bomb=bomb;sim.site='B';
+      Object.assign(a,{x:23,z:17.5,kit:true});
+      Object.assign(b,{x:20,z:24,kit:true});
+      const allies=[a,b],caller=sim.activeCaller(allies);
+      sim.callFromInformation(caller,allies);
+      const order=sim.informationOrders[caller.team];
+      if(order.opportunityId!=='save:B')continue;
+      saves++;
+      sim.time=order.readyAt+.01;
+      sim.decide(a);
+      assert.ok(a.bombEscape,'The save must change physical behavior');
+      assert.ok(distance(a.bombEscape.point,bomb)>distance(a,bomb));
+      assert.ok(a.path.length,'The player receives an escape route');
+    }
+    return saves;
+  }
+  assert.ok(attempts(4)>attempts(18));
 });
 
 test('a secondary caller takes over once and communicates its replacement plan',()=>{

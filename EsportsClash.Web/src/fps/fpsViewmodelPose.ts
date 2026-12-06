@@ -5,6 +5,7 @@ import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiv
 import { smooth01, vAdd, vMix, vSub, type Vec } from './fpsMeshSculpt.ts';
 import { GRENADE_RING_PULL_X, liveViewmodelKick, utilityOverhandMotion, utilityPinPull, utilityThrowArc, utilityThrowMotion, type LiveViewmodelKick, type UtilityPinPull, type ViewmodelMotion } from './fpsOperativeMotion.ts';
 import { isThrowable, switchWork, type SwitchWork, type ViewmodelSwitchView } from './fpsViewmodelSwitch.ts';
+import { squeezeTriggerFinger } from './fpsViewmodelArms.ts';
 
 /** Where the first-person arms and weapon are held, and everything that moves them. Display only. */
 
@@ -46,7 +47,7 @@ export const KNIFE_TURN: Vec = [-.96, -.91, 0];
 /** Where the free hand waits while a grenade is held. */
 export const PIN_ARM_REST: Vec = [-.125, -.130, .010];
 
-export type ViewmodelReloadFamily = 'rifle_ak' | 'rifle_stanag' | 'sniper' | 'smg' | 'shotgun_tube' | 'shotgun_mag' | 'lmg' | 'pistol' | 'other';
+export type ViewmodelReloadFamily = 'rifle_ak' | 'rifle_stanag' | 'bullpup' | 'sniper' | 'smg' | 'shotgun_tube' | 'shotgun_mag' | 'lmg' | 'pistol' | 'other';
 export interface ViewmodelReloadParts { arm: TransformNode; wrist: TransformNode; magazine: Mesh; leftArmMeshes: Mesh[]; family: ViewmodelReloadFamily; magHome: Vec }
 /** The two arms as they hold the weapon, and where each hand closes on it. */
 export interface ViewmodelArms { firing: TransformNode; support: TransformNode; gripAt: Vec; supportAt: Vec }
@@ -61,6 +62,8 @@ export interface WeaponViewMetadata {
   /** Bolt, pump or charging handle: drawn straight back by up to `travel`. First person only. */
   action?: { parts: { mesh: Mesh; home: number }[]; travel: number };
   arms?: ViewmodelArms; reloadParts?: ViewmodelReloadParts; name?: string;
+  /** The firing hand's trigger finger, which squeezes for each shot. First person only. */
+  trigger?: Mesh;
 }
 
 /** Use the same ring travel for the viewmodel and for the skinned operative. */
@@ -110,7 +113,7 @@ const WORK_TURN: Record<SwitchWork, Vec> = {
 const DEVICE_RAISE = [-.045, .060, -.085, -.16, .28, -.10] as const;
 const ACTION_TRAVEL_SLIDE = .034;
 /** What a reload ends with. */
-const RELOAD_WORK: Record<ViewmodelReloadFamily, SwitchWork> = { rifle_ak: 'handle', sniper: 'bolt', rifle_stanag: 'slap', lmg: 'cover', smg: 'knob', pistol: 'slide', shotgun_mag: 'pump', shotgun_tube: 'pump', other: 'none' };
+const RELOAD_WORK: Record<ViewmodelReloadFamily, SwitchWork> = { rifle_ak: 'handle', sniper: 'bolt', rifle_stanag: 'slap', bullpup: 'slap', lmg: 'cover', smg: 'knob', pistol: 'slide', shotgun_mag: 'pump', shotgun_tube: 'pump', other: 'none' };
 
 /** Moves the bolt, pump, handle or slide to `amount` of its travel, on top of any blowback. */
 function setAction(meta: WeaponViewMetadata, amount: number): void {
@@ -136,10 +139,25 @@ export interface ViewmodelFrame {
   releaseAt?: number;
   /** How far the device is raised to be read, 0 carried to 1 planting. */
   raise?: number;
+  /** A shot the newer snapshot holds that the display clock has not reached yet. */
+  nextShotAt?: number;
+}
+/** The squeeze leads the shot by this much, so the trigger breaks as the bullet leaves (seconds). */
+export const TRIGGER_LEAD = .045;
+/**
+ * How far the trigger is squeezed (0–1) on the display clock: it is pressed over TRIGGER_LEAD before a coming shot,
+ * breaks at the shot itself, and is let out over the next 0.1 s unless the next shot keeps it down.
+ */
+export function viewmodelTriggerSqueeze(time: number, lastShot: number, nextShotAt?: number): number {
+  const pressing = nextShotAt !== undefined && nextShotAt >= time ? smooth01(1 - (nextShotAt - time) / TRIGGER_LEAD) : 0;
+  const since = time - lastShot, held = since >= 0 ? 1 - smooth01((since - .03) / .07) : 0;
+  return Math.max(pressing, held);
 }
 /** How far the reload brings each family up to the eye: [x, y, z, pitch, yaw, roll]. */
 const RELOAD_LIFT: Record<ViewmodelReloadFamily, readonly number[]> = {
   rifle_ak: [-.050, .072, .150, -.26, -.10, -.34], rifle_stanag: [-.050, .078, .140, -.24, -.10, -.36], sniper: [-.045, .060, .150, -.20, -.12, -.34],
+  // Its magazine is behind the grip, so the gun comes further forward and up, and less muzzle-high, to show the well.
+  bullpup: [-.070, .100, .190, -.12, -.16, -.46],
   smg: [-.035, .060, .100, -.22, -.10, -.34], shotgun_tube: [-.045, .085, .130, -.22, -.14, -.40], shotgun_mag: [-.040, .080, .120, -.24, -.10, -.34],
   lmg: [-.045, .085, .160, -.14, -.12, -.20], pistol: [-.025, .034, .010, -.26, -.10, -.34], other: [0, 0, 0, 0, 0, 0],
 };
@@ -182,6 +200,7 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
   const kickRoll = kickOf ? (kickOf.roll * blow * side + Math.cos(time * 42) * kickOf.chatter * spray) * stanceScale : 0;
   const kickRise = kickOf ? kickPitch * .12 + Math.sin(time * 55) * kickOf.chatter * spray * .18 : 0;
   if (kickOf) applyWeaponRecoilMechanics(root, kickOf, sinceShot);
+  if (meta.trigger) squeezeTriggerFinger(meta.trigger, firearm && inUse && !view.switching ? viewmodelTriggerSqueeze(time, p.lastShot, f.nextShotAt) : 0);
   else if (meta.slide && meta.slideHomeZ !== undefined) meta.slide.position.z = meta.slideHomeZ;
 
   // --- Bolt and pump between shots ---
@@ -232,8 +251,10 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
       const work = family === 'pistol' && !meta.slide ? 'knob' : RELOAD_WORK[family], drags = work === 'slide' || work === 'knob';
       const point = workPoint(item, work, meta), ownHand = firingHandWorks(work) || work === 'pump';
       const onMagazine: Vec = vAdd(vSub(magazine, home), hold);
+      // A well behind the firing hand (a bullpup's) is reached around that hand, out to its left and below it.
+      const behind = home[2] < arms.gripAt[2] - .04, around = (k: number): Vec => (behind ? [-.070 * Math.sin(Math.PI * k), -.035 * Math.sin(Math.PI * k), 0] : [0, 0, 0]);
       if (progress < .79) {
-        const at = vSub(vMix(from, [onMagazine[0], onMagazine[1] + slap * .040, onMagazine[2]], take), WORK_PALM);
+        const at = vSub(vAdd(vMix(from, [onMagazine[0], onMagazine[1] + slap * .040, onMagazine[2]], take), around(take)), WORK_PALM);
         reloadParts.arm.position.set(at[0], at[1], at[2]);
         reloadParts.arm.rotation.set(-.16 * take - .16 * drop * (1 - bring), .18 * take, .14 * drop * (1 - bring) - .12 * slap);
         reloadParts.wrist.rotation.set(slap * .30, 0, .10 * slap);
@@ -245,7 +266,7 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
         reloadParts.wrist.rotation.set(0, 0, 0);
         if (work !== 'pump') firingReach = ramp(progress, .80, .86) * (1 - ramp(progress, .92, .97));
       } else {
-        const start = vMix(hold, point, toAction), dragged: Vec = [start[0], start[1], start[2] - (drags ? (meta.action?.travel ?? ACTION_TRAVEL_SLIDE) * pull : 0)];
+        const start = vAdd(vMix(hold, point, toAction), around(toAction)), dragged: Vec = [start[0], start[1], start[2] - (drags ? (meta.action?.travel ?? ACTION_TRAVEL_SLIDE) * pull : 0)];
         const turn = WORK_TURN[work], k = toAction * (1 - letGo), at = vSub(vMix(dragged, from, letGo), WORK_PALM);
         reloadParts.arm.position.set(at[0], at[1] + .03 * pulse(toAction, 0, 1) + .02 * pulse(letGo, 0, 1), at[2]);
         reloadParts.arm.rotation.set(turn[0] * k - .16 * (1 - toAction), turn[1] * k + .18 * (1 - toAction), turn[2] * k);

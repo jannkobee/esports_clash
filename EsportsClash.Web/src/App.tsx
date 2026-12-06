@@ -10,7 +10,7 @@ import {AppIcon} from './components/ui/AppIcon';
 import {PageHeader} from './components/ui/PageHeader';
 import {WORKSPACE_NAV, activeNavKey, areaHeading, navTrail} from './components/ui/navigation';
 import {NewsFeed,BroadcastHub,LaunchArchive} from './components/WorldMedia';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAccount } from './AccountContext';
 import {
   INITIAL_PLAYERS,
@@ -19,17 +19,14 @@ import {
 import { loadStartingFive, persistClubRoster, reconcileClubRoster } from './clubRosterPersistence';
 import type { PlayerCard } from './types';
 import { OnlineNormalView } from './components/OnlineNormalView';
-import { Hexapedia } from './components/Hexapedia';
 import { CompetitionHub } from './components/CompetitionHub';
 import { ClubTrainingView } from './components/ClubTrainingView';
 import { VerifyEmailBanner } from './components/EmailSettings';
 import { SettingsPage } from './components/SettingsPage';
-import { PracticeLauncher } from './components/PracticeLauncher';
 import { ClubStaffRoom } from './components/ClubStaffRoom';
 import { HexafragsMark } from './components/HexafragsBrand';
 import { ClubHome } from './components/ClubHome';
-import { FpsMatchView } from './components/FpsMatchView';
-import { FpsLiveBroadcast } from './components/FpsLiveBroadcast';
+import { ListSkeleton } from './components/ui/States';
 import { simulateFpsMatch } from './fps';
 import type { LiveMapId } from './fps/fpsLiveMapTypes';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch';
@@ -46,6 +43,12 @@ import {
   Clock,
   LogOut
 } from 'lucide-react';
+
+// The 3D engine, the simulation and the reference load when a manager opens them, not with every screen.
+const PracticeLauncher = lazy(() => import('./components/PracticeLauncher').then(module => ({default: module.PracticeLauncher})));
+const FpsLiveBroadcast = lazy(() => import('./components/FpsLiveBroadcast').then(module => ({default: module.FpsLiveBroadcast})));
+const FpsMatchView = lazy(() => import('./components/FpsMatchView').then(module => ({default: module.FpsMatchView})));
+const Hexapedia = lazy(() => import('./components/Hexapedia').then(module => ({default: module.Hexapedia})));
 
 type MainSection = 'home' | 'squad' | 'play' | 'market' | 'finances' | 'hexapedia' | 'history' | 'supporter' | 'settings';
 type SquadSubTab = 'lineup' | 'training' | 'staff';
@@ -368,7 +371,7 @@ export function App() {
               {playSubTab === 'split' && !inBattle && <OnlineNormalView key={watchMatchId ?? 'calendar'} matchCentre scheduled initialMatchId={watchMatchId} />}
 
               {(playSubTab === 'modes' || inBattle) && (
-                <div>
+                <div><Suspense fallback={<ListSkeleton rows={4} label={inBattle ? 'Opening the broadcast' : 'Opening practice'} />}>
                   {!inBattle ? (
                     <PracticeLauncher
                       five={startingFive.slice(0, 5)}
@@ -405,7 +408,7 @@ export function App() {
                       }}
                     />
                   ) : null}
-                </div>
+                </Suspense></div>
               )}
             </div>
           )}
@@ -413,7 +416,7 @@ export function App() {
           {activeSection === 'market' && <ClubMarketView />}
 
           {activeSection === 'hexapedia' && (
-            <div>
+            <div><Suspense fallback={<ListSkeleton rows={6} label="Opening Hexapedia" />}>
               <Hexapedia onWatch={id => {
                 setWatchMatchId(id);
                 setInBattle(false);
@@ -421,7 +424,7 @@ export function App() {
                 setActiveSectionState('play');
                 window.location.hash = 'match-centre?match=' + encodeURIComponent(id);
               }}/>
-            </div>
+            </Suspense></div>
           )}
 
           {activeSection === 'supporter' && <SupporterStudio/>}

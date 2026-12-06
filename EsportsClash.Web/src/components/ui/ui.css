@@ -204,10 +204,15 @@ a.cm-tab { display: inline-flex; align-items: center; gap: 6px; }
 }
 .cm-account__name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--cm-text); }
 .cm-account .supporter-pill { border-radius: 999px; text-decoration: none; }
+/* One row at every width: the breadcrumb and the shortcuts never wrap. Below a wide desktop the bar
+   drops the clock, the badge and the Fixtures label instead of breaking onto two lines. */
+.cm-breadcrumb { white-space: nowrap; min-width: 0; }
+.cm-topbar-stats { flex-wrap: nowrap; }
+@media (max-width: 1279px) {
+  .cm-breadcrumb > span:last-child, .cm-topbar-divider, .cm-topbar-label, .cm-account .supporter-pill { display: none; }
+}
 @media (max-width: 760px) {
-  .cm-account__name, .cm-topbar-divider, .cm-topbar-label, .cm-account .supporter-pill { display: none; }
-  .cm-topbar-stats { flex-wrap: nowrap; }
-  .cm-breadcrumb > span:last-child { display: none; }
+  .cm-account__name { display: none; }
 }
 
 /* ---- Small screens: the workspace menu collapses behind a toggle -------------- */

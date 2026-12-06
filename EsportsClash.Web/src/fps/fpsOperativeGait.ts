@@ -59,24 +59,38 @@ export function operativeGaitParams(speed: number, crouch: number, forward: numb
   const fwd = Math.max(0, forward), back = Math.max(0, -forward), side = Math.abs(lateral);
   const total = Math.max(1e-4, fwd + back + side);
   const byDir = (f: number, b: number, s: number) => (f * fwd + b * back + s * side) / total;
-  // A crouched body takes short, quick steps (shorter still sideways) instead of lunging from a low pelvis.
-  const stride = Math.max(0.34, STRIDE(speed) * byDir(1, 0.84, mix(0.81, 0.70, crouch)) * mix(1, 0.62, crouch) * mix(1, .76, stair));
-  const reach = byDir(mix(0.73, 0.67, run), 0.60, 0.56) * mix(1, 0.78, crouch);
-  const duty = clamp(Math.min(mix(mix(DUTY(speed), 0.64, crouch), .55, stair * .62), reach / stride), 0.24, 0.74);
+  const sideShare = Math.abs(lateral);
+  // Compact, controlled steps when backpedaling, strafing, crouching, or climbing stairs so legs never splay.
+  const stride = Math.max(
+    0.34,
+    STRIDE(speed)
+      * byDir(1, 0.80, mix(0.80, 0.66, crouch))
+      * mix(1, 0.62, crouch)
+      * mix(1, 0.72, stair),
+  );
+  // How far a planted foot travels under the body during stance. Scale strongly by `sideShare` (|lateral|) so
+  // 39-deg-turned strafes stay compact too; on stairs scale gentler than stride so boots keep firm tread contact.
+  const sagittalReach = byDir(mix(0.71, 0.65, run), 0.52, mix(0.35, 0.25, crouch));
+  const reach = mix(sagittalReach, mix(0.34, 0.24, crouch), smooth((sideShare - 0.30) / 0.45))
+    * mix(1, 0.78, crouch)
+    * mix(1, 0.90, stair);
+  const duty = clamp(Math.min(mix(mix(DUTY(speed), 0.64, crouch), 0.58, stair * 0.65), reach / stride), 0.24, 0.74);
+  const stance = stride * duty;
+  // Natural athletic stance width: covers half the lateral stance travel plus boot clearance without wide splits.
+  const baseWidth = mix(mix(0.095, 0.075, run), 0.125 + 0.015 * crouch, Math.max(crouch, sideShare * 0.55));
+  const strafeWidth = Math.min(mix(0.20, 0.17, crouch), stance * 0.50 * sideShare + 0.06);
   return {
     stride,
     duty,
-    stance: stride * duty,
-    bias: byDir(mix(-0.075, -0.115, run), 0.05, 0) * (1 - crouch) + 0.05 * crouch * (forward < 0 ? 0.4 : 1),
-    strike: byDir(mix(-0.30, -0.10, run), 0.26, -0.04) * mix(1, 0.45, crouch) * (1 - stair),
-    toeOff: byDir(mix(0.69, 0.91, run), -0.17, 0.27) * mix(1, 0.42, crouch) * mix(1, .30, stair),
-    lift: byDir(mix(0.067, 0.167, run), 0.064, mix(0.061, 0.098, run)) * mix(1, 0.75, crouch) + stair * .075,
+    stance,
+    bias: byDir(mix(-0.075, -0.110, run), 0.04, 0) * (1 - crouch)
+      + byDir(0.035, -0.025, 0) * crouch,
+    strike: byDir(mix(-0.28, -0.10, run), 0.22, -0.03) * mix(1, 0.45, crouch) * (1 - stair),
+    toeOff: byDir(mix(0.66, 0.88, run), -0.15, 0.20) * mix(1, 0.40, crouch) * mix(1, 0.28, stair),
+    lift: byDir(mix(0.067, 0.160, run), 0.062, mix(0.072, 0.105, run)) * mix(1, 0.72, crouch) + stair * 0.080,
     run,
     crouch,
-    // A crouched side-step never crosses the feet: the lead foot steps out and the trailing foot closes in, so
-    // the stance width covers half of what a planted foot travels sideways, plus room for the boots.
-    width: Math.max(mix(mix(0.095, 0.070, run), 0.125 + 0.025 * crouch, Math.max(crouch, side / total * 0.5)),
-      (stride * duty * 0.5 * (side / total) + 0.07) * crouch),
+    width: mix(Math.max(baseWidth, strafeWidth), Math.min(Math.max(baseWidth, strafeWidth), 0.145), stair),
   };
 }
 
@@ -190,10 +204,10 @@ export function createOperativeFeet(): OperativeFeetState {
   };
 }
 
-/** Standing placement: a bladed stance, left foot leading, squatting wider when crouched. Returns [right, forward, toe-out, pitch]. */
+/** Standing placement: a bladed stance, left foot leading, squatting stably when crouched. Returns [right, forward, toe-out, pitch]. */
 const standing = (foot: 0 | 1, crouch: number): readonly [number, number, number, number] => (foot === 0
-  ? [-mix(0.125, 0.150, crouch), mix(0.075, 0.150, crouch), -mix(0.10, 0.16, crouch), 0]
-  : [mix(0.135, 0.155, crouch), mix(-0.085, -0.045, crouch), mix(0.34, 0.30, crouch), 0.28 * crouch]);
+  ? [-mix(0.120, 0.135, crouch), mix(0.075, 0.140, crouch), -mix(0.09, 0.13, crouch), 0]
+  : [mix(0.130, 0.140, crouch), mix(-0.085, -0.050, crouch), mix(0.28, 0.22, crouch), 0.24 * crouch]);
 
 const floorUnder = (input: OperativeFeetInput, x: number, z: number, foot?: OperativeFoot): number => {
   // A landing spot drifts a little every frame of the swing; look the terrain up only when it has really moved.
@@ -282,24 +296,31 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
     if (state.moving) {
       const phase = frac(state.phase + i * 0.5);
       const neutralX = input.x + cos * side * p.width, neutralZ = input.z - sin * side * p.width;
+      const latRatio = Math.abs(lateral);
       if (!foot.swinging) {
-        // A planted foot left too far behind by a sharp turn or a shove steps at once.
+        // A planted foot left too far behind by a sharp turn, stairs, or reversal steps at once.
         const reach = Math.hypot(foot.x - neutralX, foot.z - neutralZ);
+        const sideOffset = ((foot.x - input.x) * cos - (foot.z - input.z) * sin) * side;
         if (phase < p.duty) foot.rest = false;
         // Too late in the window for a whole swing: a quick timed step instead of a snap.
         if (phase >= p.duty && !foot.rest) lift((phase - p.duty) / (1 - p.duty) > 0.35, phase);
-        else if (reach > Math.max(0.62, p.stance * 0.5 + Math.abs(p.bias) + 0.16) && !other.swinging) lift(true, phase);
+        else if (reach > Math.max(mix(0.58, 0.38, input.crouch), p.stance * 0.5 + Math.abs(p.bias) + 0.16) && !other.swinging) lift(true, phase);
+        // A boot left far out to its own side or genuinely crossed on a strafe reversal steps in before the leg splays.
+        else if ((sideOffset > Math.max(mix(0.38, 0.29, input.crouch), p.width + p.stance * 0.5 + 0.06)
+          || (latRatio > 0.45 && sideOffset < mix(-0.05, 0.01, input.crouch)))
+          && (!other.swinging || other.u > 0.6)) lift(true, phase);
       }
       if (foot.swinging) {
-        if (foot.timed) foot.u += dt / 0.16;
+        if (foot.timed) foot.u += dt / 0.15;
         else if (phase < foot.phaseFrom - 1e-9) foot.u = 1;
-        else foot.u = Math.max(foot.u, (phase - foot.phaseFrom) / Math.max(0.06, 1 - foot.phaseFrom));
+        // A lifted foot is never left hanging while the body brakes: the swing takes at most 0.45 s.
+        else foot.u = Math.max(foot.u + dt / 0.45, (phase - foot.phaseFrom) / Math.max(0.06, 1 - foot.phaseFrom));
         // Distance the body still covers before touchdown (a little negative on the frame that passes it).
-        const left = foot.timed ? Math.max(0, 1 - foot.u) * 0.16 * state.speed : (foot.u >= 1 ? -phase : 1 - phase) * p.stride;
+        const left = foot.timed ? Math.max(0, 1 - foot.u) * 0.15 * state.speed : (foot.u >= 1 ? -phase : 1 - phase) * p.stride;
         const ahead = foot.timed ? p.bias + p.stance * 0.25 : p.bias + p.stance * 0.5;
         const toX = neutralX + dirX * (left + ahead), toZ = neutralZ + dirZ * (left + ahead);
-        // Crouched, the toes turn out and the knees track over them (the leg solver aims the knee along the foot).
-        settleSwing(foot, other, side, input, toX, toZ, input.feetYaw + side * (0.07 + 0.2 * input.crouch), p, dt);
+        // Natural athletic toe-out so knees stay cleanly apart during crouch strafes without bow-legged splay.
+        settleSwing(foot, other, side, input, toX, toZ, input.feetYaw + side * (0.06 + 0.13 * input.crouch), p, dt, latRatio);
         if (!foot.swinging) foot.rest = phase >= p.duty;
       } else {
         foot.lift = 0;
@@ -312,7 +333,7 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
       const yaw = input.feetYaw + out;
       if (!foot.swinging) {
         const off = Math.hypot(foot.x - toX, foot.z - toZ), turned = Math.abs(wrapGaitAngle(yaw - foot.yaw));
-        if (!other.swinging && (off > 0.075 || turned > 0.42)) lift(true, 0);
+        if (!other.swinging && (off > 0.085 || turned > 0.42)) lift(true, 0);
         else {
           foot.lift = 0;
           foot.pitch = mix(foot.pitch, pitch, 1 - Math.exp(-dt * 14));
@@ -321,8 +342,8 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
       }
       if (foot.swinging) {
         foot.timed = true;
-        foot.u += dt / mix(0.21, 0.27, input.crouch);
-        settleSwing(foot, other, side, input, toX, toZ, yaw, { ...p, strike: pitch, toeOff: 0.22, lift: mix(0.055, 0.04, input.crouch), run: 0 }, dt);
+        foot.u += dt / mix(0.18, 0.24, input.crouch);
+        settleSwing(foot, other, side, input, toX, toZ, yaw, { ...p, strike: pitch, toeOff: 0.22, lift: mix(0.055, 0.04, input.crouch), run: 0 }, dt, 0);
       }
     }
   });
@@ -331,13 +352,41 @@ export function stepOperativeFeet(state: OperativeFeetState, input: OperativeFee
 /** A foot is a limb, not a cursor: when the landing spot jumps (a reversal, a stop) it follows at a bounded speed. */
 const FOOT_SPEED = 11;
 
-function settleSwing(foot: OperativeFoot, other: OperativeFoot, side: number, input: OperativeFeetInput, toX: number, toZ: number, yaw: number, p: GaitParams, dt: number): void {
+function settleSwing(foot: OperativeFoot, other: OperativeFoot, side: number, input: OperativeFeetInput, toX: number, toZ: number, yaw: number, p: GaitParams, dt: number, latRatio = 0): void {
   const u = clamp(foot.u, 0, 1), e = swingEase(u);
   const rightX = Math.cos(input.feetYaw) * side, rightZ = -Math.sin(input.feetYaw) * side;
-  const targetX = mix(foot.fromX, toX, e), targetZ = mix(foot.fromZ, toZ, e);
-  // A lateral step opens or closes the stance. A planted foot keeps its contact.
+  const fwdX = Math.sin(input.feetYaw), fwdZ = Math.cos(input.feetYaw);
+  let targetX = mix(foot.fromX, toX, e), targetZ = mix(foot.fromZ, toZ, e);
+  // Keep swinging feet inside a natural hip-reach envelope while airborne (fades smoothly to 0 at lift-off and
+  // touchdown so boots never snap off the ground or drag right before planting).
+  const airWeight = smooth(u / 0.14) * smooth((1 - u) / 0.10);
+  if (airWeight > 1e-4) {
+    const relX = targetX - input.x, relZ = targetZ - input.z;
+    const rawLat = relX * rightX + relZ * rightZ;
+    const rawFwd = relX * fwdX + relZ * fwdZ;
+    let lat = clamp(rawLat, latRatio > 0.35 ? mix(0.01, 0.06, p.crouch) : mix(-0.04, 0.05, p.crouch), mix(0.38, 0.27, p.crouch));
+    let fwd = rawFwd;
+    const hipLat = lat - GAIT_LEG.hipHalfWidth;
+    const maxReach = mix(mix(0.54, 0.64, p.run), 0.34, p.crouch) * mix(1, 0.86, input.stairs ? 1 : 0);
+    const radial = Math.hypot(hipLat, fwd);
+    if (radial > maxReach) {
+      const s = maxReach / radial;
+      lat = GAIT_LEG.hipHalfWidth + hipLat * s;
+      fwd *= s;
+    }
+    const clampedX = input.x + rightX * lat + fwdX * fwd;
+    const clampedZ = input.z + rightZ * lat + fwdZ * fwd;
+    targetX = mix(targetX, clampedX, airWeight);
+    targetZ = mix(targetZ, clampedZ, airWeight);
+  }
+  // A lateral step opens or closes the stance. A planted foot keeps its contact. Standing forward/back, a boot may pass
+  // the other when staggered ahead/behind the hips; crouched or strafing, boots always keep clean side separation.
   const separation = (targetX - other.x) * rightX + (targetZ - other.z) * rightZ;
-  const correction = Math.max(0, mix(.10, .14, p.crouch) - separation);
+  const targetAhead = (targetX - input.x) * fwdX + (targetZ - input.z) * fwdZ;
+  const otherAhead = (other.x - input.x) * fwdX + (other.z - input.z) * fwdZ;
+  const staggered = targetAhead * otherAhead < 0 ? smooth(Math.min(Math.abs(targetAhead), Math.abs(otherAhead)) / 0.10) * (1 - p.crouch) : 0;
+  const landFade = mix(smooth((1 - u) / 0.16), 1, p.crouch);
+  const correction = Math.max(0, mix(0.11, 0.145, p.crouch) - separation) * (1 - staggered) * landFade;
   const moveX = targetX + correction * rightX - foot.x, moveZ = targetZ + correction * rightZ - foot.z;
   const scale = Math.min(1, (FOOT_SPEED * dt) / Math.max(1e-6, Math.hypot(moveX, moveZ)));
   foot.x += moveX * scale;
@@ -358,7 +407,7 @@ function settleSwing(foot: OperativeFoot, other: OperativeFoot, side: number, in
   if (input.stairs) {
     // The boot can pass over a higher riser than its landing tread on a turn or reversal.
     const floor = stairBootFloor(input, foot.x, foot.z, foot.yaw);
-    foot.lift = Math.max(foot.lift, floor - foot.y + .014);
+    foot.lift = Math.max(foot.lift, floor - foot.y + .016);
   }
 }
 
@@ -373,12 +422,16 @@ export function operativeAnkle(foot: OperativeFoot): { x: number; y: number; z: 
 }
 
 /** Pelvis drop that lets both ankles stay within a nearly straight leg of their hip joints. */
-export function operativePelvisDrop(hips: readonly [{ x: number; y: number; z: number }, { x: number; y: number; z: number }], ankles: readonly [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]): number {
+export function operativePelvisDrop(
+  hips: readonly [{ x: number; y: number; z: number }, { x: number; y: number; z: number }],
+  ankles: readonly [{ x: number; y: number; z: number }, { x: number; y: number; z: number }],
+  maxDrop = 0.22,
+): number {
   const leg = (GAIT_LEG.thigh + GAIT_LEG.shin) * 0.996;
   let drop = 0;
   for (let i = 0; i < 2; i++) {
     const across = Math.min(leg * 0.98, Math.hypot(hips[i].x - ankles[i].x, hips[i].z - ankles[i].z));
     drop = Math.max(drop, hips[i].y - (ankles[i].y + Math.sqrt(leg * leg - across * across)));
   }
-  return clamp(drop, 0, 0.30);
+  return clamp(drop, 0, maxDrop);
 }

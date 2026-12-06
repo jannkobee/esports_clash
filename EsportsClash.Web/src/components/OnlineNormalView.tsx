@@ -9,16 +9,19 @@ import {WorldPlayerPortrait} from './WorldPlayerPortrait';
 import {FixtureReport} from './FixtureReport';
 import {FixturePlanEditor} from './matches/FixturePlanEditor';
 import type {FixturePlan} from './matches/FixtureBoard';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { isCloudPersistenceConfigured, request } from '../cloudPersistence';
-import { FpsOfficialBroadcast } from './FpsOfficialBroadcast';
 import { useAccount } from '../AccountContext';
 import { openAuthentication } from '../authNavigation';
-import { FpsMatchView } from './FpsMatchView';
+import { ListSkeleton } from './ui/States';
 import type { FpsMatchReport } from '../fps/fpsTypes';
 import { ClubCrest, ClubIdentityEditor, type ClubIdentity } from './ClubIdentityEditor';
 import { Activity, ArrowRight, ClipboardList, Clock3, Swords, Users } from 'lucide-react';
 import './club-management.css';
+
+// The broadcast and replay viewers carry the 3D engine; they load when a match is opened.
+const FpsOfficialBroadcast = lazy(() => import('./FpsOfficialBroadcast').then(module => ({default: module.FpsOfficialBroadcast})));
+const FpsMatchView = lazy(() => import('./FpsMatchView').then(module => ({default: module.FpsMatchView})));
 
 type MatchClub = { logo?:string; id?:number;identity?:ClubIdentity; name: string; tag?: string; crest?: ClubIdentity['crest']; colors?: ClubIdentity['colors'] };
 interface FriendlyInvite { id: number; kickoff_at: string; home: MatchClub }
@@ -29,7 +32,8 @@ interface Match { id: string; status: string; sequence: number; error?: string;
 interface Dashboard {
   club: { id: number; name: string; tag?: string | null; revision: number; lineup: { instance_id: string }[] };
   cards: { id: string; training_xp: number; form?:PlayerFormData; recent_rating?: number | null; recent_form_rating?: number; recent_form?: ('W'|'L')[]; definition: { id: string; name: string; ovr: number; wage?:number; nationality?:{code:string;name:string}; stats?:Record<string,number> } }[];
-  ticket?: { status: string; match_id?: string }; matches: Match[];
+  // Rows only: the full plan and report come from /online/matches/{id} (openMatch).
+  ticket?: { status: string; match_id?: string }; matches: Pick<Match, 'id' | 'status' | 'sequence'>[];
   scrimmage_ticket?: { status: string; rating: number; tier: number; fixture_id?: number | null };
 }
 interface Fixture {
@@ -89,10 +93,11 @@ export function OnlineNormalView({ scheduled = false, initialMatchId, initialToo
   useEffect(() => { if (data && !editingFixture) { setClubName(data.club.name); setLineup(data.club.lineup); } }, [data?.club.revision, editingFixture]);
   useEffect(() => {
     if (!data) return;
-    if (!scheduled && !selected && data.ticket?.match_id) setSelected(data.matches.find(match => match.id === data.ticket?.match_id) ?? null);
+    const ticketMatch = data.ticket?.match_id;
+    if (!scheduled && !selected && ticketMatch && data.matches.some(match => match.id === ticketMatch)) void openMatch(ticketMatch);
     else if (selected) {
       const current = data.matches.find(match => match.id === selected.id);
-      if (current && (current.status !== selected.status || current.sequence !== selected.sequence)) setSelected(current);
+      if (current && (current.status !== selected.status || current.sequence !== selected.sequence)) void openMatch(current.id);
     }
   }, [data, selected, scheduled]);
 
@@ -147,15 +152,15 @@ export function OnlineNormalView({ scheduled = false, initialMatchId, initialToo
       <p className="club-status">{`${selected.status === 'completed' ? 'Final' : selected.status === 'failed' ? 'Failed' : selected.status === 'interrupted' ? 'Interrupted recording' : 'FPS match'}${selected.result ? ` · ${selected.plan.clubs[selected.result.winner as 'blue' | 'red']} wins` : ''}`}</p>
       {selected.plan.game_mode === 'fps_mr15_v1' && selected.plan.fps?.simulation_version === 5
         ? (selected.status === 'running' || selected.status === 'completed') && session
-          ? <FpsOfficialBroadcast matchId={selected.id} session={session} onExit={() => setSelected(null)} />
+          ? <Suspense fallback={<ListSkeleton rows={4} label="Opening the broadcast" />}><FpsOfficialBroadcast matchId={selected.id} session={session} onExit={() => setSelected(null)} /></Suspense>
           : <p className="club-help">{selected.status === 'failed' ? 'The match could not be simulated.' : 'The broadcast starts at kickoff.'}</p>
         : selected.plan.game_mode === 'fps_mr15_v1' ? selected.result?.report
-        ? <FpsMatchView
+        ? <Suspense fallback={<ListSkeleton rows={4} label="Opening the match replay" />}><FpsMatchView
           report={selected.result.report}
           blueTeamName={selected.plan.clubs.blue}
           redTeamName={selected.plan.clubs.red}
           onExit={() => setSelected(null)}
-        />
+        /></Suspense>
         : <p className="club-help">{selected.status === 'completed' ? 'The completed FPS match has no verified replay report.' : 'The FPS match report will appear when server simulation finishes.'}</p>
         : <>
       {selected.error && <p className="text-sm cm-error-text">{selected.error}</p>}

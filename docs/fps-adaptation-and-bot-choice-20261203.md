@@ -219,7 +219,7 @@ Close-wall stares and focus through walls are unchanged (2.7–3.9%).
 
 ### Team Execution & Set Pieces pillar (`fpsCs2Scoring.ts`, `scripts/score-cs2-realism.mjs`)
 
-- An optional eleventh pillar (weight 0.12) after Identity Fidelity; the eight existing pillars and the 7/8-pillar overalls are unchanged.
+- An optional eleventh pillar after Identity Fidelity. When execution metrics are available, six weight points move from Gunplay to Team Execution & Set Pieces. With eight core pillars, the pre-normalization weights are 7 points for Gunplay and 18 for Set Pieces. The comparable 7- and 8-pillar overalls retain their original weights. The CLI reports the applied weights in text and JSON. Checks were skipped at the owner's request.
 - Per round: a T execute call followed by an entry (within 8 m of the site) or a plant counts as an execute.
   - `executeUtilityPct`: T utility within 20 m of the site before the first entry (benchmark 60–100%, estimate).
   - `flashToEntryMs`: flash detonation to the next entry within 3 s (0–900 ms, estimate).
@@ -227,6 +227,14 @@ Close-wall stares and focus through walls are unchanged (2.7–3.9%).
   - `executeToPlantPct` (50–85%, estimate).
   - `playbookFidelityPct` from `sim.lastPlaybookEvaluations` (55–100%).
   - `ctRetakeUtilityPct`: CT utility within 18 m of the device before the first CT reaches 8 m, with two or more CTs alive at the plant (50–100%, estimate).
+
+#### Take and retake coordination and route variety
+
+The scorecard records the first wave of players crossing onto a site, up to three seconds after the first arrival. A coordinated wave has at least two arrivals, effective utility on the approach before arrival, and either nearby teammate line-of-sight coverage or arrivals through two distinct entrances. Planting at the called site and defusing the device are reported separately. The take sample requires a team execute call with at least two attackers, followed by a site entry or a plant at the called site. The retake sample requires two defenders at the plant and subsequent site entry or a defuse attempt, so saving alone contributes no retake sample.
+
+Entrance candidates come from the map's discovered corridors and walkable routes. Routes that share the final approach near the entry boundary are grouped. The runner matches observed crossings to those entrance groups, including height and movement clearance, and reports attempts with unmatched arrivals. Multi-entrance rates use resolved attempts on sites with multiple mapped entrances. Route variety compares entrance combinations across pairs of resolved rounds for the same site and side after at least three observations. The new benchmark bands are design targets.
+
+The scorecard provides raw counts and entrance combinations in text and JSON, and pools observations before computing rates. Pass `--exhibition` to score the Exhibition layout on Fontessa. Checks were skipped as approved.
 
 ### Tests
 
@@ -435,3 +443,48 @@ Error-table precision bands are below 0.4, 0.4 to below 0.7, and 0.7 or higher. 
 The raw Phase 1 baseline suite passed 926 of 966, with 30 failures and ten skips. Final `check:game` passed 932 of 974, with 32 failures and ten skips. All three new tests passed. The spread test rejected the original AK and a disabled jump multiplier. Flattening precision gave identical 20.58 m head reach in all three bands and failed the property. The transition fixture failed with the original blend. The production build including TypeScript, worker build, worker syntax check and a rendered Chrome dev preview passed.
 
 Three additional failures by name relative to the starting checkout reproduced with the original three gunplay modules substituted into the final workspace. Concurrent model changes added sculpted receivers beyond the geometry fixture inventory, leaving missing expected muzzle coordinates, and the sniper left-hand fixture measured 40 mm against a 15 mm tolerance. The original CPU-budget failure passed in the final suite. The complete working tree therefore misses the requested no-new-failures-by-name check even though those three failures reproduce independently of Phase 1. The intermediate scorecard shared machine time with other Node tests and is excluded from performance comparisons.
+
+## Match-local aim learning (5 December 2026)
+
+Each shooter retains up to 48 effective shots per zone in bands below 15 m, 15 to below 30 m, and 30 m or more. The model retains up to 576 player/zone/band entries and ages older evidence within each entry. Aim history credits the selected zone captured at the trigger. Only a hit on the intended opponent earns hit or kill credit. The model caps recorded acquisition-to-kill times at 8 s.
+
+The expected time to kill starts from the existing hit and damage model with 24 pseudo-shots. At most 12 effective observations adjust its head/body hit probabilities. Observed kill times contribute a second bounded adjustment, including additional evidence weight for headshot kills when the chosen zone is the head. Misses reduce the estimated hit rates. No observations yield the original scores. Official matches read approved evidence when present and freeze aim feedback even when there is no approved mechanics bundle. The optional mechanics model field and round payload carry evidence through existing storage, while ordinary matches without a mechanics learner keep it for one match.
+
+Same-seed comparison on Fontessa, eight rounds each for seeds 101, 202, 1313 and 1414, with no extra fidelity seeds. The scorecard uses fixed Rifling bands [1, 4), [4, 7), [7, 11). Its denominator is enemy kills credited to a player.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Headshot kills | 77/197 (39.1%) | 119/212 (56.1%) |
+| Low Rifling | 8/24 (33.3%) | 7/19 (36.8%) |
+| Mid Rifling | 22/79 (27.8%) | 49/83 (59.0%) |
+| High Rifling | 47/94 (50.0%) | 63/110 (57.3%) |
+| Gunplay | 100.0 | 99.8 |
+| Eight-pillar score | 81.3 | 91.8 |
+| Median time to first damage | 367 ms | 433 ms |
+| Whiff rate | 0.53% | 0.96% |
+
+The 32-round sample shows more headshot kills alongside slower first damage and more whiffs. Three new tests passed and failed on deliberate changes that discarded reward observations, doubled the shot cap, or replaced engagement timing with the time of the lethal shot.
+
+Production build, worker build and syntax check passed. Chrome mounted the development app. The full game suite reported 934 passed, 33 failed and 10 skipped. Its only additional failure by name versus the staged Phase 1 run was the shared-run 5 ms CPU budget check at 5.252 ms. The same check passed in isolation. The staged Phase 1 index stayed intact.
+
+
+## Decision assertions and navigation audit (5 December 2026, in progress)
+
+The pre-edit working tree at HEAD `8fe9702` had 959 passing, 29 failing and 10 skipped tests. The current implementation includes uncommitted gameplay changes. A syntax-tree scan of Web test files flagged 246 candidate assertions across 56 files. That count includes strict state and eligibility checks. The generated candidate list is in `%TEMP%/teamfight-dh-inventory.json`.
+
+The first 96 Fontessa rounds (seeds 101 through 1212 in steps of 101, eight rounds each) had zero stuck episodes and an eight-pillar score of 90.1. Median flash-to-entry was 2.2 seconds from five qualifying flashes. Median first-to-third entry spread was 13.2 seconds from seven rounds. The local Inferno event export contains 194 flash detonations, but its player sample covers only 1,000 samples spaced 16 ticks apart at the start of the match. Neither timing band has been validated from that export.
+
+The low-slack save integration case now checks the effect of defuse time across four paired seeds and still requires a physical escape route for called saves. Opportunity tests cover crossing evidence, full enemy location, active and infeasible defuses and split-route availability. Entry-pressure and trade-response cases compare otherwise identical contexts with and without nearby trade support or a paired assignment. The original trade test assumed exclusive response, while the simulation explicitly scores a second responder. All eight revised cases failed on deliberate breaks of the guarded logic and passed with the original logic.
+
+
+The second 96-round baseline recorded five stalls and an eight-pillar score of 84.3. Flash-to-entry was 1.767 seconds from six qualifying events. Entry spread was 9.567 seconds from eleven rounds. The cover-watch batch reproduced the same deterministic results on both seed sets, including the five stalls.
+
+All five stalls in the current source involved the raised destination (31, 9), across seeds 1616 and 2424. The pathfinder checked endpoint attachment from destination to node, accepting a downward step, then returned that segment uphill. Both findPath and findPathsFrom now check the actual arrival direction. Their endpoint cache also distinguishes arrivals from departures. The regression checks every segment against physical movement clearance and repeats queries in both directions. Reversing the arrival check deliberately makes the test fail at the original invalid segment.
+
+The flash-coordination fixture placed its entry in a position rejected by the thrower's teammate-safety check. A warnable fixture now compares physical progress before and after detonation. The smoke-breach fixture compares forward progress with ready versus reloading, empty, blinded or stale support. Both properties passed and detected deliberate breaks. Nine earlier conversions and this smoke-breach conversion bring the total to ten.
+
+Regenerate the review inventory from EsportsClash.Web with node scripts/audit-decision-assertions.mjs. The checked-in candidate inventory is docs/fps-decision-assertions-20261205.json. It includes strict assertions awaiting classification and cannot be treated as the count of decision pins.
+
+The routing replays recorded 0 to 1 and 5 to 0 stuck episodes for the two 96-round Fontessa sets. The remaining episode in the first set occurred at a different location, near (20.34, 22.35) on seed 606. The eight-pillar scores moved 90.1 to 88.4 and 84.3 to 89.6. Concurrent simulation changes altered the two affected seeds in a subsequent isolated replay, where both the original and fixed endpoint checks recorded zero stalls. The strict directed-clearance regression remains the direct proof of the invalid segment and its correction.
+
+Four formation cases now start from the follow relationship they exercise, then verify cycle removal or urgent-objective takeover. The HE case checks preparation, legal release and paid consumption without pinning the wording of the decision. All five pass and failed on deliberate source breaks. Fifteen revised cases in total were break-verified. The game suite ended this pass with 969 passing, 21 failing and 10 skipped. The only newly failing name relative to its baseline was the hardware-sensitive CPU-budget test during concurrent runs. The production build, generated worker syntax and Chrome development landing passed. Further authored-point migration and execute timing remain open.

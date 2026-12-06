@@ -117,7 +117,9 @@ test('Track 2: updateBombEscape fires at distant visible enemies when holding ou
     hp: 100, attacking: true, x: 26, z: 24, yaw: -Math.PI / 2, speed: 0, vx: 0, vz: 0, jump: false, jumpY: 0,
     weapon: 'ak47', equipped: 'ak47', nextSense: Infinity, nextThink: Infinity, nextShot: Infinity,
   });
-  sim2.step();
+  // The defuser first brings the view down to the device; the tap is heard when the defuse starts.
+  for (let i = 0; i < 60 && defuser.channel === 0; i++) sim2.step();
+  assert.ok(defuser.channel > 0, 'the defuse starts once the view is on the device');
   const initialHeardAt = listener.heardDefuseAt;
   assert.ok(initialHeardAt !== undefined, 'Initial defuse tap must alert nearby Ts');
   for (let i = 0; i < 40; i++) sim2.step();

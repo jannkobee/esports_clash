@@ -13,6 +13,7 @@ class OnlineService
 {
     /** Live 3D maps for official matches (mirrors officialLiveMapForSeed in the web engine). */
     public const FPS_LIVE_MAPS = ['fontessa'];
+    public const FPS_FONTESSA_LIVE_RUNTIME = 'fontessa-village-v20';
     public const FPS_MAP_NAMES = ['fontessa' => 'Fontessa', 'spillway' => 'Spillway'];
 
     public function activeCatalog(): OnlineCatalog
@@ -311,6 +312,9 @@ class OnlineService
                 $fixtureRow=isset($fixture['id'])?ClubFixture::find($fixture['id']):null;
                 // The fixture's announced map (drawn when it was published) is the map played; the seed stays random.
                 if($version===5)$plan['fps']['map_id']=in_array($fixtureRow?->map_id,self::FPS_LIVE_MAPS,true)?$fixtureRow->map_id:self::FPS_LIVE_MAPS[$seed%count(self::FPS_LIVE_MAPS)];
+                if ($version === 5 && $plan['fps']['map_id'] === 'fontessa') {
+                    $plan['fps']['map_runtime_id'] = self::FPS_FONTESSA_LIVE_RUNTIME;
+                }
                 $plans=$fixtureRow?['blue'=>$fixtureRow->home_plan,'red'=>$fixtureRow->away_plan]:[];
                 $plan['fps_identity']=app(FpsIdentityEngine::class)->pin($blue,$red,$blueUser,$redUser,collect($catalog->payload['cards'])->keyBy('id')->all(),$plans);
                 if ($version === 5) {

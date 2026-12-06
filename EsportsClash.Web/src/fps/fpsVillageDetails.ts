@@ -1,6 +1,6 @@
 import { MeshBuilder, Vector3, type Mesh, type Scene } from '@babylonjs/core';
 import { liveTintMesh, LIVE_TINT_BASE } from './fpsVillageTint.ts';
-import { LIVE_FPS_MAP } from './fpsLiveMap.ts';
+import { LIVE_FPS_MAP, type LiveSolid } from './fpsLiveMap.ts';
 import { liveBoxSurfaceUV, LIVE_SURFACE_BOX_WRAP, LIVE_SURFACE_METRES, type LiveSurface, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 
@@ -8,7 +8,6 @@ import type { VillageBuilder } from './fpsVillageArchitecture.ts';
  * Lived-in dressing for Fontessa. Visual only: everything is wall-mounted within 0.12 m of a facade, hangs above
  * 2.4 m, or sits in space no actor can reach (behind the trattoria counter), so no walkable space is occupied.
  */
-const solid = (id: string) => LIVE_FPS_MAP.solids.find(s => s.id === id);
 
 /** Washing lines strung between facades above the lanes (y is the anchor height on both walls). */
 export const LIVE_LAUNDRY_LINES = Object.freeze([
@@ -18,7 +17,8 @@ export const LIVE_LAUNDRY_LINES = Object.freeze([
   { id: 'market-street', fromX: 14, toX: 22, z: -3.6, y: 7.05, sag: .42 },
 ] as const);
 
-export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: LiveSurfaceLibrary): void {
+export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: LiveSurfaceLibrary, solids: readonly LiveSolid[] = LIVE_FPS_MAP.solids): void {
+  const solid = (id: string) => solids.find(s => s.id === id);
   // Colours are baked into vertex colours so all of this dressing joins a few shared batches.
   const detail = <T extends Mesh>(mesh: T, color: string) => b.detail(liveTintMesh(mesh, color), LIVE_TINT_BASE);
   const box = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, color: string) => {
@@ -31,7 +31,7 @@ export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: 
 
   // Washing lines: a sagging cord, hooks on both facades and pegged laundry hanging below it.
   const palette = ['#f1ede2', '#9fb7c9', '#c95a4a', '#e7c766', '#f1ede2', '#6f8fa8', '#d8a3a0', '#efe9da'];
-  for (const line of LIVE_LAUNDRY_LINES) {
+  for (const line of LIVE_LAUNDRY_LINES.filter(l => solids === LIVE_FPS_MAP.solids || l.id === 'residential-passage')) {
     const point = (t: number) => new Vector3(line.fromX + (line.toX - line.fromX) * t, line.y - 4 * line.sag * t * (1 - t), line.z);
     const cord = detail(MeshBuilder.CreateTube(`laundry-cord-${line.id}`, { path: Array.from({ length: 17 }, (_, i) => point(i / 16)), radius: .007, tessellation: 4 }, scene), '#d9d2c2');
     cord.metadata = { castShadow: false };
@@ -134,7 +134,7 @@ export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: 
 
   // Palazzo Comunale portico: the two side bays get tall barred windows instead of blank wall.
   const palazzo = solid('a-loggia-wall');
-  if (palazzo) for (const wx of [-26.05, -19.95]) {
+  if (palazzo) for (const wx of [palazzo.minX + 1.75, palazzo.maxX - 1.75]) {
     const fz = palazzo.minZ - .03;
     surfaceBox(`palazzo-bay-window-frame-${wx}`, 'stone', wx, 1.78, fz, 1.12, 1.96, .06, '#e0cfab');
     box(`palazzo-bay-window-glass-${wx}`, wx, 1.78, fz - .03, .92, 1.76, .02, '#30474b');

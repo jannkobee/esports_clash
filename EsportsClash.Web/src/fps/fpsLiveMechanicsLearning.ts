@@ -1,4 +1,87 @@
 import type { FpsTeamId } from './fpsTypes.ts';
+import type { LiveAimZone } from './fpsLiveGunplay.ts';
+
+const aimZones = ['head', 'neck', 'body'] as const;
+const aimBands = ['near', 'mid', 'far'] as const;
+const maxAimShots = 48;
+const maxAimRows = 576;
+const maxKillSeconds = 8;
+const aimCounters = ['shots', 'headHits', 'bodyHits', 'kills', 'headshotKills', 'killSeconds'] as const;
+
+export interface FpsAimEvidence {
+  shots: number;
+  headHits: number;
+  bodyHits: number;
+  kills: number;
+  headshotKills: number;
+  killSeconds: number;
+}
+interface FpsAimRow extends FpsAimEvidence {
+  playerId: string;
+  band: typeof aimBands[number];
+  zone: LiveAimZone;
+}
+type FpsAimRecord = Partial<Record<LiveAimZone, FpsAimEvidence>>;
+const aimBand = (range: number) => range < 15 ? 'near' : range < 30 ? 'mid' : 'far';
+const aimKey = (playerId: string, band: FpsAimRow['band'], zone: LiveAimZone) => JSON.stringify([playerId, band, zone]);
+
+function validAimRows(raw: unknown): raw is FpsAimRow[] {
+  if (!Array.isArray(raw) || raw.length > maxAimRows) return false;
+  const keys = new Set<string>();
+  for (const row of raw as FpsAimRow[]) {
+    if (!row || typeof row.playerId !== 'string' || !row.playerId || row.playerId.length > 128
+      || !aimBands.includes(row.band) || !aimZones.includes(row.zone)
+      || !aimCounters.every(key => Number.isFinite(row[key]) && row[key] >= 0)
+      || row.shots <= 0 || row.shots > maxAimShots || row.headHits + row.bodyHits > row.shots + 1e-8
+      || row.kills > row.headHits + row.bodyHits + 1e-8
+      || row.headshotKills > Math.min(row.kills, row.headHits) + 1e-8
+      || row.killSeconds > maxKillSeconds * row.kills + 1e-8) return false;
+    const key = aimKey(row.playerId, row.band, row.zone);
+    if (keys.has(key)) return false;
+    keys.add(key);
+  }
+  return true;
+}
+
+export class FpsAimHistory {
+  private rows = new Map<string, FpsAimRow>();
+  constructor(rows: readonly FpsAimRow[] = []) {
+    for (const row of rows) this.rows.set(aimKey(row.playerId, row.band, row.zone), { ...row });
+  }
+  read(playerId: string, range: number): FpsAimRecord {
+    const band = aimBand(range);
+    return {
+      head: this.rows.get(aimKey(playerId, band, 'head')),
+      neck: this.rows.get(aimKey(playerId, band, 'neck')),
+      body: this.rows.get(aimKey(playerId, band, 'body')),
+    };
+  }
+  record(playerId: string, range: number, zone: LiveAimZone,
+    hit: 'head' | 'body' | undefined, killSeconds?: number): void {
+    if (!playerId || playerId.length > 128) return;
+    const kill = hit !== undefined && killSeconds !== undefined;
+    this.merge({
+      playerId, band: aimBand(range), zone, shots: 1,
+      headHits: Number(hit === 'head'), bodyHits: Number(hit === 'body'),
+      kills: Number(kill), headshotKills: Number(kill && hit === 'head'),
+      killSeconds: kill ? bounded(killSeconds ?? 0, 0, maxKillSeconds) : 0,
+    });
+  }
+  merge(incoming: FpsAimRow): void {
+    const key = aimKey(incoming.playerId, incoming.band, incoming.zone);
+    const previous = this.rows.get(key);
+    const retained = previous ? Math.min(1, (maxAimShots - incoming.shots) / previous.shots) : 0;
+    const row = { ...incoming };
+    for (const counter of aimCounters) row[counter] += retained * (previous?.[counter] ?? 0);
+    this.rows.delete(key);
+    this.rows.set(key, row);
+    if (this.rows.size > maxAimRows) {
+      const oldest = this.rows.keys().next().value;
+      if (oldest !== undefined) this.rows.delete(oldest);
+    }
+  }
+  snapshot(): FpsAimRow[] { return [...this.rows.values()].map(row => ({ ...row })); }
+}
 
 export type FpsFireCadence='burst'|'sustain';
 export type FpsFireContext=`${'near'|'far'}:${'steady'|'moving'}:${'loaded'|'low'}`;
@@ -13,9 +96,10 @@ export interface FpsMechanicsModel {
   values:Record<FpsFireContext,Record<FpsFireCadence,number>>;
   counts:Record<FpsFireContext,Record<FpsFireCadence,number>>;
   recentEpisodes:string[];
+  aimHistory?: FpsAimRow[];
 }
 export interface FpsMechanicsSample {context:FpsFireContext;action:FpsFireCadence;reward:number}
-export interface FpsMechanicsRound {id:string;samples:FpsMechanicsSample[]}
+export interface FpsMechanicsRound {id:string;samples:FpsMechanicsSample[];aimHistory?:FpsAimRow[]}
 export interface FpsMechanicsOptions {mode?:'learn'|'frozen';updateModel?:boolean;model?:unknown;onRound?:(round:FpsMechanicsRound)=>void}
 export interface FpsMechanicsStats {revision:number;rounds:number;updates:number;decisions:number;explorations:number;burstSelections:number;sustainSelections:number}
 interface ActiveChoice {targetId:string;context:FpsFireContext;action:FpsFireCadence;outcome:number;team:FpsTeamId;explorationBias:number;}
@@ -37,13 +121,21 @@ export function loadFpsMechanicsModel(raw:unknown):FpsMechanicsModel|undefined {
     const value=m.values[context]?.[action],count=m.counts[context]?.[action];
     if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1||!Number.isSafeInteger(count)||count<0||count>1e9)return;
   }
-  return {...m,values:Object.fromEntries(contexts.map(context=>[context,{...m.values[context]}])) as FpsMechanicsModel['values'],
+  if (m.aimHistory !== undefined && !validAimRows(m.aimHistory)) return;
+  return {...m,...(m.aimHistory ? {aimHistory:m.aimHistory.map(row => ({...row}))} : {}),
+    values:Object.fromEntries(contexts.map(context=>[context,{...m.values[context]}])) as FpsMechanicsModel['values'],
     counts:Object.fromEntries(contexts.map(context=>[context,{...m.counts[context]}])) as FpsMechanicsModel['counts'],recentEpisodes:[...m.recentEpisodes]};
 }
 export function applyFpsMechanicsRound(model:FpsMechanicsModel,round:FpsMechanicsRound):boolean {
   if(typeof round.id!=='string'||!round.id||round.id.length>128||!Array.isArray(round.samples)||round.samples.length>200
     ||round.samples.some(sample=>!sample||typeof sample!=='object'||!contexts.includes(sample.context)||!actions.includes(sample.action)||!Number.isFinite(sample.reward)||Math.abs(sample.reward)>1))throw Error('Invalid FPS mechanics round');
   if(model.recentEpisodes.includes(round.id))return false;
+  if (round.aimHistory !== undefined && !validAimRows(round.aimHistory)) throw Error('Invalid FPS aim history');
+  if (round.aimHistory?.length) {
+    const history = new FpsAimHistory(model.aimHistory);
+    for (const row of round.aimHistory) history.merge(row);
+    model.aimHistory = history.snapshot();
+  }
   for(const sample of round.samples){
     const oldCount=model.counts[sample.context][sample.action],oldValue=model.values[sample.context][sample.action];
     const rate=.24/Math.sqrt(1+oldCount/24);
@@ -63,7 +155,17 @@ export class FpsLiveMechanicsLearner {
   private active=new Map<string,ActiveChoice>();
   private pending:PendingChoice[]=[];
   private decisions=0;private explorations=0;private burstSelections=0;private sustainSelections=0;
-  constructor(options:FpsMechanicsOptions={}){this.options=options;this.model=loadFpsMechanicsModel(options.model)??createFpsMechanicsModel();this.initial=loadFpsMechanicsModel(this.model)!;}
+  readonly aimHistory: FpsAimHistory;
+  private pendingAim = new FpsAimHistory();
+  constructor(options:FpsMechanicsOptions={}){
+    this.options=options;this.model=loadFpsMechanicsModel(options.model)??createFpsMechanicsModel();this.initial=loadFpsMechanicsModel(this.model)!;
+    this.aimHistory = new FpsAimHistory(this.model.aimHistory);
+  }
+  recordAim(...shot: Parameters<FpsAimHistory['record']>): void {
+    if (this.options.mode === 'frozen') return;
+    this.aimHistory.record(...shot);
+    this.pendingAim.record(...shot);
+  }
   choose(actorId:string,targetId:string,team:FpsTeamId,context:FpsFireContext,random:()=>number,sustainAdvantage:number):FpsFireCadence {
     const existing=this.active.get(actorId);
     const sameTarget=existing?.targetId===targetId;
@@ -90,10 +192,13 @@ export class FpsLiveMechanicsLearner {
     // The selected action is attributed to the round result without allowing the
     // route learner's report, model, or storage to absorb combat outcomes.
     this.pending=[];
-    if(!samples.length)return;
-    const round={id,samples:samples.slice(-200)};if(this.options.updateModel!==false)applyFpsMechanicsRound(this.model,round);return round;
+    const aimHistory = this.pendingAim.snapshot();
+    this.pendingAim = new FpsAimHistory();
+    if(!samples.length && !aimHistory.length)return;
+    const round={id,samples:samples.slice(-200),...(aimHistory.length ? {aimHistory} : {})};
+    if(this.options.updateModel!==false)applyFpsMechanicsRound(this.model,round);return round;
   }
-  abandonRound():void {this.active.clear();this.pending=[];}
+  abandonRound():void {this.active.clear();this.pending=[];this.pendingAim=new FpsAimHistory();}
   stats():FpsMechanicsStats {return {revision:this.model.revision,rounds:this.model.rounds,updates:this.model.updates,decisions:this.decisions,explorations:this.explorations,burstSelections:this.burstSelections,sustainSelections:this.sustainSelections};}
   checkpoint():FpsMechanicsModel {return loadFpsMechanicsModel(this.model)!;}
 }

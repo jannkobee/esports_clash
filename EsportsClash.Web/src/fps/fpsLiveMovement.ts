@@ -50,7 +50,7 @@ export function evaluateLiveDuelFootwork(input: LiveDuelFootworkInput): { strafe
     strafe: close * (.45 * input.initiative + .21 * input.control) + .33 * input.danger - .16
       - .58 * input.firstShotValue - .58 * input.firingCommitment - .39 * input.scopedAim - .20 * input.followupAim,
     crouch: input.spray * (.18 + .36 * input.crouchPreference) * (.55 + .45 * close)
-      - .21 - .24 * input.fatigue - .28 * input.swingCommitment,
+      - .21 - .42 * input.fatigue - .28 * input.swingCommitment,
   };
 }
 /** Floor for CS-style bullet tagging slow so repeated hits never freeze a player in place. */
@@ -124,10 +124,10 @@ export function applyLiveBulletTag(
 export const LIVE_SCOPED_WALK_SPEED=1.1;
 export const LIVE_RELOAD_MOVE_SPEED=3.3;
 
-export const LIVE_CROUCH_BASE_COOLDOWN=0.22;
-export const LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE=0.38;
+export const LIVE_CROUCH_BASE_COOLDOWN=0.65;
+export const LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE=1.15;
 export const LIVE_CROUCH_FATIGUE_STEP=0.34;
-export const LIVE_CROUCH_FATIGUE_DECAY=0.45;
+export const LIVE_CROUCH_FATIGUE_DECAY=0.26;
 export const LIVE_CROUCH_MIN_SPEED_SCALE=0.55;
 export const LIVE_AIR_CROUCH_CLEARANCE_BONUS=0.18;
 export const LIVE_LAND_RECOVERY_STAND=0.14;
@@ -198,7 +198,7 @@ export const LIVE_MOVEMENT_INTERACTION_RULES: readonly LiveMovementInteractionRu
     secondaryState: 'run',
     allowed: false,
     effect: 'cancel_sprint_clamp_crouch',
-    summary: 'Grounded crouch immediately cancels running/sprinting, clamps speed to fatigue-scaled LIVE_CROUCH_SPEED (down to 0.55x), enforces re-crouch cooldown (0.22 + fatigue * 0.38 s), and requires 1.72 m overhead clearance to stand.',
+    summary: 'Grounded crouch immediately cancels running/sprinting, clamps speed to fatigue-scaled LIVE_CROUCH_SPEED (down to 0.55x), enforces re-crouch cooldown (0.65 + fatigue * 1.15 s), and requires 1.72 m overhead clearance to stand.',
   },
   {
     id: 'scope-movement-and-jump-break',

@@ -1,0 +1,2452 @@
+{
+  "description": "Review candidates. Strict physics, rendering and rule assertions require preservation.",
+  "assertionCount": 269,
+  "fileCount": 63,
+  "assertions": [
+    {
+      "file": "src/fpsAdaptationAndChoice20261203.test.mjs",
+      "line": 138,
+      "test": "5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(map.navNodes.some(n => n.x === spot.point.x && n.z === spot.point.z && (n.level ?? 'street') === (spot.point.level ?? 'street')),\r\n    'the spot is a walkable nav-graph point, not an authored list entry')"
+    },
+    {
+      "file": "src/fpsAdaptationAndChoice20261203.test.mjs",
+      "line": 140,
+      "test": "5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(spot.point, danger) >= 24)"
+    },
+    {
+      "file": "src/fpsAdaptationAndChoice20261203.test.mjs",
+      "line": 141,
+      "test": "5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(spot.point, known[0]) > 10, 'it stays away from the defender it knows about')"
+    },
+    {
+      "file": "src/fpsAdaptationAndChoice20261203.test.mjs",
+      "line": 143,
+      "test": "5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(mateSpot.point, spot.point) > 2, 'savers spread out')"
+    },
+    {
+      "file": "src/fpsAudibleReloadAndNinjaDefuse20261122.test.mjs",
+      "line": 108,
+      "test": "Objective 1: Every reload is audible, uses full weapon.reload duration, sets reloadSilent === false, emits reload audio cue, and alerts nearby enemies",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    lurkerT.action.includes('Silent reload'),\n    false,\n    `Action string must never read Silent reloading (got \"${lurkerT.action}\")`,\n  )"
+    },
+    {
+      "file": "src/fpsAutomaticLearning.test.mjs",
+      "line": 25,
+      "test": "settled club experience publishes once and survives a failed publication and restart",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(learned.attack['seed:default_pick'].wins,1)"
+    },
+    {
+      "file": "src/fpsAutomaticLearning.test.mjs",
+      "line": 148,
+      "test": "utility brain learns through worker records and stays optional in bundles",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.deepEqual(upgradeTrainingBundle(old).utility,seedFpsUtilityBrain(),'training state starts utility learning from the seed')"
+    },
+    {
+      "file": "src/fpsBombFreedomAndSpray20261130.test.mjs",
+      "line": 52,
+      "test": "C4 blast uses realistic 30 m radius, smooth attenuation, and reachable escapes on Fontessa & Spillway",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(escFontessa && distance(escFontessa.point, at) >= LIVE_C4_RULES.safeDistance, `Fontessa ${site} escape`)"
+    },
+    {
+      "file": "src/fpsBombFreedomAndSpray20261130.test.mjs",
+      "line": 55,
+      "test": "C4 blast uses realistic 30 m radius, smooth attenuation, and reachable escapes on Fontessa & Spillway",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(escSpillway && distance(escSpillway.point, swAt) >= LIVE_C4_RULES.safeDistance, `Spillway ${site} escape`)"
+    },
+    {
+      "file": "src/fpsBombFreedomAndSpray20261130.test.mjs",
+      "line": 83,
+      "test": "Late-bomb behavior outside safeDistance is free (no freeze lock, active exit-frag/scavenge/reposition)",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(ct.action, 'Holding outside blast', 'must not hard-freeze with Holding outside blast')"
+    },
+    {
+      "file": "src/fpsBombFreedomAndSpray20261130.test.mjs",
+      "line": 86,
+      "test": "Late-bomb behavior outside safeDistance is free (no freeze lock, active exit-frag/scavenge/reposition)",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(ct.goal && distance(ct.goal, bomb) >= LIVE_C4_RULES.safeDistance, 'goal must remain outside lethal blast radius')"
+    },
+    {
+      "file": "src/fpsBombFreedomAndSpray20261130.test.mjs",
+      "line": 180,
+      "test": "Disengaging anti-stare release & T anti-defuse stick push",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(t1.decision, 'pressure')"
+    },
+    {
+      "file": "src/fpsBotDecisions20261205.test.mjs",
+      "line": 61,
+      "test": "1. a fallen site is an event: the rotation it starts does not re-fire it; a new death does",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.informationOrders[team].opportunityId, 'rotate:A', 'the call carries the evaluator\\'s own id, so it is continued')"
+    },
+    {
+      "file": "src/fpsBridgeBombAndBuy.test.mjs",
+      "line": 85,
+      "test": "both sites provide reachable escape routes beyond the lethal radius",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(escape.point,at)>=LIVE_C4_RULES.safeDistance)"
+    },
+    {
+      "file": "src/fpsBridgeBombAndBuy.test.mjs",
+      "line": 93,
+      "test": "attackers evacuate both sites and survive an actual bomb detonation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(p.hp>0,`${site}: ${p.action} / ${p.intent}`)"
+    },
+    {
+      "file": "src/fpsBridgeBombAndBuy.test.mjs",
+      "line": 99,
+      "test": "attackers keep defending during a healthy bomb timer rather than abandoning the site immediately",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.bomb)<24)"
+    },
+    {
+      "file": "src/fpsDecisiveTraffic20261202.test.mjs",
+      "line": 25,
+      "test": "traffic considers exposure and learned outcomes without exploring poor choices",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(chooseFpsTrafficAction(model,'opposing:open',alternatives.map(o=>o.action),()=>0,true,values),'left')"
+    },
+    {
+      "file": "src/fpsDecisiveTraffic20261202.test.mjs",
+      "line": 27,
+      "test": "traffic considers exposure and learned outcomes without exploring poor choices",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(chooseFpsTrafficAction(model,'opposing:open',alternatives.map(o=>o.action),()=>.8,false,values),'back')"
+    },
+    {
+      "file": "src/fpsDecisiveTraffic20261202.test.mjs",
+      "line": 39,
+      "test": "an active route remains evaluated when cheap destination scores fall below the shortlist",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(seen.includes(plays[7].point))"
+    },
+    {
+      "file": "src/fpsEngineUpgrades20261119.test.mjs",
+      "line": 73,
+      "test": "Track 2: M4A1-S kills armored opponent in 1 HS + 1 body without 1-tapping, and CT eco funds next-round full buy",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(buyLiveTeam(lowCT, aggressivePlan, 2, 1, false).mode, 'eco', 'Low-bank CT team ($1,600/player) must eco instead of forcing')"
+    },
+    {
+      "file": "src/fpsEngineUpgrades20261119.test.mjs",
+      "line": 76,
+      "test": "Track 2: M4A1-S kills armored opponent in 1 HS + 1 body without 1-tapping, and CT eco funds next-round full buy",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(ecoRound.mode, 'eco', 'Consecutive-loss CT team must eco cleanly instead of chaining force buys')"
+    },
+    {
+      "file": "src/fpsEngineUpgrades20261119.test.mjs",
+      "line": 79,
+      "test": "Track 2: M4A1-S kills armored opponent in 1 HS + 1 body without 1-tapping, and CT eco funds next-round full buy",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(fullRound.mode, 'full', 'One clean CT eco + loss bonus must fund a full M4 buy')"
+    },
+    {
+      "file": "src/fpsFightQualityUtilAndSens20261202.test.mjs",
+      "line": 140,
+      "test": "1. Fight quality: out-ranged pistol whiff with nearby cover resets instead of staying exposed, while favorable mid-range rifle stays committed",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(attacker.action, 'Disengaging')"
+    },
+    {
+      "file": "src/fpsFightQualityUtilAndSens20261202.test.mjs",
+      "line": 425,
+      "test": "6. Continuous smoke-edge and flank-release tradeoffs stay free without breaking wait/fade contracts",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateSmokeEdgeTradeoff(baseSmoke).action, 'watch', 'isolated passive player watches fresh smoke edge')"
+    },
+    {
+      "file": "src/fpsFightQualityUtilAndSens20261202.test.mjs",
+      "line": 426,
+      "test": "6. Continuous smoke-edge and flank-release tradeoffs stay free without breaking wait/fade contracts",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateSmokeEdgeTradeoff({ ...baseSmoke, expiringSoon: true }).action, 'fade', 'expiring smoke times the fade')"
+    },
+    {
+      "file": "src/fpsFightQualityUtilAndSens20261202.test.mjs",
+      "line": 432,
+      "test": "6. Continuous smoke-edge and flank-release tradeoffs stay free without breaking wait/fade contracts",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    evaluateSmokeEdgeTradeoff({ ...baseSmoke, smokePushTendency: 0.85, closeRangeAdvantage: 0.9, decision: 'pressure', waitAge: 4, readyAllyForBreach: true }).action,\n    'cross',\n    'aggressive close-range player with support can push through smoke instead of freezing',\n  )"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 108,
+      "test": "2. T carrier and escort never deadlock in T Spawn during an active rotate/redirect call",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(carrier.goal && carrier.goal.z > -20, `carrier must advance toward B instead of waiting in T spawn (goal.z=${carrier.goal?.z})`)"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 109,
+      "test": "2. T carrier and escort never deadlock in T Spawn during an active rotate/redirect call",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(!carrier.intent.includes('Hold B rally') || carrier.goal.z > -20)"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 112,
+      "test": "2. T carrier and escort never deadlock in T Spawn during an active rotate/redirect call",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(escort.goal && escort.goal.z > carrier.z, `escort must screen ahead toward B instead of pulling backward (escort.goal.z=${escort.goal?.z}, carrier.z=${carrier.z})`)"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 148,
+      "test": "3. CT calls allow time to travel and bots weigh their existing position after the call arrives",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(order.mode === 'rotate' || order.mode === 'reinforce', `expected rotate/reinforce order, got ${order.mode}`)"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 149,
+      "test": "3. CT calls allow time to travel and bots weigh their existing position after the call arrives",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(order.until - sim.time >= 8, `CT ${order.mode} duration must scale >= 8s (got ${(order.until - sim.time).toFixed(2)}s)`)"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 161,
+      "test": "3. CT calls allow time to travel and bots weigh their existing position after the call arrives",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.map.intelArea(soleB.goal), 'B', 'the sole defender keeps a goal in the lane they cover')"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 162,
+      "test": "3. CT calls allow time to travel and bots weigh their existing position after the call arrives",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(soleB.goal.z > soleB.territoryTask.point.z + 5, 'the forward route remains available while the defender covers B')"
+    },
+    {
+      "file": "src/fpsFontessaMidroundAndBridge20261130.test.mjs",
+      "line": 186,
+      "test": "4. Mid-round T continue decays smoothly with elapsed round clock to prevent mid-round loitering",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(late.selected.kind, 'continue', 'mid-round urgency must push grouped T squad out of passive continue into an attack call')"
+    },
+    {
+      "file": "src/fpsGunplayUpgrade20261122.test.mjs",
+      "line": 183,
+      "test": "Draw-under-contact evasion: caught mid-draw evades instead of freezing, then counter-strafes right before ready",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.action, 'Drawing weapon')"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 55,
+      "test": "1. preAim immediately leaves stale route focus when holding while renewing unchanged hold focus",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(ct, ct.aimFocus.point) > 3, `hold focus must not stay at player feet (${distance(ct, ct.aimFocus.point).toFixed(2)}m)`)"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 57,
+      "test": "1. preAim immediately leaves stale route focus when holding while renewing unchanged hold focus",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\r\n    map.sightline(ct, ct.aimFocus.point, eyeY, map.terrain.groundHeight(ct.aimFocus.point) + 1.55),\r\n    true,\r\n    'resolved hold aimFocus must have a clear sightline',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 104,
+      "test": "2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(ct, ct.aimFocus.point) >= 1.5, 'projected corner must not sit on top of the actor')"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 105,
+      "test": "2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\r\n    map.sightline(ct, ct.aimFocus.point, eyeY, map.terrain.groundHeight(ct.aimFocus.point) + 1.55),\r\n    true,\r\n    'wall-blocked contact must project onto a visible emergence corner instead of staring through buildings',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 110,
+      "test": "2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(\r\n    distance(ct.aimFocus.point, hiddenContact) > 2,\r\n    'projected corner should differ from the occluded point behind the building',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 126,
+      "test": "2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(\r\n    { x: ct.aimFocus.point.x, z: ct.aimFocus.point.z },\r\n    visibleContact,\r\n    'direct-sight contact must still be aimed at directly',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 159,
+      "test": "3. Side-aware hold selection and hidden cover holders avoid close walls and own-spawn back-staring",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\r\n    map.sightline(tLurk, tLurk.aimFocus.point, lurkEye, map.terrain.groundHeight(tLurk.aimFocus.point) + 1.55),\r\n    true,\r\n    'lurk focus must be visible',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 164,
+      "test": "3. Side-aware hold selection and hidden cover holders avoid close walls and own-spawn back-staring",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(\r\n    tLurk.aimFocus.point.z > lurkPos.z - 2,\r\n    `lurking T should hold forward toward enemy lanes, not back toward T spawn (aimed at z=${tLurk.aimFocus.point.z.toFixed(1)})`,\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 185,
+      "test": "3. Side-aware hold selection and hidden cover holders avoid close walls and own-spawn back-staring",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\r\n    map.sightline(tLurk, tLurk.aimFocus.point, hideEye, map.terrain.groundHeight(tLurk.aimFocus.point) + 1.55),\r\n    true,\r\n    'hidden cover holder must not aim through a solid wall at the bomb',\r\n  )"
+    },
+    {
+      "file": "src/fpsHoldAngleQuality20261202.test.mjs",
+      "line": 294,
+      "test": "5. Spillway is disabled across active map listings and official map selection while Fontessa stays enabled",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(officialLiveMapForSeed(seed), 'fontessa', `seed ${seed} must select Fontessa while Spillway is disabled`)"
+    },
+    {
+      "file": "src/fpsHumanAiDecisions20261122.test.mjs",
+      "line": 250,
+      "test": "low-HP players recover dropped bomb without cover-looping and play human off-angle/support roles after surviving a fight",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(Math.hypot(hurtT.goal.x - sim.bomb.x, hurtT.goal.z - sim.bomb.z) < 2, 'low-HP recoverer must move to dropped bomb instead of being overwritten by stale retreatUntil cover')"
+    },
+    {
+      "file": "src/fpsHumanAiDecisions20261122.test.mjs",
+      "line": 312,
+      "test": "post-plant clock discipline plays time under 10s without defuse sound, contests immediately on defuse, and varies angles via recentDeathSpots",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(Math.hypot(adaptedPost.point.x - basePost.point.x, adaptedPost.point.z - basePost.point.z) > 2.5, 'T post-plant must vary off-angle away from recentDeathSpots')"
+    },
+    {
+      "file": "src/fpsHumanMovementAndDecisions20261129.test.mjs",
+      "line": 110,
+      "test": "selectClutchIsolationPoint picks a reachable 1v1 position isolated from secondary threat",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(rt.sightline(iso.point, iso.watch, eyeY, targetY), `${mapId} clutch point must see watched threat`)"
+    },
+    {
+      "file": "src/fpsHumanMovementAndDecisions20261129.test.mjs",
+      "line": 184,
+      "test": "Save decision clears stale trade context (preventing Trading|save) and dynamic angle clearing uses map geometry",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(saver.decision, 'save')"
+    },
+    {
+      "file": "src/fpsHumanMovementAndDecisions20261129.test.mjs",
+      "line": 187,
+      "test": "Save decision clears stale trade context (preventing Trading|save) and dynamic angle clearing uses map geometry",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(saver.action, 'Trading', 'saving player must not get stuck in Trading|save')"
+    },
+    {
+      "file": "src/fpsIdentity.test.mjs",
+      "line": 58,
+      "test": "all decision styles react to lawful evidence; temperament changes pressure decisions without aim bonuses",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(after.find(x=>x.action==='react').score>before.find(x=>x.action==='react').score)"
+    },
+    {
+      "file": "src/fpsIdentity.test.mjs",
+      "line": 59,
+      "test": "all decision styles react to lawful evidence; temperament changes pressure decisions without aim bonuses",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluatePlayerAction(p,state,team.coach,team.plan,team.chemistry,[{action:'save',legal:true,tacticalValue:0,instruction:0},{action:'pressure',legal:false,tacticalValue:99,instruction:1}],()=>0).action,'save')"
+    },
+    {
+      "file": "src/fpsLagAndOpenItems20261201.test.mjs",
+      "line": 173,
+      "test": "Post-round 1: draws and reloads run on once no enemy is left, and while one is",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(clocks[5] < 0.36 && clocks[5] > 0.26, 'it runs at the rate of time, not twice it')"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 56,
+      "test": "a real moving actor traverses the narrow B passage in both directions without jumping",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p,to)<.7,JSON.stringify({from,to,x:p.x,z:p.z,action:p.action}))"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 100,
+      "test": "retake cover follows reachable evidence-led choices rather than player slot or a centre-site flash script",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.bomb)>3)"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 102,
+      "test": "retake cover follows reachable evidence-led choices rather than player slot or a centre-site flash script",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveRetakeApproaches('B',sim.bomb).some(c=>distance(c.point,p.goal)<.1))"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 121,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(point,p.territoryTask.point)>3,'Reached wrap must advance to another waypoint')"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 122,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(Number.isFinite(sim.map.pathLength(p,p.territoryTask.point)))"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 172,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 201,
+      "test": "a CT already covering a teammate on the device holds and watches away from it",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p,p.goal)<.5)"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 202,
+      "test": "a CT already covering a teammate on the device holds and watches away from it",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.watchPoint,site)>1)"
+    },
+    {
+      "file": "src/fpsLiveAutonomy.test.mjs",
+      "line": 211,
+      "test": "entry losses can interrupt an active execute and wake unengaged players to reassess",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders[p.team].mode,'execute')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 28,
+      "test": "new exhibition allocations never reuse the previous or setup seed, even with repeated entropy",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.notEqual(seed,previous)"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 28,
+      "test": "new exhibition allocations never reuse the previous or setup seed, even with repeated entropy",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(seed>=1&&seed<=2147483647)"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 61,
+      "test": "fresh pressure cancels a quiet CT scout order before its timer expires",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders.blue.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 72,
+      "test": "a defuser with no current threat commits instead of automatically faking",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.action,'Defusing')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 109,
+      "test": "CT information probes keep two site guards and ignore hidden enemy coordinates",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 122,
+      "test": "a caller orders a supported execute but does not grant a firing target",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'execute')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 173,
+      "test": "smoke blocks the actual eye ray and remains traversable rather than becoming a wall",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.action,'Watching smoke edge')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 174,
+      "test": "smoke blocks the actual eye ray and remains traversable rather than becoming a wall",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(p.action,'Watching smoke edge')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 222,
+      "test": "unreachable approaches cannot survive commitment and assigned teammate goals spread an advance",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(chooseLiveApproach(options,{...plain,alliedGoals:[options[0].point]},()=>0).key,'right')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 253,
+      "test": "a defender without a kit keeps covering a teammate who can still finish the defuse",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(p.decision,'save')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 263,
+      "test": "the objective channel uses the same viable defuser as the tactical planner",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(kit.action,'Defusing')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 284,
+      "test": "expired defensive orders release their responders even before the caller thinks again",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(p.goal.x<0,'The expired responder should return to its A assignment')"
+    },
+    {
+      "file": "src/fpsLiveBrain.test.mjs",
+      "line": 294,
+      "test": "new evidence rebuilds an unchanged objective route without replanning it on every decision",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.goal,goal)"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 45,
+      "test": "fresh C4 reports can redirect an active call without needing a larger pressure total",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(['reinforce','rotate'].includes(a.informationOrders.blue.mode))"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 57,
+      "test": "seeing C4 draws support toward it while an unconfirmed opposite site retains its anchor",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'reinforce')"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 69,
+      "test": "the opposite anchor can collapse when every remaining opponent is freshly located",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 84,
+      "test": "stale last-opponent sightings and anonymous noises cannot release the opposite anchor",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders.blue.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 93,
+      "test": "entry losses do not redirect the device into a stronger reported stack",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders.red.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveCallerDecisions.test.mjs",
+      "line": 108,
+      "test": "a dropped or missing carrier never receives a fictitious whole-team redirect",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders.red.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveCorrections20261117.test.mjs",
+      "line": 92,
+      "test": "defenders rotate when a site has fallen (teammates died there), keeping no guard without other-site pressure",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 42,
+      "test": "a quiet opening can favor the planned CT window and gallery angles",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.informationOrders[caller.team].mode,'hold')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 47,
+      "test": "a quiet opening can favor the planned CT window and gallery angles",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(window.goal,{...LIVE_MID.window.hold,level:undefined},'The early Mid lookout still has value under uncertainty')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 49,
+      "test": "a quiet opening can favor the planned CT window and gallery angles",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(LIVE_TACTICAL.B.holds.some(h=>h.x===gallery.goal?.x&&h.z===gallery.goal?.z),'A planned B crossfire still has value under uncertainty')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 69,
+      "test": "an isolated opposite-lane lurker fight does not release the full execute",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'execute')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 69,
+      "test": "an isolated opposite-lane lurker fight does not release the full execute",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'regroup')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 76,
+      "test": "regroup timeout rechecks an incomplete execute instead of breaching with the carrier far away",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'recheck')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 76,
+      "test": "regroup timeout rechecks an incomplete execute instead of breaching with the carrier far away",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 83,
+      "test": "a committed entry fight still releases the nearby execute rather than holding teammates back",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 92,
+      "test": "nearby spare utility remains low priority while an injured player retreats to cover",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.goal,{...cover,level:undefined})"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 92,
+      "test": "nearby spare utility remains low priority while an injured player retreats to cover",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notDeepEqual(p.goal,stock)"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 96,
+      "test": "nearby spare utility remains low priority while an injured player retreats to cover",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(healthy.goal,{x:stock.x,z:stock.z,level:undefined},'The same reachable spare is collectable when there is no commitment')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 105,
+      "test": "nearby spare utility cannot pull the selected opening thrower off the authored launch point",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.goal,{...lineup.position,level:undefined})"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 124,
+      "test": "an isolated player respects an obscured smoke crossing",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.action,'Watching smoke edge')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 151,
+      "test": "gallery movement evaluates smoke at the actual raised eye height rather than at the street below",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(p.action,'Watching smoke edge')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 213,
+      "test": "execute waits for the released smoke to detonate and bloom before positively releasing the breach",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'utility','A detonated but still blooming smoke must not release the breach')"
+    },
+    {
+      "file": "src/fpsLiveDecisionPolish.test.mjs",
+      "line": 215,
+      "test": "execute waits for the released smoke to detonate and bloom before positively releasing the breach",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach','The ready team should breach once the smoke has bloomed')"
+    },
+    {
+      "file": "src/fpsLiveDefuserScavengePriority.test.mjs",
+      "line": 31,
+      "test": "uncontested elected defuser keeps bomb destination despite visible optional utility",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.bomb)<.1,`defuser redirected to ${JSON.stringify(p.goal)}`)"
+    },
+    {
+      "file": "src/fpsLiveDefuserScavengePriority.test.mjs",
+      "line": 38,
+      "test": "uncontested elected defuser also ignores optional weapon upgrades",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.bomb)<.1,'weapon scavenging must not overwrite defuse')"
+    },
+    {
+      "file": "src/fpsLiveDefuserScavengePriority.test.mjs",
+      "line": 45,
+      "test": "non-defuser can still collect optional utility while teammate defuses",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.droppedUtility[0])<.1)"
+    },
+    {
+      "file": "src/fpsLiveDefuserScavengePriority.test.mjs",
+      "line": 51,
+      "test": "defuser may still detour for a nearby dropped kit",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.droppedKits[0])<.1,'kit remains part of the defuse objective')"
+    },
+    {
+      "file": "src/fpsLiveDefuserScavengePriority.test.mjs",
+      "line": 57,
+      "test": "unconfirmed hidden deaths do not suppress pickups using omniscient state",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,sim.droppedUtility[0])<.1,'existing contested behavior uses public deaths, not hidden hp')"
+    },
+    {
+      "file": "src/fpsLiveEconomyDecisions.test.mjs",
+      "line": 13,
+      "test": "force buys retain armor money when a complete SMG kit beats a naked rifle",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(result.mode,'force')"
+    },
+    {
+      "file": "src/fpsLiveEconomyDecisions.test.mjs",
+      "line": 35,
+      "test": "eco players never pay to downgrade a conserved upgraded sidearm",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(result.mode,'eco')"
+    },
+    {
+      "file": "src/fpsLiveEconomyDecisions.test.mjs",
+      "line": 43,
+      "test": "a full CT buy funds a team kit before spending the last cash on utility",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(result.mode,'full')"
+    },
+    {
+      "file": "src/fpsLiveEconomyDecisions.test.mjs",
+      "line": 52,
+      "test": "a physical weapon donor reserves their own armor once and still funds the poor entry",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(result.mode,'full')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 95,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 101,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 111,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 118,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 122,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 126,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(order.executePhase,'breach','The short clock still allows the entry to finish drawing its weapon')"
+    },
+    {
+      "file": "src/fpsLiveExecuteOpportunity.test.mjs",
+      "line": 129,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.executePhase,'breach')"
+    },
+    {
+      "file": "src/fpsLiveFlashAndPush20261117.test.mjs",
+      "line": 77,
+      "test": "CTs up 3v1 with no fresh contact push for information with a trade and keep a site guard",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveFlashAndPush20261117.test.mjs",
+      "line": 86,
+      "test": "CTs up 2v1 send one scout; even numbers below four do not push",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(two.sim.informationOrders.blue.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveFlashAndPush20261117.test.mjs",
+      "line": 91,
+      "test": "CTs up 2v1 send one scout; even numbers below four do not push",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(even.sim.informationOrders.blue.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveFlashAndPush20261117.test.mjs",
+      "line": 98,
+      "test": "a fresh sighting is not a reason to scout: no information push while in contact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.informationOrders.blue.mode,'probe')"
+    },
+    {
+      "file": "src/fpsLiveFormationDependencies.test.mjs",
+      "line": 94,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(carrier.goal,sim.map.definition.sites.B)<10,'conflicting pack duty falls through to the live plant objective')"
+    },
+    {
+      "file": "src/fpsLiveFormationDependencies.test.mjs",
+      "line": 116,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(carrier.goal,sim.map.definition.sites.B)<10)"
+    },
+    {
+      "file": "src/fpsLiveGunplay.test.mjs",
+      "line": 29,
+      "test": "own headshot kills make head aim more likely than misses in the same range band",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(['head', 'neck', 'body'].includes(choice.zone))"
+    },
+    {
+      "file": "src/fpsLiveIntel.test.mjs",
+      "line": 99,
+      "test": "defense holds against a sound cue, reinforces confirmed pressure, preserves an anchor and resets stale calls",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(['hold','watch'].includes(sim.informationOrders.blue.mode))"
+    },
+    {
+      "file": "src/fpsLiveIntel.test.mjs",
+      "line": 102,
+      "test": "defense holds against a sound cue, reinforces confirmed pressure, preserves an anchor and resets stale calls",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'reinforce')"
+    },
+    {
+      "file": "src/fpsLiveIntel.test.mjs",
+      "line": 107,
+      "test": "defense holds against a sound cue, reinforces confirmed pressure, preserves an anchor and resets stale calls",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(responder.goal.x>10)"
+    },
+    {
+      "file": "src/fpsLiveIntel.test.mjs",
+      "line": 112,
+      "test": "defense holds against a sound cue, reinforces confirmed pressure, preserves an anchor and resets stale calls",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(['recheck','hold'].includes(reset.mode)||/^Nobody covers/.test(reset.reason),'Stale reports reset the call')"
+    },
+    {
+      "file": "src/fpsLiveIntel.test.mjs",
+      "line": 121,
+      "test": "corroborated gunfire and movement can draw one supporter without inventing an enemy count",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.informationOrders.blue.mode,'reinforce')"
+    },
+    {
+      "file": "src/fpsLiveLearning.test.mjs",
+      "line": 84,
+      "test": "navigation alternatives are collision-safe routes to the existing goal and use bounded features",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(previous,c.goal)<.01)"
+    },
+    {
+      "file": "src/fpsLiveLearning.test.mjs",
+      "line": 180,
+      "test": "learning never diverts an urgent bomb carrier away from the reachable plant objective",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(p.goal,LIVE_FPS_MAP.sites.A)<3.5)"
+    },
+    {
+      "file": "src/fpsLiveMechanicsLearning.test.mjs",
+      "line": 71,
+      "test": "learned cadence tips close decisions and credits each trigger choice with its own outcome",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(samples.map(sample => sample.action), ['sustain', 'burst'])"
+    },
+    {
+      "file": "src/fpsLiveOpportunityDefense.test.mjs",
+      "line": 53,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityDefense.test.mjs",
+      "line": 75,
+      "test": "a reinforce call moves a player from the other site, never the defender already standing on it",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.fail(`Expected support for B, got ${order.mode} (${order.opportunityId})`)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityDefense.test.mjs",
+      "line": 113,
+      "test": "a fallen site is answered at once, even while a hold call is still running",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityDefense.test.mjs",
+      "line": 140,
+      "test": "a call still wanted after it lapses is extended without a fresh acknowledgement",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(first.opportunityId)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityDefense.test.mjs",
+      "line": 146,
+      "test": "a call still wanted after it lapses is extended without a fresh acknowledgement",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(second.opportunityId,first.opportunityId,'Nothing changed, so the same call is wanted')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityIntegration.test.mjs",
+      "line": 46,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.opportunityId,'split:A')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityIntegration.test.mjs",
+      "line": 47,
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(order.mode,'execute')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityIntegration.test.mjs",
+      "line": 63,
+      "test": "utility noise on A preserves B coverage instead of forcing a full CT rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(order.mode,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityIntegration.test.mjs",
+      "line": 88,
+      "test": "less defuse time increases saves and a called save produces an escape route",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(a.bombEscape.point,bomb)>distance(a,bomb))"
+    },
+    {
+      "file": "src/fpsLiveOpportunityLearning.test.mjs",
+      "line": 9,
+      "test": "opportunity feedback credits local progress and supported arrival without a round winner",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(liveOpportunityPrior(memory,evidence.action,evidence.context),0)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityLearning.test.mjs",
+      "line": 15,
+      "test": "opportunity feedback credits local progress and supported arrival without a round winner",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(liveOpportunityPrior(memory,evidence.action,'t:pre:behind'),0)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityLearning.test.mjs",
+      "line": 22,
+      "test": "unsupported casualties and travel delay can outweigh objective progress",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveOpportunityPrior(memory,evidence.action,evidence.context)<0)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityLearning.test.mjs",
+      "line": 33,
+      "test": "feedback remains bounded and deterministic over repeated observations",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveOpportunityPrior(a,evidence.action,evidence.context)<=.8)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityLearning.test.mjs",
+      "line": 35,
+      "test": "feedback remains bounded and deterministic over repeated observations",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveOpportunityPrior(a,evidence.action,evidence.context)>=-.8)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 17,
+      "test": "utility pressure alone cannot justify a CT full rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(result.candidates.find(c=>c.id==='rotate:A').score<result.selected.score)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 18,
+      "test": "utility pressure alone cannot justify a CT full rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(result.selected.kind,'rotate')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 21,
+      "test": "utility pressure alone cannot justify a CT full rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(knownDevice.candidates.find(c=>c.id==='reinforce:A').score<knownDevice.selected.score)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 22,
+      "test": "utility pressure alone cannot justify a CT full rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(knownDevice.candidates.find(c=>c.id==='rotate:A').score<knownDevice.selected.score)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 23,
+      "test": "utility pressure alone cannot justify a CT full rotation",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(knownDevice.selected.site,'B')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 61,
+      "test": "no living opponent does not make an unreachable defuse feasible",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(result.selected.eligible,true)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 82,
+      "test": "travel infeasibility rejects an attractive alternate site and preserves a reachable option",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(result.selected.eligible)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 83,
+      "test": "travel infeasibility rejects an attractive alternate site and preserves a reachable option",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(result.selected.site,'B')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 138,
+      "test": "a regroup needs losses or an unsupported lead; otherwise the opening plan continues",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(quiet.selected.kind,'regroup')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 139,
+      "test": "a regroup needs losses or an unsupported lead; otherwise the opening plan continues",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(quiet.candidates.find(c=>c.kind==='regroup').score<quiet.selected.score)"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 150,
+      "test": "holding the setup is a default and does not resist an information pair",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(held.selected.id,fresh.selected.id,'An active hold adds no commitment')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 151,
+      "test": "holding the setup is a default and does not resist an information pair",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(fresh.selected.kind,'probe')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 152,
+      "test": "holding the setup is a default and does not resist an information pair",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities({...ctx,probeReady:false}).selected.kind,'contain','Cooldown after a pair')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 161,
+      "test": "a regroup ends once the group stands together or after eight seconds",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(gatheredRes.selected.kind,'regroup')"
+    },
+    {
+      "file": "src/fpsLiveOpportunityScenarios.test.mjs",
+      "line": 165,
+      "test": "a regroup ends once the group stands together or after eight seconds",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(longRes.selected.kind,'regroup')"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 51,
+      "test": "plant planning finds reachable ground around the B fountain and retains its chosen spot",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveWalkable(chosen.point))"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 52,
+      "test": "plant planning finds reachable ground around the B fountain and retains its chosen spot",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(livePlantSite(chosen.point),site)"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 54,
+      "test": "plant planning finds reachable ground around the B fountain and retains its chosen spot",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(retained.point,chosen.point)"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 63,
+      "test": "a real carrier survives buying, approaches either site and completes its plant through the full step loop",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.bomb.status,'planted',`${site}: ${p.action} / ${p.intent}`)"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 103,
+      "test": "travel time plus the full plant channel releases retreat and slow movement before the last twelve seconds",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(livePlantSite(p.goal),'A')"
+    },
+    {
+      "file": "src/fpsLivePlanting.test.mjs",
+      "line": 113,
+      "test": "an unengaged low-HP carrier resumes the objective instead of renewing retreat from old sound reports",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(livePlantSite(p.goal),'A')"
+    },
+    {
+      "file": "src/fpsLivePlaybook.test.mjs",
+      "line": 31,
+      "test": "a new playbook holds exactly the seed plays and survives a strict round trip",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(loadFpsTeamPlaybook(missing),undefined,'a book missing a seed play is incompatible')"
+    },
+    {
+      "file": "src/fpsLivePlaybook.test.mjs",
+      "line": 76,
+      "test": "the opponent model holds only lawful observations and biases decisions only after evidence",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(!JSON.stringify(model).includes('seed:'),'no opponent play identifiers are stored')"
+    },
+    {
+      "file": "src/fpsLiveRenderPerformance.test.mjs",
+      "line": 122,
+      "test": "backward and turning strides stay continuous at 30, 60 and 144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.max(...phases)-Math.min(...phases)<1e-6,'Stride distance is independent of display rate')"
+    },
+    {
+      "file": "src/fpsLiveRouting.test.mjs",
+      "line": 46,
+      "test": "five teammates crossing toward opposite restaurant exits resolve contact and leave the doorway",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(players.every(p=>p.action!=='Making room for teammate'),'No forced right-of-way detour')"
+    },
+    {
+      "file": "src/fpsLiveRouting.test.mjs",
+      "line": 50,
+      "test": "five teammates crossing toward opposite restaurant exits resolve contact and leave the doorway",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(players.some(p=>p.action==='Holding trade spacing'),'A shared occupied destination is a hold, not endless running')"
+    },
+    {
+      "file": "src/fpsLiveTacticalMind20261202.test.mjs",
+      "line": 72,
+      "test": "a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.match(order.opportunityId, /^probe:crossing:/)"
+    },
+    {
+      "file": "src/fpsLiveTacticalMind20261202.test.mjs",
+      "line": 75,
+      "test": "a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(sim.map.intelArea(order.point), 'A')"
+    },
+    {
+      "file": "src/fpsLiveTacticalMind20261202.test.mjs",
+      "line": 87,
+      "test": "a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(responder, order.point) < distance(before, order.point), 'the defender closes on the crossing')"
+    },
+    {
+      "file": "src/fpsLiveTacticalMind20261202.test.mjs",
+      "line": 88,
+      "test": "a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(cover.goal && sim.map.intelArea(cover.goal)===order.site && distance(cover,coverBefore)>2, 'a second defender moves to cover the plant route')"
+    },
+    {
+      "file": "src/fpsLiveTacticalMind20261202.test.mjs",
+      "line": 170,
+      "test": "a five-player squad has reachable choices across the sites and connectors",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(new Set(plans.map(p => `${Math.round(p.point.x)},${Math.round(p.point.z)},${p.point.level}`)).size >= 4)"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 49,
+      "test": "post-plant movement responds to a defuse sound and ignores expired contact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveWalkable(player.goal))"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 50,
+      "test": "post-plant movement responds to a defuse sound and ignores expired contact",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(liveSightline(player.goal,player.watchPoint),`quiet hold has a line to its watch point at ${site}`)"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 57,
+      "test": "post-plant movement responds to a defuse sound and ignores expired contact",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.deepEqual(evaluate(seed,site,{x:0,z:-21}),quiet,'expired contact leaves the post-plant plan alone')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 102,
+      "test": "new contact interrupts the map hold while changing callouts respect aim commitment",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.aimFocus.point,selected)"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 103,
+      "test": "new contact interrupts the map hold while changing callouts respect aim commitment",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.aimFocus.point,p.contact)"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 214,
+      "test": "tracking uses sampled sight and cannot acquire enemies behind the player",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.aimPoint,{x:-19,z:-7})"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 215,
+      "test": "tracking uses sampled sight and cannot acquire enemies behind the player",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.aimPoint,{x:-19,z:-7})"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 216,
+      "test": "tracking uses sampled sight and cannot acquire enemies behind the player",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(p.aimPoint,{x:-18,z:-7})"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 302,
+      "test": "attackers probe a site approach without waiting for a scripted entry phase",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(LIVE_TACTICAL.A.entries.some(point=>Math.hypot(p.goal.x-point.x,p.goal.z-point.z)<.01))"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 328,
+      "test": "team economy conserves money, funds a poor entry and coordinates eco/force choices",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(buy.mode,'full')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 330,
+      "test": "team economy conserves money, funds a poor entry and coordinates eco/force choices",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(eco.mode,'eco')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 331,
+      "test": "team economy conserves money, funds a poor entry and coordinates eco/force choices",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(force.mode,'force')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 395,
+      "test": "crouching caps movement speed and reduces spread bloom",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(p.action.includes('Crouch')||p.action==='Clearing an angle')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 442,
+      "test": "trade fragger reacts immediately with re-frag reflex upon entry elimination",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(trade.action,'Trading')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 450,
+      "test": "sniper cycles bolt behind cover with shoot-and-scoot mechanic after firing",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.action,'Cycling bolt in cover')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 481,
+      "test": "entry fragger methodically checks and clears close danger corners",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(entry.action,'Clearing an angle')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 510,
+      "test": "mid control and fake execute release players into the attack",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(p.goal.z>0)"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 583,
+      "test": "conversational flash, smoke lineup, and wide-swing comms coordinate teammates and emit teamReports",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(entry.decision,'pressure')"
+    },
+    {
+      "file": "src/fpsLiveTactics.test.mjs",
+      "line": 588,
+      "test": "conversational flash, smoke lineup, and wide-swing comms coordinate teammates and emit teamReports",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(trader.decision,'coordinate')"
+    },
+    {
+      "file": "src/fpsLiveTrafficLearning.test.mjs",
+      "line": 78,
+      "test": "physical contact obeys the pinned policy instead of forcing a sidestep",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.trafficChoice.action,action)"
+    },
+    {
+      "file": "src/fpsLiveUtilityDecisions.test.mjs",
+      "line": 195,
+      "test": "lawful contact increases retake utility while active sticks are protected from teammate flashes",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(attempts(seed,'flash',undefined),0,'no flash without a report or a teammate in contact')"
+    },
+    {
+      "file": "src/fpsLiveUtilityDecisions.test.mjs",
+      "line": 196,
+      "test": "lawful contact increases retake utility while active sticks are protected from teammate flashes",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(attempts(seed,'flash','gunfire',3.2),0,'an active stick rules out a retake flash')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 74,
+      "test": "initializes round one at its reported attacker and defender spawn snapshots",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(state.players.find(player => player.playerId === 'p1').zone, 'zone_harbor_gates')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 75,
+      "test": "initializes round one at its reported attacker and defender spawn snapshots",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(state.players.find(player => player.playerId === 'p2').zone, 'zone_customs_office')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 89,
+      "test": "replays only recorded events for position, utility, bomb, and score state",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(smoke.utility.map(marker => [marker.kind, marker.zone]), [['smoke', 'zone_warehouse_a']])"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 90,
+      "test": "replays only recorded events for position, utility, bomb, and score state",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(smoke.players.find(player => player.playerId === 'p1').zone, 'zone_warehouse_a')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 95,
+      "test": "replays only recorded events for position, utility, bomb, and score state",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(planted.players.find(player => player.playerId === 'p2').zone, 'choke_warehouse_rollup')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 101,
+      "test": "replays only recorded events for position, utility, bomb, and score state",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(getFpsReplayState(report, 2, 0).players.find(player => player.playerId === 'p2').zone, 'zone_customs_office')"
+    },
+    {
+      "file": "src/fpsMatchViewModel.test.mjs",
+      "line": 153,
+      "test": "simulation reports preserve per-round starting loadouts and event locations",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(event.zone && FPS_MAPS[report.mapId].zones[event.zone], `${event.type} must reference a map zone`)"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 221,
+      "test": "weighted locomotion produces sprint acceleration lean, counter-strafe braking pitch, and reversal roll consistently at 30/60/144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.abs(r30.takeoffPeak - r144.takeoffPeak) < 0.12, 'Takeoff impulse stays frame-rate consistent')"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 222,
+      "test": "weighted locomotion produces sprint acceleration lean, counter-strafe braking pitch, and reversal roll consistently at 30/60/144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.abs(r60.brakeMin - r144.brakeMin) < 0.08, 'Counter-strafe braking impulse stays frame-rate consistent')"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 254,
+      "test": "stair/slope stride adapts knee lift uphill and stays grounded & continuous at 30/60/144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.max(...grades) - Math.min(...grades) < 0.03, 'Slope grade is refresh-rate independent')"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 255,
+      "test": "stair/slope stride adapts knee lift uphill and stays grounded & continuous at 30/60/144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.max(...phases) - Math.min(...phases) < 1e-5, 'Stair stride phase is refresh-rate independent')"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 412,
+      "test": "directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz, and Spillway Squeaky/Bins routes stay stuck-free",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.max(...decayedFlinch) - Math.min(...decayedFlinch) < 0.04, `Flinch decay is refresh-rate independent (${decayedFlinch.map(v => v.toFixed(3))})`)"
+    },
+    {
+      "file": "src/fpsModelMovement20261122.test.mjs",
+      "line": 413,
+      "test": "directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz, and Spillway Squeaky/Bins routes stay stuck-free",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(Math.max(...decayedLand) - Math.min(...decayedLand) < 0.05, `Landing squash decay is refresh-rate independent (${decayedLand.map(v => v.toFixed(3))})`)"
+    },
+    {
+      "file": "src/fpsMovementInteractionsAndAntiHesitation20261122.test.mjs",
+      "line": 131,
+      "test": "jump spotting works without a route or HP gate and still requires a legal landing",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(clear.player.action,'Jump peeking')"
+    },
+    {
+      "file": "src/fpsMovementInteractionsAndAntiHesitation20261122.test.mjs",
+      "line": 434,
+      "test": "Anti-Hesitation 1: bots never freeze movement to acknowledge a call, and angle clearing slices on the move at walk speed",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(t.action, 'Acknowledging the new call', 'bots must not freeze in Acknowledging the new call')"
+    },
+    {
+      "file": "src/fpsMovementInteractionsAndAntiHesitation20261122.test.mjs",
+      "line": 445,
+      "test": "Anti-Hesitation 1: bots never freeze movement to acknowledge a call, and angle clearing slices on the move at walk speed",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(t.action, 'Clearing an angle')"
+    },
+    {
+      "file": "src/fpsOnlineWorker.test.mjs",
+      "line": 51,
+      "test": "authoritative FPS worker writes a deterministic MR15 report with allocated aliases",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(state.result.report.seed, plan.seed)"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 82,
+      "test": "Pro Regression 1: Sniper refuses to scope into close walls and Vitality/Spirit AWPer repositions around smoke",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(\r\n    sniper.intent.includes('Reposition AWP') || sniper.action === 'Repositioning AWP',\r\n    `Expected sniper to reposition around smoke, got intent=\"${sniper.intent}\" action=\"${sniper.action}\"`,\r\n  )"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 177,
+      "test": "Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke conservation, and MOUZ smoke-fade readiness",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(vaulter.action, 'Vaulting down')"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 212,
+      "test": "Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke conservation, and MOUZ smoke-fade readiness",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(lurk.action, 'Timing smoke fade', 'Player watching nearly expired smoke should ready aim for the fade pop')"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 825,
+      "test": "Pro Regression 10: Smoke gunfire stays wiggle-free, Spectator/AI smoke widths align on peeking silhouettes, and live lineup/gun drops work mid-round",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok((shooter.aimPoint?.z ?? 0) < dummy.z, 'AI should aim at the exposed sticking-out shoulder rather than deep inside smoke')"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 977,
+      "test": "Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round upgrades, bounded CS2 drops, and AK two-hand grip",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(burnActor.action, 'Escaping molotov fire', 'Actor in molotov must actively escape flames')"
+    },
+    {
+      "file": "src/fpsProTacticsRegression.test.mjs",
+      "line": 1005,
+      "test": "Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round upgrades, bounded CS2 drops, and AK two-hand grip",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.notEqual(rifler.action, 'Recovering Glock-18', 'Rifle holder must not chase non-upgrade starter pistol')"
+    },
+    {
+      "file": "src/fpsRealMatchExperience.test.mjs",
+      "line": 17,
+      "test": "a finished match becomes a lawful, bounded submission",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(body.rounds[0].play_id,'seed:rush_b')"
+    },
+    {
+      "file": "src/fpsRealMatchExperience.test.mjs",
+      "line": 29,
+      "test": "the worker applies club experience to that club lineage only, once, forking it from main",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(club.playbooks.fontessa.defense['seed:stack_b'].trials,2)"
+    },
+    {
+      "file": "src/fpsRealMatchExperience.test.mjs",
+      "line": 30,
+      "test": "the worker applies club experience to that club lineage only, once, forking it from main",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(club.playbooks.fontessa.defense['seed:stack_b'].vs['club:9'].wins,1)"
+    },
+    {
+      "file": "src/fpsRealismPolish20261202.test.mjs",
+      "line": 168,
+      "test": "3. Lawful motion-led utility targeting leads moving contacts and prepareFlashTeam turns teammates away cleanly",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(ally.watchPoint, oldWatch, 'prepareFlashTeam must not point ally watchPoint into the pop before detonation')"
+    },
+    {
+      "file": "src/fpsRoleInteraction20261117.test.mjs",
+      "line": 101,
+      "test": "the paired trader has first claim on a trade and swings the called position without sight",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(partner.tradeSwing.point.x,killer.x)"
+    },
+    {
+      "file": "src/fpsRoleInteraction20261117.test.mjs",
+      "line": 102,
+      "test": "the paired trader has first claim on a trade and swings the called position without sight",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(partner.tradeSwing.point.z,killer.z)"
+    },
+    {
+      "file": "src/fpsRotationHesitation20261117.test.mjs",
+      "line": 66,
+      "test": "a caller does not strip a site whose lane is still contested on a non-firm reinforce",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(plain.mode,'reinforce')"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 99,
+      "test": "3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(planar(hold.point, siteAt) >= 5, `${mapId} ${site} ${i} stands off the plant spot (${planar(hold.point, siteAt).toFixed(1)} m)`)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 101,
+      "test": "3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(map.walkable(hold.point), `${mapId} ${site} ${i} is walkable`)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 102,
+      "test": "3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(map.definition.tactical.intelClassify(hold.point), site)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 105,
+      "test": "3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(planar(hold.point, other.point) >= 4, `${mapId} ${site}: holds ${i} too close`)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 207,
+      "test": "6. 1 CT on A and 2 on B, A falls: the rotator reaches A without turning back, across seeds",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(rotators?.length, `seed ${seed}: A's loss is answered with a rotation`)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 209,
+      "test": "6. 1 CT on A and 2 on B, A falls: the rotator reaches A without turning back, across seeds",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(best.get(d.id) < 15, `seed ${seed}: ${d.id} reaches A (closest ${best.get(d.id).toFixed(1)} m)`)"
+    },
+    {
+      "file": "src/fpsRotationHoldVisionCamera20261205.test.mjs",
+      "line": 211,
+      "test": "6. 1 CT on A and 2 on B, A falls: the rotator reaches A without turning back, across seeds",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(back.get(d.id) < 8, `seed ${seed}: ${d.id} turned back ${back.get(d.id).toFixed(1)} m before reaching A`)"
+    },
+    {
+      "file": "src/fpsRoundResponsibilities.test.mjs",
+      "line": 194,
+      "test": "an outnumbered anchor falls back to play the retake, but never while he sees an enemy",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(sim.map.definition.tactical[home].retakeStaging.some(p=>p.x===fallback.point.x&&p.z===fallback.point.z))"
+    },
+    {
+      "file": "src/fpsRoundSimulation.test.mjs",
+      "line": 35,
+      "test": "all five maps produce event-derived kills, damage, deaths and headshot rates without group wipe shortcuts",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(FPS_MAPS[map].zones[e.fromZone].connectedZones.includes(e.zone))"
+    },
+    {
+      "file": "src/fpsRoundSimulation.test.mjs",
+      "line": 66,
+      "test": "replay uses recorded damage and legal movement and consumes actual carried utility",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(p.zone,moved.zone,'firing must not teleport a shooter')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 69,
+      "test": "a defender changes position from received evidence without using opponents behind the wall",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(sim.map.intelArea(choose().point),'B',`${map}: the clear lane and fresh reports are enough to shift toward B`)"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 143,
+      "test": "2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateCarrierAdvanceDecision(base).mode, 'pack', 'disciplined carrier flows behind moving entry pack')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 144,
+      "test": "2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    evaluateCarrierAdvanceDecision({ ...base, bombProtection: 0.15, aggression: 0.95 }).mode,\n    'advance',\n    'bold/aggressive carrier retains freedom to advance directly',\n  )"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 149,
+      "test": "2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    evaluateCarrierAdvanceDecision({ ...base, remaining: 16 }).mode,\n    'advance',\n    'tight clock naturally shifts priority to planting directly',\n  )"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 154,
+      "test": "2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    evaluateCarrierAdvanceDecision({ ...base, leadMoving: false }).mode,\n    'advance',\n    'stalled teammate does not freeze the carrier',\n  )"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 165,
+      "test": "3. planLivePostPlant brings far off-site Ts within bomb defense range (<24m) and side phase brief shifts smoothly with clock",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(res.point, bomb) < 24, `far T converges to post-plant defense <24m from bomb (got ${distance(res.point, bomb).toFixed(1)}m)`)"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 166,
+      "test": "3. planLivePostPlant brings far off-site Ts within bomb defense range (<24m) and side phase brief shifts smoothly with clock",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(res.point, bomb) >= 3.5, 'post-plant hold stays off the bomb footprint')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 219,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities(base).selected.kind, 'save', 'disciplined rifle team saves negative-EV distant 2v4')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 220,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities({ ...base, gearValueRatio: 0.1 }).selected.kind, 'retake', 'pistol round retakes because gear at risk is minimal')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 221,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities({ ...base, roundStakes: 2.2 }).selected.kind, 'retake', 'match-point / half-end stakes naturally override saving')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 222,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities({ ...base, alive: 2, enemies: 2 }).selected.kind, 'retake', 'even 2v2 retakes')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 223,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(evaluateLiveTacticalOpportunities({ ...base, activeDefuse: true }).selected.kind, 'retake', 'active defuse never saves')"
+    },
+    {
+      "file": "src/fpsSidePriorities20261201.test.mjs",
+      "line": 224,
+      "test": "5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(\n    evaluateLiveTacticalOpportunities({ ...base, identity: { ...base.identity, aggression: 0.92, economy: 0.18 } }).selected.kind,\n    'retake',\n    'aggressive low-economy-care team retains freedom to attempt heroic 2v4 retake',\n  )"
+    },
+    {
+      "file": "src/fpsSimulationBaseline.test.mjs",
+      "line": 118,
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(digest(sim.snapshot()),reference.frames[tick],`seed ${seed} scheduled tick ${tick}: frame pacing changed gameplay`)"
+    },
+    {
+      "file": "src/fpsSpatialAwareness.test.mjs",
+      "line": 240,
+      "test": "evaluateTeammateCombatOrientation turns idle nearby teammates toward an active friendly firefight",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(orientation.point, { x: 3, z: -2 })"
+    },
+    {
+      "file": "src/fpsSpatialAwareness.test.mjs",
+      "line": 268,
+      "test": "evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(disciplined.point)"
+    },
+    {
+      "file": "src/fpsSpatialAwareness.test.mjs",
+      "line": 269,
+      "test": "evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(disciplined.point, bomb) > 3)"
+    },
+    {
+      "file": "src/fpsSpillway.test.mjs",
+      "line": 395,
+      "test": "lawful death callouts relay observed killer cover for trades and never leak unseen ambushers",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(tradeAlly.watchPoint && Math.hypot(tradeAlly.watchPoint.x - killer.x, tradeAlly.watchPoint.z - killer.z) < 0.1)"
+    },
+    {
+      "file": "src/fpsTacticalEmergence.test.mjs",
+      "line": 184,
+      "test": "Emergence 5: Planning primitives reflect gameplan, threat pressure, crossfires & firstBlood adaptations",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(distance(second.point, occupied[0]) >= 2.5, 'Post-plant crossfire mate should pick separated cover')"
+    },
+    {
+      "file": "src/fpsUtilityBrain.test.mjs",
+      "line": 91,
+      "test": "stored brains are validated and the committed seed brain loads",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(seed.version, 1)"
+    },
+    {
+      "file": "src/fpsUtilityBrain.test.mjs",
+      "line": 94,
+      "test": "stored brains are validated and the committed seed brain loads",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.deepEqual(readFpsUtilityBrain(storage), seed)"
+    },
+    {
+      "file": "src/fpsUtilityBrain.test.mjs",
+      "line": 372,
+      "test": "calls include set-piece utility packages, A Long approaches throw smoke/utility before dry-peeking, and executes pair smoke + molly + flash",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.equal(execOrder.mode, 'execute')"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 53,
+      "test": "bundle brains must be canonical and within the size bound",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(validFpsUtilityBundleBrain(seed))"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 54,
+      "test": "bundle brains must be canonical and within the size bound",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(validFpsUtilityBundleBrain({...seed,extra:true}),undefined)"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 56,
+      "test": "bundle brains must be canonical and within the size bound",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(validFpsUtilityBundleBrain({...seed,entries:{...seed.entries,[first]:{...seed.entries[first],aimDx:50}}}),undefined,'a memory the loader would drop is not silently repaired')"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 66,
+      "test": "approved bundles stay valid with or without a utility brain",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(withUtility.utility.throws,seed.throws)"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 66,
+      "test": "approved bundles stay valid with or without a utility brain",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(Object.keys(withUtility.utility.entries).length,Object.keys(seed.entries).length)"
+    },
+    {
+      "file": "src/fpsUtilityLearningExperience.test.mjs",
+      "line": 69,
+      "test": "approved bundles stay valid with or without a utility brain",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.equal(broken.utility,undefined,'a bad utility brain falls back to the seed without losing the other models')"
+    },
+    {
+      "file": "src/fpsViewmodelFramingAndSwitch20261130.test.mjs",
+      "line": 156,
+      "test": "Switch 1: every item starts a draw and ends a put-away out of sight, and is held exactly once ready",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(last.offset.every((v) => Math.abs(v) < 0.004) && last.action < 0.01 && last.work < 0.01 && last.free < 0.01 && Math.abs(last.spin) < 0.02, `${item} arrives without a jump`)"
+    },
+    {
+      "file": "src/fpsViewmodelFramingAndSwitch20261130.test.mjs",
+      "line": 334,
+      "test": "Draws 2: the hand is on the action while it is worked, and the action moves with it",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(Math.abs(held.position.z + root.metadata.action.travel * best) < 1e-6, `${item}: the hand goes back with the pump`)"
+    },
+    {
+      "file": "src/fpsViewmodelFramingAndSwitch20261130.test.mjs",
+      "line": 354,
+      "test": "Draws 2: the hand is on the action while it is worked, and the action moves with it",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.deepEqual(root.metadata.action?.parts.map(({ mesh }) => mesh.position.z) ?? [root.metadata.slide?.position.z], home, `${item}: the action is home again`)"
+    },
+    {
+      "file": "src/fpsViewmodelFramingAndSwitch20261130.test.mjs",
+      "line": 387,
+      "test": "Draws 4: a carried weapon keeps its action in one mesh, exactly where it was",
+      "review": "choice or strict state assertion",
+      "assertion": "assert.ok(root.metadata.action.parts.every(({ mesh }) => mesh.getTotalVertices() > 20), `${item}: and there is something to see move`)"
+    },
+    {
+      "file": "src/fpsWalkAndViewmodel20261130.test.mjs",
+      "line": 78,
+      "test": "Walk 1: planted feet hold the ground in every direction and at 30, 60 and 144 Hz",
+      "review": "sample or threshold assertion",
+      "assertion": "assert.ok(rate > 2.4 && rate < 4.6, `${label} at ${hz} Hz takes ${rate.toFixed(1)} steps a second`)"
+    }
+  ],
+  "authoredPointCandidates": [
+    {
+      "line": 475,
+      "source": "const lane=attacking?tactical[this.site].entries:[sites[home!]];"
+    },
+    {
+      "line": 720,
+      "source": "const hold=!p.attacking&&!mobile?(midHold?tactical.mid.window.hold:gallery?(tactical.B.holds[3]??tactical.B.holds[0])"
+    },
+    {
+      "line": 722,
+      "source": "const approaches=midHold?[tactical.mid.control,tactical.mid.approach]:[...tactical[site].entries,...tactical[site].rally];"
+    },
+    {
+      "line": 771,
+      "source": "const publicGoals=[...t.A.entries,...t.A.holds,...t.B.entries,...t.B.holds,"
+    },
+    {
+      "line": 772,
+      "source": "t.mid.control,t.mid.window.hold,t.mid.splits.A,t.mid.splits.B];"
+    },
+    {
+      "line": 1362,
+      "source": "const grouped=allies.filter(actor=>positions.entries.some(point=>distance(actor,{x:point.x,z:point.z-4,level:point.level})<8.5||distance(actor,point)<9.5)"
+    },
+    {
+      "line": 1366,
+      "source": "const plantTargets=positions.plantChoices.length?positions.plantChoices:positions.entries;"
+    },
+    {
+      "line": 1374,
+      "source": "entryNear:!!entry&&positions.entries.some(point=>distance(entry,point)<10),"
+    },
+    {
+      "line": 1383,
+      "source": "&&positions.holds.some(point=>distance(point,smoke)<smoke.radius+2)).length??0,"
+    },
+    {
+      "line": 1396,
+      "source": "const entryFight=allies.some(actor=>this.duelCommitted(actor)&&(distance(actor,sitePt)<17||positions.entries.some(point=>distance(actor,point)<6)));"
+    },
+    {
+      "line": 1414,
+      "source": "const split=this.map.definition.tactical.mid.splits[order.site??this.site];"
+    },
+    {
+      "line": 1431,
+      "source": "const utilityEntryFight=!!entry&&this.duelCommitted(entry)&&(distance(entry,sitePt)<17||positions.entries.some(point=>distance(entry,point)<6));"
+    },
+    {
+      "line": 1494,
+      "source": "const burnTargets=[...(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='incendiary').map(item=>item.target),...positions.holds]"
+    },
+    {
+      "line": 1518,
+      "source": "const heTargets=[...(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='he').map(item=>item.target),...positions.holds]"
+    },
+    {
+      "line": 1534,
+      "source": "const blockingSmoke=entry.knownSmokes.find(s=>s.expires>this.time+3&&positions.entries.some(e=>distance(s,e)<s.radius+2)&&distance(entry,s)<16);"
+    },
+    {
+      "line": 1548,
+      "source": "const entryPoint=entry?[...positions.entries].sort((a,b)=>distance(entry,a)-distance(entry,b))[0]??entry:positions.entries[0]??positions.flash;"
+    },
+    {
+      "line": 1589,
+      "source": "const entry=this.map.definition.tactical[siteKey].entries.find(point=>distance(p,point)<6);"
+    },
+    {
+      "line": 1596,
+      "source": "const split=this.map.definition.tactical.mid.splits[siteKey];"
+    },
+    {
+      "line": 1749,
+      "source": "const nearMid=distance(p,tactical.mid.control)<10;"
+    },
+    {
+      "line": 1760,
+      "source": "const targets=tactical[this.site].plantChoices.length?tactical[this.site].plantChoices:tactical[this.site].entries;"
+    },
+    {
+      "line": 1791,
+      "source": "if(nearMid)candidates.push({key:`lurk:mid:${this.site}`,point:tactical.mid.splits[this.site],purpose:'flank'});"
+    },
+    {
+      "line": 1990,
+      "source": "const site=this.map.definition.sites[siteKey],holds=this.map.definition.tactical[siteKey].holds;"
+    },
+    {
+      "line": 1999,
+      "source": "const common=[...holds].sort((a,b)=>Number(this.map.sightline(b,entryEye))-Number(this.map.sightline(a,entryEye))||distance(a,entryPoint)-distance(b,entryPoint));"
+    },
+    {
+      "line": 3919,
+      "source": "const lane=[...tactical[home].entries,...tactical[home].holds,tactical.mid.splits[home]];"
+    },
+    {
+      "line": 4032,
+      "source": "const staging=this.map.definition.tactical[home].retakeStaging;"
+    },
+    {
+      "line": 4033,
+      "source": "const point=already&&p.tacticalChoice?.point?p.tacticalChoice.point:[...staging].sort((a,b)=>distance(p,a)-distance(p,b))[0];"
+    },
+    {
+      "line": 4046,
+      "source": "return {point:tactical.mid.window.hold,intent:this.map.id==='spillway'?'Hold Upper Park & Terrace over Mid; report movement and fall back to HQ A':'Hold the customs window over Mid; report movement and retain the rear exit'};"
+    },
+    {
+      "line": 4049,
+      "source": "return {point:this.map.id==='spillway'?(tactical.B.holds[1]??tactical.B.holds[0]):(tactical.B.holds[3]??tactical.B.holds[0]),intent:this.map.id==='spillway'?'Hold Pumping Station floor crossfire over B Main & Short':'Use the apartment stairs and hold the elevated fountain crossfire'};"
+    },
+    {
+      "line": 4051,
+      "source": "return {point:tactical.B.holds[0],intent:'Hold Control Deck Heaven over B Site & Short; fast rotate to CT Compound'};"
+    },
+    {
+      "line": 4053,
+      "source": "const points:Record<number,FpsPoint>=this.map.id==='fontessa'?{3:{x:17,z:-10},4:{x:23,z:-6}}:{3:tactical.B.entries[0],4:tactical.B.holds[0]};"
+    },
+    {
+      "line": 4057,
+      "source": "const points:Record<number,FpsPoint>={2:tactical.mid.underpass.west,4:tactical.mid.underpass.east};"
+    },
+    {
+      "line": 4072,
+      "source": "const homeEntries=tactical[home].entries;"
+    },
+    {
+      "line": 4074,
+      "source": "const otherWatch=assessment[otherHome].point??tactical[otherHome].entries[0]??sites[otherHome];"
+    },
+    {
+      "line": 4153,
+      "source": "if(opening)add('hold:opening','hold',opening.point,opening.point===tactical.mid.window.hold?tactical.mid.window.watch:homeWatch,"
+    },
+    {
+      "line": 4433,
+      "source": "pocket.area===targetSite&&pocket.confidence>.14&&tactical.holds.some(hold=>distance(hold,pocket.point)<8)).slice(0,2):[];"
+    },
+    {
+      "line": 4434,
+      "source": "const holds=[...threats,...predicted.map(pocket=>pocket.point),...tactical.holds].filter((pt,i,all)=>all.findIndex(other=>distance(pt,other)<2)===i);"
+    },
+    {
+      "line": 4442,
+      "source": "utilityPlan.push({kind:'incendiary',target:{...holds[0]},purpose:'corner_burn',label:`Burn ${this.map.callout(holds[0])}`});"
+    },
+    {
+      "line": 4449,
+      "source": "const entryRef=[...tactical.entries].sort((a,b)=>distance(front??caller??a,a)-distance(front??caller??b,b))[0]??this.map.definition.sites[targetSite];"
+    },
+    {
+      "line": 4462,
+      "source": "if(tactical.holds[0]){"
+    },
+    {
+      "line": 4463,
+      "source": "utilityPlan.push({kind:'incendiary',target:{...tactical.holds[0]},purpose:'corner_burn',label:`Burn ${this.map.callout(tactical.holds[0])}`});"
+    },
+    {
+      "line": 4465,
+      "source": "if(tactical.entries[0]){"
+    },
+    {
+      "line": 4466,
+      "source": "utilityPlan.push({kind:'flash',target:{...tactical.entries[0]},purpose:'entry_flash',label:`Pop-flash ${this.map.callout(tactical.entries[0])}`});"
+    },
+    {
+      "line": 4472,
+      "source": "if(tactical.entries[0]){"
+    },
+    {
+      "line": 4473,
+      "source": "utilityPlan.push({kind:'smoke',target:{...tactical.entries[0]},purpose:'lane_smoke',label:`Delay smoke ${this.map.callout(tactical.entries[0])}`});"
+    },
+    {
+      "line": 4474,
+      "source": "utilityPlan.push({kind:'flash',target:{...tactical.entries[0]},purpose:'retake_flash',label:`Support flash ${this.map.callout(tactical.entries[0])}`});"
+    },
+    {
+      "line": 4478,
+      "source": "if(tactical.entries[0]){"
+    },
+    {
+      "line": 4479,
+      "source": "utilityPlan.push({kind:'smoke',target:{...tactical.entries[0]},purpose:'lane_smoke',label:`Delay choke ${this.map.callout(tactical.entries[0])}`});"
+    },
+    {
+      "line": 4615,
+      "source": "const target=this.map.definition.sites[key],entries=tactical[key].entries;"
+    },
+    {
+      "line": 4621,
+      "source": "const split=tactical.mid.splits[key];"
+    },
+    {
+      "line": 4798,
+      "source": "point=assessment[targetSite].point??inferred?.point??tactical[targetSite].entries[0]??target;"
+    },
+    {
+      "line": 4835,
+      "source": "const split=tactical.mid.splits[targetSite];"
+    },
+    {
+      "line": 4939,
+      "source": "||siteTactical.entries.some(e=>distance(a,e)<10)).length;"
+    },
+    {
+      "line": 4965,
+      "source": "const probeEntry=siteTactical.entries[0]??this.map.definition.sites[this.site];"
+    },
+    {
+      "line": 5021,
+      "source": "let point:FpsPoint=inferredEnemy&&inferredEnemy.area===area?inferredEnemy.point:this.map.definition.tactical[area==='Mid'?(this.worldRandom()<.5?'A':'B'):area].entries[this.worldRandom()<.5?0:1];"
+    },
+    {
+      "line": 5279,
+      "source": "const hold=this.map.definition.tactical[site].postPlant.filter(h=>distance(h,cuePoint)<7.0&&distance(h,this.bomb)>4.8&&distance(p,h)<27.5"
+    },
+    {
+      "line": 5386,
+      "source": "const laneEntries=[...tactical[activeSite].entries,tactical.mid.control];"
+    },
+    {
+      "line": 5387,
+      "source": "const laneHolds=[...tactical[activeSite].holds,tactical.mid.window.hold,...(known&&known.age<5&&known.certainty>=.4?[{x:known.x,z:known.z,level:known.level}]:[])];"
+    },
+    {
+      "line": 5422,
+      "source": "const earlyHomeGate=tactical[focusSite].entries[p.slot%2];"
+    },
+    {
+      "line": 5427,
+      "source": "?[...(known&&known.age<3.5&&known.certainty>=.35&&known.radius<=6.5?[this.predictUtilityLanding(p,known,.75)]:[]),...tactical[focusSite].holds,...dangerSpots.map(s=>({x:s.x,z:s.z}))]"
+    },
+    {
+      "line": 5428,
+      "source": ":[...(known&&known.age<3.2&&known.certainty>=.36&&known.radius<=6.5?[this.predictUtilityLanding(p,known,.75)]:[]),earlyHomeGate,...tactical[focusSite].entries,...(p.territoryTask?[p.territoryTask.watch]:[])];"
+    },
+    {
+      "line": 5483,
+      "source": "for(const gate of tactical[focusSite].entries){"
+    },
+    {
+      "line": 5533,
+      "source": "const gate=tactical[tendency.area].entries[p.slot%2];"
+    },
+    {
+      "line": 5543,
+      "source": "const siteEntries=tactical[this.site].entries;"
+    },
+    {
+      "line": 5557,
+      "source": "const watchHold=advancingToChoke&&tactical[this.site].holds.find(h=>distance(h,advancingToChoke)<24&&this.map.sightline(h,advancingToChoke)&&!smokeAt(h));"
+    },
+    {
+      "line": 5587,
+      "source": "const fakePoint=tactical[offSite].entries[0];"
+    },
+    {
+      "line": 5617,
+      "source": "const siteEntries=tactical[this.site].entries;"
+    },
+    {
+      "line": 5625,
+      "source": "const hold=tactical[this.site].holds.filter(h=>distance(p,h)<28&&(!reserved('incendiary',h))).sort((a,b)=>distance(nearChoke,a)-distance(nearChoke,b)||distance(entry,a)-distance(entry,b))[0];"
+    },
+    {
+      "line": 5682,
+      "source": "...tactical[siteFocus].holds.map((h,i)=>({key:`hold:${siteFocus}:${i}`,point:h,bonus:.10})),"
+    },
+    {
+      "line": 5683,
+      "source": "{key:'mid:control',point:tactical.mid.control,bonus:.05},"
+    },
+    {
+      "line": 5687,
+      "source": "const holds=[...tactical.A.holds,...tactical.B.holds];"
+    },
+    {
+      "line": 5817,
+      "source": "const gate=area==='Mid'?tactical.mid.control:tactical[area].entries[p.slot%2];"
+    },
+    {
+      "line": 5886,
+      "source": "const chokes=[{name:tactical.chokes[0]?.name??'B entry',area:'B' as const,point:tactical.B.entries[0]},{name:tactical.chokes[1]?.name??'A entry',area:'A' as const,point:tactical.A.entries[0]}];"
+    },
+    {
+      "line": 6407,
+      "source": "...tactical.A.staging,...tactical.B.staging,...tactical.A.holds,...tactical.B.holds,"
+    },
+    {
+      "line": 6408,
+      "source": "tactical.mid.approach,tactical.mid.control,"
+    },
+    {
+      "line": 6411,
+      "source": "const exitLanes=[...tactical.A.entries,...tactical.B.entries,...tactical.A.staging,...tactical.B.staging,tactical.mid.control];"
+    },
+    {
+      "line": 6477,
+      "source": "const threatRef:FpsPoint=(memoryFresh&&p.contact)?p.contact:(this.map.definition.tactical[site].retakeEntrances[0]??assignment.watch);"
+    },
+    {
+      "line": 6485,
+      "source": "const visibleLane=[assignment.watch,...this.map.definition.tactical[site].retakeEntrances,...this.map.definition.tactical[site].entries]"
+    },
+    {
+      "line": 6524,
+      "source": ":(this.map.definition.tactical[site].retakeEntrances.find(e=>this.map.sightline(goal,e,perchEye,this.map.terrain.groundHeight(e)+1.55))??assignment.watch);"
+    },
+    {
+      "line": 6550,
+      "source": "const stagePt=wait?[...this.map.definition.tactical[site].retakeStaging].sort((a,b)=>distance(p,a)-distance(p,b))[0]:undefined;"
+    },
+    {
+      "line": 6572,
+      "source": "stagingPoints:this.map.definition.tactical[site].retakeStaging,"
+    },
+    {
+      "line": 6694,
+      "source": "{key:'mid:control',point:tactical.mid.control,purpose:'control' as const},"
+    },
+    {
+      "line": 6718,
+      "source": "const entryReadiness=tactical[activeSite].entries.reduce((best,point)=>"
+    },
+    {
+      "line": 6721,
+      "source": "+.48*Math.exp(-distance(p,tactical.mid.control)/15);"
+    },
+    {
+      "line": 6788,
+      "source": "const nextEntry=tactical[this.site].entries[p.slot%tactical[this.site].entries.length]??primary;"
+    },
+    {
+      "line": 6903,
+      "source": "site:home,round:this.round,holds:[...positions.holds,...liveSiteHolds(this.map,home,this.map.definition.spawns.attackers).map(h=>h.point)],entries:positions.entries,"
+    },
+    {
+      "line": 6918,
+      "source": "const homeEntry=positions.entries[0]??this.map.definition.sites[home];"
+    },
+    {
+      "line": 6930,
+      "source": "const perchWatch=positions.entries.find(e=>this.map.sightline(perchPoint,e,perchEye,this.map.terrain.groundHeight(e)+1.55));"
+    },
+    {
+      "line": 6939,
+      "source": "const deepHold=pool[(this.round+p.slot)%pool.length]??positions.holds[positions.holds.length-1];"
+    },
+    {
+      "line": 6951,
+      "source": "const startIdx=(this.round*3+p.slot)%positions.holds.length;"
+    },
+    {
+      "line": 6952,
+      "source": "const rotatedHolds=positions.holds.slice(startIdx).concat(positions.holds.slice(0,startIdx));"
+    },
+    {
+      "line": 6969,
+      "source": "goal=lead?order.point:tactical[coverSite].holds[0]??this.map.definition.sites[coverSite];"
+    },
+    {
+      "line": 6972,
+      "source": "watch:lead?order.crossing.watch:tactical[coverSite].entries[0]??this.map.definition.sites[coverSite],intent:p.intent};"
+    },
+    {
+      "line": 6986,
+      "source": "const support=tactical[order.site].retakeStaging;"
+    },
+    {
+      "line": 6989,
+      "source": "??tactical[order.site].entries[0]??this.map.definition.sites[order.site],intent:p.intent};"
+    },
+    {
+      "line": 7080,
+      "source": "windowHold=distance(goal,tactical.mid.window.hold)<2;"
+    },
+    {
+      "line": 7084,
+      "source": "if(opening){goal=opening.point;p.intent=opening.intent;windowHold=opening.point===tactical.mid.window.hold;}"
+    },
+    {
+      "line": 7093,
+      "source": "windowHold=position.point===tactical.mid.window.hold;"
+    },
+    {
+      "line": 7201,
+      "source": "const peekPoint = this.map.definition.tactical.mid.control;"
+    },
+    {
+      "line": 7214,
+      "source": "...tac.A.holds,"
+    },
+    {
+      "line": 7215,
+      "source": "...tac.B.holds,"
+    },
+    {
+      "line": 7216,
+      "source": "...tac.A.entries,"
+    },
+    {
+      "line": 7217,
+      "source": "...tac.B.entries,"
+    },
+    {
+      "line": 7218,
+      "source": "...tac.A.postPlant,"
+    },
+    {
+      "line": 7219,
+      "source": "...tac.B.postPlant,"
+    },
+    {
+      "line": 7230,
+      "source": "if (livingEnemies > 0 && !objectiveUrgent && !p.smokeLineupId && this.duty(p) === \"entry\" && p.attacking && !p.target && !p.bomb && this.time >= p.nextPeek && (distance(p, primary) < 28 || this.map.definition.tactical[this.site].entries.some((e) => distance(p, e) < 12))) {"
+    },
+    {
+      "line": 7234,
+      "source": "const tacticalAngles = [...tactical[this.site].holds, ...tactical[this.site].entries].slice(0, 5).map((pt, idx) => ({"
+    },
+    {
+      "line": 7497,
+      "source": "? [...tacticalMap[watchedSite].retakeEntrances, ...tacticalMap[watchedSite].retakeStaging, ...tacticalMap[watchedSite].entries, this.bomb]"
+    },
+    {
+      "line": 7498,
+      "source": ": [...tacticalMap[watchedSite].postPlant, ...tacticalMap[watchedSite].holds, this.bomb]"
+    },
+    {
+      "line": 7500,
+      "source": "? [...tacticalMap[watchedSite].holds, ...tacticalMap[watchedSite].entries, ...tacticalMap.chokes.map((c) => c.center), tacticalMap.mid.control, tacticalMap.mid.window.hold, tacticalMap.mid.splits.A, tacticalMap.mid.splits.B]"
+    },
+    {
+      "line": 7501,
+      "source": ": [...tacticalMap[watchedSite].entries, tacticalMap.mid.control, ...tacticalMap.chokes.map((c) => c.center)];"
+    },
+    {
+      "line": 7515,
+      "source": "midSplit: tacticalMap.mid.splits[watchedSite],"
+    },
+    {
+      "line": 7534,
+      "source": "}, this.map) : p.attacking ? this.bomb.status === \"planted\" ? tacticalMap[watchedSite].postPlant[p.slot % 5] : tacticalMap[watchedSite].holds[p.slot % tacticalMap[watchedSite].holds.length] : this.bomb.status === \"planted\" ? tacticalMap[watchedSite].postPlant[p.slot % 5] : tacticalMap[watchedSite].entries[p.slot % tacticalMap[watchedSite].entries.length];"
+    },
+    {
+      "line": 7555,
+      "source": "if (windowHold) p.watchPoint = { ...tacticalMap.mid.window.watch };"
+    },
+    {
+      "line": 7562,
+      "source": "const vantages = p.attacking ? [...tacticalMap[siteKey].postPlant, ...tacticalMap[siteKey].holds] : [...tacticalMap[siteKey].holds, ...tacticalMap[siteKey].entries];"
+    },
+    {
+      "line": 7563,
+      "source": "const watches = [...tacticalMap[siteKey].entries, ...tacticalMap[siteKey].holds];"
+    },
+    {
+      "line": 8056,
+      "source": "const minChokeDist = Math.min(distance(p, this.map.definition.tactical.mid.control), ...this.map.definition.tactical.chokes.map((c) => distance(p, c.center)));"
+    },
+    {
+      "line": 8324,
+      "source": "{ point: tactical.mid.control, roleBonus: .15 },"
+    },
+    {
+      "line": 8325,
+      "source": "{ point: tactical.mid.window.hold, roleBonus: .14 },"
+    },
+    {
+      "line": 8326,
+      "source": "{ point: tactical.mid.splits.A, roleBonus: .15 },"
+    },
+    {
+      "line": 8327,
+      "source": "{ point: tactical.mid.splits.B, roleBonus: .15 }"
+    },
+    {
+      "line": 8332,
+      "source": "for (const pt of tactical[plantedSite].retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .24 });"
+    },
+    {
+      "line": 8333,
+      "source": "for (const pt of tactical[plantedSite].retakeStaging) rawCandidates.push({ point: pt, roleBonus: .18 });"
+    },
+    {
+      "line": 8334,
+      "source": "for (const pt of tactical[plantedSite].entries) rawCandidates.push({ point: pt, roleBonus: .16 });"
+    },
+    {
+      "line": 8335,
+      "source": "for (const pt of tactical[otherSite].entries) rawCandidates.push({ point: pt, roleBonus: .08 });"
+    },
+    {
+      "line": 8337,
+      "source": "for (const pt of tactical[plantedSite].postPlant) rawCandidates.push({ point: pt, roleBonus: .22 });"
+    },
+    {
+      "line": 8338,
+      "source": "for (const pt of tactical[plantedSite].holds) rawCandidates.push({ point: pt, roleBonus: .18 });"
+    },
+    {
+      "line": 8340,
+      "source": "for (const pt of tactical[plantedSite].entries) rawCandidates.push({ point: pt, roleBonus: .12 });"
+    },
+    {
+      "line": 8347,
+      "source": "{ point: tactical.mid.underpass.west, roleBonus: .12 },"
+    },
+    {
+      "line": 8348,
+      "source": "{ point: tactical.mid.underpass.east, roleBonus: .12 }"
+    },
+    {
+      "line": 8350,
+      "source": "for (const pt of tactical.A.entries) rawCandidates.push({ point: pt, roleBonus: .2 });"
+    },
+    {
+      "line": 8351,
+      "source": "for (const pt of tactical.B.entries) rawCandidates.push({ point: pt, roleBonus: .2 });"
+    },
+    {
+      "line": 8352,
+      "source": "for (const pt of tactical.A.staging) rawCandidates.push({ point: pt, roleBonus: .12 });"
+    },
+    {
+      "line": 8353,
+      "source": "for (const pt of tactical.B.staging) rawCandidates.push({ point: pt, roleBonus: .12 });"
+    },
+    {
+      "line": 8354,
+      "source": "for (const pt of tactical.A.holds) rawCandidates.push({ point: pt, roleBonus: -.18 });"
+    },
+    {
+      "line": 8355,
+      "source": "for (const pt of tactical.B.holds) rawCandidates.push({ point: pt, roleBonus: -.18 });"
+    },
+    {
+      "line": 8357,
+      "source": "for (const pt of tactical.A.holds) rawCandidates.push({ point: pt, roleBonus: .22 });"
+    },
+    {
+      "line": 8358,
+      "source": "for (const pt of tactical.B.holds) rawCandidates.push({ point: pt, roleBonus: .22 });"
+    },
+    {
+      "line": 8359,
+      "source": "for (const pt of tactical.A.entries) rawCandidates.push({ point: pt, roleBonus: .18 });"
+    },
+    {
+      "line": 8360,
+      "source": "for (const pt of tactical.B.entries) rawCandidates.push({ point: pt, roleBonus: .18 });"
+    },
+    {
+      "line": 8361,
+      "source": "for (const pt of tactical.A.retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .14 });"
+    },
+    {
+      "line": 8362,
+      "source": "for (const pt of tactical.B.retakeEntrances) rawCandidates.push({ point: pt, roleBonus: .14 });"
+    },
+    {
+      "line": 9573,
+      "source": "const uWest = this.map.definition.tactical.mid.underpass.west, uEast = this.map.definition.tactical.mid.underpass.east;"
+    },
+    {
+      "line": 9873,
+      "source": "} : this.map.definition.tactical[this.bomb.site ?? this.site].postPlant[mate.slot % 5];"
+    },
+    {
+      "line": 12189,
+      "source": "metrics: Object.fromEntries(Object.entries(p.behavior.metrics).map(([key, value]) => [key, { ...value }]))"
+    }
+  ]
+}

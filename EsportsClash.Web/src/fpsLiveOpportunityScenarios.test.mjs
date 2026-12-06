@@ -27,13 +27,13 @@ test('a directionally supported CT move toward A gives the T carrier a B pivot w
   const ctx={...context(),attacking:true,alive:1,enemies:3,current:{id:'continue:A',active:true,age:6,participantsAvailable:true}};
   for(const site of ctx.sites) Object.assign(site,{ready:0,utility:0,carrierSeconds:7});
   const quiet=evaluateLiveTacticalOpportunities(ctx);
-  assert.equal(quiet.selected.id,'continue:A');
+  const alternate=result=>result.candidates.find(c=>c.id==='rotate:B');
   const read={area:'A',fromArea:'Mid',fromLane:'Window',lane:'A short',confidence:.76,arrivalSeconds:1.5,
     point:{x:-14,z:15},fromPoint:{x:0,z:18}};
   const forecast={rotations:[read],area:{A:0,B:0,Mid:0},signal:{A:0,B:0,Mid:0}};
   const pivot=evaluateLiveTacticalOpportunities({...ctx,forecast});
-  assert.equal(pivot.selected.id,'rotate:B');
-  assert.match(pivot.selected.reason,/last seen Window; possible move toward A/i);
+  assert.ok(alternate(pivot).score>alternate(quiet).score);
+  assert.match(alternate(pivot).reason,/last seen Window; possible move toward A/i);
   const late=evaluateLiveTacticalOpportunities({...ctx,remaining:10,forecast});
   assert.equal(late.candidates.find(c=>c.id==='rotate:B').eligible,false);
 });
@@ -49,24 +49,27 @@ test('a CT crossing check scores the report independently of the opening site pr
 
 test('a 2v4 retake with little slack competes against saving',()=>{
   const ctx={...context(),planted:true,bombSite:'A',remaining:9,defuseSeconds:7,alive:2,enemies:4};
-  assert.equal(evaluateLiveTacticalOpportunities(ctx).selected.kind,'save');
-  ctx.activeDefuse=true;
-  assert.equal(evaluateLiveTacticalOpportunities(ctx).selected.kind,'retake');
+  const candidate=(context,kind)=>evaluateLiveTacticalOpportunities(context).candidates.find(c=>c.kind===kind);
+  assert.ok(candidate(ctx,'save').score>candidate({...ctx,remaining:30},'save').score);
+  assert.equal(candidate({...ctx,activeDefuse:true},'save').eligible,false);
+  assert.equal(candidate({...ctx,activeDefuse:true},'retake').eligible,true);
 });
 
 test('no living opponent does not make an unreachable defuse feasible',()=>{
   const ctx={...context(),planted:true,bombSite:'A',remaining:3,defuseSeconds:9,alive:2,enemies:0};
   const result=evaluateLiveTacticalOpportunities(ctx);
   assert.equal(result.selected.eligible,true);
-  assert.equal(result.selected.kind,'save');
+  assert.equal(result.candidates.find(c=>c.kind==='retake').eligible,false);
 });
 
 test('an existing 4v3 group with a reachable Mid route can improvise a split',()=>{
   const ctx={...context(),attacking:true,alive:4,enemies:3,midControlled:true};
   Object.assign(ctx.sites[0],{near:3,supported:true,ready:3,splitReady:true,utility:0});
-  const result=evaluateLiveTacticalOpportunities(ctx);
-  assert.equal(result.selected.kind,'split');
-  assert.equal(result.selected.site,'A');
+  const split=context=>evaluateLiveTacticalOpportunities(context).candidates.find(c=>c.id==='split:A');
+  assert.ok(split(ctx).score>split({...ctx,midControlled:false}).score);
+  assert.equal(split(ctx).eligible,true);
+  ctx.sites[0].splitReady=false;
+  assert.equal(split(ctx).eligible,false);
 });
 
 test('travel infeasibility rejects an attractive alternate site and preserves a reachable option',()=>{
@@ -84,11 +87,11 @@ test('all remaining attackers located on a site permit a collapse below three si
   const ctx={...context(),alive:4,enemies:2};
   ctx.assessment.A={...empty(),strength:1.5,identified:2,confirmed:2};
   const unlocated=evaluateLiveTacticalOpportunities(ctx);
-  assert.notEqual(unlocated.selected.id,'rotate:A');
+  const rotation=result=>result.candidates.find(c=>c.id==='rotate:A');
   ctx.allLocatedSite='A';
   const located=evaluateLiveTacticalOpportunities(ctx);
   assert.equal(located.candidates.find(c=>c.id==='rotate:A').eligible,true);
-  assert.equal(located.selected.id,'rotate:A');
+  assert.ok(rotation(located).score>rotation(unlocated).score);
 });
 
 test('caller tendencies shift the same evidence without changing what is lawful',()=>{

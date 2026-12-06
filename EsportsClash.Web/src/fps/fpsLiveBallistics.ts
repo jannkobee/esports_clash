@@ -31,6 +31,42 @@ export function liveActorHeadY(actor:Pick<LiveHitTarget,'crouch'|'jumpY'>):numbe
   return 1.54-(actor.crouch?LIVE_CROUCH_HEAD_DROP:0)+(actor.jumpY??0);
 }
 
+export type LiveBodyVisionPart='head'|'neck'|'chest'|'leftShoulder'|'rightShoulder'|'abdomen'|'leftThigh'|'rightThigh'|'leftShin'|'rightShin';
+export interface LiveBodyVisionPoint {part:LiveBodyVisionPart;x:number;y:number;z:number}
+/** The hit volume each sight point lies in, for aiming at what is seen. */
+export const LIVE_BODY_VISION_ZONE:Record<LiveBodyVisionPart,'head'|'neck'|'body'|'legs'>={
+  head:'head',neck:'neck',chest:'body',leftShoulder:'body',rightShoulder:'body',abdomen:'body',
+  leftThigh:'legs',rightThigh:'legs',leftShin:'legs',rightShin:'legs',
+};
+
+/**
+ * Ten sight points on the hit volumes `traceLiveActorHit` uses (head, neck, chest centre and both shoulders at the
+ * chest's outer edge, abdomen, both thighs and both shins), posed by stance, facing and elevation. Vision tests
+ * them in this order, head first, so a fully visible body costs one ray, and a body half behind a corner or legs
+ * under a gap are seen as the bullets would find them.
+ */
+export function liveBodyVisionPoints(target:Pick<LiveHitTarget,'x'|'z'|'crouch'|'jumpY'|'yaw'>):LiveBodyVisionPoint[] {
+  const jumpY=target.jumpY??0,yaw=target.yaw??0,pose=target.crouch?LIVE_HITBOX.crouch:LIVE_HITBOX.stand;
+  // Across the facing is (cos, -sin) and along it (sin, cos), as in the hit traces.
+  const ax=Math.cos(yaw),az=-Math.sin(yaw),fx=Math.sin(yaw),fz=Math.cos(yaw);
+  const at=(part:LiveBodyVisionPart,across:number,y:number,forward=0):LiveBodyVisionPoint=>
+    ({part,x:target.x+ax*across+fx*forward,y:jumpY+y,z:target.z+az*across+fz*forward});
+  const headY=liveActorHeadY(target)-jumpY+LIVE_HITBOX.head.centreOffset;
+  const shoulder=pose.chest.halfWidth-.04,legs=pose.legs;
+  return [
+    at('head',0,headY),
+    at('chest',0,(pose.chest.bottom+pose.chest.top)/2),
+    at('neck',0,headY-.12),
+    at('leftShoulder',-shoulder,pose.chest.top-.07),
+    at('rightShoulder',shoulder,pose.chest.top-.07),
+    at('abdomen',0,(pose.abdomen.bottom+pose.abdomen.top)/2),
+    at('leftThigh',-legs.side,legs.top-.16,legs.forward),
+    at('rightThigh',legs.side,legs.top-.16,legs.forward),
+    at('leftShin',-legs.side,legs.bottom+.2,legs.forward),
+    at('rightShin',legs.side,legs.bottom+.2,legs.forward),
+  ];
+}
+
 export function liveRayDirection(yaw:number,pitch:number):LiveRayDirection {
   const horizontal=Math.cos(pitch);
   return {x:Math.sin(yaw)*horizontal,y:Math.sin(pitch),z:Math.cos(yaw)*horizontal};

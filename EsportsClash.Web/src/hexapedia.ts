@@ -1,4 +1,4 @@
-import {isFpsReferenceSection,type FpsReferenceSection} from './fps/fpsReference.ts';
+import {isFpsReferenceSection,type FpsReferenceSection} from './fps/fpsReferenceSections.ts';
 import type { ClubIdentity } from './components/ClubIdentityEditor';
 
 export const PEDIA_KINDS = ['tournaments', 'teams', 'nations', 'players', 'coaches', 'organizers', 'sponsors', 'talent', 'managers'] as const;

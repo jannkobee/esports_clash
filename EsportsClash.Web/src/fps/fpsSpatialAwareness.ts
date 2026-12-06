@@ -196,6 +196,8 @@ export interface SmartDefenseHoldContext {
   patterns?: readonly FpsOpponentPattern[];
   recentDeathPoints?: readonly (FpsPoint & { round?: number })[];
   traits?: Partial<SmartDefenseHoldTraits>;
+  /** Danger of standing at a hold (open angles no crosshair covers, `livePositionDanger`); Positioning weighs it. */
+  danger?: (hold: FpsPoint) => number;
 }
 
 /**
@@ -318,6 +320,7 @@ export function selectSmartDefenseHold(
       }
     }
 
+    if (context.danger) score -= (.35 + .45 * traits.positioningSkill) * context.danger(hold);
     score += deterministicUnitHash(`${round}:${actor.id}:hold:${i}`) * 0.12;
 
     if (score > bestScore) {

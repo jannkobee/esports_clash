@@ -1,0 +1,23 @@
+﻿<!doctype html>
+<meta charset="utf-8">
+<title>Fontessa Exhibition Preview</title>
+<style>html,body,canvas{margin:0;width:100%;height:100%;display:block;background:#17202b}</style>
+<canvas></canvas>
+<script type="module">
+import {FpsLiveViewer} from '/src/fps/fpsLiveViewer.ts';
+window.errors=[];
+addEventListener('error',e=>window.errors.push(String(e.error??e.message)));
+const viewer=new FpsLiveViewer(document.querySelector('canvas'),()=>{});
+viewer.setMap('fontessa',true);
+window.viewer=viewer;
+window.look=(x,y,z,tx,ty,tz,cut=false)=>{
+  viewer.setCutawayRoofs(cut);
+  viewer.camera.position.set(x,y,z);
+  viewer.camera.setTarget(viewer.camera.position.clone().set(tx,ty,tz));
+  viewer.scene.activeCamera=viewer.camera;
+  viewer.scene.activeCameras=[viewer.camera];
+};
+window.look(-17.2,8.3,29.1,-26.5,2.4,16.4);
+viewer.engine.runRenderLoop(()=>viewer.scene.render());
+window.ready=true;
+</script>

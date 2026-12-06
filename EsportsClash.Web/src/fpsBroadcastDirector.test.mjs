@@ -15,6 +15,7 @@ import {
   selectBombPlantPip,
 } from './fps/fpsBroadcastDirector.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
+import { LIVE_DEATH_CAM_SECONDS } from './fps/fpsCameraKick.ts';
 import { LIVE_FPS_MAP, LIVE_COLLISION_SOLIDS, liveWallSegmentHit } from './fps/fpsLiveMap.ts';
 import { LIVE_MID_WINDOW } from './fps/fpsLiveTerrain.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
@@ -203,7 +204,7 @@ test('main director camera prioritizes kills and never dwells on an active bomb 
   assert.equal(decision.pip.active, true);
   assert.equal(decision.pip.planterId, planter.id);
 
-  // When observed player dies to another enemy, main camera snaps immediately to the living killer
+  // When the observed player dies, AUTO shows the death from their eyes, then cuts to the living killer
   const currentObs = snap.players.find((p) => p.id === decision.followedId);
   const killer = defenders[1];
   killer.hp = 85;
@@ -222,8 +223,16 @@ test('main director camera prioritizes kills and never dwells on an active bomb 
     text: `${killer.name} eliminated ${currentObs.name}`,
   });
 
+  const deathCam = evaluateBroadcastDirector(snap, state, 'director', snap.players[0].id);
+  assert.equal(deathCam.followedId, currentObs.id, 'the death is seen from the victim');
+  assert.equal(deathCam.effectiveMode, 'first');
+  assert.deepEqual(deathCam.deathCam, { diedAt: 50.2, killerId: killer.id });
+  snap.time = 50.2 + LIVE_DEATH_CAM_SECONDS - .05;
+  assert.equal(evaluateBroadcastDirector(snap, state, 'director', snap.players[0].id).followedId, currentObs.id, 'the death cam is held');
+  snap.time = 50.2 + LIVE_DEATH_CAM_SECONDS + .05;
   const killHandoff = evaluateBroadcastDirector(snap, state, 'director', snap.players[0].id);
   assert.equal(killHandoff.followedId, killer.id);
+  assert.equal(killHandoff.deathCam, undefined);
 });
 
 test('director camera uses close-back third-person for quiet navigation and third person for freeze and cinematic post settle', () => {

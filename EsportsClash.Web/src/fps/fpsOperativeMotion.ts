@@ -450,12 +450,25 @@ export function operativeGaitPose(
   };
 }
 
-/** Third-person draw/holster pose (0 = ready, 1 = fully lowered at the start of an equip). */
-export function operativeDrawPose(weaponReady: number, pistol: boolean): {drop: number; out: number; back: number; cant: number; tilt: number; yaw: number} {
-  const e = clamp01(weaponReady / .35), s = e * e * (3 - 2 * e);
-  return pistol
-    ? {drop: .16 * s, out: .035 * s, back: .06 * s, cant: .25 * s, tilt: .2 * s, yaw: .1 * s}
-    : {drop: .1 * s, out: .03 * s, back: .05 * s, cant: .42 * s, tilt: 0, yaw: .25 * s};
+/** How each kind of item comes into the hands in third person. */
+export type OperativeDrawKind = 'long' | 'pistol' | 'knife' | 'grenade' | 'bomb';
+export const operativeDrawKind = (item: LiveEquippedWeapon, pistol: boolean): OperativeDrawKind =>
+  item === 'knife' ? 'knife' : item === 'bomb' ? 'bomb' : item === 'flash' || item === 'smoke' || item === 'he' || item === 'incendiary' ? 'grenade' : pistol ? 'pistol' : 'long';
+/**
+ * Third-person draw pose over the whole draw, from the simulation's own clock: 1 = where the item starts (sling, holster,
+ * sheath, pouch or backpack), 0 = ready. The item is usable in the frame the pose reaches 0.
+ */
+export function operativeDrawPose(weaponReady: number, item: LiveEquippedWeapon, pistol: boolean): {drop: number; out: number; back: number; cant: number; tilt: number; yaw: number; progress: number} {
+  const k = clamp01(weaponReady / Math.max(.05, liveDrawTime(item))), s = k * k * (3 - 2 * k);
+  // The last part of a long gun's draw is the mount into the shoulder: it rises late, so most of the time is visible.
+  const late = Math.pow(s, .7);
+  switch (operativeDrawKind(item, pistol)) {
+    case 'pistol': return {drop: .16 * s, out: .035 * s, back: .06 * s, cant: .25 * s, tilt: .2 * s, yaw: .1 * s, progress: k};
+    case 'knife': return {drop: .14 * s, out: -.02 * s, back: .10 * s, cant: 1.1 * Math.sin(Math.PI * s), tilt: -.55 * s, yaw: .2 * s, progress: k};
+    case 'grenade': return {drop: .18 * s, out: -.04 * s, back: .08 * s, cant: .3 * s, tilt: .35 * s, yaw: -.15 * s, progress: k};
+    case 'bomb': return {drop: .24 * s, out: .06 * s, back: .14 * s, cant: .35 * s, tilt: .45 * s, yaw: .3 * s, progress: k};
+    default: return {drop: .13 * late, out: .04 * late, back: .07 * late, cant: .5 * late, tilt: 0, yaw: .32 * late, progress: k};
+  }
 }
 
 export interface LiveViewmodelKick {

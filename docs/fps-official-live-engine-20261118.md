@@ -8,6 +8,14 @@ The owner decided that every scheduled match runs on the 3D simulation, and aske
 
 Nothing is committed or deployed.
 
+## Revised Fontessa and set-piece measurement
+
+New version-5 Fontessa allocations pin `fps.map_runtime_id` to `fontessa-village-v20`. The worker uses that layout for simulation and carries the pin in the replay header and public frames. The viewer uses the revision for scenery, camera terrain and radar. Existing allocations and replays without a layout pin select legacy Fontessa.
+
+The worker and realism CLI share the set-piece tracker. The verified fixture report shows coordinated takes and retakes, plant/defuse conversion, multi-entrance waves, and route variety per site. It publishes aggregate counts and percentages. The full realism scorecard gives Movement, Traffic & Stability 17 input weight points when the tactical and execution metrics are present. The earlier comparison weights still apply to the 7- and 8-pillar scores.
+
+Source changes only. The owner requested that checks be skipped.
+
 ## How it works now
 
 1. **Allocation.** New matches pin `simulation_version: 5` and a live map (`fontessa` or `spillway`, chosen by seed; `OnlineService::FPS_LIVE_MAPS` mirrors `officialLiveMapForSeed`). `FPS_SIMULATION_VERSION=4` switches back to the recorded engine. Version-4 allocations and replays stay supported.

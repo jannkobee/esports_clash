@@ -1,7 +1,8 @@
 import {MeshBuilder,type Scene} from '@babylonjs/core';
-import {FONTESSA_CIVIC_ENTRANCE, FONTESSA_CT_ENTRANCE, FONTESSA_STAIR_RAIL, LIVE_MID_PASSAGE, LIVE_MID_WINDOW as w} from './fpsLiveTerrain.ts';
+import {FONTESSA_CT_ENTRANCE, FONTESSA_STAIR_RAIL, LIVE_MID_PASSAGE, LIVE_MID_WINDOW as w} from './fpsLiveTerrain.ts';
 import type {VillageBuilder} from './fpsVillageArchitecture.ts';
 import {LIVE_WINDOW_FURNITURE} from './fpsMidWindowInterior.ts';
+import {FONTESSA_CT_STAIR_TREADS} from './fpsFontessaExpansion.ts';
 
 /** Enlarged customs house: civic side wing and ground-level open T door on Mid. */
 export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,exhibition=false):void {
@@ -12,21 +13,23 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,ex
   for(const x of [w.windowMinX-.06,w.windowMaxX+.06])box(`mid-window-stone-reveal-${x}`,x,(w.sillY+w.lintelY)/2,front+.06,.13,winH,.12,'#dcc8a5');
   box('mid-window-stone-sill',winMid,w.sillY-.03,front,winW+.15,.12,.24,'#dfcaa8');
   box('mid-window-lintel-reveal',winMid,w.lintelY+.03,front+.065,winW+.15,.14,.13,'#d7c3a1');
-  // Ground-level open wooden doorway facing T-side lower Mid with upper shuttered window.
-  // A normal street door: frame, header and an opened leaf hinged on its west jamb.
-  const doorMid=(w.doorMinX+w.doorMaxX)/2,doorW=w.doorMaxX-w.doorMinX;
-  for(const x of [w.doorMinX,w.doorMaxX]){
-    // Frame posts and plinths stand on the jambs beside the opening, not 5-11 cm inside it.
-    const px=x<doorMid?x-.06:x+.06,fz=front+.04;
-    box(`mid-window-t-door-plinth-${x}`,px,.16,fz,.16,.32,.08,'#b9aa90');
-    box(`mid-window-t-door-frame-${x}`,px,w.doorTopY/2,fz,.12,w.doorTopY,.08,'#d4c2a1');
+  {
+    // Ground-level open wooden doorway facing T-side lower Mid with upper shuttered window.
+    // A normal street door: frame, header and an opened leaf hinged on its west jamb.
+    const doorMid=(w.doorMinX+w.doorMaxX)/2,doorW=w.doorMaxX-w.doorMinX;
+    for(const x of [w.doorMinX,w.doorMaxX]){
+      // Frame posts and plinths stand on the jambs beside the opening, not 5-11 cm inside it.
+      const px=x<doorMid?x-.06:x+.06,fz=front+.04;
+      box(`mid-window-t-door-plinth-${x}`,px,.16,fz,.16,.32,.08,'#b9aa90');
+      box(`mid-window-t-door-frame-${x}`,px,w.doorTopY/2,fz,.12,w.doorTopY,.08,'#d4c2a1');
+    }
+    // Header and cornice sit on the lintel within 5 cm of its face (they hung below and 20 cm in front of it).
+    box('mid-window-t-door-header',doorMid,w.doorTopY+.09,front+.04,doorW+.12,.18,.08,'#dcc8a5');
+    box('mid-window-t-door-cornice',doorMid,w.doorTopY+.23,front+.04,doorW+.28,.1,.1,'#c8b698');
+    box('mid-window-t-open-door-board',w.doorMinX+.06,w.doorTopY/2-.02,17.17+doorW*.45,.07,w.doorTopY-.08,doorW*.9,'#6f4b2f');
+    for(const y of [.6,1.7])box(`mid-window-t-door-crossbar-${y}`,w.doorMinX+.11,y,17.17+doorW*.45,.04,.1,doorW*.88,'#593a23');
+    box('mid-window-t-door-handle',w.doorMinX+.12,1.02,17.17+doorW*.85,.05,.06,.14,'#c7a76c');
   }
-  // Header and cornice sit on the lintel within 5 cm of its face (they hung below and 20 cm in front of it).
-  box('mid-window-t-door-header',doorMid,w.doorTopY+.09,front+.04,doorW+.12,.18,.08,'#dcc8a5');
-  box('mid-window-t-door-cornice',doorMid,w.doorTopY+.23,front+.04,doorW+.28,.1,.1,'#c8b698');
-  box('mid-window-t-open-door-board',w.doorMinX+.06,w.doorTopY/2-.02,17.17+doorW*.45,.07,w.doorTopY-.08,doorW*.9,'#6f4b2f');
-  for(const y of [.6,1.7])box(`mid-window-t-door-crossbar-${y}`,w.doorMinX+.11,y,17.17+doorW*.45,.04,.1,doorW*.88,'#593a23');
-  box('mid-window-t-door-handle',w.doorMinX+.12,1.02,17.17+doorW*.85,.05,.06,.14,'#c7a76c');
   box('mid-window-t-upper-frame',-3.1,4.05,front,1.35,1.35,.08,'#dac6a4');
   box('mid-window-t-upper-shutter',-3.1,4.05,front-.04,1.12,1.12,.05,'#57716a');
   for(const side of [-1,1])for(let row=0;row<8;row++){
@@ -36,7 +39,7 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,ex
   // The flat tile-coloured caps that sat on these roofs are replaced by pitched clay roofs (village architecture).
   for(const z of [18,21,24,26])box(`mid-window-house-beam-${z}`,0,5.34,z,8.75,.12,.16,'#74583d');
   // Door posts sit on the wall ends at the edges of the side opening, not inside it.
-  for(const z of [22.14,26.44])box(`mid-window-wide-door-frame-${z}`,-4.47,3.05,z,.12,2.5,.12,'#d4c2a1');
+  if(!exhibition)for(const z of [22.14,26.44])box(`mid-window-wide-door-frame-${z}`,-4.47,3.05,z,.12,2.5,.12,'#d4c2a1');
   // Visible stair flights remain inside the house and civic wing behind street doors.
   // Street door posts stand on the jamb ends at most 4 cm proud of the wall (they stood 8 cm into the opening,
   // where bullets crossed them).
@@ -45,18 +48,18 @@ export function buildMidWindowScenery(scene:Scene,{box,detail}:VillageBuilder,ex
   for(let i=0;i<12;i++){
     const h=(i+1)*.15,z=w.stairStart+(i+1)*(w.stairEnd-w.stairStart)/w.steps-.025;
     box(`mid-window-t-interior-tread-${i}`,-3.1,h+.008,z,2.4,.016,.07,'#d7c6a5');
-    const depth=exhibition?(LIVE_MID_PASSAGE.stairStart-FONTESSA_CIVIC_ENTRANCE.stairStartX)/LIVE_MID_PASSAGE.steps:.675;
-    const sh=(12-i)*.15,x=LIVE_MID_PASSAGE.stairStart-(i+1)*depth+.025;
-    box(`mid-window-civic-interior-tread-${i}`,x,sh+.008,24.3,.07,.016,3.6,'#d7c6a5');
-  }
-  for(let i=0;i<12;i++)box(`mid-window-ct-interior-tread-${i}`,2.8,(12-i)*.15+.008,20.5+(i+1)*.5-.025,3.05,.016,.07,'#d7c6a5');
-  if(exhibition){
-    const civic=FONTESSA_CIVIC_ENTRANCE;
-    for(const z of [civic.minZ-.075,civic.maxZ+.075]){
-      box(`mid-window-civic-street-frame-${z}`,civic.x-.125,civic.topY/2,z,.07,civic.topY,.15,'#d4c2a1');
+    if(!exhibition){
+      const depth=.675;
+      const sh=(12-i)*.15,x=LIVE_MID_PASSAGE.stairStart-(i+1)*depth+.025;
+      box(`mid-window-civic-interior-tread-${i}`,x,sh+.008,24.3,.07,.016,3.6,'#d7c6a5');
     }
-    box('mid-window-civic-street-top',civic.x-.125,civic.topY+.085,(civic.minZ+civic.maxZ)/2,.09,.17,civic.maxZ-civic.minZ+.3,'#ddcbae');
-    box('mid-window-civic-cubby-plinth',-14.155,.14,22.92,.05,.28,1.17,'#ae9a80');
+  }
+  const ctTreads = exhibition ? FONTESSA_CT_STAIR_TREADS : Array.from({length:12}, (_,i) => ({
+    minZ:20.5+i*.5, height:(12-i)*.15,
+  }));
+  for(const [i,tread] of ctTreads.entries())box(`mid-window-ct-interior-tread-${i}`,2.8,tread.height+.008,
+    tread.minZ+.027,3.05,.016,.07,'#d7c6a5');
+  if(exhibition){
     const { minX, maxX, topY, z } = FONTESSA_CT_ENTRANCE;
     for(const x of [minX-.075,maxX+.075]){
       box(`mid-window-ct-street-frame-${x}`,x,topY/2,z+.125,.15,topY,.07,'#d4c2a1');

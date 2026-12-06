@@ -1,8 +1,8 @@
 import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, Vector4, type Scene } from '@babylonjs/core';
 
-export type LiveSurface = 'plaster' | 'stone' | 'paving' | 'timber' | 'metal' | 'clay' | 'concrete' | 'grass';
+export type LiveSurface = 'plaster' | 'stone' | 'paving' | 'timber' | 'metal' | 'clay' | 'concrete' | 'grass' | 'gravel' | 'meadow';
 export const LIVE_SURFACE_METRES: Record<LiveSurface, number> = {
-  plaster: 3.2, stone: 4, paving: 4, timber: 2, metal: 3, clay: 3.2, concrete: 4, grass: 3.2,
+  plaster: 3.2, stone: 4, paving: 4, timber: 2, metal: 3, clay: 3.2, concrete: 4, grass: 3.2, gravel: 2, meadow: 3.2,
 };
 
 export interface LiveSkyAtmosphere {
@@ -76,7 +76,7 @@ export class LiveSurfaceLibrary {
     const color = new DynamicTexture(`${kind}-albedo`, size, this.scene, true, Texture.TRILINEAR_SAMPLINGMODE);
     const normal = new DynamicTexture(`${kind}-normal`, size, this.scene, true, Texture.TRILINEAR_SAMPLINGMODE);
     const ctx = color.getContext() as unknown as CanvasRenderingContext2D, pixels = ctx.createImageData(size, size);
-    const seeds: Record<LiveSurface, number> = { plaster: 17, stone: 31, paving: 53, timber: 79, metal: 97, clay: 113, concrete: 137, grass: 163 };
+    const seeds: Record<LiveSurface, number> = { plaster: 17, stone: 31, paving: 53, timber: 79, metal: 97, clay: 113, concrete: 137, grass: 163, gravel: 191, meadow: 227 };
     const seed = seeds[kind];
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const grain = noise(x, y, seed) - .5;
@@ -100,6 +100,10 @@ export class LiveSurfaceLibrary {
           if (kind === 'stone') tint = (noise(column, row, seed + 7) - .5) * .05;
         }
         height = .12 + bevel * (.38 + block * .04) + grain * .018;
+      } else if (kind === 'gravel') {
+        const pebble = noise(Math.floor(x / 4), Math.floor(y / 4), seed + 11);
+        shade = .66 + pebble * .25 + patch * .06 + grain * .09;
+        height = .35 + pebble * .25 + grain * .1;
       } else if (kind === 'concrete') {
         const sx = x % 256, sy = y % 128;
         const seam = sx < 2 || sy < 2 ? .82 : 1;
@@ -108,6 +112,11 @@ export class LiveSurfaceLibrary {
         const streak = mottling(x, Math.floor(y * .4), 10, size, seed + 5);
         shade = (.82 + patch * .11 + streak * .07 + grain * .085) * seam * tieShade;
         height = (.48 + grain * .04 + patch * .04) * seam * tieShade;
+      } else if (kind === 'meadow') {
+        const tuft = mottling(x, y, 24, size, seed + 9);
+        const blade = noise(Math.floor(x / 2), Math.floor(y / 9), seed + 13);
+        shade = .68 + patch * .17 + tuft * .14 + blade * .07 + grain * .1;
+        height = .4 + tuft * .12 + grain * .04;
       } else if (kind === 'grass') {
         const blade = Math.sin(x * .65 + Math.cos(y * .32) * 1.4 + patch * 4);
         const tuft = mottling(x, y, 16, size, seed + 9);

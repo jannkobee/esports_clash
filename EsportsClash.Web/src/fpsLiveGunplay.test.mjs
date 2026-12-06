@@ -9,9 +9,33 @@ import { LIVE_WEAPONS } from './fps/fpsLiveWeapons.ts';
 import { liveViewmodelKick } from './fps/fpsOperativeMotion.ts';
 import {FPS_T_POSITIONS, FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
+import {FpsAimHistory} from './fps/fpsLiveMechanicsLearning.ts';
 import {FPS_IDENTITY_PERSONALITIES, generatePlayerDNA} from './fps/fpsIdentity.ts';
 
 const AIM_WEAPONS = ['ak47', 'm4a1_s', 'usp_s', 'glock', 'deagle', 'mp9', 'mac10', 'scout', 'sniper', 'nova', 'negev'];
+
+test('own headshot kills make head aim more likely than misses in the same range band', () => {
+  const history = new FpsAimHistory();
+  for (let i = 0; i < 18; i++) {
+    history.record('rewarded', 22, 'head', 'head', .45);
+    history.record('missed', 22, 'head', undefined);
+  }
+  let rewarded = 0, missed = 0;
+  for (const weapon of ['ak47', 'm4a1_s', 'rifle']) for (const distance of [16, 20, 24, 28]) {
+    for (const precision of [.2, .5, .8]) for (const targetSpeed of [0, 1, 2.5]) {
+      const input = { weapon, distance, precision, targetSpeed };
+      const a = chooseLiveAimPoint({ ...input, aimEvidence: history.read('rewarded', distance) });
+      const b = chooseLiveAimPoint({ ...input, aimEvidence: history.read('missed', distance) });
+      for (const choice of [a, b]) assert.ok(['head', 'neck', 'body'].includes(choice.zone));
+      assert.ok(a.seconds.head < b.seconds.head);
+      rewarded += Number(a.zone === 'head');
+      missed += Number(b.zone === 'head');
+    }
+  }
+  assert.ok(rewarded > missed, `rewarded ${rewarded}, missed ${missed}`);
+  const outside = { weapon: 'ak47', distance: 34, precision: .6 };
+  assert.deepEqual(chooseLiveAimPoint({ ...outside, aimEvidence: history.read('rewarded', 34) }), chooseLiveAimPoint(outside));
+});
 // Share of a weapon x precision x range grid where the shooter's own choice is `zone` (the choice is the bot's).
 const aimShare = (adjust, zone = 'head', weapons = AIM_WEAPONS) => {
   let n = 0, k = 0;
@@ -138,6 +162,34 @@ function scene(weapon = 'ak47') {
   return {sim, shooter, enemy, spot};
 }
 function tick(sim, n = 1) { for (let i = 0; i < n; i++) sim.time += STEP; }
+
+test('firing credits the chosen zone at the trigger and frozen matches skip feedback', () => {
+  for (const frozen of [false, true]) {
+    const { sim, shooter, enemy } = scene();
+    sim.freezeAimLearning = frozen;
+    const range = Math.hypot(enemy.x - shooter.x, enemy.z - shooter.z);
+    Object.assign(shooter, {
+      target: enemy.id, manualAim: { targetId: enemy.id }, sampledAimZone: 'head',
+      aimPartial: false, acquired: sim.time - .5,
+    });
+    sim.traceShot = () => ({ victim: enemy, victimHit: { region: 'head', distance: range } });
+    sim.applyShotHit = () => {
+      enemy.hp = 0;
+      shooter.sampledAimZone = 'body';
+      shooter.acquired = sim.time;
+    };
+    shooter.ammo = 1;
+    sim.fire(shooter, enemy);
+    const evidence = sim.matchAimHistory.read(shooter.id, range);
+    assert.equal(evidence.body, undefined);
+    if (frozen) assert.equal(evidence.head, undefined);
+    else {
+      assert.equal(evidence.head.shots, 1);
+      assert.equal(evidence.head.headshotKills, 1);
+      assert.equal(evidence.head.killSeconds, .5);
+    }
+  }
+});
 
 test('seeded matches on both maps: every shot is fired from the manual crosshair, never a snapped view', () => {
   for (const [mapId, seed] of [['fontessa', 777], ['spillway', 1337]]) {

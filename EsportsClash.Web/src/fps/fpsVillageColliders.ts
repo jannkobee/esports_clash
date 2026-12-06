@@ -1,10 +1,10 @@
 import type { LiveSolid } from './fpsLiveMapTypes.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
-import { VILLAGE_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
+import { FONTESSA_MARKET_STALLS, VILLAGE_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
 import { FONTESSA_TERRAIN_RUNTIME, LIVE_BRIDGE, LIVE_RIVER } from './fpsLiveTerrain.ts';
 import {
-  CAMPANILE_BELFRY, LIVE_CANAL_STAIRWELLS, MERCATO_ARCH, PALAZZO_PEDIMENT, PALAZZO_PORTICO, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT,
-  canalStairCheek, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, villageRoofChimneys, villageRoofShape,
+  CAMPANILE_BELFRY, LIVE_CANAL_STAIRWELLS, MERCATO_ARCH, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT,
+  canalStairCheek, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, palazzoFrontage, villageRoofChimneys, villageRoofShape,
 } from './fpsVillageLayout.ts';
 
 /** A collider for masonry or a roof drawn by the village scenery; `blocksMovement` ones also keep bodies out. */
@@ -81,7 +81,7 @@ export function segmentalArchColumns(from: number, to: number, springY: number, 
  * Nothing here holds an actor's centre line: the Mercato gate piers and the fontanella also block movement.
  * Deliberately not collided: cloth, foliage and branches, glass, ironwork, festoons, laundry, signs and thin wall dressing.
  */
-export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): LiveVisualCollider[] {
+export function buildFontessaVisualColliders(solids: readonly LiveSolid[], exhibition = false): LiveVisualCollider[] {
   const out: LiveVisualCollider[] = [], byId = new Map(solids.map(s => [s.id, s]));
   const add = (id: string, minX: number, maxX: number, baseY: number, height: number, minZ: number, maxZ: number, extra: Partial<LiveVisualCollider> = {}) => {
     out.push({ id: `visual-${id}`, minX, maxX, minZ, maxZ, baseY, height, color: '#a89c84', bulletPenetration: 0, surface: 'stone', ...extra });
@@ -97,9 +97,22 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): Live
     }
   };
   const C = VILLAGE_CHIMNEY;
-  const roof = (id: string, x: number, z: number, w: number, d: number, y: number, chimneys: boolean) => {
+  const roof = (id: string, x: number, z: number, w: number, d: number, y: number, chimneys: boolean, hipped = false, ridgeAlongX?: boolean) => {
+    if (hipped) {
+      box(`${id}-hip-eave`, x, y - .03, z, w + .26, .12, d + .26);
+      const baseRadius = (Math.hypot(w, d) + .26) / 2, topRadius = .01, rise = 1.25;
+      const levels = Math.ceil(rise / .01);
+      for (let k = 0; k < levels; k++) {
+        const r0 = baseRadius + (topRadius - baseRadius) * k / levels;
+        const r1 = baseRadius + (topRadius - baseRadius) * (k + 1) / levels;
+        const half = Math.max(r0, r1) / Math.SQRT2;
+        add(`${id}-hip-roof-${k}`, x - half, x + half, y + rise * k / levels, y + rise * (k + 1) / levels,
+          z - half, z + half);
+      }
+      return;
+    }
     // Tile panels are 12 cm slabs centred on the line from the eave edge (half, y) to the ridge (0, y + rise).
-    const r = villageRoofShape(w, d), half = r.span / 2 + r.overhang, skin = .06 / Math.cos(Math.atan2(r.rise, half));
+    const r = villageRoofShape(w, d, ridgeAlongX), half = r.span / 2 + r.overhang, skin = .06 / Math.cos(Math.atan2(r.rise, half));
     const n = Math.max(3, Math.ceil(r.rise / ROOF_BAND_STEP)), end = r.run / 2 + r.gableOut + ROOF_BAND_PAST_GABLE;
     const put = (tag: string, across: number, along: number, y0: number, y1: number) => r.alongX
       ? add(`${id}-${tag}`, x - along, x + along, y0, y1, z - across, z + across)
@@ -128,7 +141,7 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): Live
       roof(s.id, (s.minX + s.maxX) / 2, (s.minZ + s.maxZ) / 2, s.maxX - s.minX, s.maxZ - s.minZ, s.height, s.height > 3.2 && s.height >= VILLAGE_CHIMNEY_MIN_HEIGHT);
   }
   const find = (id: string) => byId.get(id);
-  for (const r of fontessaSlabRoofs(find)) roof(r.id, r.x, r.z, r.w, r.d, r.y, false);
+  for (const r of fontessaSlabRoofs(find)) roof(r.id, r.x, r.z, r.w, r.d, r.y, r.chimneys ?? false, r.shape === 'hipped', r.ridgeAlongX);
   // B apartments lean-to: a 12 cm tile slab from the fascia up to the apartment wall on two thin gable walls. The
   // slit under its front edge stays open.
   const leanTo = fontessaGalleryLeanTo(find);
@@ -168,7 +181,7 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): Live
     // Bell: a frustum, radius .34 at the lip to .18 at the crown, .62 tall.
     round('a-crates-bell', x, z, spring - .31, spring + .31, .34, .18, 6);
     // Moulded stringcourses ring the tower shaft 8 cm proud.
-    for (const y of [2.55, 4.02, 6.22]) box(`a-crates-stringcourse-${y}`, x, y, z, w + .16, .14, d + .16);
+    for (const y of (exhibition ? [4.02, 6.22] : [2.55, 4.02, 6.22])) box(`a-crates-stringcourse-${y}`, x, y, z, w + .16, .14, d + .16);
     // Pyramid roof (a four-sided cone turned 45 degrees: base side w + overhang, 0.22 m top diameter) in thin square bands.
     const roofBase = belfryTop + B.roofGap, s0 = (w + B.roofOverhang) / 2, s1 = .22 / 2 / Math.SQRT2, levels = Math.ceil(B.roofHeight / .09);
     for (let k = 0; k < levels; k++) {
@@ -184,15 +197,16 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): Live
 
   // Palazzo Comunale: loggia eave, capitals and the voussoir rings (the spandrels between the rings are open), the
   // pediment with its raking and base cornices, acroteria, and the clay tiles behind it down onto the portico.
-  if (byId.has('a-loggia-wall')) {
-    const { eave, capital, columns, columnZ, ring } = PALAZZO_PORTICO;
+  const palazzo = byId.get('a-loggia-wall');
+  if (palazzo) {
+    const { eave, capital, columns, columnZ, ring, pediment: P } = palazzoFrontage(palazzo.minX);
     add('palazzo-portico-eave', eave.minX, eave.maxX, eave.minY, eave.maxY, eave.minZ, eave.maxZ);
     for (const cx of columns) add(`palazzo-capital-${cx}`, cx - capital.half, cx + capital.half, capital.minY, capital.maxY, columnZ - capital.half, columnZ + capital.half);
     for (let bay = 0; bay < columns.length - 1; bay++) {
       const stones = palazzoArchVoussoirs(columns[bay], columns[bay + 1]).map(v => turnedRect(v.x, v.y, v.width, ring.thickness, v.angle));
       for (const [i, [a0, a1, y0, y1]] of profileColumns(stones, .04).entries()) add(`palazzo-arch-${bay}-${i}`, a0, a1, y0, y1, ring.z - ring.depth / 2, ring.z + ring.depth / 2);
     }
-    const P = PALAZZO_PEDIMENT, cx = (P.left + P.right) / 2, halfW = (P.right - P.left) / 2, rise = P.apex - P.base, n = Math.ceil(rise / ROOF_BAND_STEP);
+    const cx = (P.left + P.right) / 2, halfW = (P.right - P.left) / 2, rise = P.apex - P.base, n = Math.ceil(rise / ROOF_BAND_STEP);
     for (let k = 0; k < n; k++)
       add(`palazzo-pediment-${k}`, cx - halfW * (1 - k / n), cx + halfW * (1 - k / n), k === 0 ? P.base : P.base + rise * (k - .5) / n, P.base + rise * (k + .5) / n, P.front, P.back);
     const rake = Math.atan2(rise, halfW), rakeLen = Math.hypot(halfW, rise) + .24;
@@ -286,7 +300,7 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[]): Live
   const desk = byId.get('mid-window-furniture-desk');
   if (desk) add('mid-window-furniture-desk-top', desk.minX - .03, desk.maxX + .03, desk.height, desk.height + .05, desk.minZ - .03, desk.maxZ + .03, { bulletPenetration: desk.bulletPenetration, surface: 'wood' });
   // Market stalls: counter tops (and the produce trays on them) stand above the stall solids and share their wallbang.
-  for (const stall of VILLAGE_MARKET_STALLS) {
+  for (const stall of exhibition ? FONTESSA_MARKET_STALLS : VILLAGE_MARKET_STALLS) {
     const solid = byId.get(`market-stall-${stall.id}`), extra = { bulletPenetration: solid?.bulletPenetration ?? .38, surface: 'wood' as const };
     box(`market-stall-${stall.id}-counter-top`, stall.x, 1.04, stall.z, stall.w + .08, .08, stall.d + .08, extra);
     if (stall.id === 'produce') box('market-stall-produce-trays', stall.x, 1.11, stall.z, 1.49, .12, .78, extra);

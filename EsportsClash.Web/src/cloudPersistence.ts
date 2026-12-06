@@ -1,4 +1,5 @@
 import type { PlayerCard } from './types';
+import { shareInFlight } from './sharedRequests';
 
 export interface ApiSession {
   token: string;
@@ -40,8 +41,15 @@ const publicReads=new Map<string,{expires:number;data:unknown}>();
 if(typeof window!=='undefined')window.addEventListener('hexatrick-world-updated',()=>publicReads.clear());
 export async function request<T>(path: string, session: ApiSession | null, init: RequestInit = {}): Promise<T> {
   if (!isCloudPersistenceConfigured()) throw new Error('Cloud persistence is not configured.');
-  const cacheable=!session&&(!init.method||init.method==='GET')&&/^\/(avatarpedia|world\/(news|broadcasts)|competitions)(?:[/?]|$)/.test(path);
+  const read=(!init.method||init.method==='GET')&&!init.body&&!init.headers;
+  const cacheable=read&&!session&&/^\/(avatarpedia|world\/(news|broadcasts)|competitions)(?:[/?]|$)/.test(path);
   const cached=cacheable?publicReads.get(path):null;if(cached&&cached.expires>Date.now())return structuredClone(cached.data) as T;
+  const data=read?await shareInFlight(`${session?.token??''} ${path}`,init.signal,signal=>send<T>(path,session,{...init,signal})):await send<T>(path,session,init);
+  if(cacheable){if(publicReads.size>120)publicReads.clear();publicReads.set(path,{expires:Date.now()+5000,data:structuredClone(data)});}
+  return data;
+}
+
+async function send<T>(path: string, session: ApiSession | null, init: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,cache:'no-store',
     headers: {
@@ -58,7 +66,7 @@ export async function request<T>(path: string, session: ApiSession | null, init:
     throw Object.assign(new Error(problem?.message ?? `API request failed (${response.status}).`), { status: response.status, reason: problem?.reason });
   }
   if (response.status === 204) return undefined as T;
-  const data=await response.json() as T;if(cacheable){if(publicReads.size>120)publicReads.clear();publicReads.set(path,{expires:Date.now()+5000,data:structuredClone(data)});}return data;
+  return await response.json() as T;
 }
 
 export async function registerCloudAccount(input: {

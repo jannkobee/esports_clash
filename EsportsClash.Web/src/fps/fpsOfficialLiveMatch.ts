@@ -15,6 +15,9 @@ import type { FpsAudioCue } from './fpsBroadcastAudio.ts';
 import { compatibleApproved } from './fpsApprovedLearning.ts';
 import { loadFpsOpponentModel, loadFpsTeamPlaybook } from './fpsLivePlaybook.ts';
 import { loadFpsUtilityBrain } from './fpsUtilityBrain.ts';
+import { FONTESSA_EXHIBITION_RUNTIME_ID } from './fpsLiveMap.ts';
+import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
+import { createSetPieceTracker, summarizeSetPieceMatch } from './fpsSetPieceScoring.ts';
 
 export const FPS_OFFICIAL_SIMULATION_VERSION = 5;
 export const FPS_OFFICIAL_LIVE_MAPS: readonly LiveMapId[] = ['fontessa'];
@@ -30,6 +33,8 @@ const REASONS: Record<string, FpsOfficialRoundReason> = {
 export interface FpsOfficialLiveReport {
   version: 1; simulationVersion: 5; engine: 'live-3d'; format: 'MR15_TACTICAL_FPS';
   seed: number; mapId: LiveMapId; mapName: string; totalRounds: number;
+  mapRuntimeId?: string;
+  setPieces?: ReturnType<typeof summarizeSetPieceMatch>;
   winnerTeam: FpsTeamId; winner: FpsTeamId;
   finalScore: Record<FpsTeamId, number>; halfScore: Record<FpsTeamId, number>; secondHalfScore: Record<FpsTeamId, number>; overtimeScore?: Record<FpsTeamId, number>;
   roundResults: FpsRoundResult[]; playerStats: Record<string, FpsPlayerMatchStats>; events: FpsMatchEvent[];
@@ -57,6 +62,8 @@ export interface FpsOfficialTeamLearningInput {
 }
 export interface FpsOfficialTick { sim: FpsLiveSimulation; tick: number; cues: FpsAudioCue[] }
 export interface FpsOfficialOptions {
+  mapRuntimeId?: string;
+  measureSetPieces?: boolean;
   /** Called after every simulation step (replay recording). */
   onTick?: (tick: FpsOfficialTick) => void;
   /** Safety bound; a regulation match is about 95k steps. */
@@ -70,6 +77,8 @@ export interface FpsOfficialOptions {
 export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[], seed: number, mapId: LiveMapId,
   identity: FpsIdentityExperiment, options: FpsOfficialOptions = {}): FpsOfficialLiveReport {
   if (!FPS_OFFICIAL_LIVE_MAPS.includes(mapId)) throw new Error(`Unsupported official live map: ${mapId}`);
+  const exhibitionMap = mapId === 'fontessa' && options.mapRuntimeId === FONTESSA_EXHIBITION_RUNTIME_ID;
+  if (options.mapRuntimeId && !exhibitionMap) throw new Error(`Unsupported pinned live layout: ${options.mapRuntimeId}`);
   const rounds: LiveRoundTelemetry[] = [];
   const approved = compatibleApproved(options.approvedBundle);
   const playbookExperience: Partial<Record<FpsTeamId, { rounds: FpsPlaybookUpdate['round'][]; observed: NonNullable<FpsPlaybookUpdate['observed']>[] }>> = {};
@@ -98,6 +107,8 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
   }
   const simOptions: LiveSimulationOptions = {
     mapId,
+    exhibitionMap,
+    freezeAimLearning: true,
     onRoundComplete: r => rounds.push(r),
     ...(approved ? {
       learning: { mode: 'frozen', model: approved.navigation },
@@ -109,6 +120,7 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
   };
   // Strictly frozen: deterministic across processes; optional pinned models never mutate in-match.
   const sim = new FpsLiveSimulation(blue, red, seed, identity, simOptions);
+  const setPieceTracker = options.measureSetPieces ? createSetPieceTracker(getLiveMapRuntime(mapId, exhibitionMap)) : undefined;
   const names = new Map([...blue, ...red].map(p => [p.id, p.name]));
   const events: FpsMatchEvent[] = [];
   const clutches = new Map<string, number>(), setPieces = new Map<string, number>();
@@ -126,6 +138,10 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
     const cues = sim.drainAudioCues();
     options.onTick?.({ sim, tick, cues });
     const state = sim.officialRoundState();
+    if (setPieceTracker && state.phase === 'live'
+      && (tick % 3 === 0 || previous.phase !== 'live' || previous.plantedSite !== state.plantedSite)) {
+      setPieceTracker.observe(sim.setPieceObservation());
+    }
     if (previous.phase !== 'live' && state.phase === 'live') {
       liveStartedAt = state.time; clutch = undefined; executeCounted = false;
       roundStartSeconds.push(+(tick * LIVE_FPS_STEP).toFixed(2));
@@ -148,6 +164,7 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
       roundDurations.push(Math.max(LIVE_FPS_STEP, roundLive));
       roundExecuted.push(executeCounted);
       const result = rounds[rounds.length - 1];
+      if (result) setPieceTracker?.complete(result);
       if (clutch && result?.winner === clutch.team && state.alive[clutch.team].includes(clutch.id)) clutches.set(clutch.id, (clutches.get(clutch.id) ?? 0) + 1);
     }
     previous = state;
@@ -196,8 +213,11 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
   });
   const winner = snapshot.winner;
   if (winner !== 'blue' && winner !== 'red') throw new Error('Official live match has no winner.');
+  const setPieceSamples = setPieceTracker?.samples(sim.utilityPurposeLog());
   return {
     version: 1, simulationVersion: 5, engine: 'live-3d', format: 'MR15_TACTICAL_FPS', seed, mapId, mapName: snapshot.mapName, totalRounds,
+    ...(options.mapRuntimeId ? { mapRuntimeId: options.mapRuntimeId } : {}),
+    ...(setPieceSamples ? { setPieces: summarizeSetPieceMatch(setPieceSamples.takes, setPieceSamples.retakes, setPieceSamples.opening) } : {}),
     winnerTeam: winner, winner, finalScore: score, halfScore: half, secondHalfScore: second, ...(totalRounds > 30 ? { overtimeScore: overtime } : {}),
     roundResults, playerStats, events, behaviorSummary, roundSnapshots,
     durationSeconds: +roundDurations.reduce((s, d) => s + d, 0).toFixed(2),

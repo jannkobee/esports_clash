@@ -60,6 +60,24 @@ export interface LiveOpportunityContext {
   current?:{id:string;age:number;active:boolean;participantsAvailable:boolean};
   /** CT only: every remaining attacker freshly seen on this site (lawful sightings). */
   allLocatedSite?:'A'|'B';
+  /**
+   * CT pre-plant only: this round's own losses per site, each fading with time (a fresh death counts about 1).
+   * A teammate's death is public; it keeps a rotation onto that site worth continuing after the fallen-site
+   * call that started it.
+   */
+  siteLosses?:Partial<Record<'A'|'B',number>>;
+  /**
+   * CT only: how recently every remaining attacker was located on a site, 1 when fresh and fading over seconds.
+   * Opponents do not vanish when they leave sight: a rotation onto where they were all seen keeps its reason.
+   */
+  locatedRecency?:Partial<Record<'A'|'B',number>>;
+  /**
+   * Opponent utility the team lawfully heard or saw this round, per area, decaying (fpsLiveUtilityRead; about 1
+   * for one fresh smoke, more for an execute's mix). It says where the other side is working, not who or how many.
+   */
+  utilityPressure?:Partial<Record<'A'|'B'|'Mid',number>>;
+  /** What that utility was, for the call's reason ("smokes, flashes"). */
+  utilityKinds?:Partial<Record<'A'|'B'|'Mid',string>>;
   /** CT only: the site the attackers have favoured in recent observed rounds. */
   tendencySite?:'A'|'B';
   /** CT post-plant and T pre-plant: mean surviving weapon value relative to a full rifle buy (0..1.2). */
@@ -164,7 +182,9 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const margin=ctx.remaining-Math.max(s.carrierSeconds,s.travelSeconds)-clockBuffer;
       const infeasible=!ctx.bombCarried?'Recover the device before calling an attack'
         :margin<0?'Travel and plant exceed the round clock':undefined;
-      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses+expectedResistance;
+      // Defender utility on an approach (a delaying molotov, a smoke on the choke) says the site is watched.
+      const ctUtil=ctx.utilityPressure?.[s.site]??0,ctUtilThere=ctx.utilityPressure?.[otherSite]??0;
+      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses+expectedResistance+ctUtil*.45;
       // Three or more sighted defenders are a stack: hitting it costs more than local numbers suggest, and
       // the other site is the anti-stack answer.
       const stackHere=evidence.confirmed>=3?1.2+(evidence.confirmed-3)*.5:0;
@@ -184,14 +204,15 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
         'Convert existing Mid position into a second entry with the main group',
         infeasible??(!s.splitReady?'No separate reachable approach with carrier support':undefined),s.travelSeconds);
       const crossingRead=((oppositeIncoming?.confidence??0)-(incoming?.confidence??0))*singleContactWeight;
-      const relative=(opposite.strength-evidence.strength)*.75+forecastPivot;
+      const relative=(opposite.strength-evidence.strength)*.75+forecastPivot+(ctUtilThere-ctUtil)*.5;
       const tm=identity.timeManagement??.5;
       const lateMove=ctx.remaining<=Math.max(18+tm*4,Math.max(s.carrierSeconds,s.travelSeconds)+planting+6+tm*5);
       const lowJustificationCost=opposite.strength<.4&&ctx.recentLosses===0
-        ?Math.max(.25,1.65-identity.adaptation*.55-rotation*.45-Math.max(0,crossingRead)*2):0;
+        ?Math.max(.25,1.65-identity.adaptation*.55-rotation*.45-Math.max(0,crossingRead)*2)/(1+ctUtilThere):0;
       const lateMoveCost=lateMove?1.9+tm*.8:0;
       add('rotate',s.site,2+relative+crossingRead*3.2+(stackThere-stackHere)*.8+identity.adaptation*.7+rotation*.8+ctx.recentLosses*.3-s.carrierSeconds*.06-Number(s.delayed)-lowJustificationCost-lateMoveCost,
         ctx.recentLosses?`Entry losses at ${ctx.currentSite}; regroup toward ${s.site}`
+          :ctUtilThere>=.6&&ctUtilThere>ctUtil+.3&&opposite.identified===0?`Defender ${ctx.utilityKinds?.[otherSite]??'utility'} at ${otherSite}; they are watching it. Pivot toward ${s.site}`
           :oppositeIncoming&&crossingRead>.15?`Defender last seen ${oppositeIncoming.fromLane}; possible move toward ${otherSite}. Pivot toward ${s.site}`
           :`${opposite.identified} last seen ${ctx.currentSite}; redirect toward ${s.site}`,
         infeasible??(s.site===ctx.currentSite?'Already working this site':undefined),s.carrierSeconds);
@@ -232,7 +253,16 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     }
   }else{
     const quietCost=Math.min(1.4,Math.max(0,((ctx.quietSeconds??0)-8)/12));
-    add('contain',undefined,3+Math.max(0,advantage)*.45+identity.structure*.5-quietCost,
+    // Holding the setup keeps coverage, which a site emptied by losses no longer has, and a setup is the wrong
+    // answer to opponents all located on one site. Both gaps persist until someone covers the site, not only
+    // while the evidence is fresh, so a rotation under way is not called back halfway.
+    const fallenGap=(key:'A'|'B')=>{
+      const s=ctx.sites.find(site=>site.site===key);
+      return Math.min(1,(ctx.siteLosses?.[key]??0)*1.6)*(!s||s.defenders===0?1:.3/s.defenders);
+    };
+    const located=(key:'A'|'B')=>ctx.allLocatedSite===key?1:Math.max(0,Math.min(1,ctx.locatedRecency?.[key]??0));
+    const setupGap=Math.max(fallenGap('A'),fallenGap('B'))*1.5+Math.max(located('A'),located('B'))*1.2+deviceConfidence*.8;
+    add('contain',undefined,3+Math.max(0,advantage)*.45+identity.structure*.5-quietCost-setupGap,
       'Keep site coverage and complementary crossfires while checking lawful pressure');
     for(const crossing of ctx.crossings??[]){
       const {read,site,travelSeconds}=crossing;
@@ -252,7 +282,7 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     for(const s of ctx.sites){
       const e=ctx.assessment[s.site],other=ctx.assessment[s.site==='A'?'B':'A'],otherSite=s.site==='A'?'B':'A';
       const predicted=ctx.forecast?.signal[s.site]??0,predictedElsewhere=ctx.forecast?.signal[otherSite]??0;
-      const bomb=ctx.observedBombSite===s.site,located=ctx.allLocatedSite===s.site;
+      const bomb=ctx.observedBombSite===s.site,locatedHere=located(s.site),gap=fallenGap(s.site);
       const falseLead=ctx.observedBombSite!==undefined&&!bomb;
       const tendency=ctx.tendencySite===s.site?.3:0;
       const noiseLean=e.identified<=1?uncertainty*.8:0;
@@ -260,18 +290,28 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const support=bomb?`${deviceCall} — send support with ${otherSite} anchored`
         :e.strength<.35&&s.defenders===0?`Nobody covers ${s.site}; send a defender, keep ${otherSite} covered`
         :`${e.identified>=2?'Multiple spotted at':e.corroborated?'Corroborated activity at':'Unconfirmed activity at'} ${s.site}; send support, keep ${otherSite} covered`;
-      const reinforceWeakCost=e.strength<.35&&s.defenders>0?Math.max(.4,1.85-uncertainty*.85):0;
+      // A site emptied by losses is a lost site, not a coverage gap: losses lift the full rotation, and the
+      // empty-site case for a partial reinforcement fades with them (the two calls must not trade places).
+      const loss=ctx.siteLosses?.[s.site]??0,lossElsewhere=ctx.siteLosses?.[otherSite]??0;
+      // Attacker utility landing on a site (smokes, flashes, fire) is where an execute is coming from, before
+      // anyone is seen. It lifts support and rotations there and weakens the case for the other site.
+      const util=ctx.utilityPressure?.[s.site]??0,utilElsewhere=ctx.utilityPressure?.[otherSite]??0;
+      const kindsHere=ctx.utilityKinds?.[s.site]||'utility';
+      const heard=util>=.6&&e.identified===0?`${kindsHere[0].toUpperCase()}${kindsHere.slice(1)} at ${s.site}`:undefined;
+      const reinforceWeakCost=e.strength<.35&&s.defenders>0?Math.max(.4,1.85-uncertainty*.85)/(1+loss+util):0;
       const reinforceFalseCost=falseLead?3.6*deviceConfidence:0;
-      add('reinforce',s.site,2+e.strength*1.1+Number(s.defenders===0)*.9+Number(bomb)*2*deviceConfidence+identity.adaptation*.35+noiseLean+tendency+predicted*.65-reinforceWeakCost-reinforceFalseCost,
-        support,
+      add('reinforce',s.site,2+e.strength*1.1+Number(s.defenders===0)*.9/(1+loss)+Number(bomb)*2*deviceConfidence+identity.adaptation*.35+noiseLean+tendency+predicted*.65-lossElsewhere*.3+util-utilElsewhere*.25-reinforceWeakCost-reinforceFalseCost,
+        heard&&!bomb?`${heard}; send support, keep ${otherSite} covered`:support,
         s.availableResponders===0?'No available responder without abandoning coverage':undefined,s.travelSeconds);
-      const rotateEvidenceCost=!located&&e.confirmed<3
-        ?Math.max(.35,2.85-e.confirmed*.75-rotation*.95-uncertainty*.75-identity.aggression*.35)*(1-Number(bomb)*deviceConfidence):0;
+      const rotateEvidenceCost=e.confirmed<3
+        ?Math.max(.35,2.85-e.confirmed*.75-rotation*.95-uncertainty*.75-identity.aggression*.35)*(1-Number(bomb)*deviceConfidence)*(1-locatedHere)/(1+loss+util*.8):0;
       const rotateFalseCost=falseLead?4.4*deviceConfidence:0;
-      add('rotate',s.site,2+e.confirmed*.75+e.strength*.65+Number(bomb)*2.5*deviceConfidence+Number(located)*3+rotation*.8-other.strength*.5
-        +(predicted-predictedElsewhere)*.55-rotateEvidenceCost-rotateFalseCost,
-        located?`All ${ctx.enemies} remaining opponents located at ${s.site}; collapse together`
+      add('rotate',s.site,2+e.confirmed*.75+e.strength*.65+Number(bomb)*2.5*deviceConfidence+locatedHere*3+rotation*.8-other.strength*.5
+        +(predicted-predictedElsewhere)*.55+loss*1.1+gap*.7-lossElsewhere*.4+util*.85-utilElsewhere*.3-rotateEvidenceCost-rotateFalseCost,
+        locatedHere>=.5?`All ${ctx.enemies} remaining opponents ${locatedHere>=1?'located':'last located'} at ${s.site}; collapse together`
           :bomb?`Device seen at ${s.site}; rotate with ${otherSite} covered`
+          :loss>=.5&&e.identified===0?`Losses at ${s.site}; keep the rotation, ${otherSite} covered`
+          :heard?`${heard} — execute coming; rotate with ${otherSite} covered`
           :`${e.identified} last seen ${s.site}; rotate with ${otherSite} covered`,
         s.availableResponders===0?'No reachable responder':undefined,s.travelSeconds);
       const quietSide=ctx.tendencySite&&ctx.tendencySite!==s.site?.3:0;
@@ -290,9 +330,13 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
   const eligible=options.filter(o=>o.eligible).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
   let selected=eligible[0]??options[0];
   const previous=eligible.find(o=>o.id===ctx.current?.id);
-  // Continuous decaying commitment inertia: survives minor jitter without locking out clear new evidence.
+  // Continuous decaying commitment inertia: survives minor jitter without locking out clear new evidence. A move
+  // call fades over its walk (the time spent plus what is left), not in a fixed few seconds, so it is not called
+  // back halfway on evidence that only aged.
+  const moving=previous&&(previous.kind==='rotate'||previous.kind==='reinforce')&&Number.isFinite(previous.travelSeconds);
+  const fold=moving?Math.max(2.8,Math.max(0,ctx.current?.age??0)+previous!.travelSeconds):2.8;
   const inertiaBonus=ctx.current?.active&&ctx.current.participantsAvailable
-    ?0.62*Math.exp(-Math.max(0,ctx.current.age)/2.8):0;
+    ?0.62*Math.exp(-Math.max(0,ctx.current.age)/fold):0;
   if(previous&&!DEFAULT_OPTIONS.has(previous.kind)&&inertiaBonus>0&&selected.score<previous.score+inertiaBonus)selected=previous;
   return {selected,candidates:options};
 }

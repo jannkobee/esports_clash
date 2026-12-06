@@ -3,8 +3,11 @@
 // (de_inferno pro demo) + HLTV 2.1/3.0 & Leetify Tier-1 CS2 LAN distributions.
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/score-cs2-realism.mjs [--maps=fontessa,spillway] [--seeds=101,202] [--rounds=8] [--json]
+//     [--exhibition]       use the Exhibition layout when scoring Fontessa
 //     [--fidelity] [--fidelity-seeds=303,404]   adds the Player Identity Fidelity pillar (extra seeds widen the player sample)
+//     [--retake-trace=FILE]   appends one JSON record per completed planted round
 import { performance } from 'node:perf_hooks';
+import { appendFileSync } from 'node:fs';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from '../src/fps/fpsPlayerArchitecture.ts';
 import { FpsLiveSimulation } from '../src/fps/fpsLiveSimulation.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from '../src/fps/fpsIdentity.ts';
@@ -13,17 +16,24 @@ import { distance } from '../src/fps/fpsLiveMap.ts';
 import { computeCs2PlayerRating, scoreCs2MatchRealism, cs2SpearmanRho } from '../src/fps/fpsCs2Scoring.ts';
 import { buildMapControlZones } from '../src/fps/fpsLiveTerritory.ts';
 import { LIVE_WEAPONS } from '../src/fps/fpsLiveWeapons.ts';
+import { createSetPieceTracker, summarizeSetPieceMatch } from '../src/fps/fpsSetPieceScoring.ts';
+import { blankOpeningCounts } from '../src/fps/fpsEarlySpaceScoring.ts';
 
 const arg = (k, f) => process.argv.find(v => v.startsWith(`--${k}=`))?.split('=')[1] ?? f;
 const maps = arg('maps', 'fontessa').split(',');
 const seeds = arg('seeds', '101,202').split(',').map(Number);
 const roundsPerSeed = Number(arg('rounds', '8'));
 const asJson = process.argv.includes('--json');
+const exhibitionMap = process.argv.includes('--exhibition');
+const traceStuck = process.argv.includes('--trace-stuck');
+const retakeTraceFile = arg('retake-trace', '');
 const withFidelity = process.argv.includes('--fidelity');
 const fidelitySeeds = arg('fidelity-seeds', '303,404').split(',').filter(Boolean).map(Number);
 const ADAPTATION_KEYS = ['ctRotationResponsePct', 'ctStaleCallLockPct', 'ctEarlyMapPresencePct', 'manDownIsolatedDeathPct', 'manDownLostRoundSavePct'];
 const FIDELITY_KEYS = ['fidelityRifling', 'fidelitySniping', 'fidelityEntry', 'fidelityUtility', 'fidelityPositioning'];
-const EXECUTION_KEYS = ['executeUtilityPct', 'flashToEntryMs', 'entrySpreadSec', 'executeToPlantPct', 'playbookFidelityPct', 'ctRetakeUtilityPct'];
+const EXECUTION_KEYS = ['executeUtilityPct', 'flashToEntryMs', 'entrySpreadSec', 'executeToPlantPct', 'playbookFidelityPct', 'ctRetakeUtilityPct',
+  'takeCoordinationPct', 'retakeCoordinationPct', 'takeMultiEntryPct', 'retakeMultiEntryPct', 'takeRouteVarietyPct', 'retakeRouteVarietyPct',
+  'earlyUtilityImpactPct', 'earlyTProtectedSmokePct', 'earlyCtDelaySmokePct', 'earlyContestedSpaceHoldPct'];
 const without = (metrics, keys) => Object.fromEntries(Object.entries(metrics).filter(([k]) => !keys.includes(k)));
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
@@ -75,7 +85,8 @@ function collectMap(mapId, seedList) {
   // Per-player rows for Player Identity Fidelity (pillar 10).
   const playerRows = [];
   // Team Execution & Set Pieces (pillar 11) accumulators.
-  const exec = { rounds: 0, utilRounds: 0, plantRounds: 0, spreads: [], flashToEntry: [], fidelity: [], retakes: 0, retakeUtil: 0 };
+  const exec = { rounds: 0, utilRounds: 0, plantRounds: 0, spreads: [], flashToEntry: [], fidelity: [], retakes: 0, retakeUtil: 0,
+    takeSamples: [], retakeSamples: [], opening: blankOpeningCounts() };
 
   for (const seed of seedList) {
     const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -99,6 +110,7 @@ function collectMap(mapId, seedList) {
     const rounds = [];
     const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), seed, identity, {
       mapId,
+      exhibitionMap,
       skillProfiles: profiles,
       onRoundComplete: r => rounds.push(r),
     });
@@ -115,10 +127,12 @@ function collectMap(mapId, seedList) {
       return forward;
     };
     const shotRows = new Map(cards.map(c => [c.id, { rifleShots: 0, rifleHits: 0, rifleHeads: 0, sniperShots: 0, sniperHits: 0 }]));
+    const setPieceTracker = createSetPieceTracker(sim.map);
     let roundAdapt = { commit: undefined, far: [], manDown: false };
     const freshExec = () => ({ callAt: undefined, site: undefined, breach: false, entries: new Map(), firstEntry: undefined, utilBefore: 0, flashes: [],
       ctAtPlant: 0, ctReachedBomb: false, retakeUtil: false, plantSeen: false });
     let roundExec = freshExec();
+    let retakeTrace;
     let liveGrenades = new Map();
     let lastEvent = 0, lastPhase = sim.phase, liveStart = 0, sampleTick = 0, seedRoundsCounted = 0;
     let plantRecorded = false, plantCtCount = 0, plantTCount = 0, ctSavedThisPlant = false;
@@ -128,7 +142,7 @@ function collectMap(mapId, seedList) {
     const roundK = new Set(), roundA = new Set(), roundTraded = new Set();
     const roundDmgTo = new Map();
     const pStats = new Map(cards.map(c => [c.id, {
-      kills: 0, deaths: 0, assists: 0, damage: 0, kastRounds: 0, openingKills: 0,
+      kills: 0, headshotKills: 0, deaths: 0, assists: 0, damage: 0, kastRounds: 0, openingKills: 0,
       tradeKills: 0, tradedDeaths: 0, multiKillRounds: 0, savedLostRounds: 0,
     }]));
     const roundKillsByPlayer = new Map();
@@ -140,13 +154,16 @@ function collectMap(mapId, seedList) {
       const carrierBefore = sim.actors.find(a => a.attacking && a.hp > 0 && a.bomb)?.id;
       const before = new Map(sim.actors.map(a => [a.id, {
         shots: a.impact.shots, hits: a.impact.hits, dmg: a.impact.damage,
-        heads: a.impact.headshots, weapon: a.weapon, hp: a.hp,
+        heads: a.impact.headshots, weapon: a.weapon, hp: a.hp, channel: a.channel,
       }]));
 
       const at = performance.now();
       sim.step();
       stepMs.push(performance.now() - at);
       sim.drainAudioCues();
+      if (sim.phase === 'live' && ((step + 1) % 3 === 0 || lastPhase !== 'live' || !bombWasPlanted && sim.bomb.status === 'planted')) {
+        setPieceTracker.observe(sim.setPieceObservation());
+      }
 
       if (sim.phase === 'live' && lastPhase !== 'live') {
         liveStart = sim.time;
@@ -177,6 +194,14 @@ function collectMap(mapId, seedList) {
         const ts = sim.actors.filter(a => a.attacking && a.hp > 0);
         plantCtCount = cts.length;
         plantTCount = ts.length;
+        if (retakeTraceFile) retakeTrace = {
+          mapId, seed, round: sim.round, site: sim.bomb.site, plantedAt: sim.time,
+          bomb: { x: sim.bomb.x, z: sim.bomb.z, level: sim.bomb.level },
+          defenseTeam: cts[0]?.team,
+          attackers: ts.length,
+          defenders: cts.map(a => ({ id: a.id, x: a.x, z: a.z, level: a.level, kit: a.kit, flash: a.flash, smoke: a.smoke, he: a.he, incendiary: a.incendiary })),
+          arrivals: {}, releases: [], deaths: [], attempts: [], elections: [],
+        };
         const sitePos = sim.map.definition.sites[sim.bomb.site ?? sim.site];
         if (cts.length >= 4 && !cts.some(c => distance(c, sitePos) < 18)) ctEmpty4Plus++;
       }
@@ -184,8 +209,41 @@ function collectMap(mapId, seedList) {
       if (sim.phase === 'live' && sim.bomb.status === 'planted') {
         const cts = sim.actors.filter(a => !a.attacking && a.hp > 0);
         const defTeam = cts[0]?.team;
+        if (retakeTrace) {
+          const elapsed = sim.time - retakeTrace.plantedAt;
+          for (const a of cts) {
+            if (distance(a, sim.bomb) < 8) retakeTrace.arrivals[a.id] ??= elapsed;
+            if (a.channel > 0 && !before.get(a.id).channel) retakeTrace.attempts.push({ id: a.id, at: elapsed, kit: a.kit, remaining: sim.bomb.remaining });
+          }
+          const election = sim.defuserElection;
+          const assignment = election?.time === sim.time && election.team === defTeam ? election.assignment : undefined;
+          if (election?.time === sim.time && election.team === defTeam && (assignment?.id ?? null) !== retakeTrace.elections.at(-1)?.id) {
+            retakeTrace.elections.push({ id: assignment?.id ?? null, at: elapsed, seconds: assignment?.seconds });
+          }
+        }
         if (defTeam && (sim.informationOrders[defTeam]?.opportunityId?.startsWith('save:') || cts.some(c => c.decision === 'save'))) {
           ctSavedThisPlant = true;
+        }
+      }
+
+      if (retakeTrace) {
+        for (const grenade of sim.grenades) {
+          if (grenade.team === retakeTrace.defenseTeam && grenade.releaseAt >= retakeTrace.plantedAt
+            && grenade.releaseAt <= sim.time && !retakeTrace.releases.some(g => g.id === grenade.id)) {
+            retakeTrace.releases.push({ id: grenade.id, actor: grenade.actorId, kind: grenade.kind, at: grenade.releaseAt - retakeTrace.plantedAt });
+          }
+        }
+        if (bombWasPlanted) {
+          for (const a of sim.actors) {
+            if (!a.attacking && a.hp <= 0 && before.get(a.id).hp > 0) {
+              const support = sim.actors.filter(b => !b.attacking && b.hp > 0 && distance(a, b) < 10 && sim.map.sightline(b, a)).map(b => b.id);
+              retakeTrace.deaths.push({ id: a.id, at: sim.time - retakeTrace.plantedAt, x: a.x, z: a.z, level: a.level, support });
+            }
+          }
+        }
+        if (sim.phase !== 'live') {
+          appendFileSync(retakeTraceFile, JSON.stringify({ ...retakeTrace, endedAt: sim.time, winner: sim.roundWinner, attackTeam: sim.attackTeam, reason: sim.roundReason }) + '\n');
+          retakeTrace = undefined;
         }
       }
 
@@ -232,6 +290,7 @@ function collectMap(mapId, seedList) {
         if (killer) {
           const ks = pStats.get(killer.id);
           ks.kills++;
+          if (e.headshot) ks.headshotKills++;
           roundK.add(killer.id);
           roundKillsByPlayer.set(killer.id, (roundKillsByPlayer.get(killer.id) ?? 0) + 1);
           if (!firstKillDone) { firstKillDone = true; ks.openingKills++; }
@@ -266,7 +325,16 @@ function collectMap(mapId, seedList) {
       if (sim.phase === 'live') {
         for (const p of sim.actors) {
           if (p.hp <= 0) { episodes.delete(p.id); stuckOpen.delete(p.id); continue; }
-          if (p.stuckFor >= 1.5 && !stuckOpen.has(p.id)) { stuckOpen.set(p.id, sim.time); stuckEpisodes++; }
+          if (p.stuckFor >= 1.5 && !stuckOpen.has(p.id)) {
+            stuckOpen.set(p.id, sim.time);
+            stuckEpisodes++;
+            if (traceStuck) console.error(JSON.stringify({
+              mapId, seed, round: sim.round, time: sim.time, actor: p.id, action: p.action,
+              position: { x: p.x, z: p.z, level: p.level }, speed: p.speed,
+              progressAnchor: p.progressAnchor, progressAt: p.progressAt,
+              goal: p.goal, path: p.path.slice(0, 3), traffic: p.trafficChoice,
+            }));
+          }
           else if (p.stuckFor < 0.2 && stuckOpen.has(p.id)) stuckOpen.delete(p.id);
 
           const b = before.get(p.id), fired = p.impact.shots > b.shots, hit = p.impact.hits > b.hits;
@@ -490,6 +558,7 @@ function collectMap(mapId, seedList) {
           if (times.length >= 3) exec.spreads.push(times[2] - times[0]);
         }
         if (roundExec.plantSeen && roundExec.ctAtPlant >= 2) { exec.retakes++; if (roundExec.retakeUtil) exec.retakeUtil++; }
+        setPieceTracker.complete(r);
         const evals = sim.lastPlaybookEvaluations;
         if (evals) for (const ev of Object.values(evals)) if (Number.isFinite(ev?.fidelity)) exec.fidelity.push(ev.fidelity * 100);
         if (roundAdapt.manDown && !plantRecorded && !tWon) {
@@ -506,8 +575,13 @@ function collectMap(mapId, seedList) {
       lastPhase = sim.phase;
     }
 
+    const utilityLog = sim.utilityPurposeLog();
+    const setPieceSamples = setPieceTracker.samples(utilityLog);
+    exec.takeSamples.push(...setPieceSamples.takes);
+    exec.retakeSamples.push(...setPieceSamples.retakes);
+    exec.opening = mergeSamples([exec.opening, setPieceSamples.opening]);
     let seedOutcomeUtilDmg = 0;
-    for (const u of sim.utilityPurposeLog()) {
+    for (const u of utilityLog) {
       const row = utility[u.intent.grenade];
       if (!row) continue;
       utilityThrownTotal++;
@@ -542,7 +616,7 @@ function collectMap(mapId, seedList) {
       }));
     }
     const utilByActor = new Map();
-    for (const u of sim.utilityPurposeLog()) {
+    for (const u of utilityLog) {
       if (!u.outcome || !u.actorId) continue;
       const row = utilByActor.get(u.actorId) ?? { n: 0, ok: 0 };
       row.n++; if (u.outcome.achieved) row.ok++;
@@ -553,6 +627,8 @@ function collectMap(mapId, seedList) {
       const n = Math.max(1, i.roundsCompleted || rounds.length);
       playerRows.push({
         ...v,
+        kills: pStats.get(a.id).kills,
+        headshotKills: pStats.get(a.id).headshotKills,
         rifleHs: s.rifleHits >= 10 ? s.rifleHeads / s.rifleHits : NaN,
         quickDamage: i.timeToDamageSamples >= 3 ? -i.timeToDamageMs / i.timeToDamageSamples : NaN,
         sniperHit: s.sniperShots >= 6 ? s.sniperHits / s.sniperShots : NaN,
@@ -593,6 +669,7 @@ function summarizeMap(mapId, sample) {
   const sideSamples = spatial.T.samples + spatial.CT.samples;
   const movingSamples = spatial.T.moving + spatial.CT.moving;
   const actorSamples = spatial.T.actorSamples + spatial.CT.actorSamples;
+  const setPieces = summarizeSetPieceMatch(exec.takeSamples, exec.retakeSamples, exec.opening);
   const legacyMetrics = {
     tWinPct: pct(tWins, roundsTotal),
     plantRatePct: pct(plants, roundsTotal),
@@ -651,10 +728,13 @@ function summarizeMap(mapId, sample) {
     executeToPlantPct: samplePct(exec.plantRounds, exec.rounds),
     playbookFidelityPct: exec.fidelity.length ? exec.fidelity.reduce((sum, v) => sum + v, 0) / exec.fidelity.length : undefined,
     ctRetakeUtilityPct: samplePct(exec.retakeUtil, exec.retakes),
+    ...setPieces.metrics,
   };
 
   for (const key of Object.keys(metrics)) if (metrics[key] === undefined) delete metrics[key];
-  return { mapId, roundsTotal, legacyMetrics, metrics, playerRatings, stareWhy, utility, playerRows, adapt, exec };
+  const balanceCounts = { tWins, plants, postPlantTWins, prePlantTWins: tWins - postPlantTWins };
+  return { mapId, roundsTotal, legacyMetrics, metrics, playerRatings, stareWhy, utility, playerRows, adapt, exec, balanceCounts,
+    setPieces };
 }
 
 /** Mean Spearman rho over an attribute's stats (NaN when no stat has enough pairs). */
@@ -689,6 +769,17 @@ function scoreMap(mapId, seedList = seeds) {
   const run = evaluateMap(mapId, seedList);
   const { roundsTotal, legacyMetrics, playerRatings, stareWhy, utility, adapt, exec } = run;
   const metrics = { ...run.metrics };
+  // Fixed bands on the 1–10 Rifling scale keep comparisons stable across seed blocks.
+  const headshotKillsByRifling = [
+    { band: 'low', min: 1, max: 4 },
+    { band: 'mid', min: 4, max: 7 },
+    { band: 'high', min: 7, max: 11 },
+  ].map(({ band, min, max }) => {
+    const players = run.playerRows.filter(row => row.rifling >= min && row.rifling < max);
+    const kills = players.reduce((sum, row) => sum + row.kills, 0);
+    const headshotKills = players.reduce((sum, row) => sum + row.headshotKills, 0);
+    return { band, min, maxExclusive: max, kills, headshotKills, pct: samplePct(headshotKills, kills) ?? null };
+  });
   let fidelityPlayers = 0;
   if (withFidelity) {
     const rows = [...run.playerRows, ...(fidelitySeeds.length ? evaluateMap(mapId, fidelitySeeds).playerRows : [])];
@@ -708,19 +799,23 @@ function scoreMap(mapId, seedList = seeds) {
   const topStares = Object.entries(stareWhy).sort((a, b) => b[1] - a[1]).slice(0, 6);
   return {
     mapId,
+    exhibitionMap: exhibitionMap && mapId === 'fontessa',
     rounds: roundsTotal,
     overall: scorecard.overall,
     legacyOverall: legacyScorecard.overall,
     eightPillarOverall: eightScorecard.overall,
     fidelityPlayers,
+    headshotKillsByRifling,
     grade: scorecard.grade,
     avgPlayerRating: avgRating,
-    pillars: scorecard.pillars.map(p => ({ id: p.id, label: p.label, score: p.score })),
+    pillars: scorecard.pillars.map(p => ({ id: p.id, label: p.label, score: p.score, weight: p.weight })),
     weakestMetrics: scorecard.weakestMetrics,
     topStares,
+    balanceCounts: run.balanceCounts,
     utilityCounts: utility,
     adaptationCounts: adapt,
     executionCounts: { rounds: exec.rounds, utilRounds: exec.utilRounds, plantRounds: exec.plantRounds, spreads: exec.spreads.length, flashEntries: exec.flashToEntry.length, retakes: exec.retakes, retakeUtil: exec.retakeUtil },
+    setPieces: run.setPieces,
     metrics,
   };
 }
@@ -744,17 +839,27 @@ if (asJson) {
 } else {
   console.log(`\n=== CS2 REALISM SCORECARD (All ${results[0]?.pillars.length ?? 0} pillars: ${combinedOverall}/100 | 8-Pillar: ${combinedEightOverall}/100 | Legacy 7-Pillar: ${combinedLegacyOverall}/100) ===`);
   for (const r of results) {
-    console.log(`\n[${r.mapId.toUpperCase()}] Overall: ${r.overall}/100 (${r.grade}) [8-Pillar: ${r.eightPillarOverall} | 7-Pillar: ${r.legacyOverall}] | Avg HLTV-style Rating: ${r.avgPlayerRating} | Rounds: ${r.rounds}${r.fidelityPlayers ? ` | Fidelity players: ${r.fidelityPlayers}` : ''}`);
-    for (const p of r.pillars) console.log(`  - ${p.label.padEnd(36)} ${String(p.score).padStart(5)}/100`);
+    console.log(`\n[${r.mapId.toUpperCase()}${r.exhibitionMap ? ' EXHIBITION' : ''}] Overall: ${r.overall}/100 (${r.grade}) [8-Pillar: ${r.eightPillarOverall} | 7-Pillar: ${r.legacyOverall}] | Avg HLTV-style Rating: ${r.avgPlayerRating} | Rounds: ${r.rounds}${r.fidelityPlayers ? ` | Fidelity players: ${r.fidelityPlayers}` : ''}`);
+    for (const p of r.pillars) console.log(`  - ${p.label.padEnd(36)} ${String(p.score).padStart(5)}/100 (weight ${Math.round(p.weight * 100)} pts before normalization)`);
     console.log('  Weakest metrics (Polish targets):');
     for (const w of r.weakestMetrics.slice(0, 8)) {
       console.log(`    * ${w.key.padEnd(28)} val=${String(w.value).padStart(6)}  score=${String(w.score).padStart(3)}/100  (ideal ${w.ideal[0]}–${w.ideal[1]}, ref: ${w.proRef})`);
     }
     if (r.topStares.length) console.log('  Top stare states:', r.topStares.map(([k, v]) => `${k}=${v}`).join(', '));
+    const b = r.balanceCounts;
+    console.log(`  Side balance: T wins ${b.tWins}/${r.rounds}, plants ${b.plants}/${r.rounds}, T wins after plant ${b.postPlantTWins}/${b.plants}, T wins without a plant ${b.prePlantTWins}/${r.rounds - b.plants}`);
     const a = r.adaptationCounts;
     console.log(`  Adaptation samples: far CTs at commit ${a.farAtCommit} (responded ${a.farResponded}), lock ${a.lockedSamples}/${a.commitSamples}, early CT forward ${a.earlyCtForward}/${a.earlyCtSeconds}, man-down T deaths ${a.manDownDeaths} (isolated ${a.manDownIsolated}), man-down lost rounds ${a.manDownLostRounds} (saved ${a.manDownLostSaved})`);
     const x = r.executionCounts;
     console.log(`  Execution samples: executes ${x.rounds} (utility first ${x.utilRounds}, planted ${x.plantRounds}, spreads ${x.spreads}), flash entries ${x.flashEntries}, retakes ${x.retakes} (utility first ${x.retakeUtil})`);
+    for (const [kind, sites] of Object.entries({ takes: r.setPieces.takes, retakes: r.setPieces.retakes })) for (const s of sites) {
+      const routes = Object.entries(s.patterns).map(([route, count]) => `${route} ×${count}`).join(', ');
+      console.log(`  ${s.site} ${kind}: coordinated ${s.coordinated}/${s.attempts}, converted ${s.converted}/${s.attempts}, routes resolved ${s.routed}/${s.attempts}, multi-entrance ${s.multiEntrance}/${s.multiEligible}, different route pairs ${s.differentRoutePairs}/${s.routePairs}${routes ? ` | ${routes}` : ''}`);
+    }
+    const { T: earlyT, CT: earlyCt } = r.setPieces.opening;
+    console.log(`  Opening T: effective utility ${earlyT.effective}/${earlyT.throws}, smokes enabling crossings ${earlyT.protectedCrossings}/${earlyT.smokes}, contested zones secured ${earlyT.securedZones}/${earlyT.contestedZones}`);
+    console.log(`  Opening CT: effective utility ${earlyCt.effective}/${earlyCt.throws}, smokes delaying pushes ${earlyCt.delayingSmokes}/${earlyCt.smokes}, contested zones secured ${earlyCt.securedZones}/${earlyCt.contestedZones}`);
+    console.log('  Headshot kills by Rifling:', r.headshotKillsByRifling.map(b => b.band + '=' + (b.pct === null ? 'n/a' : b.pct.toFixed(1) + '%') + ' (' + b.headshotKills + '/' + b.kills + ')').join(', '));
     if (r.fidelityPlayers) console.log('  Fidelity rho:', FIDELITY_KEYS.map(k => `${k.replace('fidelity', '')}=${Number.isFinite(r.metrics[k]) ? r.metrics[k].toFixed(2) : 'n/a'}`).join(', '));
   }
 }

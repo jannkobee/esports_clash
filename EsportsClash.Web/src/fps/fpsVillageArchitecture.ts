@@ -1,12 +1,13 @@
-import {FONTESSA_MARKET_GALLERY,liveCutPavingRect} from './fpsLiveTerrain.ts';
+import {liveCutPavingRect, type LiveTerrainRuntime} from './fpsLiveTerrain.ts';
 import { MeshBuilder, Mesh, VertexData, Vector3, type Scene, type StandardMaterial } from '@babylonjs/core';
 import { LIVE_FPS_MAP, type LiveSolid } from './fpsLiveMap.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
+import { FONTESSA_HEAVEN_LINKS, FONTESSA_HEAVEN_TOWN_HALL } from './fpsFontessaAHeaven.ts';
 import {buildVillageMarket} from './fpsVillageMarket.ts';
 import {buildVillageFurnishings} from './fpsVillageFurnishings.ts';
 import { LIVE_SURFACE_METRES, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { MeshDraft, addArchedWall } from './fpsVillageMeshDraft.ts';
-import { CAMPANILE_BELFRY, PALAZZO_PEDIMENT, PALAZZO_PORTICO, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, villageRoofChimneys, villageRoofShape } from './fpsVillageLayout.ts';
+import { CAMPANILE_BELFRY, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, palazzoFrontage, villageRoofChimneys, villageRoofShape } from './fpsVillageLayout.ts';
 
 export interface VillageBuilder {
   box:(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>Mesh;
@@ -34,6 +35,16 @@ function buildingStyle(id:string):BuildingStyle {
   if(id==='b-screen'||id==='pump-house')return {shutter:'#8f4239',door:'#e0d5be',frame:'#e2d5b7',quoins:true};
   if(id==='b-canal-house')return {shutter:'#476b59',door:'#dfd4be',frame:'#dfd1b2',quoins:true};
   if(id==='b-market-west-house')return {shutter:'#46704e',door:'#e2d7c1',frame:'#dfd2b4',quoins:true,shopFaces:['e'],rollingShop:true};
+  if(id==='garden-lane-cottage')return {shutter:'#547661',door:'#81704b',frame:'#dcc49f',quoins:true,shopFaces:['w']};
+  if(id==='garden-bank-cottage')return {shutter:'#687852',door:'#735039',frame:'#dec7a3',quoins:true};
+  if(id==='market-east-bakery-annex')return {shutter:'#56786b',door:'#714b3d',frame:'#e5cca8',quoins:true,shopFaces:['w'],rollingShop:true};
+  if(id==='market-oven-alley-house')return {shutter:'#7a503f',door:'#654a3d',frame:'#decaab',quoins:true};
+  if(id==='arrival-delivery-house')return {shutter:'#65716b',door:'#5c4d40',frame:'#dfc9a7',quoins:true};
+  if(id==='arrival-restaurant-trattoria')return {shutter:'#536954',door:'#604d39',frame:'#dfc49e',quoins:true,shopFaces:['e']};
+  if(id==='arrival-restaurant-osteria')return {shutter:'#7f4f44',door:'#705845',frame:'#dec6a0',quoins:true,shopFaces:['w']};
+  if(id==='arrival-restaurant-pasticceria'||id==='arrival-restaurant-gelateria')return {shutter:'#4c645d',door:'#67533e',frame:'#e0c9a6',quoins:true,shopFaces:['s']};
+  if(id==='mid-civic-return')return {shutter:'#486f70',door:'#705139',frame:'#e3c6a0',quoins:true};
+  if(id==='arrival-exchange-hall')return {shutter:'#48695f',door:'#74513c',frame:'#e3c8a3',quoins:true};
   if(id==='a-loggia-wall'||id==='a-screen')return {shutter:'#526b6e',door:'#485c55',frame:'#dfd2b5',quoins:true};
   return {shutter:'#527566',door:'#66523e',frame:'#dfd2b4',quoins:id!=='north-divider'};
 }
@@ -52,14 +63,15 @@ const FACADE_NEIGHBOURS=LIVE_FPS_MAP.solids.filter(s=>!s.id.startsWith('mid-wind
  * doors and quoins on faces that abut another building are skipped, so shutters never poke through a
  * neighbour's wall or roof and no hidden geometry is generated. Visual only: collision is not consulted for movement.
  */
-export function liveFacadeBlocked(selfId:string,minX:number,maxX:number,minY:number,maxY:number,minZ:number,maxZ:number):boolean {
-  return FACADE_NEIGHBOURS.some(s=>s.id!==selfId&&s.minX<maxX-.02&&s.maxX>minX+.02&&(s.baseY??0)<maxY-.02&&s.height>minY+.02&&s.minZ<maxZ-.02&&s.maxZ>minZ+.02);
+export function liveFacadeBlocked(selfId:string,minX:number,maxX:number,minY:number,maxY:number,minZ:number,maxZ:number,neighbours:readonly LiveSolid[]=FACADE_NEIGHBOURS):boolean {
+  return neighbours.some(s=>s.id!==selfId&&s.minX<maxX-.02&&s.maxX>minX+.02&&(s.baseY??0)<maxY-.02&&s.height>minY+.02&&s.minZ<maxZ-.02&&s.maxZ>minZ+.02);
 }
-export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(hex:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,exhibition=false):void {
+export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(hex:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,exhibition=false, solids: readonly LiveSolid[] = LIVE_FPS_MAP.solids, terrain?: LiveTerrainRuntime):void {
   const {box,detail}=b;
+  const neighbours=exhibition?solids.filter(s=>!s.id.startsWith('mid-window-furniture-')):FACADE_NEIGHBOURS;
   /** Feature envelope on a Z-facing face (x along the face) or X-facing face (z along the face). */
-  const blockedZ=(id:string,x:number,halfW:number,minY:number,maxY:number,fz:number,face:number,depth=.32)=>liveFacadeBlocked(id,x-halfW,x+halfW,minY,maxY,Math.min(fz,fz+face*depth),Math.max(fz,fz+face*depth));
-  const blockedX=(id:string,z:number,halfW:number,minY:number,maxY:number,fx:number,side:number,depth=.32)=>liveFacadeBlocked(id,Math.min(fx,fx+side*depth),Math.max(fx,fx+side*depth),minY,maxY,z-halfW,z+halfW);
+  const blockedZ=(id:string,x:number,halfW:number,minY:number,maxY:number,fz:number,face:number,depth=.32)=>liveFacadeBlocked(id,x-halfW,x+halfW,minY,maxY,Math.min(fz,fz+face*depth),Math.max(fz,fz+face*depth),neighbours);
+  const blockedX=(id:string,z:number,halfW:number,minY:number,maxY:number,fx:number,side:number,depth=.32)=>liveFacadeBlocked(id,Math.min(fx,fx+side*depth),Math.max(fx,fx+side*depth),minY,maxY,z-halfW,z+halfW,neighbours);
   const triangularPrism=(name:string,positions:number[],color:string)=>{
     const mesh=detail(new Mesh(name,scene),color),data=new VertexData(),normals:number[]=[];
     data.positions=positions;
@@ -67,9 +79,23 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     VertexData.ComputeNormals(data.positions,data.indices,normals);data.normals=normals;data.applyToMesh(mesh);
     return mesh;
   };
-  const roof=(id:string,x:number,z:number,w:number,d:number,y:number,color='#a96548',withChimneys=y>=VILLAGE_CHIMNEY_MIN_HEIGHT)=>{
+  const roof=(id:string,x:number,z:number,w:number,d:number,y:number,color='#a96548',withChimneys=y>=VILLAGE_CHIMNEY_MIN_HEIGHT,hipped=false,
+    ridgeAlongX?:boolean)=>{
     // Shared with the roof colliders (fpsVillageColliders.ts), so what is drawn is what stops bullets and grenades.
-    const shape=villageRoofShape(w,d),{alongX,span,run,rise,verge}=shape;
+    if(hipped){
+      const fascia=box(`${id}-hip-eave`,x,y-.03,z,w+.26,.12,d+.26,color);
+      const tiles=detail(MeshBuilder.CreateCylinder(`${id}-hip-tile-roof`,{
+        height:1.25,diameterTop:.02,diameterBottom:Math.hypot(w,d)+.26,tessellation:4,
+      },scene),color);
+      tiles.rotation.y=Math.PI/4;
+      tiles.position.set(x,y+.625,z);
+      if(surfaces){
+        fascia.material=surfaces.material('clay',color);
+        tiles.material=surfaces.material('clay',color);
+      }
+      return;
+    }
+    const shape=villageRoofShape(w,d,ridgeAlongX),{alongX,span,run,rise,verge}=shape;
     const angle=Math.atan2(rise,span/2+.18),panel=Math.hypot(span/2+.18,rise);
     for(const side of [-1,1]){
       const part=box(`${id}-tile-roof-${side}`,alongX?x:x+side*(w/4+.09),y+rise/2,alongX?z+side*(d/4+.09):z,alongX?w+2*verge:panel,.12,alongX?panel:d+2*verge,color);
@@ -243,16 +269,32 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
 
   const campanile=(wall:LiveSolid)=>{
     const w=wall.maxX-wall.minX,d=wall.maxZ-wall.minZ,x=(wall.minX+wall.maxX)/2,z=(wall.minZ+wall.maxZ)/2;
-    box('a-crates-base-plinth',x,.22,z,w+.18,.44,d+.18,'#9f957f');
+    if(!exhibition)box('a-crates-base-plinth',x,.22,z,w+.18,.44,d+.18,'#9f957f');
     quoins(wall);
-    for(const y of [2.55,4.02,6.22])box(`a-crates-stringcourse-${y}`,x,y,z,w+.16,.14,d+.16,'#d9ccb0');
-    door('a-crates-portal',wall.maxX+.025,z,wall.height,d,1,0,buildingStyle('a-crates'),true);
+    for(const y of (exhibition?[4.02,6.22]:[2.55,4.02,6.22]))box(`a-crates-stringcourse-${y}`,x,y,z,w+.16,.14,d+.16,'#d9ccb0');
+    if(!exhibition)door('a-crates-portal',wall.maxX+.025,z,wall.height,d,1,0,buildingStyle('a-crates'),true);
+    if(exhibition){
+      for(const [i, y] of [3.38,3.58].entries())box(`a-crates-transom-course-${i}`,x,y,z,
+        w+.065,i?.13:.2,d+.065,i?'#cdbb9b':'#b6a487');
+      for(const tz of [wall.minZ+.79,wall.maxZ-.79]){
+        box(`a-crates-forged-anchor-${tz}`,wall.maxX+.019,3.03,tz,.047,.31,.083,'#5f6257');
+        box(`a-crates-forged-anchor-cross-${tz}`,wall.maxX+.032,3.058,tz,.062,.055,.233,'#5f6257');
+      }
+    }
     // Four clock faces: dial, bronze rim in the wall plane (it used to lie flat, a ring floating round the
     // dial), twelve hour marks, hands at ten past ten and a centre boss. The belfry boxes that cut into the
     // top of each dial are gone; the bells now hang in an open belfry stage above the shaft.
     const clockY=5.05,dialR=.86,inZ=(face:number)=>({out:face,alongX:true}),inX=(side:number)=>({out:side,alongX:false});
     for(const [key,plane,{out,alongX}] of [['s',wall.minZ-.045,inZ(-1)],['n',wall.maxZ+.045,inZ(1)],['w',wall.minX-.045,inX(-1)],['e',wall.maxX+.045,inX(1)]] as const){
       const at=(along:number,y:number,offset:number)=>alongX?new Vector3(x+along,y,plane+out*offset):new Vector3(plane+out*offset,y,z+along);
+      if(exhibition){
+        const square=box(`a-crates-clock-dressed-surround-${key}`,0,0,0,alongX?2.18:.065,2.05,alongX?.065:2.18,'#cdbb9f');
+        square.position.copyFrom(at(0,clockY,-.036));
+        for(const h of [-1,1])for(const v of [-1,1]){
+          const pin=detail(MeshBuilder.CreateSphere(`a-crates-clock-surround-pin-${key}-${h}-${v}`,{diameter:.074,segments:6},scene),'#7c7460');
+          pin.position.copyFrom(at(h*.94,clockY+v*.875,.04));
+        }
+      }
       const dial=detail(MeshBuilder.CreateDisc(`a-crates-clock-${key}`,{radius:dialR,tessellation:36},scene),'#ece1c3');
       dial.position.copyFrom(at(0,clockY,0));dial.rotation.y=alongX?(out>0?Math.PI:0):(out>0?-Math.PI/2:Math.PI/2);
       const rim=detail(MeshBuilder.CreateTorus(`a-crates-clock-rim-${key}`,{diameter:dialR*2+.08,thickness:.1,tessellation:32},scene),'#b5a583');
@@ -406,7 +448,12 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     for(const face of [-1,1]){
       const fz=face<0?wall.minZ-.028:wall.maxZ+.028;
       let opening:{center:number;halfWidth:number}|undefined;
-      const skipDoor=(wall.id==='a-loggia-wall'&&face<0)||(wall.id==='b-canal-house'&&face>0)||(wall.id==='mid-backstop'&&face<0)||(wall.id==='a-screen'&&face<0);
+      const exhibitionShop=exhibition&&wall.id.startsWith('arrival-shop-')&&face>0;
+      const restaurantFront=exhibition&&wall.id.startsWith('arrival-restaurant-')&&face<0&&style.shopFaces?.includes('s');
+      const craftedGardenDoor=exhibition&&wall.id==='garden-bank-cottage'&&face<0;
+      const exchangeFront=wall.id==='arrival-exchange-hall'&&face<0;
+      const skipDoor=(wall.id==='a-loggia-wall'&&face<0)||(wall.id==='b-canal-house'&&face>0)||(wall.id==='mid-backstop'&&face<0)||(wall.id==='a-screen'&&face<0)||exchangeFront
+        ||(exhibition&&wall.id==='mid-west-upper'&&face>0)||exhibitionShop||restaurantFront||craftedGardenDoor;
       if(!skipDoor){
         const shopDir=face<0?'s':'n';
         if(style.shopFaces?.includes(shopDir)){
@@ -425,10 +472,29 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
           }
         }
       }
-      facadeFooting(`${wall.id}-footing-${face}`,true,wall.minX,wall.maxX,fz,opening);
-      for(let floor=3.5;floor<wall.height-.55;floor+=2.25)for(let at=wall.minX+1.25;at<wall.maxX-.7;at+=2.65){
+      if(craftedGardenDoor)opening={center:x,halfWidth:.89};
+      if(exchangeFront)opening={center:x,halfWidth:1.68};
+      const exhibitionHall=exhibition&&wall.id==='a-loggia-wall';
+      if(exhibitionHall){
+        const hall=FONTESSA_HEAVEN_TOWN_HALL, link=FONTESSA_HEAVEN_LINKS[1];
+        const left=face>0?hall.minX+.48:link.minX+.24;
+        const right=face>0?hall.maxX-.48:link.maxX-.24;
+        opening={center:(left+right)/2,halfWidth:(right-left)/2};
+        if(face>0){
+          const lintelY=wall.baseY??3.26;
+          box('civic-service-door-lintel',opening.center,lintelY+.105,fz+.05,right-left+.37,.21,.15,'#d5c4a6');
+          for(const [side,x] of [[-1,left],[1,right]])for(let row=0;row<8;row++){
+            const width=row%2?.21:.31;
+            box(`civic-service-door-jamb-${side}-${row}`,x+side*width/2,(row+.5)*lintelY/8,fz+.03,
+              width,lintelY/8-.018,.12,row%2?'#cbbc9e':'#d5c5a7');
+          }
+        }
+      }
+      if(!exhibitionShop&&!restaurantFront)facadeFooting(`${wall.id}-footing-${face}`,true,wall.minX,wall.maxX,fz,opening);
+      for(let floor=exhibitionHall&&face>0?4.42:3.5;floor<wall.height-.55;floor+=2.25)for(let at=wall.minX+1.25;at<wall.maxX-.7;at+=2.65){
         if(wall.id==='a-loggia-wall'&&face<0&&floor<5.7)continue;
         if(wall.id==='b-canal-house'&&face>0&&floor<4.2)continue;
+        if(exchangeFront&&floor<4.5&&Math.abs(at-x)<2.4)continue;
         if(blockedZ(wall.id,at,.95,floor-.75,floor+.75,fz,face))continue;
         shutterWindowZ(`${wall.id}-${face}-${floor}-${at.toFixed(1)}`,at,floor,fz,face,style,Math.round(at+floor));
       }
@@ -441,6 +507,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       const grille=design.kind==='civic';
       for(const face of [-1,1]){
         const fz=face<0?wall.minZ-.028:wall.maxZ+.028;
+        if(exhibition&&wall.id.startsWith('arrival-restaurant-')&&face<0&&style.shopFaces?.includes('s'))continue;
         for(const k of [-2,-1,1,2]){
           const at=x+k*2.4;
           if(Math.abs(at-x)>w/2-.95||blockedZ(wall.id,at,.62,.8,2.3,fz,face,.14))continue;
@@ -461,7 +528,8 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       const fx=side<0?wall.minX-.028:wall.maxX+.028;
       let opening:{center:number;halfWidth:number}|undefined;
       const shopDir=side<0?'w':'e';
-      if(style.shopFaces?.includes(shopDir)&&d>=4&&wall.id!=='b-apartments-back'){
+      const restaurantFront=exhibition&&wall.id.startsWith('arrival-restaurant-')&&style.shopFaces?.includes(shopDir);
+      if(!restaurantFront&&style.shopFaces?.includes(shopDir)&&d>=4&&wall.id!=='b-apartments-back'){
         // The market house's side shop faces the fountain, north of the Mercato gate rather than split by its pier.
         const shopZ=wall.id==='customs-warehouse-east'||wall.id==='freight-office-east'?z-2.5:wall.id==='east-container'?13:z;
         const halfWidth=Math.min(2.35,Math.min(d,3.4)-.9)/2+.15;
@@ -470,7 +538,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
           opening={center:shopZ,halfWidth};
         }
       }
-      facadeFooting(`${wall.id}-side-footing-${side}`,false,wall.minZ+.06,wall.maxZ-.06,fx,opening);
+      if(!restaurantFront)facadeFooting(`${wall.id}-side-footing-${side}`,false,wall.minZ+.06,wall.maxZ-.06,fx,opening);
       if(!(wall.id==='b-apartments-back'&&side<0)){
         const floors=[3.5,5.75].filter(y=>y<wall.height-.6);
         for(const y of floors)for(let at=wall.minZ+1.3;at<wall.maxZ-.8;at+=2.8){
@@ -508,7 +576,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     }
   };
 
-  for(const wall of LIVE_FPS_MAP.solids){
+  for(const wall of solids){
     if(wall.id.startsWith('mid-window-furniture-'))continue;
     const design=liveVillageAsset(wall.id),x=(wall.minX+wall.maxX)/2,z=(wall.minZ+wall.maxZ)/2,w=wall.maxX-wall.minX,d=wall.maxZ-wall.minZ;
     if(['house','shop','civic','clock'].includes(design.kind))building(wall);
@@ -546,8 +614,8 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   // dining room get pitched clay roofs, and the B apartments gallery a lean-to off the apartment wall. They are
   // tagged so the viewer hides them together with the slabs when roofs are cut away.
   {
-    const start=scene.meshes.length,flat=(id:string)=>LIVE_FPS_MAP.solids.find(s=>s.id===id);
-    for(const r of fontessaSlabRoofs(flat))roof(r.id,r.x,r.z,r.w,r.d,r.y,r.color,false);
+    const start=scene.meshes.length,flat=(id:string)=>solids.find(s=>s.id===id);
+    for(const r of fontessaSlabRoofs(flat))roof(r.id,r.x,r.z,r.w,r.d,r.y,r.color,r.chimneys??false,r.shape==='hipped',r.ridgeAlongX);
     const leanTo=fontessaGalleryLeanTo(flat);
     if(leanTo){
       const {wallX,lowX,highY,lowY,frontX,slabY}=leanTo,run=wallX-lowX,cz=(leanTo.minZ+leanTo.maxZ)/2,len=leanTo.maxZ-leanTo.minZ+.3;
@@ -563,7 +631,9 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
 
   // Civic Palazzo Comunale portico arches, iron tie rods, pediment, doors, and courtyard seal.
   // Shared with the portico colliders (fpsVillageColliders.ts).
-  const {eave,capital,columns,columnZ,ring}=PALAZZO_PORTICO;
+  const palazzo=solids.find(w=>w.id==='a-loggia-wall');
+  const {eave,capital,columns,columnZ,ring,pediment}=palazzoFrontage(palazzo?.minX??-27.8);
+  const {left:pedL,right:pedR,base:pedY,apex:apexY,front:pedZ,back:pedBack}=pediment,pedCx=(pedL+pedR)/2;
   box('civic-loggia-eave',(eave.minX+eave.maxX)/2,(eave.minY+eave.maxY)/2,(eave.minZ+eave.maxZ)/2,eave.maxX-eave.minX,eave.maxY-eave.minY,eave.maxZ-eave.minZ,'#d7c8a6');
   for(const x of columns){
     box(`civic-loggia-capital-${x}`,x,(capital.minY+capital.maxY)/2,columnZ,capital.half*2,capital.maxY-capital.minY,capital.half*2,'#ded1af');
@@ -579,23 +649,22 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     rod.rotation.z=Math.PI/2;rod.position.set(mid,3.1,ring.z);
   }
   triangularPrism('civic-portico-pediment',[
-    -28.05,4.05,24.84,-17.95,4.05,24.84,-23,5.5,24.84,
-    -28.05,4.05,25.4,-17.95,4.05,25.4,-23,5.5,25.4,
+    pedL,pedY,pedZ,pedR,pedY,pedZ,pedCx,apexY,pedZ,
+    pedL,pedY,pedBack,pedR,pedY,pedBack,pedCx,apexY,pedBack,
   ],'#d6c5a2');
-  box('civic-main-door-frame',-23,1.6,26.35,2.8,3.2,.08,'#e0cfab');
+  box('civic-main-door-frame',pedCx,1.6,26.35,2.8,3.2,.08,'#e0cfab');
   for(const side of [-1,1]){
-    box(`civic-main-door-${side}`,-23+side*.6,1.5,26.28,1.16,3,.05,'#4b645e');
-    box(`civic-door-glazing-${side}`,-23+side*.6,2.15,26.24,.8,.95,.03,'#324c50');
-    box(`civic-door-pull-${side}`,-23+side*.18,1.25,26.235,.045,.38,.04,'#b99e60');
-    box(`civic-flag-pole-${side}`,-23+side*3.3,5.8,26.12,.055,2.4,.055,'#a9aa99');
+    box(`civic-main-door-${side}`,pedCx+side*.6,1.5,26.28,1.16,3,.05,'#4b645e');
+    box(`civic-door-glazing-${side}`,pedCx+side*.6,2.15,26.24,.8,.95,.03,'#324c50');
+    box(`civic-door-pull-${side}`,pedCx+side*.18,1.25,26.235,.045,.38,.04,'#b99e60');
+    box(`civic-flag-pole-${side}`,pedCx+side*3.3,5.8,26.12,.055,2.4,.055,'#a9aa99');
     // Wall brackets tie each pole back to the palazzo facade (it previously stood free above the eave).
-    for(const y of [4.8,6.85])box(`civic-flag-bracket-${side}-${y}`,-23+side*3.3,y,26.26,.05,.05,.3,'#5b605a');
-    box(`civic-flag-${side}`,-23+side*3.3+.42,6.35,26.12,.82,.58,.035,side<0?'#527e77':'#b79e60');
-    const finial=detail(MeshBuilder.CreateSphere(`civic-flag-finial-${side}`,{diameter:.1,segments:8},scene),'#c3a45c');finial.position.set(-23+side*3.3,7.05,26.12);
+    for(const y of [4.8,6.85])box(`civic-flag-bracket-${side}-${y}`,pedCx+side*3.3,y,26.26,.05,.05,.3,'#5b605a');
+    box(`civic-flag-${side}`,pedCx+side*3.3+.42,6.35,26.12,.82,.58,.035,side<0?'#527e77':'#b79e60');
+    const finial=detail(MeshBuilder.CreateSphere(`civic-flag-finial-${side}`,{diameter:.1,segments:8},scene),'#c3a45c');finial.position.set(pedCx+side*3.3,7.05,26.12);
   }
   // Pediment: raking and base cornices, a recessed tympanum carrying the comune's arms, acroteria, and
   // clay tiles behind it down onto the portico (it was a bare flat triangle over a flat slab).
-  const {left:pedL,right:pedR,base:pedY,apex:apexY,front:pedZ}=PALAZZO_PEDIMENT,pedCx=(pedL+pedR)/2;
   const rake=Math.atan2(apexY-pedY,(pedR-pedL)/2),rakeLen=Math.hypot((pedR-pedL)/2,apexY-pedY)+.24;
   for(const side of [-1,1])box(`civic-pediment-raking-cornice-${side}`,pedCx+side*(pedR-pedL)/4,(pedY+apexY)/2+.07,pedZ-.04,rakeLen,.17,.22,'#e0d2b2').rotation.z=side<0?rake:-rake;
   box('civic-pediment-base-cornice',pedCx,pedY+.06,pedZ-.05,pedR-pedL+.36,.14,.24,'#e0d2b2');
@@ -636,6 +705,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   const hub=detail(MeshBuilder.CreateDisc('civic-compass-rose-hub',{radius:.34,tessellation:24},scene),'#b29b5c');hub.rotation.x=Math.PI/2;hub.position.set(-23,roseY+.004,21);hub.metadata={castShadow:false};
 
   // The attackers' dining room has a cotto tile floor wall to wall; the customs quay keeps a paved court.
+  if(!exhibition){
   const trattoriaFloor=detail(MeshBuilder.CreateGround('village-arrival-court',{width:17.7,height:10.2},scene),'#a5735a');
   trattoriaFloor.position.set(0,.016,-34.75);trattoriaFloor.metadata={castShadow:false};
   if(surfaces){
@@ -643,39 +713,42 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     // 30 cm square cotto tiles (the paving map holds eight setts per repeat).
     trattoriaFloor.material=surfaces.material('paving','#a8705a',-1.2);tileGround(trattoriaFloor,17.7,10.2,2.4);
   }
+  }
   const quayCourt=detail(MeshBuilder.CreateGround('village-customs-quay-court',{width:13,height:8},scene),'#b0a58b');
   quayCourt.position.set(0,.016,40);quayCourt.metadata={castShadow:false};
   if(surfaces){quayCourt.material=surfaces.material('paving','#b0a58b');tileGround(quayCourt,13,8,LIVE_SURFACE_METRES.paving);}
-  buildVillageFurnishings(scene,b);
-  buildVillageMarket(scene,b);
+  buildVillageFurnishings(scene,b,solids);
+  buildVillageMarket(scene,b,exhibition);
 
   // Raised market residential promenade paving and doorways.
-  const gallerySouth=(exhibition?FONTESSA_MARKET_GALLERY.startZ:-28)+.05,galleryNorth=13.95;
-  const galleryLength=galleryNorth-gallerySouth;
-  const galleryPaving=detail(MeshBuilder.CreateGround('market-gallery-tiled-promenade',{width:2.8,height:galleryLength},scene),'#b9ab8d');
-  galleryPaving.position.set(31.9,1.814,(gallerySouth+galleryNorth)/2);
-  tileGround(galleryPaving,2.8,galleryLength,4);
-  galleryPaving.material=surfaces?.material('clay','#b9ab8d')??material('#b9ab8d');
-  for(const z of [-24,-16,-8,0,8].filter(z=>!exhibition||z-.7>=gallerySouth)){
-    box(`market-gallery-door-frame-${z}`,33.47,2.93,z,.06,2.25,1.25,'#dfceaa');
-    box(`market-gallery-door-${z}`,33.42,2.85,z,.035,2.08,1.07,'#4c7164');
-    box(`market-gallery-door-handle-${z}`,33.38,2.8,z+.35,.04,.16,.04,'#b89a5e');
+  if(!exhibition){
+    const gallerySouth=-27.95,galleryNorth=13.95;
+    const galleryLength=galleryNorth-gallerySouth;
+    const galleryPaving=detail(MeshBuilder.CreateGround('market-gallery-tiled-promenade',{width:2.8,height:galleryLength},scene),'#b9ab8d');
+    galleryPaving.position.set(31.9,1.814,(gallerySouth+galleryNorth)/2);
+    tileGround(galleryPaving,2.8,galleryLength,4);
+    galleryPaving.material=surfaces?.material('clay','#b9ab8d')??material('#b9ab8d');
+    for(const z of [-24,-16,-8,0,8]){
+      box(`market-gallery-door-frame-${z}`,33.47,2.93,z,.06,2.25,1.25,'#dfceaa');
+      box(`market-gallery-door-${z}`,33.42,2.85,z,.035,2.08,1.07,'#4c7164');
+      box(`market-gallery-door-handle-${z}`,33.38,2.8,z+.35,.04,.16,.04,'#b89a5e');
+    }
   }
-  for(const z of [-46.5]){
+  if(!exhibition)for(const z of [-46.5]){
     const road=detail(MeshBuilder.CreateGround(`village-connecting-street-${z}`,{width:10.8,height:20},scene),'#b5aa8e');road.position.set(0,-.004,z);road.material=surfaces?.material('paving','#b5aa8e')??material('#b5aa8e');
     if(surfaces)tileGround(road,10.8,20,LIVE_SURFACE_METRES.paving);
     for(const x of [-5.6,5.6])box(`village-street-gatepost-${x}-${z}`,x,1.1,z,.55,2.2,.55,'#cbbb99');
   }
 
   // Surrounding village backdrop, olive groves, and distant hills.
-  for(const [i,r] of liveCutPavingRect({minX:-115,maxX:115,minZ:-125,maxZ:125}).entries()){
+  for(const [i,r] of (terrain?.cutPavingRect ?? liveCutPavingRect)({minX:-115,maxX:115,minZ:-125,maxZ:125}).entries()){
     const gw=r.maxX-r.minX,gd=r.maxZ-r.minZ;
     const outsideGround=detail(MeshBuilder.CreateGround(`village-outside-terrain-${i}`,{width:gw,height:gd},scene),'#71806a');
     outsideGround.position.set((r.minX+r.maxX)/2,-.12,(r.minZ+r.maxZ)/2);outsideGround.metadata={castShadow:false};
     if(surfaces){outsideGround.material=surfaces.material('grass','#71806a');tileGround(outsideGround,gw,gd,LIVE_SURFACE_METRES.grass*2.5);}
   }
   for(const [x,z,w,d] of [[-39,0,5,114],[46,0,5,114],[0,-48,104,5],[0,48,104,5]] as number[][]){
-    for(const [i,r] of liveCutPavingRect({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}).entries()){
+    for(const [i,r] of (terrain?.cutPavingRect ?? liveCutPavingRect)({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}).entries()){
       const rw=r.maxX-r.minX,rd=r.maxZ-r.minZ;
       const road=detail(MeshBuilder.CreateGround(`village-outside-road-${x}-${z}-${i}`,{width:rw,height:rd},scene),'#aaa58a');road.position.set((r.minX+r.maxX)/2,-.09,(r.minZ+r.maxZ)/2);
       if(surfaces){road.material=surfaces.material('paving','#aaa58a');tileGround(road,rw,rd,LIVE_SURFACE_METRES.paving);}
@@ -686,7 +759,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     {shutter:'#4f7257',door:'#66523e',frame:'#e2d5b7',quoins:true},{shutter:'#6c523b',door:'#475e56',frame:'#dfd2b4',quoins:true},
     {shutter:'#486268',door:'#5b4938',frame:'#e0d2b0',quoins:true},{shutter:'#8f4239',door:'#e0d5be',frame:'#e2d5b7',quoins:true},
   ];
-  for(const [idx,[x,z,w,d,h]] of [[-50.5,-26,12,13,8],[-50.5,13,13,15,10],[-50.5,33,12,14,8],[56,-25,13,14,9],[56,13,12,15,8],[56,34,13,13,10],[-22,-57,14,12,8],[2,-64,15,12,9],[24,-57,14,12,7]].entries()){
+  for(const [idx,[x,z,w,d,h]] of [[-50.5,-26,12,13,8],[-50.5,13,13,15,10],[-50.5,33,12,14,8],[56,-25,13,14,9],[56,13,12,15,8],[56,34,13,13,10],...(exhibition?[[-35,52,12,10,7.6],[-19,53,12,11,8],[0,56,16,12,8.5],[18,53,10,10,7],[34,52,13,10,8.3]]:[]),[-22,exhibition?-70:-57,14,12,8],[2,exhibition?-70:-64,15,12,9],[24,exhibition?-70:-57,14,12,7]].entries()){
     const id=`village-outside-house-${x}-${z}`,style=outsideStyles[idx%outsideStyles.length];
     box(id,x,h/2,z,w,h,d,outsidePalette[idx%outsidePalette.length]);
     roof(id,x,z,w,d,h,'#a96548',h>=8);
@@ -716,7 +789,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   }
   const olives=[[-43,-42],[-43.2,23.2],[43,-42],[44,22],[-12,-51],
     ...[-1,1].flatMap(side=>[64,77].flatMap(x=>[-42,-25,-8,9,26,43].map(z=>[side*x,z])))];
-  for(const [x,z] of olives){
+  for(const [x,z] of olives.filter(([x,z])=>!exhibition||z!==-51)){
     const trunk=detail(MeshBuilder.CreateCylinder(`village-outside-olive-trunk-${x}-${z}`,{height:3,diameter:.35,tessellation:8},scene),'#6a5740');trunk.position.set(x,1.5,z);
     for(let i=0;i<5;i++){
       const crown=detail(MeshBuilder.CreateSphere(`village-outside-olive-crown-${x}-${z}-${i}`,{diameter:2.4,segments:10},scene),'#64795c');

@@ -65,7 +65,8 @@ test('fresh pressure cancels a quiet CT scout order before its timer expires',()
 test('a defuser with no current threat commits instead of automatically faking',()=>{
   const sim=game(),p=sim.actors[0];
   sim.actors.forEach((a,i)=>{a.hp=i===0||i===5?100:0;});
-  Object.assign(p,{x:-23,z:21,speed:0,vx:0,vz:0,channel:.4,smoke:0,target:undefined});
+  // Already kneeling over the device with the view on it (a defuse needs the view on the device).
+  Object.assign(p,{x:-23,z:21,speed:0,vx:0,vz:0,channel:.4,smoke:0,target:undefined,pitch:-1.5});
   sim.bomb={status:'planted',x:p.x,z:p.z,site:'A',remaining:30};
   sim.objective(p,1/30);
   assert.equal(p.action,'Defusing');assert.ok(p.channel>.4);assert.equal(p.fakeDefuseHoldUntil,undefined);
@@ -176,13 +177,17 @@ test('smoke blocks the actual eye ray and remains traversable rather than becomi
 test('flash coordination warns teammates and waits for detonation, not a hidden blind state',()=>{
   const sim=game(),p=sim.actors[5],entry=sim.actors[6];
   Object.assign(p,{x:-19,z:-10,flash:1,utilityAt:0,reload:0});
-  Object.assign(entry,{x:-19,z:-6,target:undefined,bomb:false,path:[{x:-19,z:4}]});
+  Object.assign(entry,{x:-19,z:-9,yaw:Math.PI,target:undefined,bomb:false,path:[{x:-19,z:4}]});
   assert.equal(sim.throwUtility(p,'flash',{x:-19,z:0}),true);
   assert.equal(entry.flashWindow,undefined,'No warning is issued before committed release');
   sim.time=p.utilityPreparation.readyAt;sim.releaseUtilityPreparation(p);
   assert.ok(entry.flashWindow);assert.ok(entry.lookAwayStarts>sim.time);
-  sim.time=entry.flashWindow.opens-.2;sim.move(entry,1/30);assert.equal(entry.action,'Waiting for friendly flash');
-  sim.time=entry.flashWindow.opens+.01;sim.move(entry,1/30);assert.notEqual(entry.action,'Waiting for friendly flash');
+  const start={x:entry.x,z:entry.z};
+  sim.time=entry.flashWindow.opens-.2;sim.move(entry,1/30);
+  const beforePop=distance(start,entry);
+  const atPop={x:entry.x,z:entry.z};
+  sim.time=entry.flashWindow.opens+.01;sim.move(entry,1/30);
+  assert.ok(distance(atPop,entry)>beforePop,'Entry makes more progress once the called flash pops');
 });
 
 test('approaches and objective roles use the route around the civic clock tower rather than distance through it',()=>{
@@ -251,7 +256,7 @@ test('a defender without a kit keeps covering a teammate who can still finish th
 test('the objective channel uses the same viable defuser as the tactical planner',()=>{
   const sim=game(),slow=sim.actors[0],kit=sim.actors[1];
   sim.actors.forEach(a=>{a.hp=0;});
-  for(const p of [slow,kit])Object.assign(p,{hp:100,x:-23,z:21,speed:0,vx:0,vz:0,channel:0,smoke:0});
+  for(const p of [slow,kit])Object.assign(p,{hp:100,x:-23,z:21,speed:0,vx:0,vz:0,channel:0,smoke:0,pitch:-1.5});
   slow.kit=false;slow.channel=1;kit.kit=true;
   sim.bomb={status:'planted',x:-23,z:21,site:'A',remaining:7};
   assert.equal(sim.objective(slow,1/30),false);assert.equal(slow.channel,0);

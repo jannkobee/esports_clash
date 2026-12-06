@@ -1,6 +1,7 @@
 import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
+import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { distance, FONTESSA_MAP_RUNTIME, LIVE_FPS_MAP, LIVE_TACTICAL } from './fpsLiveMap.ts';
 import type { LiveMapRuntime, LiveRouteExposure } from './fpsLiveMapTypes.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
@@ -139,9 +140,10 @@ export function selectClutchIsolationPoint(
  * A decision-local cache. Inputs are static geometry and this actor's own evidence. Planners of one decision that have
  * the same beliefs, caution and heat may pass one `shared`: the sight checks are most of what a cautious search costs.
  */
-export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelBelief[]=[],caution=0,heatAt?:(point:FpsPoint)=>number,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,shared?:LiveRouteExposure) {
+export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelBelief[]=[],caution=0,heatAt?:(point:FpsPoint)=>number,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,shared?:LiveRouteExposure,knownSmokes?:readonly LiveSmokeVolume[],now=0) {
   const origin:FpsPoint={x:from.x,z:from.z,level:from.level},cache=new Map<string,LiveRoutePlan>();
   const threats=beliefs.filter(b=>b.certainty>.35&&b.radius<16);
+  const activeSmokes=knownSmokes?.length?knownSmokes.filter(s=>s.expires>now+1.2):[];
   const searchThreats=caution>0?threats:[];
   // Heat/threat-weighted routes share one lazily expanded search from this origin.
   // A single static query keeps findPath's goal-directed search and cache.
@@ -162,8 +164,11 @@ export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelB
         const samples=Math.max(1,Math.ceil(leg/2.5));
         for(let i=0;i<samples;i++){
           const t=(i+.5)/samples,sample={x:previous.x+(point.x-previous.x)*t,z:previous.z+(point.z-previous.z)*t,level:point.level};
-          for(const threat of threats)if(distance(sample,threat)<45&&runtime.sightline(threat,sample))
-            exposure+=leg/samples*threat.certainty/(1+threat.radius*.15);
+          const sampleEye=activeSmokes.length?runtime.terrain.groundHeight(sample)+1.55:0;
+          for(const threat of threats)if(distance(sample,threat)<45&&runtime.sightline(threat,sample)){
+            const occluded=activeSmokes.length>0&&activeSmokes.some(s=>liveSmokeOccludes(threat,sample,runtime.terrain.groundHeight(threat)+1.55,sampleEye,s,now));
+            exposure+=leg/samples*threat.certainty/(1+threat.radius*.15)*(occluded?.12:1);
+          }
         }
       }
       length+=leg;previous=point;
@@ -234,4 +239,94 @@ export function planLiveBombEscape(from:FpsPoint,bomb:FpsPoint,slot=0,runtime:Li
   return (a.seconds+.12*a.path.length+spreadA)-(b.seconds+.12*b.path.length+spreadB);
  });
  const best=plans[0];return best?{...best,seconds:best.seconds+.6+best.path.length*.1}:undefined;
+}
+
+export interface LiveSiteCorridor {
+  key: string;
+  point: FpsPoint;
+  sector: number;
+  band: 'subterranean' | 'street' | 'elevated';
+  bearing: number;
+  purpose: 'entry' | 'control' | 'flank';
+  siteDistance: number;
+}
+
+const siteCorridorCache = new WeakMap<LiveMapRuntime, Record<'A' | 'B', LiveSiteCorridor[]>>();
+
+/**
+ * Derive distinct approach & retake corridors around a site directly from the map's nav graph and
+ * choke geometry (zero authored bot go-here lists; automatically discovers elevated balconies/Heaven,
+ * subterranean sewers/canals, arcades, backsite passages, and flanking lanes on any map).
+ */
+export function discoverSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): readonly LiveSiteCorridor[] {
+  let cached = siteCorridorCache.get(runtime);
+  if (!cached) {
+    cached = { A: buildSiteCorridors(runtime, 'A'), B: buildSiteCorridors(runtime, 'B') };
+    siteCorridorCache.set(runtime, cached);
+  }
+  return cached[site];
+}
+
+function buildSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): LiveSiteCorridor[] {
+  const sitePos = runtime.definition.sites[site];
+  const atkSpawn = runtime.definition.spawns.attackers;
+  const directBearing = Math.atan2(atkSpawn.x - sitePos.x, atkSpawn.z - sitePos.z);
+  const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  const raw: { point: FpsPoint; isChoke: boolean; gate?: number }[] = [];
+  for (const [i, choke] of runtime.definition.tactical.chokes.entries()) {
+    if (choke.routeSite && choke.routeSite !== site) continue;
+    const pt = runtime.walkable(choke.center) ? choke.center : runtime.safePoint(choke.center);
+    const d = distance(pt, sitePos);
+    const gate = choke.routeSite === site ? i : undefined;
+    if (d >= 8 && d <= (gate === undefined ? 27 : 34) && runtime.walkable(pt)) raw.push({ point: pt, isChoke: true, gate });
+  }
+  for (const node of runtime.navNodes) {
+    const d = distance(node, sitePos);
+    if (d >= 9 && d <= 25) raw.push({ point: node, isChoke: false });
+  }
+
+  const buckets = new Map<string, { point: FpsPoint; sector: number; band: 'subterranean' | 'street' | 'elevated'; bearing: number; siteDistance: number; score: number; gate?: number }>();
+  for (const item of raw) {
+    const pt = item.point;
+    const h = runtime.terrain.groundHeight(pt);
+    const band: 'subterranean' | 'street' | 'elevated' =
+      pt.level === 'canal' || h <= -.55 ? 'subterranean'
+      : pt.level === 'upper' || h >= .65 ? 'elevated'
+      : 'street';
+    const dSite = runtime.pathLength(pt, sitePos);
+    if (!Number.isFinite(dSite) || dSite > (item.gate === undefined ? 34 : 46)) continue;
+    const bearing = Math.atan2(pt.x - sitePos.x, pt.z - sitePos.z);
+    const sector = ((Math.floor(((bearing + Math.PI) / (Math.PI * 2)) * 8) % 8) + 8) % 8;
+    const key = item.gate === undefined ? `${sector}:${band}` : `gate:${item.gate}`;
+    const idealRing = band === 'elevated' ? 12 : 16;
+    const candScore = (item.isChoke ? 2.4 : 0) + (band !== 'street' ? 1.2 : 0) - Math.abs(distance(pt, sitePos) - idealRing) * .12 - dSite * .05;
+    const prev = buckets.get(key);
+    if (!prev || candScore > prev.score) {
+      buckets.set(key, { point: { x: pt.x, z: pt.z, ...(pt.level ? { level: pt.level } : {}) }, sector, band, bearing, siteDistance: dSite, score: candScore, gate: item.gate });
+    }
+  }
+
+  const sorted = [...buckets.values()].sort((a, b) => b.score - a.score || a.sector - b.sector);
+  const gateways = sorted.filter(candidate => candidate.gate !== undefined);
+  const chosen: LiveSiteCorridor[] = [];
+  for (const cand of [...gateways, ...sorted.filter(candidate => candidate.gate === undefined)]) {
+    if (chosen.some(c => c.point.level === cand.point.level && distance(c.point, cand.point) < 5.5)) continue;
+    const offDirect = Math.abs(wrapAngle(cand.bearing - directBearing));
+    const purpose: 'entry' | 'control' | 'flank' =
+      cand.band === 'subterranean' || offDirect > 1.05 ? 'flank'
+      : cand.band === 'elevated' || offDirect > .55 ? 'control'
+      : 'entry';
+    chosen.push({
+      key: `${site}:corridor:${cand.sector}:${cand.band}${cand.gate === undefined ? '' : `:gate:${cand.gate}`}`,
+      point: cand.point,
+      sector: cand.sector,
+      band: cand.band,
+      bearing: cand.bearing,
+      purpose,
+      siteDistance: cand.siteDistance,
+    });
+    if (chosen.length >= 10 + gateways.length) break;
+  }
+  return chosen;
 }

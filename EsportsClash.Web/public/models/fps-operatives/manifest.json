@@ -353,37 +353,37 @@
     "ct": {
       "force": "ct",
       "file": "ct-operative.glb",
-      "sha256": "d0e87d1a8f54e122b7bc58067400ba31d7a3526948b968a269a93d22e6ec13c3",
-      "bytes": 1311724,
+      "sha256": "0d1cc4f8a9b0a8b468a1d9036740de09afe8dc822c842fd6b7871fe756ebd5e7",
+      "bytes": 1373220,
       "bones": 22,
       "meshes": [
         {
           "name": "Operative_Body",
-          "vertices": 4322,
+          "vertices": 4346,
           "triangles": 7448,
           "material": "CT_UniformFabric"
         },
         {
           "name": "Operative_Gear",
-          "vertices": 5336,
-          "triangles": 5652,
+          "vertices": 5747,
+          "triangles": 6080,
           "material": "CT_TacticalGear"
         },
         {
           "name": "Operative_Headgear",
-          "vertices": 2676,
-          "triangles": 3066,
+          "vertices": 2768,
+          "triangles": 3114,
           "material": "CT_HeadgearComposite"
         },
         {
           "name": "Operative_Hardware",
-          "vertices": 884,
-          "triangles": 998,
+          "vertices": 1197,
+          "triangles": 1250,
           "material": "CT_OpticsHardware"
         }
       ],
-      "totalVertices": 13218,
-      "totalTriangles": 17164,
+      "totalVertices": 14058,
+      "totalTriangles": 17892,
       "bounds": {
         "min": [
           -0.2838,
@@ -392,13 +392,13 @@
         ],
         "max": [
           0.2838,
-          1.7184,
+          1.7213,
           0.1903
         ],
-        "height": 1.7184
+        "height": 1.7213
       },
       "proportions": {
-        "standingHeight": 1.7184,
+        "standingHeight": 1.7213,
         "headCenterY": 1.54,
         "pelvisY": 0.88,
         "shoulderX": 0.205,
@@ -409,37 +409,37 @@
     "t": {
       "force": "t",
       "file": "t-operative.glb",
-      "sha256": "7c47415247ce31bf298e415abe0f56aa9df388cf4a569ebc1ed2c947c1917f42",
-      "bytes": 1154892,
+      "sha256": "941a8197e957bbd9b5fa2208f25e15d5201e43bbfd9e9faba23b20339c24fb80",
+      "bytes": 1246496,
       "bones": 22,
       "meshes": [
         {
           "name": "Operative_Body",
-          "vertices": 4770,
+          "vertices": 4794,
           "triangles": 8112,
           "material": "T_UniformFabric"
         },
         {
           "name": "Operative_Gear",
-          "vertices": 4223,
-          "triangles": 5054,
+          "vertices": 5095,
+          "triangles": 6052,
           "material": "T_TacticalGear"
         },
         {
           "name": "Operative_Headgear",
-          "vertices": 1656,
-          "triangles": 2036,
+          "vertices": 1792,
+          "triangles": 2228,
           "material": "T_HeadgearComposite"
         },
         {
           "name": "Operative_Hardware",
-          "vertices": 383,
-          "triangles": 644,
+          "vertices": 568,
+          "triangles": 904,
           "material": "T_OpticsHardware"
         }
       ],
-      "totalVertices": 11032,
-      "totalTriangles": 15846,
+      "totalVertices": 12249,
+      "totalTriangles": 17296,
       "bounds": {
         "min": [
           -0.2891,

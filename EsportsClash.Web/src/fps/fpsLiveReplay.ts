@@ -22,6 +22,7 @@ const STEP = 1 / 30;
 
 export interface FpsReplayHeader {
   version: 1; mapId: LiveMapId; seed: number; frameSeconds: number; framesPerChunk: number;
+  mapRuntimeId?: string;
   frames: number; chunks: number; broadcastSeconds: number;
   /** Optional broadcast timestamps (seconds) where each round's live phase started (for round-jump seeking). */
   roundStartSeconds?: number[];

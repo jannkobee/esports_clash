@@ -8,15 +8,9 @@ import {LIVE_KNIFE,LIVE_WEAPONS,canBuyLiveWeapon,liveDrawTime,type LiveWeapon} f
 import {LIVE_HE_RULES,LIVE_UTILITY_FUSES,LIVE_UTILITY_RULES} from './fpsLiveGrenades.ts';
 import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import {LIVE_PLANT_RULES} from './fpsLivePlanning.ts';
+import {FPS_REFERENCE_SECTIONS,fpsReferenceHref,type FpsReferenceSection} from './fpsReferenceSections.ts';
 
-export const FPS_REFERENCE_SECTIONS = {
-  fps:'Tactical FPS', roles:'Player roles', personalities:'Personalities', identityPersonalities:'Personality engine',
-  weapons:'Weapons', equipment:'Gear & utility', maps:'Competitive maps', attributes:'Player skills',
-  liveSimulation:'Live 3D & AI', rules:'Match rules',
-} as const;
-export type FpsReferenceSection=keyof typeof FPS_REFERENCE_SECTIONS;
-export const isFpsReferenceSection=(value?:string|null):value is FpsReferenceSection=>!!value&&Object.hasOwn(FPS_REFERENCE_SECTIONS,value);
-export const fpsReferenceHref=(section:FpsReferenceSection,id?:string)=>`#hexapedia/${section}${id?'/'+encodeURIComponent(id):''}`;
+export {FPS_REFERENCE_SECTIONS,isFpsReferenceSection,fpsReferenceHref,type FpsReferenceSection} from './fpsReferenceSections.ts';
 export interface FpsReferenceEntry {id:string;name:string;category:string;summary:string;body:string[];facts:[string,string][]}
 
 const itemDescriptions:Record<string,string>={
@@ -118,7 +112,7 @@ export function fpsReferenceEntries(section:FpsReferenceSection):FpsReferenceEnt
       id:'live_knife',name:LIVE_KNIFE.name,category:'Live 3D · Melee',
       summary:'Permanent slot-3 melee blade granting max mobility without replacing carried primary or sidearm.',
       body:[`Deals ${LIVE_KNIFE.damage} front damage or ${LIVE_KNIFE.backDamage} directional backstab damage within ${LIVE_KNIFE.reach}m reach.`],
-      facts:[['Run speed',`${LIVE_KNIFE.runSpeed} m/s`],['Draw time',`${LIVE_KNIFE.draw}s`],['Front / Back damage',`${LIVE_KNIFE.damage} / ${LIVE_KNIFE.backDamage}`]],
+      facts:[['Run speed',`${LIVE_KNIFE.runSpeed} m/s`],['Draw time',`${liveDrawTime('knife')}s`],['Front / Back damage',`${LIVE_KNIFE.damage} / ${LIVE_KNIFE.backDamage}`]],
     };
     return [...liveWeapons,liveKnife,...recorded];
   }

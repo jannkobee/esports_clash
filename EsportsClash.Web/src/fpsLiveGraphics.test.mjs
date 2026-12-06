@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { NullEngine, Scene, StandardMaterial, Texture } from '@babylonjs/core';
 import { buildLiveSky, liveBoxSurfaceUV, LIVE_SURFACE_METRES, LiveSurfaceLibrary } from './fps/fpsLiveGraphics.ts';
 import { buildLiveScenery, LIVE_FESTOON_SPANS, liveFestoonCablePoint } from './fps/fpsLiveScenery.ts';
+import { FONTESSA_HEAVEN_REAR_DOOR } from './fps/fpsFontessaAHeaven.ts';
+import { buildFontessaMidScenery } from './fps/fpsFontessaMidScenery.ts';
 import { buildVillageArchitecture } from './fps/fpsVillageArchitecture.ts';
 import { MeshBuilder } from '@babylonjs/core';
 import { createTacticalOperativeMesh } from './fps/fpsLiveViewer.ts';
-import { FONTESSA_MARKET_GALLERY } from './fps/fpsLiveTerrain.ts';
 import { LIVE_FPS_MAP } from './fps/fpsLiveMap.ts';
 
 // CPU canvas stand-in verifies texture data and scene structure; it does not claim GPU/visual acceptance.
@@ -129,9 +130,7 @@ test('italian village architecture builds distinct landmarks without facade coll
     assert.equal(f.scene.getMeshByName('a-loggia-wall--1-door-jamb--1'), null);
     assert.equal(f.scene.getMeshByName('b-apartments-back--1-3.5-15.1-window-frame'), null);
     assert.equal(f.scene.getMeshByName('mid-approach-screen--1-door-jamb--1'), null);
-    const deck = f.scene.getMeshByName('market-gallery-tiled-promenade');
-    deck.computeWorldMatrix(true);
-    assert.ok(Math.abs(deck.getBoundingInfo().boundingBox.minimumWorld.z - FONTESSA_MARKET_GALLERY.startZ - .05) < 1e-4);
+    assert.equal(f.scene.getMeshByName('market-gallery-tiled-promenade'), null);
     assert.equal(f.scene.getMeshByName('market-gallery-door--24'), null);
     const door = f.scene.meshes.find(mesh => mesh.name.includes('-store-door-board--1'));
     assert.ok(door, 'A store should have a real timber leaf');
@@ -151,6 +150,32 @@ test('italian village architecture builds distinct landmarks without facade coll
         'The house footing must stop at the doorway');
     }
     assert.ok(f.scene.meshes.every(mesh => mesh.position.asArray().every(Number.isFinite) && mesh.rotation.asArray().every(Number.isFinite) && (!mesh.getVerticesData('position') || mesh.getVerticesData('position').every(Number.isFinite))));
+  } finally { f.dispose(); }
+});
+
+test('the sealed A courtyard arch has a continuous plinth and the narrower rear door clears its frame', () => {
+  const f = fixture();
+  try {
+    const box = (name, x, y, z, w, h, d) => {
+      const mesh = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, f.scene);
+      mesh.position.set(x, y, z);
+      return mesh;
+    };
+    buildFontessaMidScenery(f.scene, { box, detail: mesh => mesh }, f.library);
+    const door = FONTESSA_HEAVEN_REAR_DOOR;
+    const plinth = f.scene.getMeshByName('a-heaven-lane-plinth');
+    assert.ok(plinth && !f.scene.getMeshByName('a-backsite-door-court-arch'));
+    assert.ok(f.scene.getMeshByName('a-backsite-door-alley-arch'));
+    plinth.computeWorldMatrix(true);
+    const wall = plinth.getBoundingInfo().boundingBox;
+    assert.ok(wall.minimumWorld.z < 10 && wall.maximumWorld.z > 12);
+    for (const [side, edge] of [[-1, door.minX], [1, door.maxX]]) {
+      const jamb = f.scene.getMeshByName(`a-heaven-rear-door-oak-jamb-${side}`);
+      assert.ok(jamb);
+      jamb.computeWorldMatrix(true);
+      const bounds = jamb.getBoundingInfo().boundingBox;
+      assert.ok(side < 0 ? bounds.maximumWorld.x <= edge + .015 : bounds.minimumWorld.x >= edge - .015);
+    }
   } finally { f.dispose(); }
 });
 

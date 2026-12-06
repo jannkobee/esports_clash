@@ -9,7 +9,7 @@ import {LIVE_PLANT_RULES} from './fpsLivePlanning.ts';
 export const LIVE_LINEUP_DECISION_RULES=Object.freeze({
   minimumCertainty:.45,maximumAge:4.5,maximumUncertainty:6,
   threatWeight:24,sniperWeight:2,travelWeight:.15,
-  openingUsefulUntil:18,assignmentSeconds:16,travelSpeedScale:.8,
+  openingUsefulUntil:21,assignmentSeconds:18,travelSpeedScale:.8,
   settleSeconds:.35,releaseSeconds:.2,bloomSeconds:1.2,plantApproachReserve:4,
 });
 const distance=(a:FpsPoint,b:FpsPoint)=>Math.hypot(a.x-b.x,a.z-b.z);

@@ -1,16 +1,35 @@
-import {MeshBuilder,type Scene} from '@babylonjs/core';
+import {Mesh,MeshBuilder,Vector3,type Scene} from '@babylonjs/core';
 import type {VillageBuilder} from './fpsVillageArchitecture.ts';
 
-import {VILLAGE_MARKET_STALLS} from './fpsVillageMarketLayout.ts';
+import {FONTESSA_MARKET_STALLS,VILLAGE_MARKET_STALLS} from './fpsVillageMarketLayout.ts';
 
-export function buildVillageMarket(scene:Scene,{box,detail}:VillageBuilder):void {
-  for(const stall of VILLAGE_MARKET_STALLS){
+export function buildVillageMarket(scene:Scene,{box,detail}:VillageBuilder,exhibition=false):void {
+  for(const stall of exhibition?FONTESSA_MARKET_STALLS:VILLAGE_MARKET_STALLS){
     const {id,x,z,w,d}=stall;
     for(let board=0;board<8;board++)box(`market-${id}-timber-slat-${board}`,x-w/2+(board+.5)*w/8,.52,z-d/2-.018,w/8-.018,.8,.035,'#a17b50');
     box(`market-${id}-counter-top`,x,1.04,z,w+.08,.08,d+.08,'#c8ab77');
     for(let stripe=0;stripe<9;stripe++){
+      if(exhibition){
+        const stripeWidth=(w+.38)/9;
+        const left=x-(w+.38)/2+stripe*stripeWidth;
+        const shade=stripe%2?'#e5d9bd':stall.canvas;
+        const pathArray=[left,left+stripeWidth].map(sx=>Array.from({length:13},(_,i)=>{
+          const v=i/12;
+          const profile=id==='fish'? .45*Math.sin(v*Math.PI) : id==='bread'? .26*Math.sin(v*Math.PI/2) : .32*Math.sin(v*Math.PI);
+          return new Vector3(sx,2.73+profile,z+(v-.5)*(d+.78));
+        }));
+        detail(MeshBuilder.CreateRibbon(`market-${id}-canvas-stripe-${stripe}`,{pathArray,sideOrientation:Mesh.DOUBLESIDE},scene),shade);
+        const valance=box(`market-${id}-valance-${stripe}`,left+stripeWidth/2,2.675,z-(d+.78)/2,stripeWidth,.15,.032,shade);
+        valance.metadata={castShadow:false};
+        continue;
+      }
       box(`market-${id}-canvas-stripe-${stripe}`,x-(w+.5)/2+(stripe+.5)*(w+.5)/9,2.745,z,(w+.5)/9,.018,d+1,stripe%2?'#e9d9ae':stall.canvas);
       box(`market-${id}-scalloped-valance-${stripe}`,x-(w+.5)/2+(stripe+.5)*(w+.5)/9,2.61,z-(d+1)/2,(w+.5)/9,.23,.035,stripe%2?'#e9d9ae':stall.canvas);
+    }
+    if(exhibition)for(const face of [-1,1]){
+      box(`market-${id}-canvas-crossbar-${face}`,x,2.7,z+face*(d/2+.36),w+.36,.065,.075,'#796346');
+      for(const side of [-1,1])box(`market-${id}-trim-${face}-${side}`,x+side*(w/2-.045),.55,z+face*(d/2+.022),
+        .055,.77,.055,'#785e46');
     }
     if(id==='produce')for(let bin=0;bin<3;bin++){
       const bx=x-.51+bin*.51;

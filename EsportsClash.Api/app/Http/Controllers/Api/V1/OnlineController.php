@@ -56,8 +56,20 @@ class OnlineController extends Controller
             'ticket' => NormalQueueTicket::where('user_id', $request->user()->id)->first(),
             'scrimmage_ticket' => $scrimmageTicket,
             'matches' => OnlineMatch::where(fn ($query) => $query->where('blue_user_id', $request->user()->id)->orWhere('red_user_id', $request->user()->id))
-                ->latest()->limit(40)->get()->reject(fn (OnlineMatch $match) => $match->isBeforeKickoff())->take(20)->values(),
+                ->latest()->limit(40)->get()->reject(fn (OnlineMatch $match) => $match->isBeforeKickoff())->take(20)
+                ->map(fn (OnlineMatch $match) => $this->matchSummary($match))->values(),
             'versions' => array_diff_key($catalog->manifest, ['sources' => true]), 'mode' => 'normal']]);
+    }
+
+    /**
+     * A dashboard row: enough to show a match and open it. The full plan and report (about 0.5 MB a
+     * match) come from show(), so the dashboard's polls stay small.
+     */
+    private function matchSummary(OnlineMatch $match): array
+    {
+        return [...$match->only(['id', 'status', 'sequence', 'error', 'started_at', 'completed_at', 'created_at']),
+            'plan' => array_intersect_key($match->plan ?? [], array_flip(['clubs', 'fixture', 'game_mode', 'fps', 'bot_sides'])),
+            'result' => $match->result ? ['winner' => $match->result['winner'] ?? null] : null];
     }
 
     public function update(Request $request, OnlineService $service)

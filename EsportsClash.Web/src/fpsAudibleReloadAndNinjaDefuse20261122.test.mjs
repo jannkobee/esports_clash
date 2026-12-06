@@ -212,10 +212,14 @@ test('Objective 2: Starting CT defuse stamps bomb.defuseStartedAt & defusing, em
   });
 
   sim.drainAudioCues();
-  sim.step();
+  // The defuser first looks down at the device by hand (2026-12-05 rule); the cable connects once the view is on it.
+  let steps = 0;
+  do { sim.step(); steps++; } while (sim.snapshot().bomb.defuseStartedAt === undefined && steps < 60);
 
   const snap = sim.snapshot();
   assert.ok(snap.bomb.defuseStartedAt !== undefined, 'Snapshot bomb must stamp defuseStartedAt when CT begins defusing');
+  assert.ok(steps > 1, 'The defuse cannot start before the defuser has looked down at the device');
+  assert.ok(defuser.pitch < -0.8, `The defuser looks down at the device (pitch ${defuser.pitch})`);
   assert.equal(snap.bomb.defusing, true, 'Snapshot bomb must report defusing: true while CT is defusing');
 
   const cues = sim.drainAudioCues();

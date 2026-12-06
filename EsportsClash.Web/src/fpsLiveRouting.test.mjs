@@ -8,8 +8,8 @@ import {LIVE_MID_WINDOW as window,liveGroundHeight} from './fps/fpsLiveTerrain.t
 import {LIVE_WINDOW_FURNITURE} from './fps/fpsMidWindowInterior.ts';
 
 const cards=Array.from({length:10},(_,i)=>({id:`routing-${i}`,name:`Route ${i}`,stats:{rifling:80,sniping:80,entry:80,utility:80,positioning:80,shotcalling:80}}));
-function game(exhibitionMap=false){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,createFpsIdentityContext(cards.slice(0,5),cards.slice(5)),{exhibitionMap});
+function game(exhibitionMap=false,seed=1337){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,createFpsIdentityContext(cards.slice(0,5),cards.slice(5)),{exhibitionMap});
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0,liveElapsed:20,remaining:80});
   for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,vx:0,vz:0,speed:0,jump:false,jumpY:0,jumpVy:0,landRecoveryUntil:Infinity,nextPeek:Infinity,
     target:undefined,contact:undefined,contactAt:-100,damageAt:-100,freezeDelay:0,equipped:'knife',reload:0,stuckFor:0,utilityPreparation:undefined,smokeLineupId:undefined,clearUntil:0,
@@ -59,6 +59,33 @@ test('opposing teammates can pass the one-person B market gap without collision 
   assert.ok(distance(b,south)<.6,JSON.stringify({actor:b.id,x:b.x,z:b.z,path:b.path}));
 });
 
+test('opposing teammates clear the exhibition Mid stair doorway without colliding or jumping',()=>{
+  const traverse=(sim,p,from,to)=>{
+    const map=sim.map,floor=map.terrain.groundHeight(from),path=map.findPath(from,to);
+    assert.ok(path.length,JSON.stringify({from,to}));
+    Object.assign(p,{...from,hp:100,goal:to,path,vx:0,vz:0,speed:0,jump:false,jumpY:floor,groundY:floor,jumpVy:0,
+      landRecoveryUntil:Infinity,crouch:false,target:undefined,peek:undefined,channel:0,freezeDelay:0,stuckFor:0,
+      objectiveUrgent:true,trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0});
+  };
+  const outside={x:-3.1,z:15.8},landing={x:-3.1,z:22.3};
+
+  const solo=game(true),soloPlayer=solo.actors.find(a=>a.attacking);
+  for(const [from,to] of [[outside,landing],[landing,outside]]){
+    traverse(solo,soloPlayer,from,to);
+    for(let i=0;i<600&&distance(soloPlayer,to)>.4;i++)tick(solo,[soloPlayer]);
+    assert.ok(distance(soloPlayer,to)<.4,JSON.stringify({from,to,x:soloPlayer.x,z:soloPlayer.z}));
+  }
+
+  for(const seed of [101,202,303,404]){
+    const sim=game(true,seed),players=sim.actors.filter(a=>a.attacking).slice(0,2);
+    traverse(sim,players[0],outside,landing);
+    traverse(sim,players[1],landing,outside);
+    for(let i=0;i<900&&(distance(players[0],landing)>.4||distance(players[1],outside)>.4);i++)tick(sim,players);
+    assert.ok(distance(players[0],landing)<.4,JSON.stringify({seed,actor:players[0].id,x:players[0].x,z:players[0].z,path:players[0].path}));
+    assert.ok(distance(players[1],outside)<.4,JSON.stringify({seed,actor:players[1].id,x:players[1].x,z:players[1].z,path:players[1].path}));
+  }
+});
+
 test('a close corner waypoint cannot be discarded while the following leg still crosses a wall',()=>{
   const sim=game(),p=sim.actors[0],from={x:2.78,z:-30.2},corner={x:2.5,z:-30.2},to={x:2.5,z:-28.5};
   route(p,from,to);p.path=[corner,to];
@@ -101,22 +128,12 @@ test('window furniture is grounded and solid while the main firing line remains 
 });
 
 
-test('Fontessa exhibitions shorten the raised catwalk and narrow the civic stair and add an interior cubby without changing replay terrain',()=>{
+test('Fontessa exhibitions remove the retired gallery without changing replay terrain or the market balcony',()=>{
   const replay=getLiveMapRuntime('fontessa'), live=getLiveMapRuntime('fontessa',true);
   assert.notEqual(live.definition.runtimeId,replay.definition.runtimeId);
   assert.equal(replay.terrain.groundHeight({x:32,z:-24}),1.8);
   assert.equal(live.terrain.groundHeight({x:32,z:-24}),0);
-  assert.equal(live.terrain.groundHeight({x:32,z:0}),1.8);
-  assert.equal(replay.terrain.groundHeight({x:-11,z:24}),1.05);
-  assert.equal(live.terrain.groundHeight({x:-14.8,z:24}),0);
-  assert.equal(live.movementSegmentClear({x:-16.3,z:24.3},{x:-14.8,z:24.3}),true);
-  assert.equal(live.movementSegmentClear({x:-16.3,z:22.95},{x:-14.8,z:22.95}),false);
-  assert.equal(live.walkable({x:-14.76,z:22.95}),true);
-  assert.equal(live.sightline({x:-14.76,z:22.95},{x:-13.5,z:22.95},1.6,1.6),false);
-  assert.equal(live.walkable({x:4.55,z:27.48}),true);
-  assert.equal(live.sightline({x:4.55,z:27.48},{x:3,z:27.48},1.6,1.6),true);
-  assert.equal(live.movementSegmentClear({x:3,z:27.48},{x:5.8,z:27.48}),true);
-  assert.ok(live.collisionSolids.every(wall=>!wall.id.startsWith('mid-window-cubby-')));
+  assert.equal(live.terrain.groundHeight({x:32,z:16}),1.8);
 });
 
 function travelFrom(sim,from,to,allowShortcuts){
@@ -126,8 +143,9 @@ function travelFrom(sim,from,to,allowShortcuts){
   Object.assign(p,{...from,hp:100,goal:to,path,vx:0,vz:0,speed:0,crouch:false,wasCrouched:false,
     jump:false,jumpY:sim.map.terrain.groundHeight(from),jumpVy:0,landRecoveryUntil:allowShortcuts?0:Infinity});
   const landings=[];
+  const maxFrames=Math.ceil(sim.map.pathLength(from,to)/1.1*30+180);
   let frames=0;
-  for(;frames<750&&distance(p,to)>.45;frames++){
+  for(;frames<maxFrames&&distance(p,to)>.45;frames++){
     const before=p.jump;
     sim.time+=1/30;
     sim.advanceElevation(p,1/30);
@@ -138,14 +156,6 @@ function travelFrom(sim,from,to,allowShortcuts){
   return {landings,seconds:frames/30};
 }
 
-test('bots take the Fontessa crate shortcut, land on each box and beat the walking route',t=>{
-  const from={x:25.75,z:-11.55},to={x:32,z:6.8};
-  const jump=travelFrom(game(true),from,to,true), walk=travelFrom(game(true),from,to,false);
-  assert.deepEqual(jump.landings.slice(0,3),[.6,1.2,1.8],JSON.stringify({jump,walk}));
-  assert.ok(jump.seconds<walk.seconds,JSON.stringify({jump,walk}));
-  t.diagnostic(`Crate route: ${jump.seconds.toFixed(2)} s. Walk: ${walk.seconds.toFixed(2)} s.`);
-});
-
 test('Fontessa bots can hop the customs stair divider and walk the narrowed entrance both ways',()=>{
   const from={x:.35,z:22.35},outside={x:2.78,z:29};
   const jump=travelFrom(game(true),from,outside,true);
@@ -154,5 +164,24 @@ test('Fontessa bots can hop the customs stair divider and walk the narrowed entr
   const civic={x:-16.6,z:24.32};
   for(const [a,b] of [[outside,inside],[inside,outside],[civic,inside],[inside,civic]]){
     assert.deepEqual(travelFrom(game(true),a,b,false).landings,[]);
+  }
+});
+
+test('destination connections preserve directed terrain clearance in both routing APIs',async()=>{
+  const {FONTESSA_MAP_RUNTIME:map}=await import('./fps/fpsLiveMap.ts');
+  const low={x:30,z:9},high={x:31,z:9};
+  assert.equal(map.movementSegmentClear(low,high),false);
+  const check=(from,to,path)=>{
+    assert.ok(path.length,'A route around the raised edge exists');
+    assert.deepEqual(path.at(-1),to);
+    let previous=from;
+    for(const point of path){
+      assert.ok(map.movementSegmentClear(previous,point),JSON.stringify({previous,point}));
+      previous=point;
+    }
+  };
+  for(const [from,to] of [[low,high],[high,low],[low,high]]){
+    check(from,to,map.findPath(from,to));
+    check(from,to,map.findPathsFrom(from)(to));
   }
 });

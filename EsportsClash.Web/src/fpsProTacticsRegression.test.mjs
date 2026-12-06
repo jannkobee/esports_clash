@@ -34,7 +34,8 @@ const identity = {
 // Coordination fixture: the authored examples as a fixed team smoke plan (live rounds calculate their own).
 const createSim = () => { const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 20261114, identity); sim.roundSmokes = sim.map.authoredSmokeLineups.map((l) => ({...l})); return sim; };
 /** Items are passed physically: the donor turns to the teammate and then drops; advance that handoff. */
-const completeHandoffs = (sim) => { for (let i = 0; i < 60 && sim.actors.some((a) => a.handoff); i++) { sim.time += 1 / 30; for (const a of sim.actors) if (a.handoff) sim.stepHandoff(a, 1 / 30); } };
+// A donor first draws the item it hands over (its draw clock runs down as in a simulation step), then turns and drops it.
+const completeHandoffs = (sim) => { for (let i = 0; i < 120 && sim.actors.some((a) => a.handoff); i++) { sim.time += 1 / 30; for (const a of sim.actors) if (a.handoff) { a.weaponReady = Math.max(0, a.weaponReady - 1 / 30); sim.stepHandoff(a, 1 / 30); } } };
 
 test('Pro Regression 1: Sniper refuses to scope into close walls and Vitality/Spirit AWPer repositions around smoke', () => {
   const sim = createSim();
@@ -1284,7 +1285,8 @@ test('Pro Regression 16: Bomb defuse emits audio cues and Ts legally spam bomb s
   });
 
   sim.audioCues = [];
-  sim.step();
+  // The defuser first looks down at the device (a defuse needs the view on it), then the start is heard.
+  for (let i = 0; i < 60 && !sim.audioCues.some(c => c.kind === 'bombDefuse' && c.phase === 'start'); i++) sim.step();
   const startCue = sim.audioCues.find(c => c.kind === 'bombDefuse' && c.phase === 'start');
   assert.ok(startCue, 'Starting bomb defuse must emit a bombDefuse start audio cue');
   assert.ok(spammer.heardDefuseAt !== undefined && rusher.heardDefuseAt !== undefined, 'Nearby Ts must be alerted to bomb defuse sound');

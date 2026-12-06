@@ -1,3 +1,4 @@
+import type { FpsAimEvidence } from './fpsLiveMechanicsLearning.ts';
 import type { LiveWeapon, LiveWeaponCone } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
@@ -268,6 +269,7 @@ export interface LiveAimPointInput {
   pressure?: number;
   /** The shooter's lawful estimate of the target's health (100 minus damage it saw itself deal). */
   targetHp?: number;
+  aimEvidence?: Partial<Record<LiveAimZone, FpsAimEvidence>>;
   /** Whether the shooter assumes armour (it cannot see the value; default true). */
   armored?: boolean;
   /** Angular distance (rad) between the crosshair and the target when the choice is made. */
@@ -359,9 +361,24 @@ export function chooseLiveAimPoint(input: LiveAimPointInput): LiveAimPointChoice
   const seconds = {} as Record<LiveAimZone, number>;
   for (const zone of ['head', 'neck', 'body'] as const) {
     const hit = liveAimRegionHit(aimY[zone], sigmaX, sigmaY, crouch, input.targetSideOn ?? 0);
-    const shots = liveExpectedShotsToKill(hp, head, body, hit.head, hit.body);
+    const sample = input.aimEvidence?.[zone];
+    const evidence = sample && sample.shots > 0 ? sample : undefined;
+    const prior = 24;
+    const observed = Math.min(12, evidence?.shots ?? 0);
+    const weight = observed / (prior + observed);
+    const headChance = evidence ? hit.head * (1 - weight) + evidence.headHits / evidence.shots * weight : hit.head;
+    const bodyChance = evidence ? hit.body * (1 - weight) + evidence.bodyHits / evidence.shots * weight : hit.body;
+    const shots = liveExpectedShotsToKill(hp, head, body, headChance, bodyChance);
     const settle = settleRate * Math.log2(1 + offset / liveAimTargetSize(d, zone).halfHeight);
-    seconds[zone] = settle * patienceWeight + w.interval * Math.max(0, shots - 1);
+    const estimated = settle * patienceWeight + w.interval * Math.max(0, shots - 1);
+    // A completed engagement corroborates the estimate. Its weight also reflects how
+    // often a shot from this zone contributed a lethal hit in the sampled range.
+    const verifiedKills = Math.min(8, (evidence?.kills ?? 0) + (zone === 'head' ? evidence?.headshotKills ?? 0 : 0));
+    if (evidence && verifiedKills > 0 && Number.isFinite(estimated)) {
+      const killWeight = verifiedKills / (prior + verifiedKills) * evidence.kills / evidence.shots;
+      const measured = evidence.killSeconds / evidence.kills;
+      seconds[zone] = estimated + killWeight * (measured - estimated);
+    } else seconds[zone] = estimated;
   }
   const zone = (['head', 'neck', 'body'] as const).reduce((best, z) => seconds[z] < seconds[best] ? z : best, 'body' as LiveAimZone);
   return { zone, seconds };
@@ -428,7 +445,7 @@ const NEGEV_PATTERN: readonly [number, number][] = [
 ];
 
 const SPRAY_PATTERNS: Partial<Record<LiveWeapon, { pattern: readonly [number, number][]; scale: number }>> = {
-  ak47: { pattern: AK_PATTERN, scale: 1 },
+  ak47: { pattern: AK_PATTERN, scale: .94 },
   rifle: { pattern: AK_PATTERN, scale: .92 },
   m4a1_s: { pattern: M4A1S_PATTERN, scale: 1 },
   budget_ct: { pattern: M4A1S_PATTERN, scale: 1.1 },

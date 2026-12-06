@@ -88,7 +88,21 @@ test('Framing 2: the stock of a shouldered gun is off the corner, not across the
     posed(root, { show: item });
     const butt = inGun(root, [0, 0, -0.30]), [x, y] = screen(butt);
     assert.ok(butt.z < 0.06 || x > 1 || y < -1, `${item} butt is out of sight`);
-    const high = visible(root, (m) => /-(stock|stock-pad|buffer-tube|cheek-pad)$/.test(m.name)).reduce((top, p) => Math.max(top, p[1]), -1);
+    // The stock: pieces named for it, and on sculpted guns, whose stock is part of the receiver, everything drawn more
+    // than 20 cm behind the bore's start (a bullpup's magazine and the back of its carry rail are its stock).
+    const into = root.metadata.weaponRoot.getWorldMatrix().clone().invert();
+    let high = -1, behind = 0;
+    for (const mesh of drawn(root, (m) => m.name.includes('-gun-'))) {
+      const named = /-(stock|stock-pad|buffer-tube|cheek-pad)$/.test(mesh.name);
+      for (const p of pointsOf(mesh)) {
+        const back = Vector3.TransformCoordinates(p, into).z < -0.20;
+        behind += back ? 1 : 0;
+        if (p.z <= 0.06 || !(named || back)) continue;
+        const [x, y] = screen(p);
+        if (Math.abs(x) <= 1 && Math.abs(y) <= 1) high = Math.max(high, y);
+      }
+    }
+    assert.ok(behind > 50, `${item} has a drawn stock to measure (${behind} points)`);
     assert.ok(high < -0.55, `${item} stock stays in the corner, not at ${high.toFixed(2)}`);
   }
 });

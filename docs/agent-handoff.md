@@ -1,3 +1,42 @@
+## Opposing traffic at the Exhibition Mid stair (6 December 2026)
+
+Read [the Fontessa expansion record](fps-fontessa-expansion-20261206.md#opposing-traffic-at-the-exhibition-mid-stair) before changing Exhibition Mid stair movement or teammate contact handling. The stair is walkable alone; opposing teammates could deadlock because the preset 1.12 m diagonal and 1.25 m flat sidesteps were both blocked by the narrow passage.
+
+- `learnedContactMotion()` now tries smaller lateral offsets, starting at twice the actor radius plus 0.25 m, and accepts only physically clear movement segments. No map-coordinate behavior was added.
+- A selected side-step or back-step remains active until the blocker clears or 0.65 s after selection, instead of immediately releasing the lane.
+- **Verified:** `fpsLiveRouting.test.mjs` 10/12; the new solo up/down and four-seed opposing-traffic cases pass. The same two existing geometry expectations fail: the removed raised catwalk and crate shortcut. `fpsFontessaExpansion20261206.test.mjs` 4/4. TypeScript/build and live browser verification are still pending.
+
+## Manager frontend: request errors, first load and top bar (3 December 2026)
+
+The owner reported many API errors in the manager frontend and asked for polishing and performance work. The API logged no 4xx/5xx; the red rows were requests the frontend cancelled itself. This pass also completes frontend proposal 5 of the [rebrand review](#hexafrags-manager-facing-frontend-rebrand-29-november-2026).
+
+- **Cancelled requests.** React mounts effects twice in development, and screens aborted their first fetch (`/online`, `/online/fixtures`, the inbox count, `avatarpedia`). `request()` now shares identical in-flight GETs per account through `sharedRequests.ts`: each caller keeps its own signal, the network request is aborted only when every caller has left and only after the current task, and each caller gets its own copy. Nothing is cached after a read settles. Writes, and reads with a body or custom headers, are not shared.
+- **World-live socket.** The last user's teardown waits one task, so a remount no longer closes a connecting socket ("WebSocket is closed before the connection is established").
+- **`/game-modes`.** It polled every 15 s, hidden tabs included, for a value nothing reads. It now loads once and on window focus. The backend endpoint is unchanged.
+- **`/online` match list.** Each row carried the full `plan` and `result` (about 0.5 MB a match). `OnlineController::index` now returns summaries (id, status, sequence, error, timestamps, `clubs`/`fixture`/`game_mode`/`fps`/`bot_sides`, winner). `OnlineNormalView` opens a listed match through `/online/matches/{id}`, which it already used for live matches; the list type is `Pick<Match, 'id' | 'status' | 'sequence'>`, so TypeScript rejects reading a plan from a row.
+- **The 3D engine left the first load.** `hexapedia.ts` imported `isFpsReferenceSection` from `fpsReference.ts`, which reaches the planner, the map runtime and Babylon, so the landing page and every workspace screen loaded the engine. The section names now live in the import-free `fps/fpsReferenceSections.ts` (re-exported by `fpsReference.ts`). `App.tsx` lazy-loads `PracticeLauncher`, `FpsLiveBroadcast`, `FpsMatchView` and `Hexapedia`; `OnlineNormalView` and `FixtureReport` lazy-load `FpsOfficialBroadcast`/`FpsMatchView`. Each has a local `Suspense` with `ListSkeleton`, inside the original wrapper `div`s.
+- **Top bar.** Between 761 and 1279 px it wrapped onto two rows ("Your / club", "Manila · / UTC+8", Sign out below). The breadcrumb and shortcuts no longer wrap; below 1280 px the clock, divider, supporter badge and Fixtures label hide (previously only below 760 px).
+
+### Measured (before → after)
+
+- Production entry (`dist/index.html`): 536 JS files, 7,576 kB → 4 files, 268 kB. Preview landing cold load: 7 requests, 115 kB, text in 0.29 s.
+- Dev landing cold load (signed out, quiet machine): 322 requests, 63.5 MB, text in 2.96 s → 43 requests, 9.7 MB, 1.1 s. Console: one socket warning and cancelled `avatarpedia` → none.
+- Statically reachable modules: `main.tsx` 50 → 22, `App.tsx` 203 → 113, with no path to `@babylonjs` or the simulation.
+- `/online` for the owner club's 6 recent matches: match list 2,889 kB → 6 kB; whole response about 3.0 MB → 0.12 MB, polled every 15 s on the Match Centre.
+
+### Verification
+
+- `src/frontendLoading20261203.test.mjs` 5/5: shared reads, the remount, every caller leaving, the socket teardown, and the import graph of `main.tsx`/`App.tsx`. Each was break-tested (abort at once, no copy, immediate socket close, a static broadcast import in `App`).
+- `OnlineTest` 25/25 with `FPS_SIMULATION_VERSION=4` (the container's own value overrides `phpunit.xml`'s unforced 4), including the new summary test; returning full matches makes it fail.
+- `npm run check:game`: 933/973 after against 928/968 before, the same 30 failures by name; `tsc -b` and `npm run build` pass. Concurrent FPS edits by another agent (written 22:24, before the baseline) were present in both runs and were not touched.
+- **Not verified:** signed-in screens in a browser. Creating a token for the owner account was refused by the session's permission classifier, so the workspace's requests were not traced live; the import-graph test and TypeScript cover the lazy boundaries.
+
+### Open
+
+- Hexapedia's game reference still loads the engine when opened: `fpsReference.ts` reads weapon, map and rule data from the live simulation modules.
+- `lucide-react` is a 5 MB development dependency bundle (tree-shaken in production).
+- `/online` still returns the 45-entry legacy `avatars` catalog (80 kB), read only by `CompetitionHub`.
+
 ## Bot-chosen aim point, animation fit and team execution pillar (3 December 2026, pass 2)
 
 The owner asked to remove the hard-coded head/body rule and let bots choose where to aim, finish pass 1's open items, fix crouch walking, crab walking, crouch-jump weapon holds and long guns passing through the CT/T bodies, and add a team-execution pillar. The owner also made a standing rule: physics, rendering and rule tests stay strict; decision tests become properties. Read [the record's pass-2 section](fps-adaptation-and-bot-choice-20261203.md#pass-2-later-on-3-december-2026-bot-chosen-aim-point-animation-fit-team-execution-pillar).

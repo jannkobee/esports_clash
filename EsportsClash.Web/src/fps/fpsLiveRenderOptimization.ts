@@ -236,12 +236,20 @@ export function skipHiddenMeshes(scene:Scene):void {
   };
 }
 
-/** Visual interpolation only; authoritative action times, aim and physics stay intact. */
-export function interpolateLivePlayer(before:LivePlayer|undefined,current:LivePlayer,alpha:number):LivePlayer {
+/**
+ * Visual interpolation only; authoritative action times, aim and physics stay intact. Given the display clock, a shot
+ * or knife swing the newer snapshot holds is not shown before that clock reaches it: the last one already fired keeps
+ * its kick, flash and spray step until then, so the gun, the muzzle and the tracer go off together.
+ */
+export function interpolateLivePlayer(before:LivePlayer|undefined,current:LivePlayer,alpha:number,renderTime?:number):LivePlayer {
   if(!before)return current;
   const t=Math.max(0,Math.min(1,alpha)),mix=(a:number,b:number)=>a+(b-a)*t;
   const sameWeapon=before.equipped===current.equipped;
+  const shotAhead=renderTime!==undefined&&current.lastShot>renderTime+1e-6&&before.lastShot<current.lastShot;
+  const swingAhead=renderTime!==undefined&&current.lastSwing>renderTime+1e-6&&before.lastSwing<current.lastSwing;
   return {...current,x:mix(before.x,current.x),z:mix(before.z,current.z),
+    lastShot:shotAhead?before.lastShot:current.lastShot,sprayIndex:shotAhead?before.sprayIndex:current.sprayIndex,
+    lastSwing:swingAhead?before.lastSwing:current.lastSwing,
     yaw:before.yaw+Math.atan2(Math.sin(current.yaw-before.yaw),Math.cos(current.yaw-before.yaw))*t,
     pitch:mix(before.pitch??0,current.pitch??0),recoilYaw:mix(before.recoilYaw??0,current.recoilYaw??0),recoilPitch:mix(before.recoilPitch??0,current.recoilPitch??0),
     jumpY:mix(before.jumpY??0,current.jumpY??0),

@@ -4,6 +4,35 @@ import {FpsLiveMechanicsLearner,applyFpsMechanicsRound,createFpsMechanicsModel,l
 import {FPS_MECHANICS_STORAGE_KEY,readFpsMechanicsLearning,saveFpsMechanicsRound} from './fps/fpsLiveMechanicsLearningStorage.ts';
 import {FPS_LEARNING_STORAGE_KEY} from './fps/fpsLiveLearningStorage.ts';
 
+test('aim evidence stays bounded, private to the shooter and band, and persists through the round store', () => {
+  const legacy = createFpsMechanicsModel();
+  assert.deepEqual(loadFpsMechanicsModel(legacy), legacy);
+  const learner = new FpsLiveMechanicsLearner({ updateModel: false });
+  for (let i = 0; i < 120; i++) learner.recordAim('player', 20, 'head', 'head', .5);
+  learner.recordAim('player', 8, 'body', 'body');
+  learner.recordAim('other', 20, 'head', undefined);
+  assert.equal(learner.aimHistory.read('player', 20).head.shots, 48);
+  assert.equal(learner.aimHistory.read('player', 8).head, undefined);
+  assert.equal(learner.aimHistory.read('other', 20).head.headshotKills, 0);
+  assert.equal(learner.checkpoint().aimHistory, undefined);
+  const round = learner.completeRound('blue', 'aim-only');
+  const data = new Map();
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  saveFpsMechanicsRound(round, storage);
+  saveFpsMechanicsRound(round, storage);
+  const saved = readFpsMechanicsLearning(storage);
+  assert.equal(saved.rounds, 1);
+  const frozen = new FpsLiveMechanicsLearner({ mode: 'frozen', model: saved });
+  const evidence = frozen.aimHistory.read('player', 20).head;
+  assert.ok(Math.abs(evidence.headshotKills - 48) < 1e-8);
+  assert.ok(Math.abs(evidence.killSeconds - 24) < 1e-8);
+  frozen.recordAim('player', 20, 'head', undefined);
+  assert.equal(frozen.completeRound('blue', 'frozen'), undefined);
+  assert.deepEqual(frozen.checkpoint(), saved);
+  assert.deepEqual(frozen.aimHistory.read('player', 20).head, evidence);
+  assert.equal(loadFpsMechanicsModel({ ...saved, aimHistory: [{ ...evidence, shots: 49 }] }), undefined);
+});
+
 test('rifle cadence learns from combat outcomes and commits only at round completion',()=>{
   const learner=new FpsLiveMechanicsLearner(),context='far:steady:loaded';
   const action=learner.choose('actor','enemy','blue',context,()=>.99,0);

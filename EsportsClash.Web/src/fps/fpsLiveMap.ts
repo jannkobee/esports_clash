@@ -1,11 +1,16 @@
+import {
+  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_HEAVEN_HOUSE, FONTESSA_HEAVEN_REAR_DOOR,
+  FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_TOWN_HALL_MOUTH, shiftFontessaCivicRect,
+} from './fpsFontessaAHeaven.ts';
+import { FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_WEST_LANE, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
+import { FONTESSA_MID_BRIDGE } from './fpsFontessaMidBridge.ts';
+import { FONTESSA_FORNO_DESTRUCTIBLE, FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_NAV_RUNS, FONTESSA_SEWER_SHAFTS } from './fpsFontessaSewer.ts';
 import { hasFpsLineOfSight, segmentHitsWall, type FpsPoint, type FpsTerrainLevel, type FpsWall, type LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 import {
   FONTESSA_TERRAIN_RUNTIME,
   FONTESSA_EXHIBITION_TERRAIN,
   FONTESSA_CT_ENTRANCE,
-  FONTESSA_CIVIC_ENTRANCE,
   FONTESSA_STAIR_RAIL,
-  FONTESSA_MARKET_GALLERY,
   LIVE_B_APARTMENTS,
   LIVE_BRIDGE,
   LIVE_BRIDGE_VAULTS,
@@ -14,6 +19,7 @@ import {
   LIVE_RIVER,
   LIVE_TERRAIN_SOLIDS,
   createLiveTerrainRuntime,
+  type GroundPatch,
   type LiveTerrainRuntime,
 } from './fpsLiveTerrain.ts';
 import { VILLAGE_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
@@ -22,9 +28,10 @@ import { LIVE_AUTHORED_SMOKE_LINEUPS, type LiveSmokeLineup } from './fpsSmokeLin
 import { LIVE_WINDOW_FURNITURE } from './fpsMidWindowInterior.ts';
 import { createLiveGeometryIndex } from './fpsStaticGeometry.ts';
 import { FONTESSA_SKY_ATMOSPHERE } from './fpsLiveGraphics.ts';
-import { buildFontessaVisualColliders } from './fpsVillageColliders.ts';
+import { buildFontessaVisualColliders, type LiveVisualCollider } from './fpsVillageColliders.ts';
 import type {
   LiveJumpablePerch,
+  LiveJumpShortcut,
   LiveMapDefinition,
   LiveMapRuntime, LiveRouteExposure,
   LiveRadialShape,
@@ -52,6 +59,71 @@ export function isVaultableRailing(wall: LiveSolid, floor: number): boolean {
   if (NON_VAULTABLE_BOUNDARY.test(wall.id)) return false;
   const base = wall.baseY ?? 0;
   return base <= floor + .25 && wall.height > floor + .24 && wall.height - floor <= LIVE_MAX_RAIL_VAULT_STEP;
+}
+
+function terrainJumpShortcuts(patches: readonly GroundPatch[], groundHeight: (point: FpsPoint) => number,
+  walls: readonly LiveSolid[]): LiveJumpShortcut[] {
+  const climbable = patches.filter((patch) => patch.climbable && patch.height > 0)
+    .slice().sort((a, b) => a.height - b.height);
+  const gap = (a: GroundPatch, b: GroundPatch) => Math.hypot(
+    Math.max(0, b.minX - a.maxX, a.minX - b.maxX),
+    Math.max(0, b.minZ - a.maxZ, a.minZ - b.maxZ),
+  );
+  const center = (patch: GroundPatch): FpsPoint => ({ x: (patch.minX + patch.maxX) / 2, z: (patch.minZ + patch.maxZ) / 2 });
+  const routes: LiveJumpShortcut[] = [];
+
+  for (const first of climbable) {
+    if (climbable.some((patch) => patch.height < first.height
+      && first.height - patch.height <= LIVE_MAX_CROUCH_JUMP_STEP && gap(patch, first) <= 2.4)) continue;
+    const chain = [first];
+    while (true) {
+      const current = chain[chain.length - 1];
+      const next = climbable.filter((patch) => patch.height > current.height
+        && patch.height - current.height <= LIVE_MAX_CROUCH_JUMP_STEP && gap(current, patch) <= 2.4)
+        .sort((a, b) => gap(current, a) - gap(current, b))[0];
+      if (!next) break;
+      chain.push(next);
+    }
+
+    const last = chain[chain.length - 1];
+    const target = patches.filter((patch) => !patch.climbable && patch.surface === 'wood'
+      && patch.height > last.height && patch.height - last.height <= LIVE_MAX_CROUCH_JUMP_STEP
+      && gap(last, patch) <= 2.4)
+      .sort((a, b) => gap(last, a) - gap(last, b))[0];
+    const firstCenter = center(first);
+    const approaches = [
+      { x: first.minX - .8, z: firstCenter.z },
+      { x: first.maxX + .8, z: firstCenter.z },
+      { x: firstCenter.x, z: first.minZ - .8 },
+      { x: firstCenter.x, z: first.maxZ + .8 },
+    ].filter((point) => Math.abs(groundHeight(point)) < .05);
+    if (!target) {
+      if (chain.length === 1 && first.height <= LIVE_MAX_CROUCH_JUMP_STEP) {
+        const clearApproaches = approaches.filter(start => !walls.some(wall =>
+          wall.height > first.height + .015 && (wall.baseY ?? 0) < first.height + 1.1
+          && segmentHitsWall(start, firstCenter, wall, LIVE_ACTOR_RADIUS)));
+        for (const start of clearApproaches) {
+          routes.push({ action: 'Jumping onto a low landing', start, landings: [{ ...firstCenter, height: first.height }] });
+        }
+      }
+      continue;
+    }
+    const previous = center(last);
+    const margin = .45;
+    const landing = {
+      x: Math.max(target.minX + Math.min(margin, (target.maxX - target.minX) / 2),
+        Math.min(target.maxX - Math.min(margin, (target.maxX - target.minX) / 2), previous.x)),
+      z: Math.max(target.minZ + Math.min(margin, (target.maxZ - target.minZ) / 2),
+        Math.min(target.maxZ - Math.min(margin, (target.maxZ - target.minZ) / 2), previous.z)),
+      height: target.height,
+    };
+    for (const start of approaches) routes.push({
+      action: 'Climbing a map-derived crate route',
+      start,
+      landings: [...chain.map((patch) => ({ ...center(patch), height: patch.height })), landing],
+    });
+  }
+  return routes;
 }
 
 const fontessaSolid = (
@@ -246,6 +318,24 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     return adjacent;
   });
 
+  // A recessed stair can meet the canal grid off centre. Connect its authored nodes to
+  // nearby same-level grid nodes so a new route can leave the grid through either stair.
+  const canalStep = definition.nav.fineLevelStep;
+  for (const point of fractionalFineNodes) {
+    if (point.level !== 'canal') continue;
+    const index = grid.get(gridKey(point));
+    if (index === undefined) continue;
+    const cx = Math.round((point.x - bounds.navMinX) / canalStep) * canalStep + bounds.navMinX;
+    const cz = Math.round((point.z - bounds.navMinZ) / canalStep) * canalStep + bounds.navMinZ;
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+      const gridPoint = {x: cx + ox * canalStep, z: cz + oz * canalStep, level: point.level};
+      const near = grid.get(gridKey(gridPoint));
+      if (near === undefined || near === index || distance(point, gridPoint) > Math.SQRT2 * canalStep) continue;
+      if (!neighbors[index].includes(near) && clear(point, gridPoint)) neighbors[index].push(near);
+      if (!neighbors[near].includes(index) && clear(gridPoint, point)) neighbors[near].push(index);
+    }
+  }
+
   const endpointCache = new Map<string, number>();
   const staticPathCache = new Map<string, FpsPoint[]>();
   const predecessors: number[][] = nodes.map(() => []);
@@ -289,9 +379,10 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       return t === undefined ? [] : [{ wall, t }];
     }).sort((a, b) => a.t - b.t);
 
-  const sightline = (
+  /** The first solid found blocking the line of sight (candidate order, not nearest), or undefined when clear. */
+  const sightBlocker = (
     a: FpsPoint, b: FpsPoint, eyeA = 1.6 + terrain.groundHeight(a), eyeB = 1.6 + terrain.groundHeight(b),
-  ): boolean => {
+  ): LiveSolid | undefined => {
     const from = { x: a.x, y: eyeA, z: a.z }, to = { x: b.x, y: eyeB, z: b.z };
     const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
     const minZ = Math.min(a.z, b.z), maxZ = Math.max(a.z, b.z);
@@ -300,10 +391,13 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       const maxH = definition.radialShapesById[wall.id]?.maxHeight ?? wall.height;
       if (maxX < wall.minX || minX > wall.maxX || maxZ < wall.minZ || minZ > wall.maxZ
         || maxY < (wall.baseY ?? 0) || minY > maxH) continue;
-      if (wallSegmentHit(from, to, wall) !== undefined) return false;
+      if (wallSegmentHit(from, to, wall) !== undefined) return wall;
     }
-    return true;
+    return undefined;
   };
+  const sightline = (
+    a: FpsPoint, b: FpsPoint, eyeA = 1.6 + terrain.groundHeight(a), eyeB = 1.6 + terrain.groundHeight(b),
+  ): boolean => !sightBlocker(a, b, eyeA, eyeB);
 
   const grenadeSightline = (from: FpsPoint & { y: number }, to: FpsPoint & { y: number }): boolean =>
     !lineSolidsAt(from, to, Math.max(from.y, to.y)).some(w => {
@@ -338,7 +432,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
   const departureCheck = (from: FpsPoint, fromHasMargin: boolean) => (target: FpsPoint) => fromHasMargin ? clear(from, target)
     : terrain.terrainPathClear(from, target) && bodyPathClear(from, target, LIVE_ACTOR_RADIUS);
   const nearestNode = (p: FpsPoint, departing: boolean, fromHasMargin: boolean, departureClear: (target: FpsPoint) => boolean): number => {
-      const key = `${departing && !fromHasMargin ? 'physical' : 'margin'}:${gridKey(p)}`;
+      const key = `${departing ? (fromHasMargin ? 'departure-margin' : 'departure-physical') : 'arrival'}:${gridKey(p)}`;
       const saved = endpointCache.get(key);
       if (saved !== undefined) return saved;
       let best = -1, cost = Infinity;
@@ -356,12 +450,12 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
         const index = grid.get(gridKey({ ...p, x, z }));
         if (index === undefined) return;
         const node = nodes[index], d = distance(p, node);
-        if ((d < cost || (d === cost && index < best)) && (departing ? departureClear(node) : clear(p, node))) {
+        if ((d < cost || (d === cost && index < best)) && (departing ? departureClear(node) : clear(node, p))) {
           best = index; cost = d;
         }
       };
+      for (const point of fractionalFineNodes) if ((point.level ?? 'street') === (p.level ?? 'street')) consider(point.x, point.z);
       if (p.level !== 'canal') {
-        for (const point of fractionalFineNodes) if ((point.level ?? 'street') === (p.level ?? 'street')) consider(point.x, point.z);
         const rx = Math.round(p.x), rz = Math.round(p.z);
         for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) consider(rx + ox, rz + oz);
       }
@@ -441,11 +535,25 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     const cached = pathKey ? staticPathCache.get(pathKey) : undefined;
     if (cached) return cached.map(point => ({ ...point }));
     const nearest = (p: FpsPoint, departing = false) => nearestNode(p, departing, fromHasMargin, departureClear);
+    // A player pressed off the walkable floor (a landing, a shove into a ledge's margin) still has a way out: when no
+    // route leaves the spot itself, route from the nearest walkable point a step away. Routes that work are unchanged.
+    const unroutable = (): FpsPoint[] => {
+      let result: FpsPoint[] = [];
+      if (!fromHasMargin) {
+        const exit = safePoint(from);
+        if (walkable(exit) && distance(from, exit) > .01 && distance(from, exit) <= 2) {
+          const rest = findPath(exit, destination, threats, caution, heatAt);
+          result = rest.length ? [{ ...exit }, ...rest] : distance(exit, to) < .5 ? [{ ...exit }] : [];
+        }
+      }
+      if (pathKey) rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 256);
+      return result;
+    };
 
     const start = nearest(from, true), end = nearest(to);
-    if (start < 0 || end < 0) { if (pathKey) rememberBounded(staticPathCache, pathKey, [], 256); return []; }
+    if (start < 0 || end < 0) return unroutable();
     const remaining = goalDistances(end);
-    if (remaining[start] < 0) { if (pathKey) rememberBounded(staticPathCache, pathKey, [], 256); return []; }
+    if (remaining[start] < 0) return unroutable();
 
     const nodePairKey = isStatic ? start * nodes.length + end : -1;
     if (isStatic) {
@@ -794,6 +902,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     wallSegmentHit,
     wallIntersections,
     sightline,
+    sightBlocker,
     grenadeSightline,
     findCover,
     findPeek,
@@ -1213,15 +1322,9 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
 
 export const FONTESSA_MAP_RUNTIME: LiveMapRuntime = createLiveMapRuntime(FONTESSA_MAP_DEFINITION, FONTESSA_TERRAIN_RUNTIME);
 
-export const FONTESSA_EXHIBITION_RUNTIME_ID = 'fontessa-village-v13';
+export const FONTESSA_EXHIBITION_RUNTIME_ID = 'fontessa-village-v20';
 const entrance = FONTESSA_CT_ENTRANCE;
 const stairRail = FONTESSA_STAIR_RAIL;
-const civic = FONTESSA_CIVIC_ENTRANCE;
-const marketGallery = FONTESSA_MARKET_GALLERY;
-export const FONTESSA_SHORTCUT_CRATES = [
-  { x: 28.3, z: -11.55, width: 1.5, depth: 1.45, height: .6 },
-  { x: 29.8, z: -11.55, width: 1.5, depth: 1.45, height: 1.2 },
-] as const;
 const exhibitionSolid = (
   id: string, x: number, z: number, width: number, depth: number, height: number, color: string,
   baseY = 0, surface: LiveSurfaceAcoustic = 'stone',
@@ -1229,29 +1332,18 @@ const exhibitionSolid = (
   ...fontessaSolid(id, x, z, width, depth, height, color), color, baseY, surface,
 });
 
-const marketGalleryRails = [[marketGallery.startZ, -12.42], [-10.68, 7.5]].map(([minZ,maxZ],i) =>
-  exhibitionSolid(`market-gallery-rail-${i}`, marketGallery.minX, (minZ + maxZ) / 2,
-    .14, maxZ - minZ, 2.49, '#536059', marketGallery.height, 'metal'));
-const marketGalleryIron = marketGalleryRails.flatMap((rail, run) => {
-  const length = rail.maxZ - rail.minZ;
-  const posts = Math.ceil(length) + 1;
-  return [
-    ...[2.1, 2.49].map((top, i) => exhibitionSolid(`market-gallery-iron-bar-${run}-${i}`, marketGallery.minX,
-      (rail.minZ + rail.maxZ) / 2, .055, length, top, '#414b44', top - .05, 'metal')),
-    ...Array.from({ length: posts }, (_, i) => exhibitionSolid(`market-gallery-iron-post-${run}-${i}`, marketGallery.minX,
-      rail.minZ + .05 + i * (length - .1) / (posts - 1), .095, .095, 2.48, '#454e45', marketGallery.height, 'metal')),
-  ];
-});
-const exhibitionSolids = [
+const originalExhibitionSolids = [
   ...LIVE_FPS_MAP.solids.filter(wall =>
     wall.id !== 'mid-window-ct-door-header' && wall.id !== 'mid-window-interior-gallery-rail'
     && !wall.id.startsWith('mid-window-civic-door-')
-    && !wall.id.startsWith('market-gallery-parapet-')),
-  ...[[22.2, civic.minZ], [civic.maxZ, 26.5]].map(([minZ, maxZ], i) =>
-    exhibitionSolid(`mid-window-civic-door-jamb-${i}`, civic.x, (minZ + maxZ) / 2, .24, maxZ - minZ, 5.4, '#ba8068', 0, 'brick')),
-  exhibitionSolid('mid-window-civic-door-header', civic.x, (civic.minZ + civic.maxZ) / 2,
-    .24, civic.maxZ - civic.minZ, 5.4, '#ba8068', civic.topY, 'brick'),
-  exhibitionSolid('mid-window-civic-cubby-divider', -14.02, 22.87, .23, 1.35, 2.45, '#ba8068', 0, 'brick'),
+    && !wall.id.startsWith('market-gallery-parapet-')).map(wall => {
+      if (wall.id === 'a-crates' || wall.id === 'a-loggia-wall') {
+        return shiftFontessaCivicRect({ ...wall, baseY: FONTESSA_HEAVEN_TOP_OF_PORTAL });
+      }
+      if (wall.id.startsWith('a-loggia-')) return shiftFontessaCivicRect(wall);
+      if (wall.id === 'village-bin-civic') return { ...wall, minX: -31.87, maxX: -31.27 };
+      return wall;
+    }),
   ...[[1.2, entrance.minX], [entrance.maxX, 4.5]].map(([minX, maxX], i) =>
     exhibitionSolid(`mid-window-ct-door-jamb-${i}`, (minX + maxX) / 2, entrance.z, maxX - minX, .24, 5.4, '#ba8068', 0, 'brick')),
   exhibitionSolid('mid-window-ct-door-header', (entrance.minX + entrance.maxX) / 2, entrance.z,
@@ -1260,44 +1352,199 @@ const exhibitionSolids = [
     [20.9, stairRail.minZ, 2.65], [stairRail.minZ, stairRail.maxZ, stairRail.topY], [stairRail.maxZ, 26.5, 2.65],
   ].map(([minZ, maxZ, height], i) =>
     exhibitionSolid(`mid-window-interior-gallery-rail-${i}`, stairRail.x, (minZ + maxZ) / 2, .16, maxZ - minZ, height, '#ad7660')),
-  ...marketGalleryIron,
-  ...FONTESSA_SHORTCUT_CRATES.map((crate, i) =>
-    exhibitionSolid(`market-delivery-crate-${i}`, crate.x, crate.z, crate.width, crate.depth, crate.height, '#8d6948', 0, 'wood')),
+
 ];
+export const FONTESSA_EXHIBITION_SOLIDS = [...originalExhibitionSolids.filter(keepFontessaExpansionSolid), ...FONTESSA_EXPANDED_SOLIDS];
+const exhibitionSolids = FONTESSA_EXHIBITION_SOLIDS;
 const exhibitionTerrainSolids = FONTESSA_EXHIBITION_TERRAIN.terrainSolids;
+const bakeryPortalVisualColliders: LiveVisualCollider[] = FONTESSA_BAKERY_CULVERT_PORTALS.flatMap(({ id, from, to, depth, spring, rise, face }) => {
+  const half = (to - from) / 2, centre = (to + from) / 2;
+  const radius = (half * half + rise * rise) / (2 * rise), inner = radius + .004;
+  const limit = Math.asin(half / radius), springCentre = spring + rise - radius;
+  const intervals = 2 * Math.max(4, Math.floor(limit * radius / .24)) + 1;
+  const colliders: LiveVisualCollider[] = [];
+  for (const faceSide of [-1, 1]) for (let i = 0; i < intervals; i++) {
+    const segment = 2 * limit / intervals, mortar = .006 / radius;
+    const start = -limit + i * segment + mortar, end = -limit + (i + 1) * segment - mortar;
+    const keystone = i === (intervals - 1) / 2, outer = inner + (keystone ? .235 : .172);
+    const plane = faceSide < 0 ? face : face + depth, outerFace = plane + faceSide * .105;
+    for (let part = 0; part < 4; part++) {
+      const a = start + (end - start) * part / 4, c = start + (end - start) * (part + 1) / 4;
+      const angles = a < 0 && c > 0 ? [a, 0, c] : [a, c];
+      const zValues = [a, c].flatMap(angle => [inner, outer].map(r => centre + Math.sin(angle) * r));
+      const yValues = angles.flatMap(angle => [inner, outer].map(r => springCentre + Math.cos(angle) * r));
+      colliders.push({
+        id: `visual-bakery-culvert-${id}-arch-voussoir-${faceSide}-${i}-${part}`,
+        minX: Math.min(plane, outerFace), maxX: Math.max(plane, outerFace),
+        minZ: Math.min(...zValues), maxZ: Math.max(...zValues),
+        baseY: Math.min(...yValues), height: Math.max(...yValues),
+        color: '#cbb694', surface: 'stone',
+      });
+    }
+  }
+  return colliders;
+});
+const bakeryRackVisualColliders: LiveVisualCollider[] = FONTESSA_BAKERY_RACKS.flatMap(({ id, x, z, alongX, length }) => {
+  const colliders: LiveVisualCollider[] = [];
+  for (const end of [-1, 1]) {
+    const px = alongX ? x + end * length / 2 : x, pz = alongX ? z : z + end * length / 2;
+    colliders.push({
+      id: `visual-bakery-rack-${id}-post-${end}`, minX: px - .06, maxX: px + .06,
+      minZ: pz - .06, maxZ: pz + .06, baseY: .15, height: 2.95, color: '#6b4d32',
+    });
+  }
+  return colliders;
+});
+const [bakerySouth, bakeryNorth] = FONTESSA_BAKERY_DOORS;
+const gardenBridgeCentre = (FONTESSA_GARDEN_BRIDGE.minX + FONTESSA_GARDEN_BRIDGE.maxX) / 2;
+const bakerySouthCentre = (bakerySouth.from + bakerySouth.to) / 2;
+const bakeryNorthCentre = (bakeryNorth.from + bakeryNorth.to) / 2;
+const ovenLanePortal = FONTESSA_OVEN_LANE_PORTAL;
+const [officeLink, officeMarket] = FONTESSA_ANNEX_DOORS;
+const ctDoorCentre = (entrance.minX + entrance.maxX) / 2;
+const officeLinkCentre = (officeLink.from + officeLink.to) / 2;
+const officeMarketCentre = (officeMarket.from + officeMarket.to) / 2;
+// Narrow approaches can fall between the grid lines. Link their clear centres to the street grid.
+const heavenRearX = (FONTESSA_HEAVEN_REAR_DOOR.minX + FONTESSA_HEAVEN_REAR_DOOR.maxX) / 2;
+const alleyDoor = FONTESSA_A_ALLEY_DOOR;
+const alleyDoorZ = (alleyDoor.from + alleyDoor.to) / 2;
+const backsiteJunction = { x: heavenRearX, z: 10.54 };
+const westLaneX = (FONTESSA_WEST_LANE.minX + FONTESSA_WEST_LANE.maxX) / 2;
+const westBacksiteTurn = { x: -38, z: 12 };
+const townHallMouth = FONTESSA_TOWN_HALL_MOUTH;
+const townHallX = (townHallMouth.minX + townHallMouth.maxX) / 2;
+const exhibitionNavRuns: FpsPoint[][] = [
+  [{ x: 2, z: 28 }, { x: ctDoorCentre, z: 27.5 }, { x: ctDoorCentre, z: officeLinkCentre },
+    { x: officeLink.face + officeLink.depth / 2, z: officeLinkCentre },
+    { x: officeLink.face + officeLink.depth + .54, z: officeLinkCentre }, { x: 6, z: 24 }],
+  [{ x: 6, z: 22 }, { x: 6, z: officeMarketCentre }, { x: 9.6, z: officeMarketCentre }, { x: 12, z: officeMarketCentre },
+    { x: officeMarket.face + officeMarket.depth / 2, z: officeMarketCentre },
+    { x: 14, z: officeMarketCentre }, { x: 14, z: 22 }],
+  ...FONTESSA_SEWER_NAV_RUNS,
+  [{ x: -30, z: 38 }, { x: townHallX, z: townHallMouth.maxZ + 1.05 },
+    { x: townHallX, z: townHallMouth.minZ - .55 }, { x: townHallX, z: 31.5 }, ...[{ x: -26.61, z: 24.7 },
+    { x: -26.61, z: 21.24 }, { x: -28.64, z: 21.04 }, { x: -28.76, z: 18.86 }, { x: -28.61, z: 13.78 },
+  ].map(({ x, z }) => ({ x: x + FONTESSA_A_CIVIC_SHIFT_X, z })), { x: heavenRearX, z: 13.4 }],
+  [{ x: heavenRearX + 3, z: 7 }, { x: heavenRearX, z: 7 }, { x: heavenRearX, z: 8.1 },
+    { x: heavenRearX, z: 9.29 }, backsiteJunction, { x: heavenRearX, z: 12.25 }, { x: heavenRearX, z: 13.4 }],
+  [{ x: westLaneX, z: FONTESSA_WEST_LANE.minZ + .8 }, { x: westLaneX, z: .3 },
+    { x: westLaneX, z: alleyDoorZ }, westBacksiteTurn],
+  [westBacksiteTurn, { x: -35.4, z: alleyDoorZ }, { x: alleyDoor.face - .58, z: alleyDoorZ },
+    { x: alleyDoor.face + .9, z: alleyDoorZ }, { x: -30.95, z: 11.04 }, backsiteJunction],
+  [{ x: -24, z: 12 }, { x: -24, z: 16 }],
+  [{ x: -20, z: 16 }, { x: -19.33, z: 15.4 }, { x: -19.33, z: 12.65 }],
+  ...FONTESSA_SPAWN_STAIRS.map(stair => {
+    const x = (stair.minX + stair.maxX) / 2;
+    return [{ x: 0, z: -46 }, { x, z: stair.minZ - .6 }, { x, z: stair.maxZ + .46 },
+      { x: Math.round(x / 2) * 2, z: -38 }];
+  }),
+];
 let exhibitionRuntime: LiveMapRuntime | undefined;
 export function getFontessaExhibitionRuntime(): LiveMapRuntime {
   if (exhibitionRuntime) return exhibitionRuntime;
-  const exhibitionVisualColliders = buildFontessaVisualColliders(exhibitionSolids);
+  const exhibitionVisualColliders = [...buildFontessaVisualColliders(exhibitionSolids, true),
+    ...bakeryPortalVisualColliders, ...bakeryRackVisualColliders]
+    .filter(w => !w.id.startsWith('visual-bridge-') && !w.id.startsWith('visual-jade-') && !w.id.startsWith('visual-trattoria-')
+      && !w.id.startsWith('visual-b-canal-balcony-') && !w.id.startsWith('visual-b-passage-') && !w.id.startsWith('visual-mercato-')
+      && !w.id.startsWith('visual-canal-'));
   exhibitionRuntime = createLiveMapRuntime({
     ...FONTESSA_MAP_DEFINITION,
     runtimeId: FONTESSA_EXHIBITION_RUNTIME_ID,
+    width: 84, depth: 104, bounds: FONTESSA_EXPANDED_BOUNDS,
+    influenceGrid: { minX: -42, minZ: -58, cols: 21, rows: 26, cellSize: 4 },
+    spawns: { ...FONTESSA_MAP_DEFINITION.spawns, attackers: { x: 0, z: -47 } },
+    broadcast: { ...FONTESSA_MAP_DEFINITION.broadcast,
+      radarViewBox: { minX: 0, minY: 0, width: 84, height: 104 } },
+    tactical: { ...FONTESSA_MAP_DEFINITION.tactical,
+      chokes: [
+        { name: 'Garden bridge', center: { x: gardenBridgeCentre, z: .3 },
+          width: FONTESSA_GARDEN_BRIDGE.maxX - FONTESSA_GARDEN_BRIDGE.minX, axis: 'x' },
+        LIVE_CHOKES[4],
+        { name: 'Ponte del Forno', center: { x: 0, z: 2 },
+          width: FONTESSA_MID_BRIDGE.maxX - FONTESSA_MID_BRIDGE.minX, axis: 'x' },
+        { name: 'Oven Lane market arch', center: { x: ovenLanePortal.face, z: (ovenLanePortal.from + ovenLanePortal.to) / 2 },
+          width: ovenLanePortal.to - ovenLanePortal.from, axis: ovenLanePortal.along },
+        ...FONTESSA_ANNEX_DOORS.map(door => ({
+          name: door.id === 'office' ? 'Public Services lobby door' : 'Public Services market door',
+          center: { x: door.face + door.depth / 2, z: (door.from + door.to) / 2 },
+          width: door.to - door.from, axis: door.along,
+        })),
+        ...FONTESSA_BAKERY_DOORS.map(door => ({
+          name: `Bakery ${door.id} arch`,
+          center: door.along === 'x' ? { x: (door.from + door.to) / 2, z: door.face } : { x: door.face, z: (door.from + door.to) / 2 },
+          width: door.to - door.from, axis: door.along,
+        })),
+        { name: 'Mid sewer manhole', center: { x: (FONTESSA_SEWER_SHAFTS.mid.minX + FONTESSA_SEWER_SHAFTS.mid.maxX) / 2,
+          z: (FONTESSA_SEWER_SHAFTS.mid.minZ + FONTESSA_SEWER_SHAFTS.mid.maxZ) / 2 }, width: 1.6, axis: 'z' as const },
+        { name: 'B sewer manhole', center: { x: (FONTESSA_SEWER_SHAFTS.market.minX + FONTESSA_SEWER_SHAFTS.market.maxX) / 2,
+          z: (FONTESSA_SEWER_SHAFTS.market.minZ + FONTESSA_SEWER_SHAFTS.market.maxZ) / 2 }, width: 1.6, axis: 'z' as const },
+        { name: 'Town Hall stair approach', center: { x: townHallX, z: townHallMouth.maxZ + .65 },
+          width: townHallMouth.maxX - townHallMouth.minX, axis: 'x', routeSite: 'A' },
+        { name: 'A backsite arch', center: { x: alleyDoor.face - .58, z: alleyDoorZ },
+          width: alleyDoor.to - alleyDoor.from, axis: 'z', routeSite: 'A' },
+        { name: 'West basin pass', center: { x: westLaneX, z: .3 },
+          width: FONTESSA_WEST_LANE.maxX - FONTESSA_WEST_LANE.minX, axis: 'x', routeSite: 'A' },
+      ],
+      mid: { ...LIVE_MID, window: {
+        hold: LIVE_MID_WINDOW.hold, watch: LIVE_MID_WINDOW.watch, rearApproach: LIVE_MID_WINDOW.rearApproach,
+        tApproach: LIVE_MID_WINDOW.tApproach,
+      } },
+      assaultExtras: (site, from) => FONTESSA_MAP_DEFINITION.tactical.assaultExtras(site, from)
+        .filter(candidate => !['B:apartments-ramp', 'B:banana-car', 'B:market-passage', 'A:west-flank'].includes(candidate.key)),
+      callouts: [
+        ...LIVE_CALLOUTS.filter(c => !['Jade Lantern restaurant', 'Firewood store', 'Street kiosk', 'Market approach',
+          'Market entrance', 'B apartments stairs', 'Customs port / CT quay', 'Civic passage', 'Town-hall approach', 'Second mid canal'].includes(c.name)),
+        { name: 'CT customs street', x: 0, z: 41 }, { name: 'Garden bridge', x: gardenBridgeCentre, z: .3 },
+        { name: 'Bakery south arch', x: bakerySouthCentre, z: bakerySouth.face },
+        { name: 'Bakery market arch', x: bakeryNorthCentre, z: bakeryNorth.face },
+        { name: 'Forno murder hole', x: FONTESSA_FORNO_MURDER_HOLE.face, z: (FONTESSA_FORNO_MURDER_HOLE.minZ + FONTESSA_FORNO_MURDER_HOLE.maxZ) / 2 },
+        { name: 'B market balcony stairs', x: (FONTESSA_BALCONY_STAIRS.minX + FONTESSA_BALCONY_STAIRS.maxX) / 2,
+          z: (FONTESSA_BALCONY_STAIRS.minZ + FONTESSA_BALCONY_STAIRS.maxZ) / 2 },
+        { name: 'Shops at T spawn', x: 0, z: -47 }, { name: "Carpenter's garden", x: -27, z: -14 },
+        { name: 'Bakery hall', x: 18, z: -4 }, { name: 'B bakery connector', x: 20, z: 10 },
+        { name: 'A canal arcade', x: -10, z: (FONTESSA_ARCADE.face + FONTESSA_ARCADE.back) / 2 },
+        { name: 'A Heaven', x: FONTESSA_HEAVEN_HOUSE.maxX - 1.7, z: FONTESSA_HEAVEN_HOUSE.maxZ - 1.3 },
+        { name: 'A backsite passage', x: alleyDoor.face + 1, z: alleyDoorZ },
+        { name: 'A rear service alley', x: heavenRearX, z: FONTESSA_HEAVEN_REAR_DOOR.minZ - 1.2 },
+        { name: 'A Town Hall entrance', x: (FONTESSA_HEAVEN_TOWN_HALL.minX + FONTESSA_HEAVEN_TOWN_HALL.maxX) / 2,
+          z: FONTESSA_HEAVEN_TOWN_HALL.maxZ + .8 },
+        { name: 'Trade exchange', x: (FONTESSA_EXCHANGE.minX + FONTESSA_EXCHANGE.maxX) / 2, z: FONTESSA_EXCHANGE.minZ - .4 },
+        { name: 'Customs booth', x: (FONTESSA_CUSTOMS_BOOTH.minX + FONTESSA_CUSTOMS_BOOTH.maxX) / 2, z: FONTESSA_CUSTOMS_BOOTH.maxZ + .4 },
+        { name: 'Public Services lobby', x: officeLink.face + 2, z: (officeLink.from + officeLink.to) / 2 },
+        { name: 'CT Public Services entrance', x: (entrance.minX + entrance.maxX) / 2, z: entrance.z + .8 },
+        { name: 'Mid manhole', x: 3.1, z: 14.8 },
+        { name: 'Chiavica storm sewer', x: 9.0, z: 16.0, level: 'canal' },
+        { name: 'B Market manhole', x: 17.1, z: 17.2 },
+        { name: 'B Public Services passage', x: officeMarket.face + officeMarket.depth + .4, z: (officeMarket.from + officeMarket.to) / 2 },
+        { name: 'B market court', x: 15, z: 20.5 },
+        { name: 'Oven Lane', x: 31.95, z: 5 },
+        { name: 'Garden quay', x: -33, z: -3.8 },
+        { name: 'West basin lane', x: -38.75, z: .4 },
+        { name: 'Flour house', x: 22.3, z: -14.3 },
+      ],
+    },
     solids: exhibitionSolids,
     movementSolids: [
-      ...exhibitionSolids.filter(wall => !wall.id.startsWith('market-gallery-iron-')), ...marketGalleryRails, ...LIVE_BRIDGE_VAULTS, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
+      ...exhibitionSolids, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
       ...exhibitionVisualColliders.filter(collider => collider.blocksMovement),
     ],
     collisionSolids: [...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders],
+    destructibles: [FONTESSA_FORNO_DESTRUCTIBLE],
     terrainSpec: { ...FONTESSA_MAP_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
-    perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|market-delivery-crate/,
+    perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table/,
     jumpShortcuts: [
-      {
-        action: 'Climbing the market delivery crates', start: { x: 26.94, z: -11.55 },
-        landings: [
-          ...FONTESSA_SHORTCUT_CRATES.map(({ x, z, height }) => ({ x, z, height })),
-          { x: 31.28, z: -11.55, height: marketGallery.height },
-        ],
-      },
       {
         action: 'Vaulting the customs stair railing', start: { x: .47, z: 22.35 },
         landings: [{ x: 2.5, z: 22.35, height: 1.35 }],
       },
+      ...terrainJumpShortcuts(FONTESSA_EXHIBITION_TERRAIN.groundPatches, FONTESSA_EXHIBITION_TERRAIN.groundHeight, exhibitionSolids),
     ],
     nav: {
       ...FONTESSA_MAP_DEFINITION.nav,
-      fineNodes: [...fontessaFineNodes, { x: 2.78, z: 26.5 }, { x: 2.78, z: 27.5 },
-        { x: -15.5, z: 24.32 }, { x: -14.7, z: 24.32 }, { x: -14.76, z: 22.95 },
-        ...Array.from({ length: 8 }, (_, step) => ({ x: 32, z: marketGallery.southStairsZ - .6 + step }))],
+      levels: ['street', 'canal'],
+      fineNodes: [...fontessaFineNodes, ...exhibitionNavRuns.flat()],
+      fineLinks: [...fontessaFineLinks.filter(([mouth]) => mouth.z >= 16),
+        ...exhibitionNavRuns.flatMap(run => run.slice(1).map((node, i): [FpsPoint, FpsPoint] => [run[i], node]))],
     },
   }, FONTESSA_EXHIBITION_TERRAIN);
   return exhibitionRuntime;

@@ -547,6 +547,23 @@ class OnlineTest extends TestCase
             ->assertJsonPath('data.result.report.format', 'MR15_TACTICAL_FPS');
     }
 
+    public function test_dashboard_lists_match_summaries_and_the_match_keeps_its_report(): void
+    {
+        $match = $this->allocated();
+        app(OnlineService::class)->settle($match->id, $this->fpsWorkerResult($match), 100);
+        $this->getJson('/api/v1/online')->assertOk()
+            ->assertJsonPath('data.matches.0.id', $match->id)
+            ->assertJsonPath('data.matches.0.status', 'completed')
+            ->assertJsonPath('data.matches.0.result.winner', 'blue')
+            ->assertJsonPath('data.matches.0.plan.fps.map_id', $match->plan['fps']['map_id'])
+            ->assertJsonMissingPath('data.matches.0.result.report')
+            ->assertJsonMissingPath('data.matches.0.plan.blue')
+            ->assertJsonMissingPath('data.matches.0.plan.seed');
+        $this->getJson('/api/v1/online/matches/'.$match->id)->assertOk()
+            ->assertJsonPath('data.result.report.format', 'MR15_TACTICAL_FPS')
+            ->assertJsonPath('data.plan.fps.map_id', $match->plan['fps']['map_id']);
+    }
+
     public function test_seed_version_map_and_score_mismatches_cannot_settle(): void
     {
         $match = $this->allocated();

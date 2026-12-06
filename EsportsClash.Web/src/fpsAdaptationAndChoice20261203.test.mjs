@@ -75,10 +75,12 @@ test('2. a loss on a site fades and a re-held site is not fallen, so the caller 
   for (const a of alive) Object.assign(a, map.safePoint({ x: siteB.x, z: siteB.z }));
   for (const c of sim.corpses) c.at = sim.time - LIVE_FALLEN_SITE_MEMORY_SECONDS * 3;
   assert.equal(sim.fallenDefenseSite(alive), undefined, 'losses from long ago do not define the round');
-  // Fresh losses again, but stronger fresh evidence on B: the fallen-site call does not pre-empt the evaluator.
+  // A new loss on A (a fallen site is an event: re-dating old corpses is not one), but stronger fresh evidence on B:
+  // the fallen-site call does not pre-empt the evaluator.
   for (const c of sim.corpses) c.at = sim.time - 2;
-  assert.equal(sim.callFallenSiteRotation(alive[0], alive, { A: { strength: 0 }, B: { strength: 2.4 } }), false);
-  assert.equal(sim.callFallenSiteRotation(alive[0], alive, { A: { strength: .2 }, B: { strength: 0 } }), true);
+  const [dead3, ...rest] = alive; dead3.hp = 0; corpse(sim, dead3, sim.time - 1, siteA);
+  assert.equal(sim.callFallenSiteRotation(rest[0], rest, { A: { strength: 0 }, B: { strength: 2.4 } }), false);
+  assert.equal(sim.callFallenSiteRotation(rest[0], rest, { A: { strength: .2 }, B: { strength: 0 } }), true);
 });
 
 test('3. an assigned job is not charged its walk twice; discretionary plays still are', () => {

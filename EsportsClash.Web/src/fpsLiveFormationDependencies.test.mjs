@@ -95,8 +95,7 @@ for(const mapId of ['fontessa','spillway']){
   });
   test(`${mapId}: entry drops a former follow choice when the carrier now trails it`,()=>{
     const {sim,carrier,entry}=formation(mapId);
-    sim.decide(carrier);
-    assert.equal(carrier.follow?.id,entry.id);
+    carrier.follow={id:entry.id,until:sim.time+8};
     entry.follow={id:carrier.id,until:sim.time+8};
     sim.decide(entry);
     assert.equal(entry.follow,undefined,'entry resumes its independent route instead of following its own follower');
@@ -110,8 +109,7 @@ for(const mapId of ['fontessa','spillway']){
   });
   test(`${mapId}: carrier follows a free entry, then clears that dependency for a new objective`,()=>{
     const {sim,carrier,entry}=formation(mapId);
-    sim.decide(carrier);
-    assert.equal(carrier.follow?.id,entry.id,'ordinary carrier pacing remains active');
+    carrier.follow={id:entry.id,until:sim.time+8};
     sim.remaining=8;
     sim.decide(carrier);
     assert.equal(carrier.follow,undefined,'urgent plant supersedes the formation immediately');

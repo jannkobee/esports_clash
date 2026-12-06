@@ -4,6 +4,7 @@ import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
 import { segmentHitsWall } from './fpsSpatialWorld.ts';
 import type { LivePlayer, LiveSnapshot } from './fpsLiveSimulation.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
+import { LIVE_DEATH_CAM_SECONDS } from './fpsCameraKick.ts';
 
 export type LiveCameraMode = 'director' | 'first' | 'third' | 'cinematic' | 'free';
 
@@ -54,10 +55,16 @@ export interface DirectorState {
   lastFollowedAtById: Record<string, number>;
   lastFollowedTeam?: FpsTeamId;
   lastPhase?: LiveSnapshot['phase'];
+  /** The player whose death AUTO is showing from their own eyes, when they were killed, and by whom. */
+  deathCamId?: string;
+  deathCamAt?: number;
+  deathCamKillerId?: string;
   /** AUTO's current player view, whose it is, when it began, and when that player last had something to fight or throw. */
   view?: 'first' | 'third';
   viewOf?: string;
   viewAt?: number;
+  /** When the broadcast last went to first person, whoever it followed: third person waits a while after it. */
+  firstAt?: number;
   actionAt?: number;
   /** Whether the chase camera has room behind that player, when that was last checked, and since when it has had none. */
   room?: boolean;
@@ -69,6 +76,8 @@ export interface DirectorDecision {
   followedId: string;
   effectiveMode: Exclude<LiveCameraMode, 'director'>;
   pip: BombPlantPipState;
+  /** The followed player has just died and is shown from their own eyes (first person) until the cut away. */
+  deathCam?: { diedAt: number; killerId?: string };
 }
 
 export const PLANT_CHANNEL_DURATION = 3.2;
@@ -79,6 +88,13 @@ export const DIRECTOR_MIN_SHOT_LENGTH = 2.2;
 export const DIRECTOR_POST_KILL_BEAT = 1.4;
 export const DIRECTOR_PREDICTIVE_CUT_INTERVAL = 0.28;
 export const DIRECTOR_FIGHT_LOCK_DURATION = 2.2;
+/**
+ * Share of upcoming kills AUTO shows from the victim's side: when it is already following the victim, and when it
+ * follows neither player. The rest are shown from the shooter, as before. Chosen per kill by a hash of its id, so a
+ * replay always cuts the same way.
+ */
+export const DIRECTOR_DEATH_CAM_STAY = .55;
+export const DIRECTOR_DEATH_CAM_PICK = .15;
 export const THIRD_PERSON_BACK_OFFSET = 2.15;
 export const THIRD_PERSON_RIGHT_OFFSET = 0.52;
 export const THIRD_PERSON_MIN_BACK = 0.22;
@@ -136,6 +152,22 @@ function resetForNewMatch(state: DirectorState, snapshot: LiveSnapshot): void {
   state.lastFollowedAtById = {};
   state.lastFollowedTeam = undefined;
   state.lastPhase = snapshot.phase;
+  state.deathCamId = undefined;
+  state.deathCamAt = undefined;
+  state.deathCamKillerId = undefined;
+}
+
+/** A fraction in [0, 1) fixed by an event id. */
+function directorEventUnit(id: number): number {
+  const x = Math.sin(id * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** The death cam AUTO is showing at this moment, if any. */
+function activeDeathCam(snapshot: LiveSnapshot, state: DirectorState): { id: string; diedAt: number; killerId?: string } | undefined {
+  if (!state.deathCamId || state.deathCamAt === undefined) return undefined;
+  const age = snapshot.time - state.deathCamAt;
+  return age >= 0 && age < LIVE_DEATH_CAM_SECONDS ? { id: state.deathCamId, diedAt: state.deathCamAt, killerId: state.deathCamKillerId } : undefined;
 }
 
 function syncDirectorKillEvents(snapshot: LiveSnapshot, state: DirectorState): void {
@@ -233,6 +265,19 @@ export function selectBombPlantPip(snapshot: LiveSnapshot, state: DirectorState,
   }
 
   return { active: false, phase: 'planting', progress: 0, duration: PLANT_CHANNEL_DURATION, spot: { x: 0, z: 0 } };
+}
+
+/**
+ * Whether a team's caller has called a save this round: its latest IGL call (public comms, as the HUD shows them, and
+ * cleared each round) is a save. A saving player hides from the fight, so the clutch is no longer the story.
+ */
+export function directorTeamSaving(snapshot: LiveSnapshot, team: FpsTeamId): boolean {
+  const reports = snapshot.teamReports ?? [];
+  for (let i = reports.length - 1; i >= 0; i--) {
+    const report = reports[i];
+    if (report.team === team && report.message.startsWith('IGL')) return report.message.startsWith('IGL: Save');
+  }
+  return false;
 }
 
 /**
@@ -356,7 +401,11 @@ export function scoreDirectorKillPriority(
 
   // The last player alive on a team carries the round's story: viewers expect to stay with the clutch.
   const teammatesAlive = snapshot.players.filter((p) => p.hp > 0 && p.team === player.team).length;
-  const clutchBonus = teammatesAlive === 1 && enemies.length >= 1 ? 2.4 + Math.min(1.2, (enemies.length - 1) * .4) : 0;
+  // A save is not a clutch: the last player hiding out the clock is a still shot, so a quiet saver is worth less than
+  // the side still playing the round.
+  const saving = directorTeamSaving(snapshot, player.team);
+  const clutchBonus = teammatesAlive === 1 && enemies.length >= 1 && !saving ? 2.4 + Math.min(1.2, (enemies.length - 1) * .4) : 0;
+  const savePenalty = saving && isQuietSubject ? -1.6 : 0;
 
   // A quiet subject whose view is a wall or a tree a step away makes a dead shot; prefer someone with a view.
   let viewPenalty = 0;
@@ -366,7 +415,7 @@ export function scoreDirectorKillPriority(
     if (player.equipped === 'knife' && nearestThreat > 25) viewPenalty -= .7;
   }
 
-  return duelScore + firingScore + killMomentum + combatRoleBonus + frontLineScore + scopeBonus + utilityExecuteBonus + attackPushBonus + sidearmStarBonus + planterPenalty + stickyBonus + stagnationPenalty + revisitPenalty + teamContrastBonus + roleBias + clutchBonus + viewPenalty;
+  return duelScore + firingScore + killMomentum + combatRoleBonus + frontLineScore + scopeBonus + utilityExecuteBonus + attackPushBonus + sidearmStarBonus + planterPenalty + stickyBonus + stagnationPenalty + revisitPenalty + teamContrastBonus + roleBias + clutchBonus + savePenalty + viewPenalty;
 }
 
 /** How far the player can see straight ahead before a wall (metres, capped at 8). */
@@ -412,7 +461,8 @@ function predictsDirectorFight(player: LivePlayer, snapshot: LiveSnapshot, map: 
 function findLivingKillerOf(victimId: string, snapshot: LiveSnapshot): LivePlayer | undefined {
   for (let i = snapshot.events.length - 1; i >= 0; i--) {
     const ev = snapshot.events[i];
-    if (ev.kind === 'kill' && ev.targetId === victimId && snapshot.time - ev.time <= 1.8 && ev.actorId) {
+    // Long enough to outlast the death cam, which cuts to the killer when it ends.
+    if (ev.kind === 'kill' && ev.targetId === victimId && snapshot.time - ev.time <= LIVE_DEATH_CAM_SECONDS + .6 && ev.actorId) {
       const killer = snapshot.players.find((p) => p.id === ev.actorId && p.hp > 0);
       if (killer) return killer;
     }
@@ -491,6 +541,18 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
 
   const best = ranked[0];
 
+  // The watched player was just killed: stay with them for the death cam, then cut to the living killer.
+  if (existing && existing.hp <= 0) {
+    if (activeDeathCam(snapshot, state)?.id === existing.id) return existing;
+    if (state.deathCamId !== existing.id) {
+      const death = [...snapshot.events].reverse().find((event) => event.kind === 'kill' && event.targetId === existing.id
+        && event.time <= snapshot.time && snapshot.time - event.time < 0.6);
+      if (death) {
+        state.deathCamId = existing.id; state.deathCamAt = death.time; state.deathCamKillerId = death.actorId;
+        return existing;
+      }
+    }
+  }
   // If the observed player just got eliminated, immediately snap to their living killer (or top frag focus).
   if (!existing || existing.hp <= 0) {
     const killer = existing ? findLivingKillerOf(existing.id, snapshot) : undefined;
@@ -522,10 +584,14 @@ function pickDirectorFollowedPlayer(snapshot: LiveSnapshot, state: DirectorState
   const nextKill=upcoming?.find(event=>pool.some(player=>player.id===event.actorId));
   if(nextKill){
     const shooter=pool.find(player=>player.id===nextKill.actorId)!;
-    if(shooter.id===existing.id||snapshot.time-state.cutAt>=.32){
-      if(shooter.id!==existing.id){state.followedId=shooter.id;state.cutAt=snapshot.time;}
-      state.fightLockId=shooter.id;state.fightLockUntil=nextKill.time+.55;
-      return shooter;
+    // Some kills are seen from the side that loses them: mostly when AUTO is already with the victim.
+    const victim=nextKill.targetId!==undefined&&nextKill.targetId!==shooter.id?pool.find(player=>player.id===nextKill.targetId):undefined;
+    const victimShare=victim?.id===existing.id?DIRECTOR_DEATH_CAM_STAY:shooter.id===existing.id?0:DIRECTOR_DEATH_CAM_PICK;
+    const subject=victim&&directorEventUnit(nextKill.id)<victimShare?victim:shooter;
+    if(subject.id===existing.id||snapshot.time-state.cutAt>=.32){
+      if(subject.id!==existing.id){state.followedId=subject.id;state.cutAt=snapshot.time;}
+      state.fightLockId=subject.id;state.fightLockUntil=nextKill.time+.55;
+      return subject;
     }
   }
   const lockedFight = players.find((p) => p.id === state.fightLockId && p.hp > 0 && !isActivelyPlanting(p));
@@ -596,6 +662,7 @@ export function chooseDirectorCameraMode(
   if (snapshot.phase === 'freeze') {
     return 'third';
   }
+  if(activeDeathCam(snapshot,state)?.id===followed.id&&followed.hp<=0)return 'first';
   if(snapshot.phase==='finished')return 'cinematic';
   if (snapshot.phase === 'post') {
     const withinKillBeat = followed.hp > 0 && snapshot.time - state.lastKillCutAt <= DIRECTOR_POST_KILL_BEAT;
@@ -612,9 +679,10 @@ export function chooseDirectorCameraMode(
 }
 
 /** A cut back to third person waits for this much quiet, and neither view is left sooner than its shortest shot. */
-const DIRECTOR_QUIET_BEFORE_THIRD = 1.3;
-const DIRECTOR_SHORTEST_FIRST = 1.8;
-const DIRECTOR_SHORTEST_THIRD = 1.4;
+const DIRECTOR_QUIET_BEFORE_THIRD = 2.4;
+const DIRECTOR_SHORTEST_FIRST = 3;
+const DIRECTOR_SHORTEST_THIRD = 3;
+const DIRECTOR_FIRST_BEFORE_THIRD = 8;
 /** A chase camera nearer than this shows the back of a head, and one facing a wall nearer than this shows a wall. */
 const DIRECTOR_CHASE_ROOM = 0.95;
 const DIRECTOR_CHASE_VIEW = 2.6;
@@ -661,12 +729,16 @@ function chooseDirectorPlayerView(followed: LivePlayer, snapshot: LiveSnapshot, 
   if (state.room) state.crampedAt = undefined; else state.crampedAt ??= now;
   const cramped = !state.room && now - state.crampedAt! >= 0.4;
   let view: 'first' | 'third' = state.view ?? 'third';
-  if (newSubject) { view = action || !state.room ? 'first' : 'third'; state.crampedAt = undefined; }
+  // Third person waits a while after the broadcast last went to first person, whoever it followed, so cutting between
+  // players does not flip the view each time.
+  const thirdAllowed = state.room && now - (state.firstAt ?? -100) >= DIRECTOR_FIRST_BEFORE_THIRD;
+  if (newSubject) { view = !action && thirdAllowed ? 'third' : 'first'; state.crampedAt = undefined; }
   else if (view === 'third' && cramped && now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_THIRD * 0.6) view = 'first';
   else if (view === 'third') {
     // A shot or a duel is never missed for the sake of the shot length.
     if (action && (shootsSoon || duelSoon || fighting || now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_THIRD)) view = 'first';
-  } else if (!action && state.room && now - (state.actionAt ?? -100) >= DIRECTOR_QUIET_BEFORE_THIRD && now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_FIRST) view = 'third';
+  } else if (!action && thirdAllowed && now - (state.actionAt ?? -100) >= DIRECTOR_QUIET_BEFORE_THIRD && now - (state.viewAt ?? -100) >= DIRECTOR_SHORTEST_FIRST) view = 'third';
+  if (view === 'first' && state.view !== 'first') state.firstAt = now;
   if (newSubject || view !== state.view) state.viewAt = now;
   state.view = view; state.viewOf = followed.id;
   return view;
@@ -693,7 +765,7 @@ export function evaluateBroadcastDirector(
     state.lastBombStatus = snapshot.bomb.status;
     state.lastPhase = snapshot.phase;
     state.lastFollowedTeam = undefined;
-    state.view = undefined; state.viewOf = undefined; state.viewAt = undefined; state.actionAt = undefined; state.roomAt = undefined; state.crampedAt = undefined;
+    state.view = undefined; state.viewOf = undefined; state.viewAt = undefined; state.actionAt = undefined; state.roomAt = undefined; state.crampedAt = undefined; state.firstAt = undefined;
   } else if (state.lastPhase && state.lastPhase !== snapshot.phase) {
     if (snapshot.phase === 'live') {
       state.cutAt = -100;
@@ -730,10 +802,12 @@ export function evaluateBroadcastDirector(
     ? { ...rawPip, active: false }
     : rawPip;
 
+  const deathCam = mode === 'director' && followed.hp <= 0 ? activeDeathCam(snapshot, state) : undefined;
   return {
     followedId: followed.id,
     effectiveMode,
     pip,
+    ...(deathCam?.id === followed.id ? { deathCam: { diedAt: deathCam.diedAt, ...(deathCam.killerId ? { killerId: deathCam.killerId } : {}) } } : {}),
   };
 }
 

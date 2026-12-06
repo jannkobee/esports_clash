@@ -1,4 +1,5 @@
 import { distance } from './fpsLiveMap.ts';
+import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { liveIntelBeliefs, type LiveIntelArea, type LiveIntelMemory } from './fpsLiveIntel.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
@@ -429,7 +430,23 @@ export interface LiveTacticalPlayContext {
   committedTravel?(play: LiveTacticalPlay): number;
   /** Positioning quality 0..1 (0.5 when omitted): how strongly exposure to likely enemy positions is avoided. */
   positioning?: number;
+  /**
+   * How dangerous it is to stand at a play's point (`livePositionDanger(...).danger`): open approach angles no
+   * single crosshair covers. Weighed only for plays held in place.
+   */
+  danger?(play: LiveTacticalPlay): number;
+  /** Lawfully observed active smokes: clouds occluding a watcher's sightline make crossings and cover safer. */
+  knownSmokes?: readonly LiveSmokeVolume[];
+  /** Current simulation clock for smoke occlusion checks. */
+  now?: number;
+  /**
+   * 0..1 continuous early-round caution from player Positioning/Utility/exposureMinimization vs Entry/aggression:
+   * discourages dry coin-flip early exposure while rewarding smoke-covered or protected approaches.
+   */
+  earlyCaution?: number;
 }
+// Held in place by choice. A team-called spot ('assigned') is the team's choice and is not second-guessed here.
+const LIVE_STATIONARY_PLAYS: ReadonlySet<LiveTacticalPlay['kind']> = new Set(['hold', 'off_angle', 'fallback', 'anti_flank']);
 
 function canReachLocalCover(point: FpsPoint, threat: FpsPoint, map: LiveMapRuntime): boolean {
   const range = Math.max(.5, distance(point, threat));
@@ -448,6 +465,9 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
   const injury = Math.max(0, 1 - actor.hp / 100);
   const tradeValue = ctx.tradeFor ? .86 : .56;
   const crossfireWeight = .34 + .62 * ctx.crossfire;
+  // Reading which spots expose you to several angles at once is the Positioning attribute.
+  // Plays that move on pass through their point, so only held plays pay for it.
+  const dangerWeight = Math.max(.1, .3 + .35 * injury + ((ctx.positioning ?? .5) - .5) * .4);
   const preScored = plays.map(play => {
     const eta = distance(actor, play.point) / LIVE_RUN_SPEED;
     const coverage = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor);
@@ -459,24 +479,39 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
       - coverage.crowding * (1.48 + .35 * injury) - coverage.redundancy * .76
       + coverage.crossfire * crossfireWeight + coverage.trade * tradeValue
       + (.1 + .25 * watchPressure) * liveWeaponRangeFit(actor.weapon, distance(play.point, play.watch))
-      - pressure * (.16 + .35 * injury);
+      - pressure * (.16 + .35 * injury)
+      - (ctx.danger && LIVE_STATIONARY_PLAYS.has(play.kind) ? dangerWeight * ctx.danger(play) : 0);
     return { play, eta, score, coverage };
   }).sort((a, b) => b.score - a.score);
 
   const unique = new Set<string>();
-  const leaders = preScored.filter(({ play }) => {
+  const distinctPlays = preScored.filter(({ play }) => {
     const key = cellKey(Math.round(play.point.x), Math.round(play.point.z), play.point.level);
     if (unique.has(key)) return false;
     unique.add(key);
     return true;
-  }).slice(0, ctx.budget ?? 5);
+  });
+  const budget = ctx.budget ?? 5;
+  const leaders = distinctPlays.slice(0, budget);
+  const alternate = distinctPlays.slice(budget).find(({ play, score }) =>
+    play.key.includes(':gate:') && score >= (leaders[0]?.score ?? score) - 1.4);
+  if (alternate) leaders.push(alternate);
+  const activeSmokes = ctx.knownSmokes?.length ? ctx.knownSmokes.filter(s => s.expires > (ctx.now ?? 0) + 1.2) : [];
+  const smokeNow = ctx.now ?? 0;
+  const earlyCaution = Math.max(0, Math.min(1, ctx.earlyCaution ?? 0));
+  const lineClearOfSmoke = (a: FpsPoint, b: FpsPoint) => {
+    if (!activeSmokes.length) return true;
+    const ay = map.terrain.groundHeight(a) + 1.55, by = map.terrain.groundHeight(b) + 1.55;
+    return !activeSmokes.some(s => liveSmokeOccludes(a, b, ay, by, s, smokeNow));
+  };
   const assigned = preScored.filter(row => (row.play.kind === 'assigned' || row.play.key === ctx.retainedKey) && !leaders.includes(row));
   return [...leaders, ...assigned].flatMap(({ play, eta, score, coverage }) => {
     const route = ctx.routeTo(play.point);
     if (!Number.isFinite(route.seconds)) return [];
     const arrival = Math.min(6, route.seconds);
     const pockets = belief.pockets.filter(p => p.confidence > .12 && distance(play.point, p.point) < 25).slice(0, 3);
-    const exposed = pockets.filter(p => map.sightline(play.point, p.point));
+    const exposed = pockets.filter(p => map.sightline(play.point, p.point) && lineClearOfSmoke(play.point, p.point));
+    const smokeShielded = activeSmokes.length > 0 && pockets.some(p => map.sightline(play.point, p.point) && !lineClearOfSmoke(play.point, p.point));
     const nearby = exposed.reduce((sum, p) => sum + p.confidence, 0);
     let previous = actor, legTime = 0, exposure = 0, congestion = 0;
     for (const point of route.path) {
@@ -484,7 +519,8 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
       const share = leg * LIVE_RUN_SPEED / Math.max(distance(previous, point), .001);
       const sample = { x: previous.x + (point.x - previous.x) * share * .55,
         z: previous.z + (point.z - previous.z) * share * .55, level: previous.level };
-      exposure += leg * belief.pressureAt(sample, legTime + leg * .55);
+      const sampleShielded = activeSmokes.length > 0 && pockets.some(p => map.sightline(sample, p.point) && !lineClearOfSmoke(sample, p.point));
+      exposure += leg * belief.pressureAt(sample, legTime + leg * .55) * (sampleShielded ? .32 : 1);
       congestion += leg * ctx.allies.reduce((sum,mate)=>{
         const sameLevel=(mate.level??sample.level)===(sample.level??mate.level);
         const body=sameLevel?Math.exp(-(distance(sample,mate)**2)/4):0;
@@ -497,15 +533,17 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
       previous = { ...actor, ...point };
     }
     const intercept = play.pocket ? play.pocket.confidence * Math.exp(-Math.abs(arrival - play.pocket.arrivalSeconds) / 3.5) * .78 : 0;
-    const cover = pockets.length ? (1 - Math.min(1, nearby)) * (.12 + .52 * injury) : 0;
+    const cover = pockets.length ? (1 - Math.min(1, nearby)) * (.12 + .52 * injury + earlyCaution * .22) : 0;
+    const smokeMoveBonus = smokeShielded ? .16 + earlyCaution * .18 : 0;
     const escape = exposed[0] && canReachLocalCover(play.point, exposed[0].point, map) ? (.04 + .31 * injury) * exposed[0].confidence : 0;
     const geometry = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor, map.sightline);
     const crossfire = map.sightline(play.point, play.watch) ? geometry.crossfire : 0;
     const angleQuality = (crossfire - coverage.crossfire) * crossfireWeight + (geometry.trade - coverage.trade) * tradeValue;
     // Reading which spots and routes expose you is the Positioning attribute; an average rating keeps the base weights.
     const reading = (ctx.positioning ?? .5) - .5;
-    return [{ play, score: score + cover + escape + intercept + angleQuality - nearby * Math.max(0, .1 + .8 * injury + reading * .5)
-      - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06) - route.exposure * (.014 + .025 * ctx.discipline)
+    const earlyExposurePenalty = earlyCaution * (play.kind === 'information' || play.kind === 'control' || play.kind === 'objective' ? .24 : .08);
+    return [{ play, score: score + cover + smokeMoveBonus + escape + intercept + angleQuality - nearby * Math.max(0, .1 + .8 * injury + reading * .5 + earlyExposurePenalty)
+      - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06 + earlyCaution * .07) - route.exposure * (.014 + .025 * ctx.discipline + earlyCaution * .018)
       - (1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0))) * Math.max(0, route.seconds - eta) * .095 - Math.max(0, route.seconds + 2 - ctx.remaining) * .22 }];
   }).sort((a, b) => b.score - a.score);
 }

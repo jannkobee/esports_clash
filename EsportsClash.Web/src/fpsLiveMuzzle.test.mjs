@@ -15,8 +15,8 @@ function sceneFixture(){
 test('every firearm socket matches its actual barrel, brake or suppressor tip',()=>{
   const f=sceneFixture();
   const expected={pistol:[.038,.19],glock:[.038,.19],usp_s:[.038,.305],p250:[.036,.18],fiveseven:[.038,.22],tec9:[.036,.255],cz75:[.038,.21],deagle:[.04,.24],
-    rifle:[.035,.585],ak47:[.035,.585],m4a1_s:[.035,.54],budget_ct:[.035,.462],budget_t:[.035,.585],sniper:[.038,.82],scout:[.035,.67],
-    smg:[.03,.35],mp9:[.035,.24],mac10:[.03,.22],mag7:[.045,.33],nova:[.042,.535],negev:[.04,.47]};
+    rifle:[.035,.585],ak47:[.035,.585],m4a1_s:[.035,.54],budget_ct:[.035,.385],budget_t:[.035,.515],sniper:[.038,.82],scout:[.036,.672],
+    smg:[.03,.35],mp9:[.035,.24],mac10:[.03,.22],mag7:[.045,.33],nova:[.042,.535],negev:[.04,.522]};
   try{
     for(const weapon of Object.keys(LIVE_WEAPONS)){
       const gun=create3DWeaponMesh(weapon,weapon,f.scene,f.getMat),socket=gun.metadata?.muzzle;
@@ -50,7 +50,7 @@ test('first-person and world tracers share the authoritative shot ray from simul
     Object.assign(viewer,{scene:f.scene,actors:new Map([['shooter',{gunNode:gun,gunWeapon:'m4a1_s'}]]),
       tracers:new Map(),mainFpEnabled:true,mainFollowedId:'shooter',fpGunRoot:first,fpGunWeapon:'m4a1_s'});
     const shot={id:1,time:10,actorId:'shooter',weapon:'m4a1_s',from:{x:5,z:9},fromY:1.6,to:{x:20,z:30},toY:.82,team:'blue'};
-    viewer.updateShotTracers({time:10,shots:[shot]});
+    viewer.updateShotTracers({time:10,shots:[shot]},10);
     const tracer=viewer.tracers.get(1);
     const checkOrigins=()=>{
       const world=tracer.world.getVerticesData('position'),fp=tracer.firstPerson.getVerticesData('position');
@@ -62,9 +62,9 @@ test('first-person and world tracers share the authoritative shot ray from simul
       pointClose(new Vector3(...fp.slice(3,6)),new Vector3(20,.82,30));
     };
     checkOrigins();
-    gun.position.y=.65;first.rotation.x=.16;viewer.updateShotTracers({time:10.03,shots:[shot]});checkOrigins();
+    gun.position.y=.65;first.rotation.x=.16;viewer.updateShotTracers({time:10.03,shots:[shot]},10.03);checkOrigins();
     viewer.setTracerCamera(true);assert.equal(tracer.world.isEnabled(),false);assert.equal(tracer.firstPerson.isEnabled(),true);
     viewer.setTracerCamera(false);assert.equal(tracer.world.isEnabled(),true);assert.equal(tracer.firstPerson.isEnabled(),false);
-    viewer.updateShotTracers({time:10.11,shots:[shot]});assert.equal(viewer.tracers.size,0);
+    viewer.updateShotTracers({time:10.11,shots:[shot]},10.11);assert.equal(viewer.tracers.size,0);
   }finally{f.dispose();}
 });

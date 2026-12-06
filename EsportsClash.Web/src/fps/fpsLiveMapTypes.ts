@@ -110,6 +110,8 @@ export interface LiveTacticalProfile {
     center: FpsPoint;
     width: number;
     axis: 'x' | 'z';
+    /** This physical opening is an approach to the site even if its start is farther from the site. */
+    routeSite?: 'A' | 'B';
   }[];
   callouts: readonly LiveMapCallout[];
   intelClassify: (point: FpsPoint) => 'A' | 'B' | 'Mid';
@@ -183,6 +185,16 @@ export interface LiveJumpShortcut {
   landings: readonly (FpsPoint & { height: number })[];
 }
 
+export interface LiveDestructibleSpec {
+  id: string;
+  name: string;
+  solid: LiveSolid;
+  hp: number;
+  material: 'wood' | 'metal' | 'glass';
+  callout?: string;
+  soundRadius?: number;
+}
+
 export interface LiveMapDefinition {
   id: LiveMapId;
   runtimeId: string;
@@ -197,6 +209,7 @@ export interface LiveMapDefinition {
   solids: readonly LiveSolid[];
   movementSolids?: readonly LiveSolid[];
   collisionSolids?: readonly LiveSolid[];
+  destructibles?: readonly LiveDestructibleSpec[];
   terrainSpec: LiveTerrainSpec;
   radialShapesById: Readonly<Record<string, { maxHeight: number; shapes: readonly LiveRadialShape[] }>>;
   jumpShortcuts?: readonly LiveJumpShortcut[];
@@ -240,6 +253,8 @@ export interface LiveMapRuntime {
   readonly wallSegmentHit: (from: LiveWorldPoint, to: LiveWorldPoint, wall: LiveSolid) => number | undefined;
   readonly wallIntersections: (from: LiveWorldPoint, to: LiveWorldPoint) => LiveWallIntersection[];
   readonly sightline: (a: FpsPoint, b: FpsPoint, eyeA?: number, eyeB?: number) => boolean;
+  /** The solid blocking a line of sight, or undefined when it is clear (the same test as `sightline`). */
+  readonly sightBlocker: (a: FpsPoint, b: FpsPoint, eyeA?: number, eyeB?: number) => LiveSolid | undefined;
   readonly grenadeSightline: (from: FpsPoint & { y: number }, to: FpsPoint & { y: number }) => boolean;
   readonly findCover: (from: FpsPoint, threat: FpsPoint, allies: readonly FpsPoint[], quality?: number, knownThreats?: readonly FpsPoint[], heatAt?: (point: FpsPoint) => number) => FpsPoint | undefined;
   readonly findPeek: (from: FpsPoint, contact: FpsPoint) => FpsPoint | undefined;

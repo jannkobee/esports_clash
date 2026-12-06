@@ -1,3 +1,4 @@
+import { FONTESSA_GARDEN_BRIDGE } from './fpsFontessaExpansion.ts';
 import { MeshBuilder, type Scene } from '@babylonjs/core';
 import { LIVE_CANAL, LIVE_CANAL_CROSSINGS } from './fpsLiveTerrain.ts';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
@@ -6,7 +7,7 @@ import { buildMercatoGate } from './fpsVillageMercato.ts';
 
 /** Waterfront dressing stays on admitted masonry or outside the playable boundary.
  * Watercraft never become invisible cover in a playable lane. */
-export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:LiveSurfaceLibrary):void {
+export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:LiveSurfaceLibrary, exhibition=false):void {
   const {box,detail}=b,canal=LIVE_CANAL;
   const stone=(id:string,x:number,y:number,z:number,w:number,h:number,d:number,color='#c8bca0')=>{
     const mesh=box(id,x,y,z,w,h,d,color);
@@ -51,7 +52,7 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
 
   // Each side crossing has a short stone arch instead of a broad floating slab.
   for(const [index,crossing] of LIVE_CANAL_CROSSINGS.entries()){
-    if(index===2||index===4)continue;
+    if(index===2||index===4||(exhibition&&crossing.minX!==FONTESSA_GARDEN_BRIDGE.minX))continue;
     const center=(crossing.minX+crossing.maxX)/2,w=crossing.maxX-crossing.minX;
     for(const side of [-1,1]){
       const x=side<0?crossing.minX-.13:crossing.maxX+.13,parapetX=side<0?crossing.minX-.12:crossing.maxX+.12;
@@ -66,7 +67,7 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
   }
 
   // Close-set palazzi continue the canal beyond the arena; no grassy river banks.
-  for(const x of [-78,-64,-50,49,63,77])for(const face of [-1,1]){
+  if(!exhibition)for(const x of [-78,-64,-50,49,63,77])for(const face of [-1,1]){
     const id=`canal-palazzo-${x}-${face}`,height=9+(Math.abs(x)%4),z=face<0?-7.2:7.8,front=face<0?-2.18:2.78;
     const color=['#c28f7c','#d1b98b','#b9b7a2'][Math.abs(x)%3];
     box(id,x,height/2,z,13.7,height,10,color);
@@ -81,21 +82,22 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
   }
 
   // Narrow canal: mooring poles and restrained reflections, no mid-channel rubble.
-  for(const x of [-25,-11,11,25]){
+  for(const x of [-25,-11,11,25].filter(x=>!exhibition||x<0)){
     post(`canal-mooring-${x}`,x,1.85,.35,true);
     post(`canal-mooring-pair-${x}`,x+1.4,1.85,.2);
   }
   boat('canal-moored-gondola-west',-12.4,1.08,4.4,0,true);
-  boat('canal-moored-gondola-east',11.4,1.08,4.1,0,true);
+  if(!exhibition)boat('canal-moored-gondola-east',11.4,1.08,4.1,0,true);
   // Distinctive upper balconies on the B-side canal house, within its clearance margin.
-  for(const x of [23.4,26.6]){
+  for(const x of [23.4,26.6].filter(()=>!exhibition)){
     stone(`b-canal-balcony-slab-${x}`,x,4.1,-2.08,1.8,.14,.25);
     for(const dx of [-.75,-.38,0,.38,.75])box(`b-canal-balcony-iron-${x}-${dx}`,x+dx,4.58,-1.99,.025,.85,.025,'#3d534d');
     box(`b-canal-balcony-rail-${x}`,x,5.02,-1.99,1.85,.04,.04,'#3d534d');
   }
   // The Mercato di Fontessa gate over the canal stair (stone portal, roof terrace, stairwell cheeks).
-  buildMercatoGate(scene,b,surfaces);
+  if(!exhibition)buildMercatoGate(scene,b,surfaces);
   // Striped grocer's awning fixed to the market house under its first-floor sills and sized to the shop bay.
+  if(!exhibition){
   const wallZ=7.4,rootY=2.72,reach=.85,drop=.22,awningX=24.45,awningW=2.6,slope=Math.atan2(drop,reach),run=Math.hypot(reach,drop);
   for(let s=0;s<10;s++){
     const x=awningX-awningW/2+(s+.5)*awningW/10,color=s%2?'#e8dcc0':'#955a51';
@@ -112,6 +114,8 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
     box(`b-canal-shop-awning-bracket-${ax.toFixed(1)}`,ax,bracketY,wallZ-.03,.06,.1,.06,'#3d4541');
   }
 
+  }
+  if(exhibition)return;
   // Port beyond CT: continuous quay wall, landing pier, fenders, piles and working boats.
   stone('port-seawall',0,-1.5,44.5,230,3,.3,'#8c9686');
   stone('port-quay-coping',0,-.08,44.4,230,.16,.48);

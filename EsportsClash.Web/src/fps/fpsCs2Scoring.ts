@@ -220,6 +220,16 @@ export const CS2_PRO_BENCHMARKS = {
   executeToPlantPct: { ideal: [50, 85], outer: [15, 100], proRef: 'Committed executes usually reach a plant (estimate)' },
   playbookFidelityPct: { ideal: [55, 100], outer: [15, 100], proRef: 'The chosen play is carried out, milestones hit' },
   ctRetakeUtilityPct: { ideal: [50, 100], outer: [10, 100], proRef: 'Retakes open with utility on the site (estimate)' },
+  takeCoordinationPct: { ideal: [50, 100], outer: [0, 100], proRef: 'Supported, synchronized site takes (design target)' },
+  retakeCoordinationPct: { ideal: [45, 100], outer: [0, 100], proRef: 'Supported, synchronized site retakes (design target)' },
+  takeMultiEntryPct: { ideal: [25, 100], outer: [0, 100], proRef: 'Site takes use distinct entrances where available (design target)' },
+  retakeMultiEntryPct: { ideal: [20, 100], outer: [0, 100], proRef: 'Site retakes use distinct entrances where available (design target)' },
+  takeRouteVarietyPct: { ideal: [35, 100], outer: [0, 100], proRef: 'Same-site takes use different entrance combinations across rounds (design target)' },
+  retakeRouteVarietyPct: { ideal: [35, 100], outer: [0, 100], proRef: 'Same-site retakes use different entrance combinations across rounds (design target)' },
+  earlyUtilityImpactPct: { ideal: [50, 100], outer: [0, 100], proRef: 'Opening grenades achieve a measurable effect (design target)' },
+  earlyTProtectedSmokePct: { ideal: [35, 100], outer: [0, 100], proRef: 'Attacker opening smokes protect observed advances (design target)' },
+  earlyCtDelaySmokePct: { ideal: [30, 100], outer: [0, 100], proRef: 'Defender opening smokes stall observed pushes (design target)' },
+  earlyContestedSpaceHoldPct: { ideal: [50, 100], outer: [0, 100], proRef: 'Contested opening zones are secured and held (design target)' },
 } as const;
 
 export interface Cs2MatchRealismInput {
@@ -285,6 +295,16 @@ export interface Cs2MatchRealismInput {
   executeToPlantPct?: number;
   playbookFidelityPct?: number;
   ctRetakeUtilityPct?: number;
+  takeCoordinationPct?: number;
+  retakeCoordinationPct?: number;
+  takeMultiEntryPct?: number;
+  retakeMultiEntryPct?: number;
+  takeRouteVarietyPct?: number;
+  retakeRouteVarietyPct?: number;
+  earlyUtilityImpactPct?: number;
+  earlyTProtectedSmokePct?: number;
+  earlyCtDelaySmokePct?: number;
+  earlyContestedSpaceHoldPct?: number;
 }
 
 /** Spearman rank correlation over finite pairs (average ranks for ties); NaN below `minPairs`. */
@@ -385,6 +405,25 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
   ]);
   const hasTactical = tacticalKeys.length > 0;
   const hasTraffic = m.blockedMovePct !== undefined || m.goalReversalsPerRound !== undefined;
+  const executionKeys = present([
+    'executeUtilityPct',
+    'flashToEntryMs',
+    'entrySpreadSec',
+    'executeToPlantPct',
+    'playbookFidelityPct',
+    'ctRetakeUtilityPct',
+    'takeCoordinationPct',
+    'retakeCoordinationPct',
+    'takeMultiEntryPct',
+    'retakeMultiEntryPct',
+    'takeRouteVarietyPct',
+    'retakeRouteVarietyPct',
+    'earlyUtilityImpactPct',
+    'earlyTProtectedSmokePct',
+    'earlyCtDelaySmokePct',
+    'earlyContestedSpaceHoldPct',
+  ]);
+  const setPieceWeightTransfer = executionKeys.length ? 0.06 : 0;
 
   const pillars: Cs2PillarScore[] = [
     makePillar('balance', 'Side & Round Balance', hasTactical ? 0.12 : 0.15, [
@@ -412,7 +451,7 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
       'avgPlayerAdr',
       'killsPerRound',
     ]),
-    makePillar('gunplay', 'Gunplay & Engagements', hasTactical ? 0.13 : 0.15, [
+    makePillar('gunplay', 'Gunplay & Engagements', (hasTactical ? 0.13 : 0.15) - setPieceWeightTransfer, [
       'staresPer100Engagements',
       'timeToFirstDamageP50Ms',
       'whiffRatePct',
@@ -431,7 +470,7 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
     makePillar(
       'stability',
       hasTraffic ? 'Movement, Traffic & Stability' : 'Movement, Pace & Stability',
-      hasTactical ? 0.13 : 0.1,
+      (hasTactical ? 0.13 : 0.1) + (executionKeys.length ? 0.04 : 0),
       [
         'ctFarRetakeSprintPct',
         'ctFarRetakeKnifePct',
@@ -447,7 +486,7 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
   if (hasTactical) {
     pillars.push(makePillar('tactical', 'Tactical Thinking, Spacing & Macro', 0.13, tacticalKeys));
   }
-  // Optional pillars 9 and 10 sit after the eight above so existing indices and weights are unchanged.
+  // Optional pillars 9 and 10 sit after the core pillars to preserve their indices.
   const adaptationKeys = present([
     'ctRotationResponsePct',
     'ctStaleCallLockPct',
@@ -468,16 +507,8 @@ export function scoreCs2MatchRealism(m: Cs2MatchRealismInput): Cs2MatchRealismSc
   if (identityKeys.length) {
     pillars.push(makePillar('identity', 'Player Identity Fidelity', 0.12, identityKeys));
   }
-  const executionKeys = present([
-    'executeUtilityPct',
-    'flashToEntryMs',
-    'entrySpreadSec',
-    'executeToPlantPct',
-    'playbookFidelityPct',
-    'ctRetakeUtilityPct',
-  ]);
   if (executionKeys.length) {
-    pillars.push(makePillar('execution', 'Team Execution & Set Pieces', 0.12, executionKeys));
+    pillars.push(makePillar('execution', 'Team Execution & Set Pieces', 0.12 + setPieceWeightTransfer, executionKeys));
   }
 
   const totalWeight = pillars.reduce((s, p) => s + p.weight, 0) || 1;

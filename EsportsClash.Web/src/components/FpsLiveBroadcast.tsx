@@ -1,3 +1,5 @@
+import { FONTESSA_MID_BRIDGE } from '../fps/fpsFontessaMidBridge.ts';
+import { FONTESSA_BALCONY_STAIRS, FONTESSA_EXHIBITION_CANAL, FONTESSA_GARDEN_BRIDGE, FONTESSA_TIMBER_DOOR_LEAVES } from '../fps/fpsFontessaExpansion.ts';
 import {FPS_POSITION_LABELS} from '../fps/fpsPlayerArchitecture';
 import {FPS_ROUND_DUTY_TAGS} from '../fps/fpsRoundResponsibilities';
 import type {FpsLiveReplaySource} from '../fps/fpsLiveReplay';
@@ -12,6 +14,7 @@ import type { PlayerCard } from '../types';
 import type { FpsIdentityExperiment, FpsTeamId } from '../fps/fpsTypes';
 import { FpsFixedStepClock } from '../fps/fpsSpatialWorld';
 import { getLiveMapRuntime } from '../fps/fpsLiveMapRegistry';
+import { FONTESSA_EXHIBITION_RUNTIME_ID } from '../fps/fpsLiveMap';
 import type { LiveMapId } from '../fps/fpsLiveMapTypes';
 import { SIGNAL_CIRCUIT, fpsBroadcastPresentation, fpsBroadcastText, type FpsBroadcastOrganizer } from '../fps/fpsBroadcastPresentation';
 import { FpsLiveSimulation, LIVE_FPS_STEP, LIVE_WEAPONS, type LivePlayer, type LiveSnapshot } from '../fps/fpsLiveSimulation';
@@ -26,6 +29,7 @@ import { domRectToBabylonViewport } from '../fps/fpsBroadcastDirector';
 import type { BombPlantPipState, LiveCameraMode } from '../fps/fpsLiveViewer';
 import { liveImpactRate } from '../fps/fpsLiveImpact';
 import { computeCs2PlayerRating } from '../fps/fpsCs2Scoring';
+import { fpsSmokeGradeFromScore } from '../fps/fpsUtilityPurpose';
 import type { FpsSkillProfile } from '../fps/fpsSkillProfile';
 import {request, isCloudPersistenceConfigured} from '../cloudPersistence';
 import {pediaHref, type PediaDirectory} from '../hexapedia';
@@ -594,9 +598,14 @@ interface BroadcastScoreboardProps {
   redPct: number;
   paused: boolean;
 }
+/** The defender with the kit on the device, and how far the cut has gone (0..1). */
+const activeDefuse = (frame: LiveSnapshot) => {
+  const p = frame.bomb.status === 'planted' ? frame.players.find((a) => !a.attacking && a.hp > 0 && a.channel > 0) : undefined;
+  return p ? { name: p.name, progress: Math.min(1, p.channel / (p.kit ? 5 : 10)) } : undefined;
+};
 const defuseHeard = (frame: LiveSnapshot) => frame.bomb.status === 'planted' && Boolean(frame.bomb.defusing || (frame.bomb.defuseStartedAt !== undefined && frame.time - frame.bomb.defuseStartedAt <= 1.2));
 /** Every part of a snapshot the scoreboard shows. Add to it when the scoreboard shows more. */
-const scoreboardShows = (f: LiveSnapshot) => `${f.phase}|${f.round}|${f.score.blue}|${f.score.red}|${f.bomb.status}|${clock(f.remaining)}|${Math.ceil(f.remaining)}|${defuseHeard(f)}|${f.players.map(p => `${p.id}${p.attacking}${p.hp > 0}`).join()}`;
+const scoreboardShows = (f: LiveSnapshot) => `${f.phase}|${f.round}|${f.score.blue}|${f.score.red}|${f.bomb.status}|${clock(f.remaining)}|${Math.ceil(f.remaining)}|${defuseHeard(f)}|${(() => { const d = activeDefuse(f); return d ? `${d.name}${Math.floor(d.progress * 40)}` : ''; })()}|${f.players.map(p => `${p.id}${p.attacking}${p.hp > 0}`).join()}`;
 const sameScoreboard = (a: BroadcastScoreboardProps, b: BroadcastScoreboardProps) =>
   (Object.keys(b) as (keyof BroadcastScoreboardProps)[]).every(key => key === 'frame' || a[key] === b[key]) && scoreboardShows(a.frame) === scoreboardShows(b.frame);
 
@@ -615,6 +624,7 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
 }: BroadcastScoreboardProps) {
   const isPlanted = frame.bomb.status === 'planted';
   const defuseSoundAlert = defuseHeard(frame);
+  const defuse = activeDefuse(frame);
   return (
     <div className="broadcast-scoreboard" aria-label="Match score">
       {/* Blue Team Block */}
@@ -652,6 +662,12 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
             clock(frame.remaining)
           )}
         </div>
+        {defuse && (
+          <div className="broadcast-defuse-progress" role="status" aria-label={`${defuse.name} is defusing`}>
+            <span>DEFUSING · {defuse.name}</span>
+            <i style={{ width: `${Math.round(defuse.progress * 100)}%` }} />
+          </div>
+        )}
         {defuseSoundAlert && (
           <div className="broadcast-defuse-alert" role="status" aria-live="polite">
             🔊 DEFUSE SOUND ALERT
@@ -696,6 +712,7 @@ interface BroadcastHudOptions {
   minimap: boolean;
   killfeed: boolean;
   callouts: boolean;
+  smokeGrades: boolean;
   playerDock: boolean;
   lineups: boolean;
   cutawayRoofs: boolean;
@@ -708,6 +725,7 @@ const DEFAULT_HUD_OPTIONS: BroadcastHudOptions = {
   minimap: true,
   killfeed: true,
   callouts: true,
+  smokeGrades: true,
   playerDock: true,
   lineups: true,
   cutawayRoofs: false,
@@ -777,7 +795,8 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     }
   },[frame.phase,contributeTo,simulation,activeSeed,frame.mapId,mapId]);
   const activeMapId: LiveMapId = frame.mapId ?? mapId;
-  const mapRuntime = useMemo(() => getLiveMapRuntime(activeMapId, !replay), [activeMapId, replay]);
+  const useRevisedFontessa = !replay || frame.mapRuntimeId === FONTESSA_EXHIBITION_RUNTIME_ID;
+  const mapRuntime = useMemo(() => getLiveMapRuntime(activeMapId, useRevisedFontessa), [activeMapId, useRevisedFontessa]);
   const [paused, setPaused] = useState(false);
   // The impact table is collapsed by default; its rows are only built (ten times a second) while it is open.
   const [impactOpen, setImpactOpen] = useState(false);
@@ -981,7 +1000,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         setPaused(true);
         setError('The 3D graphics context was lost. Restart the exhibition to reconnect.');
       });
-      viewer.setMap(current.mapId ?? mapId, !replay);
+      viewer.setMap(current.mapId ?? mapId, !replay || current.mapRuntimeId === FONTESSA_EXHIBITION_RUNTIME_ID);
       audioRef.current?.prepare();
       viewer.setCutawayRoofs(controls.current.cutawayRoofs);
       viewer.setDebugOverlays(controls.current.debugOverlays);
@@ -1348,8 +1367,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         ))}
         {activeMapId === 'fontessa' ? (
           <>
-            <rect x="0" y="43.2" width="72" height="2.2" fill="#367f90" opacity=".82" />
-            <path d="M34.4 45.4h3.2v-4.8h19.2v2.2H37.6v2.6" fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />
+            <rect x={rx(replay ? b.minX : FONTESSA_EXHIBITION_CANAL.minX)} y={ry(2.8)} width={replay ? b.maxX - b.minX : FONTESSA_EXHIBITION_CANAL.maxX - FONTESSA_EXHIBITION_CANAL.minX} height={5} fill="#367f90" opacity=".82" />
+            <rect x={rx(replay ? -1.6 : FONTESSA_MID_BRIDGE.minX)} y={ry(replay ? 5.6 : FONTESSA_MID_BRIDGE.maxZ)} width={replay ? 3.2 : FONTESSA_MID_BRIDGE.maxX - FONTESSA_MID_BRIDGE.minX} height={replay ? 7.8 : FONTESSA_MID_BRIDGE.maxZ - FONTESSA_MID_BRIDGE.minZ} fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />
+            {!replay && <rect x={rx(FONTESSA_GARDEN_BRIDGE.minX)} y={ry(2.8)} width={FONTESSA_GARDEN_BRIDGE.maxX - FONTESSA_GARDEN_BRIDGE.minX} height={5} fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />}
             <circle cx={rx(23)} cy={ry(21)} r="2.4" fill="#1b2f3d" stroke="#487894" strokeWidth=".35" />
             <rect x={rx(-30) - 1.5} y={ry(16) - 1.5} width="3" height="4.5" fill="#18232c" stroke="#425769" strokeWidth=".3" />
             <rect x={rx(-4.75) - 1.75} y={ry(-10) - 1.5} width="3.5" height="3" fill="#152432" stroke="#3f6685" strokeWidth=".3" strokeDasharray="1 .8" />
@@ -1392,7 +1412,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             />
           );
         })}
-        {mapRuntime.definition.solids.map(w => (
+        {mapRuntime.definition.solids.filter(w =>
+          !(w.cutawayGroup === 'roof' && /^(bakery-|a-arcade-|a-heaven-|market-annex-)/.test(w.id))
+          && !w.id.includes('-arch-fill-') && !w.id.startsWith('bakery-timber-leaf-')).map(w => (
           <rect
             key={w.id}
             x={rx(w.minX)}
@@ -1406,8 +1428,13 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             strokeWidth={0.32 * rScale}
           />
         ))}
+        {activeMapId === 'fontessa' && !replay && FONTESSA_TIMBER_DOOR_LEAVES.map(leaf => (
+          <line key={leaf.id} x1={rx(leaf.x)} y1={ry(leaf.z)}
+            x2={rx(leaf.x + leaf.dx * leaf.length)} y2={ry(leaf.z + leaf.dz * leaf.length)}
+            stroke="#657882" strokeWidth={.25 * rScale} />
+        ))}
         {activeMapId === 'fontessa' ? (
-          <g aria-label="Elevated B apartments and staircase">
+          <g aria-label="Fontessa elevation and stairs">
             {mapRuntime.terrain.terrainSolids.filter(w => !w.baseY && !w.cutawayGroup).map(w => (
               <rect key={w.id} x={rx(w.minX)} y={ry(w.maxZ)} width={w.maxX - w.minX} height={w.maxZ - w.minZ} fill="#426d7d" stroke="#79a4ad" strokeWidth=".18" />
             ))}
@@ -1433,10 +1460,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         )}
         {activeMapId === 'fontessa' ? (
           <>
-            <text x="36" y="42.5" fill="#7da1bd" fillOpacity=".7" fontSize="2.4" fontWeight="800" textAnchor="middle">MID</text>
-            <text x="36" y="25.5" fill="#7da1bd" fillOpacity=".68" fontSize="2.1" fontWeight="700" textAnchor="middle">WINDOW</text>
-            <text x="15" y="44.9" fill="#9bd7e5" fillOpacity=".72" fontSize="2" fontWeight="700" textAnchor="middle">CANAL</text>
-            <text x="58" y="54.5" fill="#7da1bd" fillOpacity=".68" fontSize="2" fontWeight="700" textAnchor="middle">APTS</text>
+            <text x={rx(0)} y={ry(3.5)} fill="#7da1bd" fillOpacity=".7" fontSize="2.4" fontWeight="800" textAnchor="middle">MID</text>
+            <text x={rx(0)} y={ry(20.5)} fill="#7da1bd" fillOpacity=".68" fontSize="2.1" fontWeight="700" textAnchor="middle">WINDOW</text>
+            <text x={rx(-26)} y={ry(1.1)} fill="#9bd7e5" fillOpacity=".72" fontSize="2" fontWeight="700" textAnchor="middle">CANAL</text>
+            <text x={rx(replay ? 22 : 18)} y={ry(replay ? -8.5 : 4.2)} fill="#7da1bd" fillOpacity=".8" fontSize="2" fontWeight="700" textAnchor="middle">{replay ? "APTS" : "BAKERY"}</text>
           </>
         ) : (
           mapRuntime.definition.tactical.callouts.map(c => (
@@ -1520,6 +1547,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 <th>KAST</th>
                 <th>ADR</th>
                 <th>Util Dmg</th>
+                <th title="5-factor smoke grade: Accuracy (25), Safety (20), Sightline Denial (25), Corridor Depth (15), Conversion (15)">Smoke Grade</th>
                 <th>Headshots</th>
                 <th>Opening wins / attempts</th>
                 <th>Trades</th>
@@ -1566,6 +1594,13 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                     <td>{m.roundsCompleted > 0 ? liveImpactRate(kastRounds, m.roundsCompleted) : '—'} <small>{kastRounds}/{m.roundsCompleted}</small></td>
                     <td><b>{m.roundsCompleted > 0 ? Math.round(cs2.adr) : Math.round(m.damage)}</b> <small>{Math.round(m.damage)} total</small></td>
                     <td>{Math.round(utilDmg)} <small>{m.enemiesBlinded ?? 0} flashed</small></td>
+                    <td>
+                      {(m.smokesGraded ?? 0) > 0 ? (() => {
+                        const avg = Math.round((m.smokeGradeSum ?? 0) / (m.smokesGraded ?? 1));
+                        const grade = fpsSmokeGradeFromScore(avg);
+                        return <><span className={`smoke-grade-badge smoke-grade-badge--${grade.toLowerCase()}`}>{grade}</span> <b>{avg}</b> <small>({m.smokesGraded})</small></>;
+                      })() : '—'}
+                    </td>
                     <td><b>{m.headshots}</b> <small>({liveImpactRate(m.headshots, m.hits)} HS)</small></td>
                     <td>{m.openingKills} / {m.openingAttempts}</td>
                     <td>{m.tradeKills}</td>
@@ -1582,7 +1617,48 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             </tbody>
           </table>
         </div>
-        <p>CS2 Rating is anchored at 1.00 for Tier-1 pro averages using KAST (kill, assist, survival, or traded within 3 s), ADR, impact, and anti-save-farming survival. Opening attempts count players firing before the first elimination. Headshots show total direct headshot impacts and headshot-to-hit ratio. First-shot samples start on target acquisition; damage time starts at detection. Trade counters use a 1.5-second refrag window. Flash assists require an ally's active blind. Utility damage covers HE grenades and fire.</p>
+        {impactOpen && (frame.smokeGrades?.length ?? 0) > 0 && (
+          <div className="live-fps__smoke-debrief">
+            <h4>Smoke throw grades ({frame.smokeGrades!.length})</h4>
+            <div className="live-fps__impact-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rd</th>
+                    <th>Thrower</th>
+                    <th>Target</th>
+                    <th>Purpose</th>
+                    <th>Grade</th>
+                    <th title="Landing proximity and floor match (0–25)">Acc</th>
+                    <th title="Thrower safety during prep and release (0–20)">Safe</th>
+                    <th title="Real opponent sightlines blocked (0–25)">Sight</th>
+                    <th title="Clearance away from own team entry corridor (0–15)">Depth</th>
+                    <th title="Teammates advanced or enemies delayed (0–15)">Conv</th>
+                    <th>Assessment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...frame.smokeGrades!].reverse().map(s => (
+                    <tr key={s.id}>
+                      <td>R{s.round}</td>
+                      <td><span className={`live-fps__${s.attacking ? 'red' : 'blue'}`}>{s.actorName}</span></td>
+                      <td>{s.callout}</td>
+                      <td>{s.purpose}</td>
+                      <td><span className={`smoke-grade-badge smoke-grade-badge--${s.grade.toLowerCase()}`}>{s.grade}</span> <b>{s.score}</b></td>
+                      <td>{s.accuracy}/25</td>
+                      <td>{s.safety}/20</td>
+                      <td>{s.sightlineDenial}/25 <small>({s.sightlinesCut})</small></td>
+                      <td>{s.chokeClearance}/15</td>
+                      <td>{s.conversion}/15</td>
+                      <td>{s.summary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        <p>CS2 Rating is anchored at 1.00 for Tier-1 pro averages using KAST (kill, assist, survival, or traded within 3 s), ADR, impact, and anti-save-farming survival. Smoke Grade evaluates every smoke on Accuracy (25), Thrower Safety (20), Sightlines Cut (25), Own-Corridor Depth (15), and Team Conversion (15). Opening attempts count players firing before the first elimination. Headshots show total direct headshot impacts and headshot-to-hit ratio. First-shot samples start on target acquisition; damage time starts at detection. Trade counters use a 1.5-second refrag window. Flash assists require an ally's active blind. Utility damage covers HE grenades and fire.</p>
       </details>
   ), [impactOpen, impactOpen ? frame : undefined]);
 
@@ -1642,6 +1718,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 <label><input type="checkbox" checked={hudOptions.minimap} onChange={() => toggleHudOption('minimap')} /> Minimap Radar</label>
                 <label><input type="checkbox" checked={hudOptions.killfeed} onChange={() => toggleHudOption('killfeed')} /> Killfeed</label>
                 <label><input type="checkbox" checked={hudOptions.callouts} onChange={() => toggleHudOption('callouts')} /> Team Callouts (CT / T)</label>
+                <label><input type="checkbox" checked={hudOptions.smokeGrades} onChange={() => toggleHudOption('smokeGrades')} /> Live Smoke Grades</label>
                 <label><input type="checkbox" checked={hudOptions.playerDock} onChange={() => toggleHudOption('playerDock')} /> Player Dock &amp; Focus</label>
                 <label><input type="checkbox" checked={hudOptions.lineups} onChange={() => toggleHudOption('lineups')} /> Grenade Lineup Lines</label>
                 <label><input type="checkbox" checked={hudOptions.cutawayRoofs} onChange={() => toggleHudOption('cutawayRoofs')} /> Cutaway Roofs &amp; Overpasses</label>
@@ -1780,6 +1857,35 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         })()}
 
         {/* In-Game Left Team Callouts (CT / BLUE) */}
+        {hudOptions.smokeGrades && (() => {
+          const roundSmokes = (frame.smokeGrades ?? []).filter(s => s.round === frame.round).slice(-3).reverse();
+          if (!roundSmokes.length) return null;
+          return (
+            <aside className="broadcast-smoke-feed" aria-label="Round smoke throw grades">
+              <div className="broadcast-smoke-feed__head">SMOKE GRADES · R{frame.round}</div>
+              <div className="broadcast-smoke-feed__list">
+                {roundSmokes.map(s => (
+                  <div
+                    key={s.id}
+                    className={`broadcast-smoke-feed__item broadcast-smoke-feed__item--${s.attacking ? 'red' : 'blue'}`}
+                    title={`Acc ${s.accuracy}/25 · Safe ${s.safety}/20 · Sight ${s.sightlineDenial}/25 (${s.sightlinesCut} lines) · Depth ${s.chokeClearance}/15 · Conv ${s.conversion}/15`}
+                  >
+                    <span className={`smoke-grade-badge smoke-grade-badge--${s.grade.toLowerCase()}`}>{s.grade}</span>
+                    <div className="broadcast-smoke-feed__body">
+                      <div className="broadcast-smoke-feed__top">
+                        <span className={`broadcast-smoke-feed__name broadcast-smoke-feed__name--${s.attacking ? 'red' : 'blue'}`}>{s.actorName}</span>
+                        <span className="broadcast-smoke-feed__callout">{s.callout}</span>
+                        <span className="broadcast-smoke-feed__score">{s.score}</span>
+                      </div>
+                      <div className="broadcast-smoke-feed__meta">{s.summary}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          );
+        })()}
+
         {hudOptions.callouts && (
           <aside className="broadcast-callout-feed broadcast-callout-feed--blue" aria-label="CT Force in-game callouts">
             <CalloutHead title="CT / BLUE COMMS" plan={frame.teams[ctTeam].information} mapId={activeMapId} />
@@ -1844,7 +1950,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         {scopeKind && <div className={`live-fps__scope live-fps__scope--${scopeKind}`} aria-label={`${LIVE_WEAPONS[scopeKind].name} scope`}>
           <span className="live-fps__scope-lens"><span className="live-fps__scope-reticle" /></span>
         </div>}
-        {effectiveCamera === 'first' && !controlledId && !scopeKind && !['sniper','scout'].includes(observed.equipped) && (
+        {effectiveCamera === 'first' && observed.hp > 0 && !controlledId && !scopeKind && !['sniper','scout'].includes(observed.equipped) && (
           <FpsCrosshair
             spreadEstimate={observed.spreadEstimate}
             recoilYaw={observed.recoilYaw}

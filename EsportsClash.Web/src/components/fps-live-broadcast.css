@@ -730,6 +730,130 @@
   z-index: 10;
 }
 
+/* Live Round Smoke Grade Feed (Left below minimap) */
+.broadcast-smoke-feed {
+  position: absolute;
+  top: 266px;
+  left: 14px;
+  width: clamp(208px, 18.5vw, 276px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+  z-index: 9;
+}
+
+.broadcast-smoke-feed__head {
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+  background: rgba(6, 13, 23, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 5px;
+}
+
+.broadcast-smoke-feed__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.broadcast-smoke-feed__item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  background: rgba(6, 13, 23, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 3px solid rgba(148, 163, 184, 0.5);
+  border-radius: 5px;
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.broadcast-smoke-feed__item--red { border-left-color: var(--broadcast-red); }
+.broadcast-smoke-feed__item--blue { border-left-color: var(--broadcast-blue); }
+
+.broadcast-smoke-feed__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.broadcast-smoke-feed__top {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.broadcast-smoke-feed__name {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.broadcast-smoke-feed__name--red { color: var(--broadcast-red); }
+.broadcast-smoke-feed__name--blue { color: var(--broadcast-blue); }
+
+.broadcast-smoke-feed__callout {
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.broadcast-smoke-feed__score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.broadcast-smoke-feed__meta {
+  font-size: 10px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smoke-grade-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.smoke-grade-badge--s { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.55); }
+.smoke-grade-badge--a { background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.5); }
+.smoke-grade-badge--b { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+.smoke-grade-badge--c { background: rgba(245, 158, 11, 0.22); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+.smoke-grade-badge--d { background: rgba(249, 115, 22, 0.22); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.45); }
+.smoke-grade-badge--f { background: rgba(239, 68, 68, 0.24); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.55); }
+
+.live-fps__smoke-debrief {
+  margin-top: 14px;
+}
+.live-fps__smoke-debrief h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+}
+
 /* In-Game Left CT & Right T Team Callout Feeds */
 .broadcast-callout-feed {
   display: flex;
@@ -1711,6 +1835,7 @@
   .broadcast-player-card { scroll-snap-align:start;height:82px; }
   .broadcast-pip { width:clamp(190px,30vw,260px); }
   .broadcast-radar { width:clamp(132px,16vw,168px); }
+  .broadcast-smoke-feed { top: 236px; width:clamp(165px,22vw,220px); }
   .broadcast-callout-feed { width:clamp(165px,22vw,220px); }
 }
 
@@ -1748,6 +1873,9 @@
     max-width: 55%;
   }
   .broadcast-callout-feed {
+    display: none;
+  }
+  .broadcast-smoke-feed {
     display: none;
   }
   .broadcast-pip {
@@ -2260,6 +2388,24 @@
   .broadcast-stage-controls button { flex: 0 0 auto; }
   .broadcast-radar { top: 92px; }
 }
+
+.broadcast-defuse-progress {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  margin: 2px 0;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  color: #e0f2fe;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+.broadcast-defuse-progress span { position: relative; z-index: 1; }
+.broadcast-defuse-progress i { position: absolute; inset: 0 auto 0 0; background: rgba(56, 189, 248, 0.38); }
 
 .broadcast-defuse-alert {
   display: inline-flex;

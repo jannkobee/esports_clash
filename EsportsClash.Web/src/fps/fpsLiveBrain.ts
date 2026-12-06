@@ -3,8 +3,8 @@ import type { FpsPrimaryRole } from './fpsIdentity.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
-import type { LiveRoutePlan } from './fpsLivePlanning.ts';
-import { LIVE_PLANT_RULES } from './fpsLivePlanning.ts';
+import { discoverSiteCorridors, LIVE_PLANT_RULES, type LiveRoutePlan } from './fpsLivePlanning.ts';
+import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 
 export interface LivePlantThreat extends FpsPoint {blinded:number;reload:number;lastShot:number}
 /** Continuous plant commitment vs. fight evaluation from lawful threats, support, concealment, and planter boldness. */
@@ -24,7 +24,7 @@ export function shouldCommitLivePlant(position:FpsPoint,threats:readonly LivePla
   return commitScore>=abortScore;
 }
 
-export interface LiveApproach {key:string;point:FpsPoint;purpose:'entry'|'control'|'flank'|'clear';watch?:FpsPoint;intent?:string}
+export interface LiveApproach {key:string;point:FpsPoint;purpose:'entry'|'control'|'flank'|'clear';watch?:FpsPoint;intent?:string;onwardMeters?:number}
 
 export function selectLivePosition<T extends {score:number}>(candidates:readonly T[]):T|undefined {
   return candidates.reduce<T|undefined>((best,candidate)=>!best||candidate.score>best.score?candidate:best,undefined);
@@ -46,28 +46,53 @@ export interface LiveApproachContext {
   sniperPriority?:number;
   tacticalScores?:ReadonlyMap<string,number>;
   forecastAt?:(point:FpsPoint,seconds:number)=>number;
+  corridorSplitDrive?:number;
+  groupedRush?:boolean;
 }
 
-/** Map affordances, not a sequence: each actor evaluates the reachable options. */
+/** Map affordances, not a sequence: each actor evaluates the reachable options, including map-derived corridors. */
 export function liveAssaultApproaches(site:'A'|'B',from:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,wide=false):LiveApproach[] {
   const positions=runtime.definition.tactical[site];
   const extras=runtime.definition.tactical.assaultExtras(site,from).map(c=>({key:c.key,point:c.point,purpose:c.purpose}));
-  return [
+  const base:LiveApproach[]=[
     ...positions.entries.map((point,i)=>({key:`${site}:entry:${i}`,point,purpose:'entry' as const})).filter(c=>wide||c.point.z>=from.z+2),
     ...positions.holds.map((point,i)=>({key:`${site}:clear:${i}`,point,purpose:'clear' as const})),
     ...extras,
   ];
+  const sitePos=runtime.definition.sites[site];
+  const fromSite=distance(from,sitePos);
+  for(const corr of discoverSiteCorridors(runtime,site)){
+    if(base.some(b=>b.point.level===corr.point.level&&distance(b.point,corr.point)<3.5
+      &&(!corr.key.includes(':gate:')||runtime.movementSegmentClear(b.point,corr.point))))continue;
+    if(!wide&&fromSite<14&&distance(from,corr.point)>18)continue;
+    base.push({key:corr.key,point:corr.point,purpose:corr.purpose,
+      ...(corr.key.includes(':gate:')?{onwardMeters:corr.siteDistance}:{})});
+  }
+  return base;
 }
 
-export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LiveApproach[] {
+export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,from?:FpsPoint):LiveApproach[] {
   const positions=runtime.definition.tactical[site];
   const points=[...positions.holds,...positions.postPlant,
     ...positions.retakeExtras,
     ...Array.from({length:6},(_,i)=>({x:bomb.x+Math.sin(i*Math.PI/3)*7,z:bomb.z+Math.cos(i*Math.PI/3)*7,level:bomb.level}))];
-  return points.filter((p,i)=>runtime.walkable(p)&&distance(p,bomb)>3&&distance(p,bomb)<19
+  const direct:LiveApproach[]=points.filter((p,i)=>runtime.walkable(p)&&distance(p,bomb)>3&&distance(p,bomb)<19
     &&points.findIndex(q=>distance(p,q)<.5)===i
     &&runtime.sightline(p,bomb,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(bomb)+.5))
     .map((point,i)=>({key:`retake:${site}:${i}`,point,purpose:'clear'}));
+  // When still outside the immediate bomb sightline ring, also expose distinct map-derived pinch corridors
+  // (sewer, Bakery, Oven Lane, Public Services, A Heaven/Town Hall, A Backsite, A Arcade) so retaking CTs
+  // can pinch from multiple angles instead of funneling single-file through one entrance.
+  if(!from||distance(from,bomb)>12){
+    for(const corr of discoverSiteCorridors(runtime,site)){
+      if(direct.some(d=>d.point.level===corr.point.level&&distance(d.point,corr.point)<4
+        &&(!corr.key.includes(':gate:')||runtime.movementSegmentClear(d.point,corr.point))))continue;
+      if(from&&distance(from,corr.point)<4.2)continue;
+      direct.push({key:`retake:${corr.key}`,point:corr.point,purpose:corr.purpose==='entry'?'control':'flank',
+        ...(corr.key.includes(':gate:')?{onwardMeters:corr.siteDistance}:{})});
+    }
+  }
+  return direct;
 }
 
 /** A bounded local planner. No world opponents, secret orders or future outcomes are inputs. */
@@ -98,26 +123,58 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const dangerChanged=retained&&context.beliefs.some(b=>b.age<3&&b.certainty>=.55)
     &&pool.some(c=>dangerAt(c)+.5<dangerAt(retained));
   const retainBonus=retained&&context.committed&&!dangerChanged&&(previous?true:false)?1.35:0;
+  const sectorOf=(pt:FpsPoint)=>{
+    if(!context.objective)return -1;
+    const b=Math.atan2(pt.x-context.objective.x,pt.z-context.objective.z);
+    const s=((Math.floor(((b+Math.PI)/(Math.PI*2))*8)%8)+8)%8;
+    return pt.level==='canal'?s+16:pt.level==='upper'?s+8:s;
+  };
+  const allySectors=new Map<number,number>();
+  if(context.objective){
+    for(const pt of [...context.allies,...(context.alliedGoals??[])]){
+      if(distance(pt,context.objective)>32)continue;
+      const s=sectorOf(pt);
+      allySectors.set(s,(allySectors.get(s)??0)+1);
+    }
+  }
+  const splitDrive=context.corridorSplitDrive??.5;
   const scored=pool.map(candidate=>{
     const detour=candidate.purpose==='control'||candidate.purpose==='flank';
-    const roleValue=candidate.purpose==='flank'?(context.role==='lurker'?3:.1)
-      :candidate.purpose==='control'?(['caller','sniper','support'].includes(context.role)?1.3:.1)
+    const isCorridor=candidate.key.includes(':corridor:');
+    const isRetakePinch=context.phase==='retake'&&isCorridor;
+    const roleValue=candidate.purpose==='flank'?(context.role==='lurker'?3:isRetakePinch?1.15:isCorridor?.65+splitDrive*.75:.1)
+      :candidate.purpose==='control'?(['caller','sniper','support'].includes(context.role)?1.3:isRetakePinch?1.05:isCorridor?.55+splitDrive*.65:.1)
       :candidate.purpose==='entry'?(context.role==='entry'?(context.execute?1.8:2.1):context.role==='trade'?(context.execute?1.8:1.1):(!context.execute&&['support','caller'].includes(context.role)?.55:.8)):.4;
     const crowd=context.allies.filter(a=>distance(a,candidate.point)<5).length;
     const reservations=context.alliedGoals?.filter(a=>distance(a,candidate.point)<5).length??0;
+    const sec=sectorOf(candidate.point);
+    const sectorLoad=sec>=0?(allySectors.get(sec)??0):0;
+    const multiLaneBudget=context.phase==='retake'?(context.remaining>=14?1:0):(context.remaining>22&&!context.groupedRush?1:0);
+    // Keep a 2-man entry+trade pair together on a lane, while encouraging 3rd+ teammates and retaking CTs
+    // to pinch through uncontested distinct corridors instead of single-file funneling.
+    const corridorSaturation=multiLaneBudget&&sectorLoad>=2?-(sectorLoad-1)*(context.phase==='retake'?.82:.58+splitDrive*.65):0;
+    const pinchCorridorBonus=multiLaneBudget&&sectorLoad===0&&allySectors.size>0&&(isCorridor||detour)
+      ?(context.phase==='retake'?.88+splitDrive*.72:(context.role==='entry'?.18:.58+splitDrive*.88))
+      :0;
     const danger=dangerAt(candidate)+(context.forecastAt?.(candidate.point,(context.routeTo?.(candidate.point).seconds??0)+1)??0)*.42;
-    const urgency=detour?(context.remaining<35?6:context.execute?.8:0):0;
+    const clearLaneValue=candidate.key.includes(':gate:') && multiLaneBudget && sectorLoad===0
+      ? (.3+.55*splitDrive)/(1+Math.max(0,danger)) : 0;
+    const gateTimeCost=candidate.onwardMeters===undefined?0:Math.max(0,
+      (context.routeTo?.(candidate.point).seconds??distance(context.position,candidate.point)/LIVE_RUN_SPEED)
+      +candidate.onwardMeters/LIVE_RUN_SPEED+5-context.remaining)*.3;
+    const urgency=detour?(context.phase==='retake'?(context.remaining<14?5:0):(context.remaining<35?6:context.execute&&!isCorridor?.8:0)):0;
     const behavior=context.behavior,t=context.tendencies;
     const tUnit=(k:string)=>((t?.[k]??50)-50)/100;
     const tendencyBias=!t?0:candidate.purpose==='entry'?(tUnit('earlyAggression')+tUnit('spaceCreation')+tUnit('duelInitiative'))*.65
-      :candidate.purpose==='flank'?(tUnit('lurkFlank')+tUnit('deepControl')+tUnit('opportunityExploitation'))*.65
-      :candidate.purpose==='control'?(tUnit('mapControlInitiative')+tUnit('activeInformation'))*.65
+      :candidate.purpose==='flank'?(tUnit('lurkFlank')+tUnit('deepControl')+tUnit('opportunityExploitation')+tUnit('routeVariation'))*.65
+      :candidate.purpose==='control'?(tUnit('mapControlInitiative')+tUnit('activeInformation')+tUnit('splitPreference'))*.65
       :(tUnit('playDiscipline')+tUnit('angleIsolation'))*.4;
     const preference=!behavior?0:candidate.purpose==='entry'?(behavior.initiative-.5)*1.2+(context.decision==='pressure'?.8:0):candidate.purpose==='flank'?(1-behavior.coordination)*.5+(context.decision==='improvise'?.8:0):candidate.purpose==='control'?(.5-behavior.initiative)*.6:behavior.deliberation*.2;
     const health=context.health??100,initiative=behavior?.initiative??.5;
     const capability=candidate.purpose==='entry'?(context.entrySkill??.5)*.7
       :candidate.purpose==='control'?(context.utilitySkill??.5)*.6:context.judgment*.3;
-    const progress=context.objective?distance(candidate.point,context.objective)*.08:0;
+    const progress=context.objective?distance(candidate.point,context.objective)*(isRetakePinch?.035:.08):0;
+    const distWeight=context.phase==='retake'&&multiLaneBudget?.085:.12;
     const risk=.5+context.judgment+(1-health/100)*1.4+(behavior?(1-initiative)*.7:0)+(1-(context.firepower??1))*.5+(t?(tUnit('exposureMinimization')-tUnit('economicRisk'))*.4:0);
     const rangeFit=context.objective&&context.preferredRange!==undefined&&candidate.purpose==='clear'
       ?Math.abs(distance(candidate.point,context.objective)-context.preferredRange)*(.04+context.judgment*.04):0;
@@ -128,8 +185,9 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       ?.85*(.4+(behavior?.coordination??.5)*.6):0;
     const sniperPriorityBonus=context.role==='sniper'&&(context.sniperPriority??0)>.5&&(candidate.purpose==='control'||(candidate.purpose==='clear'&&(!context.objective||distance(candidate.point,context.objective)>=16)))
       ?(context.sniperPriority!-.5)*.9:0;
-    return {candidate,score:roleValue+preference+tendencyBias+capability-(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*.12-crowd*1.5-reservations*.8
-      -danger*risk-urgency-progress-rangeFit+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4+retainBonus:0)};
+    return {candidate,score:roleValue+preference+tendencyBias+capability+corridorSaturation+pinchCorridorBonus+clearLaneValue
+      -(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*distWeight-crowd*1.5-reservations*.8
+      -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4+retainBonus:0)};
   });
   scored.sort((a,b)=>b.score-a.score||a.candidate.key.localeCompare(b.candidate.key));
   // Seeded weighted variation among sensible options. Deliberate players vary
