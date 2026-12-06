@@ -13,6 +13,7 @@ EsportsClash.Web/avatar-review-dist/
 .tmp*/
 **/.tmp/
 /EsportsClash.Web/tmp/
+/tmp/
 *.coverage
 .pytest_cache/
 .cache/
