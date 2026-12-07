@@ -397998,7 +397998,7 @@ var FpsLiveSimulation = class {
 		p.throwLock = {
 			yaw: finalLaunchYaw,
 			pitch: finalViewPitch,
-			until: releaseAt + .14
+			until: releaseAt + .05
 		};
 		handPoint = {
 			level: p.level,
@@ -406502,6 +406502,7 @@ var FpsLiveSimulation = class {
 	preAim(p, holding) {
 		if (this.shouldTurnFromFlash(p)) {
 			this.turn(p, this.flashSafeYaw(p));
+			if (Math.abs(p.pitch) > .08) p.pitch += (0 - p.pitch) * (1 - Math.exp(-12 * LIVE_FPS_STEP));
 			p.aimFocus = void 0;
 			return;
 		}
@@ -406850,8 +406851,13 @@ var FpsLiveSimulation = class {
 		const elevatedThreat = Math.abs(focusY - eye) > .45;
 		const vertical = curFocus.source === "route" && !elevatedThreat && d < 8 ? 0 : Math.atan2(focusY - eye, Math.max(curFocus.source === "route" && !elevatedThreat ? 8 : 2.5, d));
 		const limit = curFocus.source === "route" && !elevatedThreat ? .14 : .42;
-		const correction = (Math.max(-limit, Math.min(limit, vertical)) + (p.preparedPitch ?? 0) - p.pitch) * (1 - Math.exp(-(3 + crosshair * 10) * LIVE_FPS_STEP));
-		p.pitch += Math.max(-.7 * LIVE_FPS_STEP, Math.min(.7 * LIVE_FPS_STEP, correction));
+		const pitchError = Math.max(-limit, Math.min(limit, vertical)) + (p.preparedPitch ?? 0) - p.pitch;
+		const absPitchError = Math.abs(pitchError);
+		const pitchGain = absPitchError > .14 ? 8 + crosshair * 10 : 3 + crosshair * 10;
+		const sensFactor = p.mouseSensFactor ?? 1;
+		const maxPitchRate = (absPitchError > .14 ? 3 + crosshair * 2.2 : .85 + crosshair * .55) * Math.max(.75, Math.min(1.35, sensFactor));
+		const correction = pitchError * (1 - Math.exp(-pitchGain * LIVE_FPS_STEP));
+		p.pitch += Math.max(-maxPitchRate * LIVE_FPS_STEP, Math.min(maxPitchRate * LIVE_FPS_STEP, correction));
 	}
 	/** Contact starts an outcome-scored movement choice, never an unconditional right-of-way rule. */
 	learnedContactMotion(p, wish, nearby) {

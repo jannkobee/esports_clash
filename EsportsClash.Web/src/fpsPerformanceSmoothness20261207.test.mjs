@@ -147,3 +147,38 @@ test('5. Live broadcast offloads simulation to Web Worker with main-thread repla
   assert.match(workerSrc, /type:\s*'frame'/);
   assert.match(workerSrc, /type:\s*'learning'/);
 });
+
+test('6. Post-throw crosshair pitch lowers briskly and smoothly from sky lineups without losing release lock', () => {
+  const cards = Array.from({ length: 10 }, (_, i) => ({
+    id: `pitch-${i}`, name: `Pitch${i}`,
+    stats: { rifling: 80, positioning: 80, entry: 80, sniping: 80, utility: 80, shotcalling: 80 },
+  }));
+  const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
+  const coach = { ...plan, rigidity: 0.7, communication: 0.7, leadership: 0.7, adaptability: 0.7, development: 0.5 };
+  const chemistry = { trust: 0.6, communication: 0.6, understanding: 0.6, leadershipAcceptance: 0.6, roleCompetition: 0.3 };
+  const identity = {
+    players: Object.fromEntries(cards.map((p, i) => [p.id, {
+      id: p.id, assignments: { t: FPS_T_POSITIONS[i % 5], ct: FPS_CT_POSITIONS[i % 5] },
+      personality: FPS_IDENTITY_PERSONALITIES[i], dna: generatePlayerDNA(p.id),
+      intensity: 0.6, roleSuitability: 0.6, familiarity: 0.5,
+    }])),
+    teams: { blue: { coach, plan, chemistry }, red: { coach, plan, chemistry } },
+  };
+  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 1337, identity, { mapId: 'fontessa', exhibitionMap: true });
+  for (let i = 0; i < 460 && sim.phase !== 'live'; i++) sim.step();
+  const p = sim.actors.find(a => a.attacking);
+  p.pitch = 0.82;
+  p.throwLock = { yaw: p.yaw, pitch: 0.82, until: sim.time + 0.05 };
+  // During throwLock, pitch stays locked at release angle.
+  sim.preAim(p, true);
+  assert.ok(p.pitch > 0.8, `pitch must stay locked during release window, got ${p.pitch}`);
+  // After throwLock expires, pitch recovers smoothly (not 1-tick teleport) and settles within ~0.35 s.
+  sim.time += 0.06;
+  sim.preAim(p, true);
+  assert.ok(p.pitch < 0.80 && p.pitch > 0.35, `first recovery tick should move smoothly, got ${p.pitch}`);
+  for (let i = 0; i < 9; i++) {
+    sim.time += 1 / 30;
+    sim.preAim(p, true);
+  }
+  assert.ok(p.pitch < 0.16, `pitch should recover near head height within ~0.35 s after release, got ${p.pitch}`);
+});
