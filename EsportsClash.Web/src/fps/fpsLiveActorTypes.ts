@@ -237,6 +237,7 @@ export interface LiveTeamReport {
   category: 'contact' | 'utility' | 'plan' | 'objective'; confidence: 'confirmed' | 'reported' | 'plan';
   replyTo?: number; replyToName?: string;
   intentTag?: 'huddle' | 'proposal' | 'response' | 'utility_sync' | 'trade_sync' | 'review';
+  spectating?: boolean;
 }
 export interface LiveEvent {
   id: number; time: number; kind: 'kill' | 'round' | 'objective' | 'utility' | 'economy'; text: string;
@@ -247,7 +248,15 @@ export interface LiveSmoke extends FpsPoint { id: number; startedAt: number; exp
 export interface LiveFire extends FpsPoint { id: number; ownerId: string; team: FpsTeamId; startedAt: number; expires: number; nextDamageAt: number; radius: number }
 export interface LiveBlast extends FpsPoint { id: number; startedAt: number; endsAt: number; radius: number; y?: number; kind?: 'he' | 'flash' | 'c4' }
 export interface LiveBloodMark extends FpsPoint { id: number; startedAt: number; region: 'head' | 'body'; radius: number }
-export interface LiveTeamPlan { buy: LiveBuyMode; buyReason: string; style: LiveAttackStyle | 'defense'; phase: LiveAttackPhase | 'hold'; site?: 'A' | 'B'; information: string; forces?: { allies: number; enemies: number } }
+export interface LiveTeamPlan {
+  buy: LiveBuyMode; buyReason: string; style: LiveAttackStyle | 'defense'; phase: LiveAttackPhase | 'hold';
+  site?: 'A' | 'B'; information: string; forces?: { allies: number; enemies: number };
+  orderMode?: 'hold' | 'watch' | 'reinforce' | 'rotate' | 'recheck' | 'probe' | 'execute';
+  orderPhase?: 'regroup' | 'utility' | 'breach';
+  orderSite?: 'A' | 'B';
+  callerName?: string;
+  callerSpectating?: boolean;
+}
 export interface LiveFireCue { id: number; playerId: string; at: number; bearing: number; kind: 'hit' | 'near-miss'; strength: number }
 export interface LiveSmokeGradeRecord {
   id: number;

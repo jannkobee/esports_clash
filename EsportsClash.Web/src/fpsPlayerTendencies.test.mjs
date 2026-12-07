@@ -351,8 +351,9 @@ test('a dead IGL is replaced once, and a combat-locked IGL can hand calls to a t
   sim.radio = (p, message, ...rest) => { if (String(message).includes('taking over calls')) takeovers++; return radio(p, message, ...rest); };
   igl.hp = 0;
   for (let i = 0; i < 240; i++) sim.step();
-  assert.equal(takeovers, 1, `takeover announced ${takeovers} times`);
-  assert.notEqual(sim.informationOrders[team].callerId, igl.id);
+  assert.equal(takeovers, 0, `dead IGL stays on comms (unexpected takeovers=${takeovers})`);
+  assert.equal(sim.activeCaller(allies())?.id, igl.id, 'dead IGL remains active caller');
+  assert.equal(sim.informationOrders[team].callerId, igl.id);
 
   const live = startLive();
   const blue = live.actors.filter(a => a.team === 'blue' && a.hp > 0);

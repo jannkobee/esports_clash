@@ -220,8 +220,8 @@ const RadarPlayer = memo(function RadarPlayer({ x, y, yaw, scale, slot, attackin
   );
 });
 
-const CalloutItem = memo(function CalloutItem({ team, name, reply, message, age, mapId }: { team: 'blue' | 'red'; name: string; reply?: string; message: string; age: number; mapId: LiveMapId }) {
-  const sender = <span className="broadcast-callout-feed__sender">{name}</span>, time = <time className="broadcast-callout-feed__age">{age}s</time>;
+const CalloutItem = memo(function CalloutItem({ team, name, reply, message, age, mapId, spectating }: { team: 'blue' | 'red'; name: string; reply?: string; message: string; age: number; mapId: LiveMapId; spectating?: boolean }) {
+  const sender = <span className="broadcast-callout-feed__sender">{name}{spectating && <em className="broadcast-callout-feed__spec">SPEC</em>}</span>, time = <time className="broadcast-callout-feed__age">{age}s</time>;
   return (
     <div className={`broadcast-callout-feed__item broadcast-callout-feed__item--${team}`}>
       {team === 'blue' ? sender : time}
@@ -230,10 +230,19 @@ const CalloutItem = memo(function CalloutItem({ team, name, reply, message, age,
     </div>
   );
 });
-const CalloutHead = memo(function CalloutHead({ title, plan, mapId }: { title: string; plan: string; mapId: LiveMapId }) {
+const CalloutHead = memo(function CalloutHead({ title, plan, mapId, teamPlan }: { title: string; plan: string; mapId: LiveMapId; teamPlan?: LiveSnapshot['teams']['blue'] }) {
+  const phaseTag = teamPlan?.orderPhase ? `${teamPlan.orderMode === 'execute' ? (teamPlan.style === 'defense' ? 'RETAKE' : 'EXEC') : teamPlan.orderMode?.toUpperCase() ?? ''}${teamPlan.orderSite ? ` ${teamPlan.orderSite}` : ''} · ${teamPlan.orderPhase.toUpperCase()}` : '';
   return (
     <div className="broadcast-callout-feed__head">
-      <span className="broadcast-callout-feed__team">{title}</span>
+      <div className="broadcast-callout-feed__head-row">
+        <span className="broadcast-callout-feed__team">{title}</span>
+        {phaseTag && <span className="broadcast-callout-feed__phase">{phaseTag}</span>}
+        {teamPlan?.callerName && (
+          <span className="broadcast-callout-feed__caller" title={teamPlan.callerSpectating ? `IGL ${teamPlan.callerName} calling from spectator comms` : `Active IGL: ${teamPlan.callerName}`}>
+            IGL {teamPlan.callerName}{teamPlan.callerSpectating && <em className="broadcast-callout-feed__spec">SPEC</em>}
+          </span>
+        )}
+      </div>
       <span className="broadcast-callout-feed__plan">{fpsBroadcastText(plan, mapId)}</span>
     </div>
   );
@@ -508,11 +517,13 @@ const CALL_RESPONSE_LABELS: Record<NonNullable<LivePlayer['callResponse']>, stri
 
 function BroadcastCenterFocusCard({
   observed,
+  teamPlan,
   mode,
   mapId,
   onSelectCamera,
 }: {
   observed: LivePlayer;
+  teamPlan?: LiveSnapshot['teams']['blue'];
   mode: LiveCameraMode;
   mapId: LiveMapId;
   onSelectCamera: (m: LiveCameraMode) => void;
@@ -556,9 +567,16 @@ function BroadcastCenterFocusCard({
         </span>
         {observed.enemyRemaining!==undefined&&<span className="broadcast-focus-card__forces" title="Confirmed opponents remaining">{observed.enemyRemaining} left</span>}
       </div>
-      {observed.radioMessage && observed.hp > 0 ? (
+      {observed.hp > 0 && observed.intent ? (
+        <div className="broadcast-focus-card__reason" title={[fpsBroadcastText(observed.intent, mapId), teamPlan?.information ? `IGL (${teamPlan.callerName ?? 'Caller'}${teamPlan.callerSpectating ? ' · SPEC' : ''}): ${fpsBroadcastText(teamPlan.information, mapId)}` : ''].filter(Boolean).join(' · ')}>
+          <span className="broadcast-focus-card__reason-tag">
+            {teamPlan?.orderPhase ? `${isCT ? 'RETAKE' : 'EXEC'} · ${teamPlan.orderPhase.toUpperCase()}` : 'WHY'}
+          </span>
+          <span>{fpsBroadcastText(observed.intent, mapId)}</span>
+        </div>
+      ) : observed.radioMessage ? (
         <div className="broadcast-focus-card__radio" title={fpsBroadcastText(observed.radioMessage, mapId)}>
-          <span className="broadcast-focus-card__radio-tag">COMMS</span>
+          <span className="broadcast-focus-card__radio-tag">{observed.hp <= 0 ? 'SPEC' : 'COMMS'}</span>
           <span>{fpsBroadcastText(observed.radioMessage, mapId)}</span>
         </div>
       ) : (observed.iglIdentity || (observed.callResponse && observed.hp > 0) || observed.naturalIdentity) ? (
@@ -2011,9 +2029,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
         {hudOptions.callouts && (
           <aside className="broadcast-callout-feed broadcast-callout-feed--blue" aria-label="CT Force in-game callouts">
-            <CalloutHead title="CT / BLUE COMMS" plan={frame.teams[ctTeam].information} mapId={activeMapId} />
+            <CalloutHead title="CT / BLUE COMMS" plan={frame.teams[ctTeam].information} teamPlan={frame.teams[ctTeam]} mapId={activeMapId} />
             <div className="broadcast-callout-feed__list">
-              {blueReports.map(r => <CalloutItem key={r.id} team="blue" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} mapId={activeMapId} />)}
+              {blueReports.map(r => <CalloutItem key={r.id} team="blue" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
             </div>
           </aside>
         )}
@@ -2130,9 +2148,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
           {hudOptions.callouts && (
             <aside className="broadcast-callout-feed broadcast-callout-feed--red" aria-label="T Force in-game callouts">
-              <CalloutHead title="T / RED COMMS" plan={frame.teams[tTeam].information} mapId={activeMapId} />
+              <CalloutHead title="T / RED COMMS" plan={frame.teams[tTeam].information} teamPlan={frame.teams[tTeam]} mapId={activeMapId} />
               <div className="broadcast-callout-feed__list">
-                {redReports.map(r => <CalloutItem key={r.id} team="red" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} mapId={activeMapId} />)}
+                {redReports.map(r => <CalloutItem key={r.id} team="red" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
               </div>
             </aside>
           )}
@@ -2172,6 +2190,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           {observed && (
             <BroadcastCenterFocusCard
               observed={observed}
+              teamPlan={frame.teams[observed.team]}
               mode={mode}
               mapId={activeMapId}
               onSelectCamera={cm => { setOverviewCam(false); setMode(cm); }}

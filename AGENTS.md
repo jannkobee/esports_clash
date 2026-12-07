@@ -113,6 +113,13 @@
 - **Move render fixtures between floors completely.** Reset both `jumpY` and `groundY` when relocating an actor; a stale spawn floor can incorrectly keep its crouched body in an airborne pose.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
 
+## Dead-IGL spectator comms, synchronized CT retake staging & HUD call/move reasons (2026-12-07)
+
+Read [the record](docs/fps-dead-igl-and-retake-staging-20261207.md) before changing `activeCaller()`, dead-IGL calling, `updateRetake()`, `LiveTeamPlan` call metadata (`fpsLiveActorTypes.ts`, `fpsLiveTactics.ts`, `fpsLiveSimulation.ts`), or the focus-card reason / comms-feed `SPEC` badges (`FpsLiveBroadcast.tsx`, `fps-live-broadcast.css`).
+
+- **Dead IGLs and dead teammates keep calling on team comms.** Owner decided (2026-12-07) that eliminating the IGL must not drop them from calling or wipe the active order: deliver lawful teammate reports to spectating dead teammates/IGL, keep `activeCaller()` pinned to the designated IGL while dead (never placing them in physical `responders`), and tag dead comms with `spectating: true`.
+- **Stage CT retakes through `updateRetake()` using perceived clock slack.** Keep `retakePhase` (`regroup → utility → breach`) driven by lawful `perceivedBombRemaining`, living CT count, staging arrival, and utility availability—never hardcoded delays that let the bomb expire.
+
 ## Broadcast smoothness, Web Worker offload & Play-UI removal (2026-12-07)
 
 Read [the record](docs/fps-performance-smoothness-20261207.md) before changing the broadcast Web Worker (`fpsLiveBroadcastWorker.ts`, `FpsLiveBroadcast.tsx`), nav/terrain/danger hot-path caches (`fpsLiveMap.ts`, `fpsLiveTerrain.ts`, `fpsLivePlanning.ts`, `fpsStaticGeometry.ts`, `fpsLivePositionDanger.ts`), Fontessa foliage/bakery geometry budgets (`fpsFontessaCraft.ts`, `fpsFontessaBakery.ts`, `fpsLiveScenery.ts`), or adaptive render quality (`fpsLiveRenderQuality.ts`, `fpsVolumeDepth.ts`, `fpsLiveViewer.ts`).

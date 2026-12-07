@@ -93,20 +93,19 @@ test('less defuse time increases saves and a called save produces an escape rout
   assert.ok(attempts(4)>attempts(18));
 });
 
-test('a secondary caller takes over once and communicates its replacement plan',()=>{
+test('a dead IGL stays on team comms and keeps calling without wiping the active order',()=>{
   const sim=game(),all=sim.actors.filter(p=>p.attacking),deadCaller=sim.activeCaller(all);
-  sim.informationOrders[deadCaller.team]={mode:'execute',site:'A',responders:all.map(p=>p.id),until:65,issuedAt:35,readyAt:35,callerId:deadCaller.id,executePhase:'utility'};
+  sim.informationOrders[deadCaller.team]={mode:'execute',site:'A',responders:all.map(p=>p.id),until:65,issuedAt:35,readyAt:35,callerId:deadCaller.id,executePhase:'utility',reason:'Work A together'};
   deadCaller.hp=0;
-  const allies=all.filter(p=>p.hp>0),secondary=sim.activeCaller(allies);
-  allies.find(p=>p!==secondary).bomb=true;
+  const allies=all.filter(p=>p.hp>0),active=sim.activeCaller(allies);
+  assert.equal(active.id,deadCaller.id,'Dead IGL keeps calling from spectator comms');
+  allies[0].bomb=true;
   let takeovers=0;
   const radio=sim.radio.bind(sim);
   sim.radio=(p,message,...rest)=>{if(message.includes('taking over calls'))takeovers++;return radio(p,message,...rest);};
-  sim.callFromInformation(secondary,allies);
-  const replacement=sim.informationOrders[secondary.team];
-  assert.equal(replacement.callerId,secondary.id);
-  assert.ok(replacement.readyAt>sim.time);
-  sim.time+=1.5;
-  sim.callFromInformation(secondary,allies);
-  assert.equal(takeovers,1);
+  sim.callFromInformation(active,allies);
+  const order=sim.informationOrders[deadCaller.team];
+  assert.equal(order.callerId,deadCaller.id);
+  assert.equal(order.mode,'execute','Active execute order is not wiped when the IGL dies');
+  assert.equal(takeovers,0);
 });

@@ -394618,14 +394618,19 @@ var FpsLiveSimulation = class {
 		});
 	}
 	/**
-	* The designated IGL calls unless dead or combat-locked; while locked, a trusted secondary voice
-	* with mid-round initiative calls from its own legal information. The designation never transfers.
+	* The designated IGL remains the team's caller for the whole round — even after dying, they continue
+	* calling on team comms from spectated lawful team intel (just like CS). While alive and combat-locked,
+	* a trusted secondary voice with mid-round initiative can step in briefly.
 	*/
 	activeCaller(allies) {
-		const ranked = [...allies].sort((a, b) => Number(b.role === "caller") - Number(a.role === "caller") || this.skill(b, "calling", b.skills.leadership) + this.tVal(b, "midroundInitiative") * .25 - (this.skill(a, "calling", a.skills.leadership) + this.tVal(a, "midroundInitiative") * .25) || a.slot - b.slot);
-		const igl = ranked[0];
-		if (!igl || igl.role !== "caller" || !this.inImmediateFight(igl) || this.tVal(igl, "secondaryCallerTrust") < .45) return igl;
-		return ranked.slice(1).find((a) => this.tVal(a, "midroundInitiative") > .58 && !this.inImmediateFight(a)) ?? igl;
+		const teamId = allies[0]?.team;
+		const designatedIgl = teamId ? this.actors.find((a) => a.team === teamId && a.role === "caller") : void 0;
+		if (designatedIgl) {
+			if (designatedIgl.hp <= 0) return designatedIgl;
+			if (!this.inImmediateFight(designatedIgl) || this.tVal(designatedIgl, "secondaryCallerTrust") < .45) return designatedIgl;
+			return [...allies].filter((a) => a !== designatedIgl).sort((a, b) => this.skill(b, "calling", b.skills.leadership) + this.tVal(b, "midroundInitiative") * .25 - (this.skill(a, "calling", a.skills.leadership) + this.tVal(a, "midroundInitiative") * .25) || a.slot - b.slot).find((a) => this.tVal(a, "midroundInitiative") > .58 && !this.inImmediateFight(a)) ?? designatedIgl;
+		}
+		return [...allies].sort((a, b) => Number(b.role === "caller") - Number(a.role === "caller") || this.skill(b, "calling", b.skills.leadership) + this.tVal(b, "midroundInitiative") * .25 - (this.skill(a, "calling", a.skills.leadership) + this.tVal(a, "midroundInitiative") * .25) || a.slot - b.slot)[0];
 	}
 	/**
 	* This round's job. A roster role changed after the election (lab overrides, scenario tests) is
@@ -397066,6 +397071,58 @@ var FpsLiveSimulation = class {
 		}
 		if (this.time >= Math.max((order.phaseAt ?? this.time) + .55, order.breachAt ?? 0) && (!entry || entry.equipped === entry.weapon && entry.weaponReady === 0)) release();
 	}
+	/**
+	* Synchronized IGL-led CT retake staging (`regroup -> utility -> breach`), driven strictly by
+	* perceived bomb clock slack, teammate staging arrival, retake utility, and IGL traits.
+	*/
+	updateRetake() {
+		if (this.phase !== "live" || this.bomb.status !== "planted") return;
+		const defTeam = other(this.attackTeam);
+		const order = this.informationOrders[defTeam];
+		if (!order.opportunityId?.startsWith("retake:") || !order.retakePhase) return;
+		const allies = this.actors.filter((a) => a.team === defTeam && a.hp > 0);
+		if (!allies.length) return;
+		const site = this.bomb.site ?? order.site ?? this.site;
+		const caller = this.activeCaller(allies);
+		const defuse = this.designatedDefuser(allies);
+		const slack = (caller ? this.perceivedBombRemaining(caller).remaining : this.perceivedBombRemaining(allies[0]).remaining) - (defuse?.seconds ?? 10);
+		const enemies = this.knownEnemyCount(defTeam);
+		const age = this.time - (order.phaseAt ?? this.time);
+		const release = (announce) => {
+			if (order.retakePhase === "breach") return;
+			order.retakePhase = "breach";
+			order.lifecycle = "executing";
+			order.phaseAt = this.time;
+			order.until = Math.max(order.until, this.time + 14);
+			if (caller) this.radio(caller, announce, true);
+			for (const a of allies) if (!this.duelCommitted(a)) a.nextThink = Math.min(a.nextThink, this.time);
+		};
+		const activeFightOnSite = allies.some((a) => distance$3(a, this.bomb) < 15 && this.duelCommitted(a));
+		if (enemies === 0 || allies.length <= 1 || slack <= 7.5 || allies.some((a) => a.channel > 0) || activeFightOnSite) {
+			release(`IGL: Hit ${site} now — contest the bomb!`);
+			return;
+		}
+		if (order.retakePhase === "regroup") {
+			const staged = allies.filter((a) => distance$3(a, this.bomb) <= 23 || this.map.pathLength(a, this.bomb) <= 28);
+			const everyoneClose = allies.every((a) => distance$3(a, this.bomb) <= 28 || this.map.pathLength(a, this.bomb) <= 32);
+			const regroupPatience = 2.2 + (caller ? this.tVal(caller, "regroupPreference") * 2.2 : 1);
+			if (!(staged.length >= allies.length || staged.length >= Math.min(2, allies.length) && everyoneClose || age >= regroupPatience || slack <= 9.5)) return;
+			if (staged.some((a) => a.flash > 0 || a.smoke > 0 || a.incendiary > 0 || a.he > 0) && slack > 8.5) {
+				order.retakePhase = "utility";
+				order.lifecycle = "ready";
+				order.phaseAt = this.time;
+				order.retakeHitAt = this.time + 1.65;
+				if (caller) this.radio(caller, `IGL: Pop retake utility — hit ${site} together!`, true);
+				for (const a of staged) if (!this.duelCommitted(a)) a.nextThink = Math.min(a.nextThink, this.time);
+			} else release(`IGL: Go now — retake ${site} together!`);
+			return;
+		}
+		if (order.retakePhase === "utility") {
+			const prepping = allies.some((a) => !!a.utilityPreparation);
+			const anyUtilLeft = allies.some((a) => a.flash > 0 || a.smoke > 0 || a.incendiary > 0 || a.he > 0);
+			if (!prepping && (this.time >= (order.retakeHitAt ?? 0) || age >= 2.2 || !anyUtilLeft && age >= .45)) release(`IGL: Swing ${site} together now — cover the defuser!`);
+		}
+	}
 	executeGoal(p, allies, sharedRouteTo) {
 		const order = this.informationOrders[p.team];
 		if (!p.attacking || order.mode !== "execute" || !liveOrderActive(order, this.time) || this.bomb.status !== "carried" || this.duelCommitted(p) || p.channel > 0 || allies.some((a) => a.bomb && (a.channel > 0 || a.equipped === "bomb")) || p.retreatUntil > this.time || this.remaining < 15) return;
@@ -398086,6 +398143,7 @@ var FpsLiveSimulation = class {
 			this.radio(p, lineupComm ? lineupComm.thrown : `${lineup.name} smoke released — play off it.`, true);
 		}
 		if (order.mode === "execute" && order.executePhase === "utility") order.breachAt = Math.max(order.breachAt ?? 0, grenade.detonateAt + (kind === "flash" ? .14 : kind === "smoke" ? 1.2 : .05));
+		if (!p.attacking && order.retakePhase === "utility") order.retakeHitAt = Math.max(order.retakeHitAt ?? 0, Math.min(this.time + 2, grenade.detonateAt + (kind === "flash" ? .14 : kind === "smoke" ? .85 : .05)));
 		const landing = {
 			...believed ?? {
 				...grenade,
@@ -398642,6 +398700,7 @@ var FpsLiveSimulation = class {
 		if (this.tickNumber % 4 === 0) this.stepLiveDrops();
 		yield;
 		this.updateExecute();
+		this.updateRetake();
 		yield;
 		this.updateProtocol();
 		yield;
@@ -398791,15 +398850,28 @@ var FpsLiveSimulation = class {
 				recordLiveMotion(this.tacticalMotion[report.team], contact, report.source);
 				recordFpsOpponentPattern(this.tacticalPatterns[report.team], contact, this.round, Math.max(0, this.liveElapsed - (this.time - contact.observed)), this.map.intelArea);
 			}
-			for (const ally of this.actors.filter((a) => a.team === report.team && a.id !== report.source && a.hp > 0)) {
+			for (const ally of this.actors.filter((a) => a.team === report.team && a.id !== report.source)) {
 				this.observeIntel(ally, {
 					...report.contact,
 					via: report.source
 				}, false);
-				ally.nextThink = Math.min(ally.nextThink, this.time + .15);
+				if (ally.hp > 0 || ally.role === "caller") ally.nextThink = Math.min(ally.nextThink, this.time + .15);
 			}
 		}
 		this.reports = this.reports.filter((r) => r.at > this.time);
+		for (const team of ["blue", "red"]) {
+			const livingAllies = this.actors.filter((a) => a.team === team && a.hp > 0);
+			if (!livingAllies.length) continue;
+			const caller = this.activeCaller(livingAllies);
+			if (caller && caller.hp <= 0 && this.time >= caller.nextThink) {
+				if (this.bomb.status === "planted" && !caller.attacking) {
+					const bestClock = livingAllies.filter((a) => a.bombClockEstimate).sort((a, b) => a.bombClockEstimate.uncertaintyStd - b.bombClockEstimate.uncertaintyStd)[0]?.bombClockEstimate;
+					if (bestClock) caller.bombClockEstimate = { ...bestClock };
+				}
+				this.callFromInformation(caller, livingAllies);
+				caller.nextThink = this.time + this.nextThinkInterval(caller);
+			}
+		}
 		if (this.bomb.status === "planted") {
 			this.bomb.remaining = Math.max(0, this.bomb.remaining - dt);
 			this.bomb.defusing = this.actors.some((a) => !a.attacking && a.hp > 0 && a.channel > 0);
@@ -400683,6 +400755,7 @@ var FpsLiveSimulation = class {
 			message,
 			category: /[Ss]mok|[Ff]lash|[Ff]ire|HE |[Mm]oll/.test(message) ? "utility" : /[Pp]lant|[Dd]efus|[Dd]evice|[Bb]omb/.test(message) ? "objective" : /[Cc]ontact|[Ss]een|[Hh]eard|lit |HP/.test(message) ? "contact" : "plan",
 			confidence: "plan",
+			...p.hp <= 0 ? { spectating: true } : {},
 			...meta?.replyToName ? { replyToName: meta.replyToName } : {},
 			...meta?.intentTag ? { intentTag: meta.intentTag } : {}
 		});
@@ -401825,12 +401898,34 @@ var FpsLiveSimulation = class {
 			const changed = order.opportunityId !== choice.id;
 			order.opportunityId = choice.id;
 			order.issuedAt = this.time;
-			order.until = this.time + (choice.kind === "save" ? 16 : 6);
+			order.callerId = p.id;
+			order.until = this.time + (choice.kind === "save" ? 16 : 12);
 			order.readyAt = changed ? choice.kind === "save" ? this.time + .15 : readyAt : Math.min(order.readyAt ?? this.time, this.time);
 			order.reason = choice.reason;
 			order.site = targetSite;
+			if (!attacking) {
+				if (choice.kind === "retake") {
+					const slack = this.perceivedBombRemaining(p).remaining - (defuse?.seconds ?? 10);
+					order.mode = "execute";
+					order.responders = allies.map((a) => a.id);
+					if (changed || !order.retakePhase) {
+						order.retakePhase = allies.length >= 2 && enemyCount > 0 && slack > 8.5 ? "regroup" : "breach";
+						order.phaseAt = this.time;
+						order.retakeHitAt = void 0;
+						order.lifecycle = order.retakePhase === "breach" ? "executing" : "communicated";
+					}
+				} else if (choice.kind === "save") {
+					order.mode = "hold";
+					order.retakePhase = void 0;
+					order.retakeHitAt = void 0;
+					order.responders = [];
+				}
+			}
 			const announced = choice.kind === "retake" && this.teamReports.some((r) => r.team === p.team && this.time - r.at < 2.5 && r.message.startsWith("Bomb planted"));
-			if (changed && !attacking && !announced) this.radio(p, `IGL: ${label} — ${choice.reason}`, true);
+			if (changed && !attacking && !announced) {
+				const phaseNote = choice.kind === "retake" && order.retakePhase === "regroup" ? "stage together before hitting" : choice.reason;
+				this.radio(p, `IGL: ${label} — ${phaseNote}`, true);
+			}
 			return;
 		}
 		if (choice.id === currentId && respondersAlive && !crossing) {
@@ -401974,27 +402069,8 @@ var FpsLiveSimulation = class {
 	}
 	callFromInformation(p, allies) {
 		const assessment = p.profile ? interpretFpsInformation(p.profile, p.intel, this.time, this.map.intelArea) : assessLiveIntel(p.intel, this.time, this.map.intelArea), order = this.informationOrders[p.team];
-		const callerAlive = order.callerId ? allies.find((a) => a.id === order.callerId) : void 0;
-		if (order.callerId && !callerAlive) {
-			order.until = 0;
-			order.readyAt = this.time;
-			order.responders = [];
-			order.mode = "recheck";
-			order.lifecycle = "evaluating";
-			order.site = void 0;
-			order.crossing = void 0;
-			this.nextInformationProbe[p.team] = Math.min(this.nextInformationProbe[p.team], this.time);
-			order.callerId = p.id;
-			if (!this.iglTakeoverAnnounced[p.team]) {
-				this.iglTakeoverAnnounced[p.team] = true;
-				this.radio(p, `IGL down — taking over calls (${p.name}), stay together!`, true);
-			}
-			if (!this.diagnostics.staticRoles && !this.diagnostics.fixedTactics) {
-				order.opportunityId = void 0;
-				order.readyAt = this.time + .35 + (1 - this.skill(p, "calling", p.skills.leadership)) * .8;
-				this.nextOpportunityAt[p.team] = order.readyAt;
-			}
-		}
+		if (!order.callerId) order.callerId = p.id;
+		else if (order.callerId !== p.id && p.role === "caller") order.callerId = p.id;
 		if (!this.diagnostics.staticRoles && !this.diagnostics.fixedTactics) {
 			this.reassessTacticalOpportunity(p, allies, assessment);
 			return;
@@ -402008,6 +402084,7 @@ var FpsLiveSimulation = class {
 		const callReadyDelay = (base) => p.profile ? this.time + Math.max(.08, (1 - this.skill(p, "calling", p.skills.leadership)) * base * (1.25 - decisive * .45)) : void 0;
 		if (p.attacking) {
 			const alternate = this.site === "A" ? "B" : "A", pressure = assessment[this.site];
+			const callerAlive = p.hp > 0 ? p : void 0;
 			if (callerAlive && (this.inImmediateFight(callerAlive) || this.tVal(callerAlive, "consultativeCalling") > .56 || delegation > .62) && assessment[alternate].confirmed === 0 && pressure.confirmed >= 2 && (this.tVal(callerAlive, "secondaryCallerTrust") > .52 || delegation > .64 || this.inImmediateFight(callerAlive))) {
 				const suggester = allies.find((a) => a !== callerAlive && (this.tVal(a, "midroundInitiative") > .6 || this.duty(a) === "lurker" || this.duty(a) === "support") && !this.inImmediateFight(a));
 				if (suggester && this.time >= order.until - 12 && order.mode !== "rotate") {
@@ -402547,6 +402624,7 @@ var FpsLiveSimulation = class {
 			}
 		}
 		if (!p.attacking && defuseAssignment) {
+			const retakeUtilityPhase = this.informationOrders[p.team].retakePhase === "utility" ? .45 : 0;
 			const site = this.bomb.site ?? this.site;
 			const retakeThreat = liveIntelBeliefs(p.intel, this.time).filter((c) => c.source !== "utility" && c.age < 3 && c.certainty >= .4 && c.radius < 7 && distance$3(c, this.bomb) < 22).sort((a, b) => b.certainty * (b.source === "sight" ? 1.45 : 1) / (1 + distance$3(p, b) * .035) - a.certainty * (a.source === "sight" ? 1.45 : 1) / (1 + distance$3(p, a) * .035))[0];
 			const contactFireEligible = !!retakeThreat && retakeThreat.age < 2.6 && retakeThreat.certainty >= .45 && retakeThreat.radius < 5.5;
@@ -402642,7 +402720,7 @@ var FpsLiveSimulation = class {
 				if (retakeThreat && distance$3(p, retakeThreat) < 28 && !reserved("flash", retakeThreat, 5) && usefulBeforeExplosion("flash", retakeThreat)) {
 					if (!this.flashAlliesExposed(p, allies, retakeThreat)) candidates.push({
 						id: "ct:retake_flash",
-						score: 1.35 + retakeThreat.certainty * .35 + popFlashBias * .45,
+						score: 1.35 + retakeUtilityPhase + retakeThreat.certainty * .35 + popFlashBias * .45,
 						execute: () => this.throwUtility(p, "flash", {
 							x: retakeThreat.x,
 							z: retakeThreat.z
@@ -402655,8 +402733,18 @@ var FpsLiveSimulation = class {
 					};
 					if (!this.flashAlliesExposed(p, allies, target) && !reserved("flash", target, 6) && !reserved("flash", this.bomb, 6) && usefulBeforeExplosion("flash", target)) candidates.push({
 						id: "ct:ally_retake_flash",
-						score: 1.28 + popFlashBias * .45,
+						score: 1.28 + retakeUtilityPhase + popFlashBias * .45,
 						execute: () => this.throwUtility(p, "flash", target) ? "Flash the site to support the retake swing" : void 0
+					});
+				} else if (retakeUtilityPhase > 0 && p.id !== defuseAssignment.id && distance$3(p, this.bomb) < 24 && !reserved("flash", this.bomb, 6) && usefulBeforeExplosion("flash", this.bomb)) {
+					const target = {
+						x: this.bomb.x,
+						z: this.bomb.z
+					};
+					if (!this.flashAlliesExposed(p, allies, target)) candidates.push({
+						id: "ct:staged_retake_flash",
+						score: 1.18 + retakeUtilityPhase + popFlashBias * .4,
+						execute: () => this.throwUtility(p, "flash", target) ? "Pop retake flash for the synchronized site hit" : void 0
 					});
 				}
 			}
@@ -404356,6 +404444,9 @@ var FpsLiveSimulation = class {
 					}
 				}
 			} else {
+				const retakeOrder = this.informationOrders[p.team];
+				const iglRetakePhase = retakeOrder.opportunityId?.startsWith("retake:") ? retakeOrder.retakePhase : void 0;
+				const iglStaging = livingEnemies > 0 && allies.length >= 2 && (iglRetakePhase === "regroup" || iglRetakePhase === "utility") && !this.duelCommitted(p);
 				const defuser = allies.find((a) => a.id === defuseAssignment?.id);
 				if (p === defuser) {
 					const nearKit = !p.kit && this.perceivedBombRemaining(p).remaining >= 6.5 ? this.droppedKits.filter((k) => distance$3(p, k) < 12 && this.map.pathLength(p, k) < 14 && !this.activeFireAt(k, .4)).sort((a, b) => distance$3(p, a) - distance$3(p, b))[0] : void 0;
@@ -404375,14 +404466,15 @@ var FpsLiveSimulation = class {
 					const canWait = livingEnemies > 0 && allies.length >= 2 && inStagingZone && defuseSlack > 9.5 && !this.duelCommitted(p) && rotatingIn;
 					if (canWait && p.retakeWaitUntil === void 0) p.retakeWaitUntil = this.time + 4.5;
 					const covered = mateWithinTrade || readyNear >= Math.min(2, allies.length - 1);
-					const wait = canWait && !covered && this.time < (p.retakeWaitUntil ?? 0);
-					const stagePt = wait ? [...this.map.definition.tactical[site].retakeStaging].sort((a, b) => distance$3(p, a) - distance$3(p, b))[0] : void 0;
+					const wait = iglStaging || iglRetakePhase !== "breach" && canWait && !covered && this.time < (p.retakeWaitUntil ?? 0);
+					const stagePool = this.map.definition.tactical[site].retakeStaging.length ? this.map.definition.tactical[site].retakeStaging : discoverSiteCorridors(this.map, site).map((c) => c.point);
+					const stagePt = wait ? [...stagePool].sort((a, b) => distance$3(p, a) - distance$3(p, b))[0] : void 0;
 					goal = nearKit ? { ...nearKit } : wait ? stagePt ?? {
 						x: p.x,
 						z: p.z,
 						level: p.level
 					} : this.bomb;
-					p.intent = nearKit ? "Grab dropped defuse kit before sticking bomb" : livingEnemies === 0 ? "All opponents eliminated — stick the defuse" : wait ? "Stage with retake group before pushing onto bomb" : "Reach and defuse the device";
+					p.intent = nearKit ? "Grab dropped defuse kit before sticking bomb" : livingEnemies === 0 ? "All opponents eliminated — stick the defuse" : iglRetakePhase === "utility" ? `IGL retake utility — hold before advancing onto ${site}` : wait ? `IGL retake staging — wait for teammates before hitting ${site}` : iglRetakePhase === "breach" ? `IGL retake GO — push ${site} to defuse` : "Reach and defuse the device";
 					const defRawWatch = livingEnemies > 0 && relevant ? {
 						x: relevant.x,
 						z: relevant.z,
@@ -404417,7 +404509,7 @@ var FpsLiveSimulation = class {
 				} else {
 					const slack = this.perceivedBombRemaining(p).remaining - (defuseAssignment?.seconds ?? (p.kit ? 5 : 10));
 					const caller = this.activeCaller(allies);
-					const cohesion = !this.diagnostics.staticRoles && !defuser?.channel ? evaluateRetakeCohesion({
+					const cohesion = !this.diagnostics.staticRoles && !defuser?.channel && iglRetakePhase !== "breach" ? evaluateRetakeCohesion({
 						actor: p,
 						allies,
 						defuserId: defuser?.id,
@@ -404437,7 +404529,22 @@ var FpsLiveSimulation = class {
 							retakeCommitment: this.tVal(p, "retakeCommitment")
 						}
 					}, this.map) : { shouldStage: false };
-					if (cohesion.shouldStage && cohesion.point) {
+					if (iglStaging) {
+						const corridors = discoverSiteCorridors(this.map, site).map((c) => c.point);
+						const stagePool = this.map.definition.tactical[site].retakeStaging.length ? this.map.definition.tactical[site].retakeStaging : corridors;
+						goal = (stagePool.length ? stagePool.slice().sort((a, b) => distance$3(p, a) + allies.filter((m) => m !== p && m.goal && distance$3(m.goal, a) < 4).length * 6 - (distance$3(p, b) + allies.filter((m) => m !== p && m.goal && distance$3(m.goal, b) < 4).length * 6))[0] : void 0) ?? {
+							x: p.x,
+							z: p.z,
+							level: p.level
+						};
+						const stageRawWatch = relevant ? {
+							x: relevant.x,
+							z: relevant.z,
+							level: relevant.level
+						} : { ...this.bomb };
+						p.watchPoint = { ...this.resolveVisibleContactAim(p, stageRawWatch) ?? stageRawWatch };
+						p.intent = iglRetakePhase === "utility" ? `IGL retake utility — hold angle while utility pops on ${site}` : `IGL retake staging — group up on ${site} approach before hitting`;
+					} else if (cohesion.shouldStage && cohesion.point) {
 						goal = cohesion.point;
 						const stageRawWatch = relevant ? {
 							x: relevant.x,
@@ -404475,7 +404582,7 @@ var FpsLiveSimulation = class {
 							level: relevant.level
 						} : { ...this.bomb };
 						p.watchPoint = { ...this.resolveVisibleContactAim(p, retakeRawWatch) ?? retakeRawWatch };
-						p.intent = slack < 5 ? "Cover the defuser: clear the reachable angle immediately" : selected ? `Cover the defuser through ${selected.key}; clear known threats` : "Converge on the planted device to contest the post-plant";
+						p.intent = slack < 5 ? "Cover the defuser: clear the reachable angle immediately" : iglRetakePhase === "breach" && selected ? `IGL retake GO — swing ${site} together through ${selected.key}` : selected ? `Cover the defuser through ${selected.key}; clear known threats` : "Converge on the planted device to contest the post-plant";
 					}
 				}
 			}
@@ -408545,7 +408652,7 @@ var FpsLiveSimulation = class {
 				actor.probeGoal = void 0;
 				actor.approachUntil = 0;
 				actor.retreatUntil = 0;
-			} else if (actor.hp > 0) {
+			} else {
 				const sense = this.skill(actor, "informationReading", actor.skills.gameSense);
 				const composure = this.skill(actor, "composure", actor.skills.gameSense);
 				const std = 1.65 + (1 - sense) * 1.45 + (1 - composure) * .65;
@@ -409603,7 +409710,9 @@ var FpsLiveSimulation = class {
 					calledPos = lawfulPos;
 					calledArea = this.map.callout(lawfulPos);
 					calledCover = describeNearbyDeathCover(this.map.definition.solids, lawfulPos, this.map.terrain.groundHeight(lawfulPos));
-					const callMsg = calledCover ? `${reaction} 1 ${calledCover}, ${calledArea} — trade him!` : `${reaction} 1 at ${calledArea} — trade him!`;
+					const dealtToKiller = Math.round(p.damageLedger?.get(victim.id)?.damage ?? 0);
+					const litSuffix = dealtToKiller >= 20 && p.hp > 0 ? ` (lit ${dealtToKiller})` : "";
+					const callMsg = calledCover ? `${reaction} 1 ${calledCover}, ${calledArea}${litSuffix} — trade him!` : `${reaction} 1 at ${calledArea}${litSuffix} — trade him!`;
 					this.radio(victim, callMsg, true);
 					const deathReport = this.teamReports[this.teamReports.length - 1];
 					if (deathReport?.actorId === victim.id && deathReport.at === this.time) {
@@ -410736,18 +410845,32 @@ var FpsLiveSimulation = class {
 				estimated: !p.profile
 			};
 		};
-		const teamPlan = (team) => ({
-			forces: {
-				allies: this.actors.filter((a) => a.team === team && a.hp > 0).length,
-				enemies: enemyCounts[team]
-			},
-			buy: this.teamBuys[team].mode,
-			buyReason: this.teamBuys[team].reason,
-			style: team === this.attackTeam ? this.protocol.style : "defense",
-			phase: team === this.attackTeam ? this.protocol.phase : "hold",
-			site: team === this.attackTeam ? this.site : void 0,
-			information: this.bomb.status === "planted" ? team === this.attackTeam ? `Device planted ${this.bomb.site} — protect the post-plant` : `Device confirmed ${this.bomb.site} — assess the retake and clock` : this.informationOrders[team].reason
-		});
+		const teamPlan = (team) => {
+			const order = this.informationOrders[team];
+			const living = this.actors.filter((a) => a.team === team && a.hp > 0);
+			const caller = this.activeCaller(living) ?? this.actors.find((a) => a.team === team && a.role === "caller");
+			const orderPhase = order.retakePhase ?? (order.mode === "execute" ? order.executePhase : void 0);
+			const info = this.bomb.status === "planted" ? order.reason || (team === this.attackTeam ? `Device planted ${this.bomb.site} — protect the post-plant` : `Device confirmed ${this.bomb.site} — assess the retake and clock`) : order.reason;
+			return {
+				forces: {
+					allies: living.length,
+					enemies: enemyCounts[team]
+				},
+				buy: this.teamBuys[team].mode,
+				buyReason: this.teamBuys[team].reason,
+				style: team === this.attackTeam ? this.protocol.style : "defense",
+				phase: team === this.attackTeam ? this.protocol.phase : "hold",
+				site: team === this.attackTeam ? this.site : void 0,
+				information: info,
+				orderMode: order.mode,
+				...orderPhase ? { orderPhase } : {},
+				...order.site ? { orderSite: order.site } : {},
+				...caller ? {
+					callerName: caller.name,
+					callerSpectating: caller.hp <= 0
+				} : {}
+			};
+		};
 		return {
 			version: "hexatrick-live-exhibition-v19",
 			mapId: this.map.id,
