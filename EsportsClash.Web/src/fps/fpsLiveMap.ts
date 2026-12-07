@@ -1,6 +1,7 @@
 import {
-  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_HEAVEN_HOUSE, FONTESSA_HEAVEN_REAR_DOOR,
-  FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_TOWN_HALL_MOUTH, shiftFontessaCivicRect,
+  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_ARCO_PALAZZO, FONTESSA_HEAVEN_HOUSE,
+  FONTESSA_HEAVEN_REAR_DOOR, FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_PORTA_CIVICA,
+  FONTESSA_TOWN_HALL_MOUTH, FONTESSA_TOWN_HALL_OUTER, shiftFontessaCivicRect,
 } from './fpsFontessaAHeaven.ts';
 import { FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_WEST_LANE, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
 import { FONTESSA_MID_BRIDGE } from './fpsFontessaMidBridge.ts';
@@ -431,8 +432,20 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
 
   const departureCheck = (from: FpsPoint, fromHasMargin: boolean) => (target: FpsPoint) => fromHasMargin ? clear(from, target)
     : terrain.terrainPathClear(from, target) && bodyPathClear(from, target, LIVE_ACTOR_RADIUS);
+  // Clearance between two nav nodes is static geometry; memoize it for path smoothing and exact-node lookup.
+  const nodeIndex = new Map<FpsPoint, number>(nodes.map((node, index) => [node, index]));
   const nearestNode = (p: FpsPoint, departing: boolean, fromHasMargin: boolean, departureClear: (target: FpsPoint) => boolean): number => {
-      const key = `${departing ? (fromHasMargin ? 'departure-margin' : 'departure-physical') : 'arrival'}:${gridKey(p)}`;
+      const exactRef = nodeIndex.get(p);
+      if (exactRef !== undefined) return exactRef;
+      const pKey = gridKey(p);
+      const exactGrid = grid.get(pKey);
+      if (exactGrid !== undefined) {
+        const node = nodes[exactGrid];
+        if (Math.abs(p.x - node.x) < 1e-6 && Math.abs(p.z - node.z) < 1e-6 && (node.level ?? 'street') === (p.level ?? 'street')) {
+          return exactGrid;
+        }
+      }
+      const key = `${departing ? (fromHasMargin ? 'departure-margin' : 'departure-physical') : 'arrival'}:${pKey}`;
       const saved = endpointCache.get(key);
       if (saved !== undefined) return saved;
       let best = -1, cost = Infinity;
@@ -454,27 +467,25 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
           best = index; cost = d;
         }
       };
-      for (const point of fractionalFineNodes) if ((point.level ?? 'street') === (p.level ?? 'street')) consider(point.x, point.z);
+      // Check immediate cell and 3x3 integer neighbors first so `cost` tightens before scanning fractional fine nodes.
+      consider(cx, cz);
       if (p.level !== 'canal') {
         const rx = Math.round(p.x), rz = Math.round(p.z);
         for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) consider(rx + ox, rz + oz);
       }
-      for (let ring = 0; ring <= maxClearRing; ring++) {
-        if (ring === 0) consider(cx, cz);
-        else {
-          for (let x = cx - ring * step; x <= cx + ring * step; x += step) {
-            consider(x, cz - ring * step); consider(x, cz + ring * step);
-          }
-          for (let z = cz - ring * step + step; z < cz + ring * step; z += step) {
-            consider(cx - ring * step, z); consider(cx + ring * step, z);
-          }
+      for (const point of fractionalFineNodes) if ((point.level ?? 'street') === (p.level ?? 'street')) consider(point.x, point.z);
+      for (let ring = 1; ring <= maxClearRing; ring++) {
+        if (cost < step * ring - offset) break;
+        for (let x = cx - ring * step; x <= cx + ring * step; x += step) {
+          consider(x, cz - ring * step); consider(x, cz + ring * step);
+        }
+        for (let z = cz - ring * step + step; z < cz + ring * step; z += step) {
+          consider(cx - ring * step, z); consider(cx + ring * step, z);
         }
         if (cost < step * (ring + 1) - offset) break;
       }
-      return rememberBounded(endpointCache, key, best, 1024);
+      return rememberBounded(endpointCache, key, best, 8192);
   };
-  // Clearance between two nav nodes is static geometry; memoize it for path smoothing.
-  const nodeIndex = new Map<FpsPoint, number>(nodes.map((node, index) => [node, index]));
   const nodePairClear = new Map<number, boolean>();
   const clearBetween = (a: FpsPoint, b: FpsPoint): boolean => {
     const i = nodeIndex.get(a), j = nodeIndex.get(b);
@@ -496,7 +507,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
         && (!guarded || distance(anchor, path[far + 1]) < 8)) far++;
       result.push({ ...path[far] }); anchor = path[far]; i = far + 1;
     }
-    if (relax) {
+    if (relax && !guarded) {
       for (let k = 0; k + 1 < result.length; k++) {
         const prev = k === 0 ? from : result[k - 1], curr = result[k], next = result[k + 1];
         if ((prev.level ?? 'street') !== (curr.level ?? 'street') || (curr.level ?? 'street') !== (next.level ?? 'street')) continue;
@@ -522,6 +533,18 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
   const astarExpVal = new Float64Array(nodes.length);
   let astarGen = 0;
   const nodePathCache = new Map<number, number[]>();
+  // Static wall adjacency, cached independently of sensory evidence and caller order.
+  const coverCosts = new Float32Array(nodes.length).fill(-1);
+  const coverCost = (index:number):number => {
+    if(coverCosts[index]>=0)return coverCosts[index];
+    const p=nodes[index],floor=terrain.groundHeight(p);
+    let gap=3;
+    for(const w of movementSolidsAt(p,p,3)){
+      if(w.height<floor+.68||(w.baseY??0)>floor+.12)continue;
+      gap=Math.min(gap,Math.hypot(Math.max(w.minX-p.x,0,p.x-w.maxX),Math.max(w.minZ-p.z,0,p.z-w.maxZ)));
+    }
+    return coverCosts[index]=Math.max(0,gap-.5)/3;
+  };
 
   const findPath = (
     from: FpsPoint, destination: FpsPoint, threats: readonly FpsPoint[] = [], caution = 0, heatAt?: (point: FpsPoint) => number,
@@ -529,8 +552,8 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     const to = walkable(destination) ? destination : safePoint(destination);
     const fromHasMargin = walkable(from);
     const departureClear = departureCheck(from, fromHasMargin);
-    if (departureClear(to) && !threats.length && !heatAt) return [{ ...to }];
-    const isStatic = !threats.length && !heatAt;
+    if (departureClear(to) && !threats.length && !heatAt && caution <= 0) return [{ ...to }];
+    const isStatic = !threats.length && !heatAt && caution <= 0;
     const pathKey = isStatic ? `${gridKey(from)}>${gridKey(to)}` : '';
     const cached = pathKey ? staticPathCache.get(pathKey) : undefined;
     if (cached) return cached.map(point => ({ ...point }));
@@ -546,7 +569,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
           result = rest.length ? [{ ...exit }, ...rest] : distance(exit, to) < .5 ? [{ ...exit }] : [];
         }
       }
-      if (pathKey) rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 256);
+      if (pathKey) rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 2048);
       return result;
     };
 
@@ -562,7 +585,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
         const path: FpsPoint[] = cachedNodes.map(idx => nodes[idx]);
         path.push({ ...to });
         const result = smoothPath(from, path, departureClear, false);
-        rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 256);
+        rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 2048);
         return result;
       }
     }
@@ -624,7 +647,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
               if (distance(t, nextPt) < 45 && sightline(t, nextPt)) sightExposure += Math.max(0, caution) * 3;
             }
             const dynamicHeat = heatAt ? Math.min(8, Math.max(0, heatAt(nextPt)) * (1.2 + Math.max(0, caution) * 2.5)) : 0;
-            astarExpVal[next] = sightExposure + dynamicHeat;
+            astarExpVal[next] = sightExposure + dynamicHeat + Math.max(0,caution) * coverCost(next) * .6;
             astarExpGen[next] = curGen;
           }
           exp = astarExpVal[next];
@@ -646,7 +669,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     }
     const path: FpsPoint[] = nodeSeq.map(idx => nodes[idx]);
     path.push({ ...to });
-    const result = smoothPath(from, path, departureClear, threats.length > 0);
+    const result = smoothPath(from, path, departureClear, threats.length > 0 || caution > 0);
     if (pathKey) rememberBounded(staticPathCache, pathKey, result.map(point => ({ ...point })), 256);
     return result;
   };
@@ -700,7 +723,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       let sight = 0;
       for (const t of threats) if (distance(t, point) < 45 && sightline(t, point)) sight += Math.max(0, caution) * 3;
       const heat = heatAt ? Math.min(8, Math.max(0, heatAt(point)) * (1.2 + Math.max(0, caution) * 2.5)) : 0;
-      return exposure[next] = sight + heat;
+      return exposure[next] = sight + heat + Math.max(0,caution) * coverCost(next) * .6;
     };
     cost[start] = 0; parent[start] = start; push(start, 0);
     const settle = (end: number) => {
@@ -721,7 +744,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       const key = gridKey(to);
       const saved = results.get(key);
       if (saved) return saved.map(point => ({ ...point }));
-      if (!threats.length && !heatAt && departureClear(to)) return [{ ...to }];
+      if (!threats.length && !heatAt && caution <= 0 && departureClear(to)) return [{ ...to }];
       const end = nearestNode(to, false, fromHasMargin, departureClear);
       let result: FpsPoint[] = [];
       if (end >= 0) {
@@ -730,7 +753,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
           const path: FpsPoint[] = [{ ...to }];
           for (let at = end; at !== start; at = parent[at]) path.push(nodes[at]);
           path.push(nodes[start]); path.reverse();
-          result = smoothPath(from, path, departureClear, threats.length > 0, false);
+          result = smoothPath(from, path, departureClear, threats.length > 0 || caution > 0, false);
         }
       }
       results.set(key, result);
@@ -738,12 +761,16 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     };
   };
 
+  const pathLengthCache = new Map<string, number>();
   const pathLength = (from: FpsPoint, to: FpsPoint): number => {
+    const key = `${gridKey(from)}>${gridKey(to)}`;
+    const saved = pathLengthCache.get(key);
+    if (saved !== undefined) return saved;
     const path = findPath(from, to);
-    if (!path.length) return Infinity;
+    if (!path.length) return rememberBounded(pathLengthCache, key, Infinity, 4096);
     let total = 0, previous = from;
     for (const point of path) { total += distance(previous, point); previous = point; }
-    return total;
+    return rememberBounded(pathLengthCache, key, total, 4096);
   };
 
   const coverEscapePenalty = (point: FpsPoint, threat: FpsPoint): number => {
@@ -1079,7 +1106,7 @@ export const LIVE_TACTICAL = {
     entries: [{ x: -18, z: 9 }, { x: -30, z: 7 }],
     flash: { x: -21, z: 14 },
     smoke: { x: -21, z: 31 },
-    holds: [{ x: -23, z: 24 }, { x: -31, z: 25 }, { x: -14, z: 23 }],
+    holds: [{ x: -19.6, z: 26.8 }, { x: -29.7, z: 24.5 }, { x: -17.3, z: 20.0 }],
     postPlant: [{ x: -20, z: 15 }, { x: -30, z: 14 }, { x: -26, z: 24 }, { x: -13, z: 24 }, { x: -19, z: 9 }],
   },
   B: {
@@ -1193,7 +1220,7 @@ const fontessaFineLinks: [FpsPoint, FpsPoint][] = [
 
 const FONTESSA_VISUAL_COLLIDERS = buildFontessaVisualColliders(LIVE_FPS_MAP.solids);
 
-export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
+const FONTESSA_BASE_DEFINITION: LiveMapDefinition = {
   id: 'fontessa',
   runtimeId: LIVE_FPS_MAP.id,
   name: LIVE_FPS_MAP.name,
@@ -1225,10 +1252,10 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
   tactical: {
     A: {
       ...LIVE_TACTICAL.A,
-      retakeEntrances: [{ x: -12.5, z: 26 }, { x: -31, z: 27 }, { x: -19, z: 9 }],
-      postPlantCheeky: [{ x: -31, z: 25 }, { x: -17, z: 20 }, { x: -30, z: 23 }],
-      retakeExtras: [{ x: -29, z: 16 }, { x: -34, z: 16 }, { x: -25, z: 26 }],
-      retakeStaging: [{ x: -14, z: 36 }, { x: -24, z: 36 }, { x: -8, z: 31 }],
+      retakeEntrances: [{ x: -17.5, z: 27.8 }, { x: -19.6, z: 29.5 }, { x: -29.7, z: 24.5 }, { x: -19, z: 9 }],
+      postPlantCheeky: [{ x: -29.7, z: 24.5 }, { x: -17.3, z: 20.0 }, { x: -27.8, z: 14.1 }],
+      retakeExtras: [{ x: -29, z: 16 }, { x: -34, z: 16 }, { x: -25.6, z: 25.4 }],
+      retakeStaging: [{ x: -13.5, z: 36 }, { x: -19.6, z: 36 }, { x: -8, z: 31 }],
       plantChoices: [
         { x: -23, z: 18.1, style: 'for main' },
         { x: -20.1, z: 21, style: 'for middle' },
@@ -1267,7 +1294,7 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
       ...(from.z < 3 ? [{ key: `${site}:mid-split`, point: LIVE_MID.splits[site], purpose: 'flank' as const }] : []),
     ],
     anchorPoints: {
-      A: [{ x: -31, z: 25 }, { x: -23, z: 24 }],
+      A: [{ x: -29.7, z: 24.5 }, { x: -19.6, z: 26.8 }],
       B: [{ x: 23, z: 29 }, { x: 32, z: 26 }],
     },
     lurkPoints: {
@@ -1320,8 +1347,6 @@ export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = {
   },
 };
 
-export const FONTESSA_MAP_RUNTIME: LiveMapRuntime = createLiveMapRuntime(FONTESSA_MAP_DEFINITION, FONTESSA_TERRAIN_RUNTIME);
-
 export const FONTESSA_EXHIBITION_RUNTIME_ID = 'fontessa-village-v20';
 const entrance = FONTESSA_CT_ENTRANCE;
 const stairRail = FONTESSA_STAIR_RAIL;
@@ -1337,8 +1362,18 @@ const originalExhibitionSolids = [
     wall.id !== 'mid-window-ct-door-header' && wall.id !== 'mid-window-interior-gallery-rail'
     && !wall.id.startsWith('mid-window-civic-door-')
     && !wall.id.startsWith('market-gallery-parapet-')).map(wall => {
-      if (wall.id === 'a-crates' || wall.id === 'a-loggia-wall') {
+      if (wall.id === 'a-crates') {
         return shiftFontessaCivicRect({ ...wall, baseY: FONTESSA_HEAVEN_TOP_OF_PORTAL });
+      }
+      if (wall.id === 'a-loggia-wall') {
+        return {
+          ...wall,
+          minX: FONTESSA_TOWN_HALL_OUTER.minX,
+          maxX: FONTESSA_TOWN_HALL_OUTER.maxX,
+          minZ: FONTESSA_TOWN_HALL_OUTER.minZ,
+          maxZ: FONTESSA_TOWN_HALL_OUTER.maxZ,
+          baseY: FONTESSA_HEAVEN_TOP_OF_PORTAL,
+        };
       }
       if (wall.id.startsWith('a-loggia-')) return shiftFontessaCivicRect(wall);
       if (wall.id === 'village-bin-civic') return { ...wall, minX: -31.87, maxX: -31.27 };
@@ -1421,10 +1456,14 @@ const exhibitionNavRuns: FpsPoint[][] = [
     { x: officeMarket.face + officeMarket.depth / 2, z: officeMarketCentre },
     { x: 14, z: officeMarketCentre }, { x: 14, z: 22 }],
   ...FONTESSA_SEWER_NAV_RUNS,
-  [{ x: -30, z: 38 }, { x: townHallX, z: townHallMouth.maxZ + 1.05 },
-    { x: townHallX, z: townHallMouth.minZ - .55 }, { x: townHallX, z: 31.5 }, ...[{ x: -26.61, z: 24.7 },
-    { x: -26.61, z: 21.24 }, { x: -28.64, z: 21.04 }, { x: -28.76, z: 18.86 }, { x: -28.61, z: 13.78 },
-  ].map(({ x, z }) => ({ x: x + FONTESSA_A_CIVIC_SHIFT_X, z })), { x: heavenRearX, z: 13.4 }],
+  [{ x: -12, z: 38 }, { x: -16, z: 38 }, { x: -21.5, z: 38.0 }, { x: -21.5, z: 41.8 }, { x: -26.5, z: 41.8 },
+    { x: townHallX, z: 41.0 }, { x: townHallX, z: townHallMouth.maxZ + 1.05 },
+    { x: townHallX, z: 36.1 }, { x: -26.25, z: 36.1 }, { x: -26.25, z: 34.95 }, { x: -26.25, z: 32.5 },
+    { x: -29.35, z: 31.8 }, { x: -29.86, z: 24.7 }, { x: -29.86, z: 21.24 },
+    { x: -31.5, z: 21.04 }, { x: -31.55, z: 18.86 }, { x: -31.86, z: 14.15 }, { x: -28, z: 14 }, { x: heavenRearX, z: 13.4 }],
+  [{ x: -12, z: 28 }, { x: -13.5, z: 28.08 }, { x: FONTESSA_PORTA_CIVICA.face + FONTESSA_PORTA_CIVICA.depth / 2, z: 28.08 }, { x: -16.8, z: 28.08 }, { x: -18, z: 28 }],
+  [{ x: -19.4, z: 33.2 }, { x: -19.4, z: FONTESSA_ARCO_PALAZZO.face + FONTESSA_ARCO_PALAZZO.depth / 2 }, { x: -19.4, z: 29.0 }],
+  [{ x: -4.2, z: 10.1 }, { x: -6.5, z: 10.1 }, { x: -10.5, z: 9.8 }, { x: -12.5, z: 8.2 }, { x: -14.2, z: 8.4 }, { x: -17.0, z: 9.8 }],
   [{ x: heavenRearX + 3, z: 7 }, { x: heavenRearX, z: 7 }, { x: heavenRearX, z: 8.1 },
     { x: heavenRearX, z: 9.29 }, backsiteJunction, { x: heavenRearX, z: 12.25 }, { x: heavenRearX, z: 13.4 }],
   [{ x: westLaneX, z: FONTESSA_WEST_LANE.minZ + .8 }, { x: westLaneX, z: .3 },
@@ -1448,14 +1487,14 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
       && !w.id.startsWith('visual-b-canal-balcony-') && !w.id.startsWith('visual-b-passage-') && !w.id.startsWith('visual-mercato-')
       && !w.id.startsWith('visual-canal-'));
   exhibitionRuntime = createLiveMapRuntime({
-    ...FONTESSA_MAP_DEFINITION,
+    ...FONTESSA_BASE_DEFINITION,
     runtimeId: FONTESSA_EXHIBITION_RUNTIME_ID,
     width: 84, depth: 104, bounds: FONTESSA_EXPANDED_BOUNDS,
     influenceGrid: { minX: -42, minZ: -58, cols: 21, rows: 26, cellSize: 4 },
-    spawns: { ...FONTESSA_MAP_DEFINITION.spawns, attackers: { x: 0, z: -47 } },
-    broadcast: { ...FONTESSA_MAP_DEFINITION.broadcast,
+    spawns: { ...FONTESSA_BASE_DEFINITION.spawns, attackers: { x: 0, z: -47 } },
+    broadcast: { ...FONTESSA_BASE_DEFINITION.broadcast,
       radarViewBox: { minX: 0, minY: 0, width: 84, height: 104 } },
-    tactical: { ...FONTESSA_MAP_DEFINITION.tactical,
+    tactical: { ...FONTESSA_BASE_DEFINITION.tactical,
       chokes: [
         { name: 'Garden bridge', center: { x: gardenBridgeCentre, z: .3 },
           width: FONTESSA_GARDEN_BRIDGE.maxX - FONTESSA_GARDEN_BRIDGE.minX, axis: 'x' },
@@ -1480,6 +1519,12 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
           z: (FONTESSA_SEWER_SHAFTS.market.minZ + FONTESSA_SEWER_SHAFTS.market.maxZ) / 2 }, width: 1.6, axis: 'z' as const },
         { name: 'Town Hall stair approach', center: { x: townHallX, z: townHallMouth.maxZ + .65 },
           width: townHallMouth.maxX - townHallMouth.minX, axis: 'x', routeSite: 'A' },
+        { name: 'Porta Civica', center: { x: FONTESSA_PORTA_CIVICA.face + FONTESSA_PORTA_CIVICA.depth / 2,
+          z: (FONTESSA_PORTA_CIVICA.from + FONTESSA_PORTA_CIVICA.to) / 2 },
+          width: FONTESSA_PORTA_CIVICA.to - FONTESSA_PORTA_CIVICA.from, axis: 'z', routeSite: 'A' },
+        { name: 'Arco del Palazzo', center: { x: (FONTESSA_ARCO_PALAZZO.from + FONTESSA_ARCO_PALAZZO.to) / 2,
+          z: FONTESSA_ARCO_PALAZZO.face + FONTESSA_ARCO_PALAZZO.depth / 2 },
+          width: FONTESSA_ARCO_PALAZZO.to - FONTESSA_ARCO_PALAZZO.from, axis: 'x', routeSite: 'A' },
         { name: 'A backsite arch', center: { x: alleyDoor.face - .58, z: alleyDoorZ },
           width: alleyDoor.to - alleyDoor.from, axis: 'z', routeSite: 'A' },
         { name: 'West basin pass', center: { x: westLaneX, z: .3 },
@@ -1489,7 +1534,7 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
         hold: LIVE_MID_WINDOW.hold, watch: LIVE_MID_WINDOW.watch, rearApproach: LIVE_MID_WINDOW.rearApproach,
         tApproach: LIVE_MID_WINDOW.tApproach,
       } },
-      assaultExtras: (site, from) => FONTESSA_MAP_DEFINITION.tactical.assaultExtras(site, from)
+      assaultExtras: (site, from) => FONTESSA_BASE_DEFINITION.tactical.assaultExtras(site, from)
         .filter(candidate => !['B:apartments-ramp', 'B:banana-car', 'B:market-passage', 'A:west-flank'].includes(candidate.key)),
       callouts: [
         ...LIVE_CALLOUTS.filter(c => !['Jade Lantern restaurant', 'Firewood store', 'Street kiosk', 'Market approach',
@@ -1508,6 +1553,12 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
         { name: 'A rear service alley', x: heavenRearX, z: FONTESSA_HEAVEN_REAR_DOOR.minZ - 1.2 },
         { name: 'A Town Hall entrance', x: (FONTESSA_HEAVEN_TOWN_HALL.minX + FONTESSA_HEAVEN_TOWN_HALL.maxX) / 2,
           z: FONTESSA_HEAVEN_TOWN_HALL.maxZ + .8 },
+        { name: 'Porta Civica', x: FONTESSA_PORTA_CIVICA.face + FONTESSA_PORTA_CIVICA.depth / 2,
+          z: (FONTESSA_PORTA_CIVICA.from + FONTESSA_PORTA_CIVICA.to) / 2 },
+        { name: 'Arco del Palazzo', x: (FONTESSA_ARCO_PALAZZO.from + FONTESSA_ARCO_PALAZZO.to) / 2,
+          z: FONTESSA_ARCO_PALAZZO.face + FONTESSA_ARCO_PALAZZO.depth / 2 },
+        { name: 'Town Hall Council Room', x: -27.7, z: 30.8 },
+        { name: 'Clock Tower Chamber', x: -31.2, z: 20.0 },
         { name: 'Trade exchange', x: (FONTESSA_EXCHANGE.minX + FONTESSA_EXCHANGE.maxX) / 2, z: FONTESSA_EXCHANGE.minZ - .4 },
         { name: 'Customs booth', x: (FONTESSA_CUSTOMS_BOOTH.minX + FONTESSA_CUSTOMS_BOOTH.maxX) / 2, z: FONTESSA_CUSTOMS_BOOTH.maxZ + .4 },
         { name: 'Public Services lobby', x: officeLink.face + 2, z: (officeLink.from + officeLink.to) / 2 },
@@ -1530,8 +1581,8 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
     ],
     collisionSolids: [...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders],
     destructibles: [FONTESSA_FORNO_DESTRUCTIBLE],
-    terrainSpec: { ...FONTESSA_MAP_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
-    perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table/,
+    terrainSpec: { ...FONTESSA_BASE_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
+    perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|archive-shelves|vestibule-screen|rear-baffle|retake-crack|porta-civica|arco-palazzo|colonnade-pier|east-cheek/,
     jumpShortcuts: [
       {
         action: 'Vaulting the customs stair railing', start: { x: .47, z: 22.35 },
@@ -1540,7 +1591,7 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
       ...terrainJumpShortcuts(FONTESSA_EXHIBITION_TERRAIN.groundPatches, FONTESSA_EXHIBITION_TERRAIN.groundHeight, exhibitionSolids),
     ],
     nav: {
-      ...FONTESSA_MAP_DEFINITION.nav,
+      ...FONTESSA_BASE_DEFINITION.nav,
       levels: ['street', 'canal'],
       fineNodes: [...fontessaFineNodes, ...exhibitionNavRuns.flat()],
       fineLinks: [...fontessaFineLinks.filter(([mouth]) => mouth.z >= 16),
@@ -1549,6 +1600,9 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
   }, FONTESSA_EXHIBITION_TERRAIN);
   return exhibitionRuntime;
 }
+
+export const FONTESSA_MAP_RUNTIME: LiveMapRuntime = getFontessaExhibitionRuntime();
+export const FONTESSA_MAP_DEFINITION: LiveMapDefinition = FONTESSA_MAP_RUNTIME.definition;
 
 
 export const LIVE_COLLISION_SOLIDS: readonly LiveSolid[] = FONTESSA_MAP_RUNTIME.collisionSolids;

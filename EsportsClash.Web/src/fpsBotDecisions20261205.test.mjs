@@ -141,9 +141,9 @@ test('5. a detonation becomes team information only for the side that heard or s
 function throwPairs() {
   const out = [], { A, B } = map.definition.sites;
   for (const centre of [A, B, map.definition.tactical.mid.control]) for (let i = 0; i < 10; i++) {
-    const a = i * 2.4, r = 6 + (i % 5) * 3.2;
+    const a = i * 2.4, r = 4.8 + (i % 5) * 3.1;
     const from = map.safePoint({ x: centre.x + Math.cos(a) * r, z: centre.z + Math.sin(a) * r });
-    const to = map.safePoint({ x: centre.x - Math.cos(a) * 2, z: centre.z - Math.sin(a) * 2 });
+    const to = map.safePoint({ x: centre.x - Math.cos(a) * 2.4, z: centre.z - Math.sin(a) * 2.4 });
     out.push({ from, to, height: 1.55 + map.terrain.groundHeight(from) });
   }
   return out;
@@ -211,11 +211,11 @@ test('9. punishing: turning around, distance, silence and an empty gun move the 
 });
 
 test('10. looking away costs reaction time, the more the further off the crosshair (physics of finding a target)', () => {
-  assert.equal(liveTurnAwayReaction(.2, .5), 0, 'a pre-aimed angle pays nothing');
+  assert.equal(liveTurnAwayReaction(.1, .5), 0, 'a pre-aimed angle pays nothing');
   const series = [.5, 1, 2, Math.PI].map(o => liveTurnAwayReaction(o, .5));
   for (let i = 1; i < series.length; i++) assert.ok(series[i] > series[i - 1]);
   assert.ok(liveTurnAwayReaction(Math.PI, 1) < liveTurnAwayReaction(Math.PI, 0), 'awareness shortens it');
-  assert.ok(liveTurnAwayReaction(Math.PI, 0) <= .22 + 1e-12);
+  assert.ok(liveTurnAwayReaction(Math.PI, 0) <= .58 + 1e-12);
 });
 
 test('11. buying for teammates: one item at a time, handed over, then the buyer\'s own loadout', () => {

@@ -105,3 +105,13 @@ Carried low and to the right, tilted: 11.7% → 6.1% of the screen, hands includ
 - The worker's limit was not run in Docker (see above).
 - Memory: `.wslconfig` lets WSL take 10 GB of 15.8 GB. 1.6 GB was free with Docker running, 5.4 GB without. It is the owner's machine setting and was not changed.
 - Drawing takes about 4 ms of each frame on this machine.
+
+## Adaptive render quality follow-up (7 December 2026)
+
+The prior resolution-only scaler responded too slowly: at 12% every two seconds it needed about 12 seconds to reach its render-scale limit, and it did not reduce the 2048² Fontessa shadow map. `fps/fpsLiveRenderQuality.ts` now steps render scaling down 22% every 0.75 s of sustained slow frames (38 FPS threshold, 1.8× device-scale limit) and reduces the shadow map from 2048² to 1024² after 2 s of sustained load. Resolution recovers in gradual steps after 3 s below 58 FPS; shadows return to their map baseline after 12 s of headroom. The scale remains bounded by the device's CSS-pixel baseline. This changes rendering only; simulation, bot decisions, tick rate, physics, collision and gameplay visibility are untouched.
+
+- New quality-policy tests cover quick downscaling, shadow down/up transitions, gradual resolution recovery, hysteresis and bounds.
+- Verified: renderer policy + static batching tests **11/11**; TypeScript and production `npm run build` pass.
+- The existing `fpsLivePerformance.test.mjs` map/scenery suite was already failing three assertions before this change (route endpoint, elevated parapet and path-length expectations). Its scenery batching fixture also fails against the current tree because its canvas stub lacks `bezierCurveTo`; it is unrelated to the render-scale policy.
+- `npm run check:game` was interrupted before completion. Browser startup reached the app shell but the page reports `Electron API not found`, so an in-browser live broadcast and on-device frame-rate comparison remain unverified.
+- FPS gain on the affected machine is not measured yet. Under sustained load, expect lower image resolution and softer shadows; both recover once performance has headroom.

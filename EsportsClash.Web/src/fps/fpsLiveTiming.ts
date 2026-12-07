@@ -119,6 +119,7 @@ export function shouldReleaseFlankTiming(
   bombPlanted: boolean,
   remaining: number,
   now: number,
+  patienceScale = 1,
 ): boolean {
   if (flank.triggered && now < flank.releaseUntil) return true;
   if (bombPlanted || remaining < 24) return true;
@@ -129,7 +130,9 @@ export function shouldReleaseFlankTiming(
   ) {
     return true;
   }
-  if (now - flank.armedAt > 9.5) return true;
+  // Continuous player-modulated patience ceiling (6.5..13.5 s based on lurkTiming / aggression tendencies) instead of a fixed 9.5 s gate.
+  const maxPatience = Math.max(6.5, Math.min(13.5, 9.5 * patienceScale));
+  if (now - flank.armedAt > maxPatience) return true;
   return false;
 }
 

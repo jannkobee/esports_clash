@@ -313,7 +313,7 @@ export function liveSmokeStagingSpot(
       // Opening and Mid-control smokes must stage on the team's own half of the map, never inside enemy space.
       if (strict && ownHalfOnly && dHome > dist(enemyHome, node) + 4) continue;
       const eye = runtime.terrain.groundHeight(node) + EYE;
-      const seen = watchers.filter(w => dist(w, node) < 45 && runtime.sightline(w, node, runtime.terrain.groundHeight(w) + EYE, eye)).length;
+      const seen = watchers.filter(w => dist(w, node) < 68 && runtime.sightline(w, node, runtime.terrain.groundHeight(w) + EYE, eye)).length;
       const canalPenalty = node.level === 'canal' ? 4.5 : 0;
       const areaMismatch = !isEarly && targetArea !== 'Mid' && runtime.intelArea(node) !== targetArea ? 5.5 : 0;
       const corridorPull = !isEarly && corridor.length
@@ -342,7 +342,7 @@ export function liveSmokeStagingSpot(
     let best: { p: FpsPoint; score: number } | undefined;
     for (const cand of pool) {
       const danger = livePositionDanger(runtime, cand.p, enemyHome).danger;
-      const travelPenalty = isEarly ? cand.pathFromHome * .18 : 0;
+      const travelPenalty = isEarly ? cand.pathFromHome * .24 + Math.max(0, cand.pathFromHome - 35) * 1.4 : 0;
       const score = cand.baseScore + travelPenalty + cand.arcPenalty * 1.4 + danger * 3.2;
       if (!best || score < best.score) best = { p: cand.p, score };
     }

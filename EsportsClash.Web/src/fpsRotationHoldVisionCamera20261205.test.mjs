@@ -127,9 +127,9 @@ test('4. danger is zero where no approach sees the spot, and the step-to-cover d
 
 test('danger and generated holds are independent of the order nearby threat origins are scored', () => {
   // These origins round to the same tenth of a metre but are on opposite sides of a nav-node boundary.
-  const west = { x: 16.99, z: -12 };
-  const east = { x: 17.01, z: -12 };
-  const spot = { x: -30, z: -38 };
+  const west = { x: -26.01, z: 10 };
+  const east = { x: -25.99, z: 10 };
+  const spot = { x: 0, z: 0 };
   const assess = (map, origin) => ({
     danger: livePositionDanger(map, spot, origin),
     holds: liveSiteHolds(map, 'A', origin),
@@ -328,8 +328,8 @@ test('a crouch-jump that carries the body over the edge of a low solid lands on 
   // A learning match aborted on a player inside a street table: crouching late in a jump let him slide over its edge
   // (the climb allowance), and the landing then dropped him to the floor inside it.
   const sim = seededMatch(5, 'landing'), p = sim.actors[0];
-  const tables = fontessa.definition.movementSolids.filter(w => w.id.startsWith('restaurant-outside-table-'));
-  assert.ok(tables.length >= 2, 'the street tables are movement solids');
+  const tables = fontessa.definition.movementSolids.filter(w => w.id.startsWith('spawn-bench-'));
+  assert.ok(tables.length >= 2, 'the spawn benches are low movement solids');
   const inside = () => fontessa.actorSolids(p, p.jumpY, p.crouch ? 1.3 : 1.72).filter(w => segmentHitsWall(p, p, w, LIVE_ACTOR_RADIUS - .001));
   let landings = 0, onTop = 0;
   for (const table of tables) for (const side of [-1, 1]) for (const speed of [.6, 1, 1.4]) for (const startY of [.3, .45, .6, .75]) {

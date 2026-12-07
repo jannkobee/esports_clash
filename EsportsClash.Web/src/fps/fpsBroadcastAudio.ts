@@ -46,7 +46,154 @@ export type FpsAudioCue =
   | { kind: 'bombExplode'; x: number; y?: number; z: number }
   | { kind: 'destructibleBreak'; material: 'wood' | 'metal' | 'glass'; x: number; y?: number; z: number };
 
-export interface FpsAudioListener { id?: string; x: number; z: number; yaw: number }
+export interface FpsAudioListener {
+  id?: string;
+  x: number;
+  z: number;
+  y?: number;
+  level?: FpsTerrainLevel;
+  yaw: number;
+  blinded?: number;
+}
+
+export interface AcousticSolid {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  baseY?: number;
+  height: number;
+}
+
+export interface AcousticMapQuery {
+  sightline: (from: { x: number; z: number; level?: FpsTerrainLevel }, to: { x: number; z: number; level?: FpsTerrainLevel }, fromY?: number, toY?: number) => boolean;
+  terrain: { groundHeight: (point: { x: number; z: number; level?: FpsTerrainLevel }) => number };
+  collisionSolidsAt?: (from: { x: number; z: number }, to: { x: number; z: number }, pad?: number) => readonly AcousticSolid[];
+}
+
+export interface AcousticProximity {
+  gain: number;
+  pan: number;
+  range: number;
+  lowpassHz: number;
+  wetBoost: number;
+  occludedWalls: number;
+  behind: number;
+}
+
+function segmentIntersectsAcousticSolid(
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  w: AcousticSolid,
+): boolean {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const minY = w.baseY ?? -1;
+  let t0 = 0, t1 = 1;
+  for (const [o, d, lo, hi] of [
+    [ax, dx, w.minX, w.maxX],
+    [ay, dy, minY, w.height],
+    [az, dz, w.minZ, w.maxZ],
+  ] as const) {
+    if (Math.abs(d) < 1e-8) {
+      if (o < lo || o > hi) return false;
+      continue;
+    }
+    let a = (lo - o) / d, b = (hi - o) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return t1 > 0.02 && t0 < 0.98;
+}
+
+/**
+ * Physically grounded 3D sound proximity: inverse-distance rolloff, vertical/floor separation,
+ * static wall occlusion muffling, distance air-absorption lowpass, distance-scaled reverb, and front/back shaping.
+ */
+export function computeAcousticProximity(
+  cuePos: { x: number; y?: number; z: number; level?: FpsTerrainLevel },
+  listener: FpsAudioListener,
+  map?: AcousticMapQuery,
+  maxRange = 76,
+  refDistance = 12,
+): AcousticProximity {
+  const dx = cuePos.x - listener.x;
+  const dz = cuePos.z - listener.z;
+  const listenerFloor = listener.y !== undefined
+    ? listener.y
+    : map
+      ? map.terrain.groundHeight({ x: listener.x, z: listener.z, level: listener.level }) + 1.55
+      : 1.55;
+  const cueHeight = cuePos.y !== undefined
+    ? cuePos.y
+    : map
+      ? map.terrain.groundHeight({ x: cuePos.x, z: cuePos.z, level: cuePos.level }) + .9
+      : listenerFloor;
+  const dy = (cueHeight - listenerFloor) * 1.35;
+  const flatRange = Math.hypot(dx, dz);
+  const range = Math.hypot(flatRange, dy);
+  const direction = flatRange > .001 ? Math.atan2(dx, dz) : listener.yaw;
+  const relAngle = direction - listener.yaw;
+  const pan = clamp(Math.sin(relAngle), -1, 1);
+  // 0 directly in front, 1 directly behind (pinna high-frequency shadowing).
+  const behind = clamp((-Math.cos(relAngle) + .15) / 1.15, 0, 1);
+
+  if (range >= maxRange) {
+    return { gain: 0, pan, range, lowpassHz: 900, wetBoost: .35, occludedWalls: 0, behind };
+  }
+
+  const inv = 1 / (1 + Math.pow(range / Math.max(2, refDistance), 1.35));
+  const taper = clamp(1 - Math.pow(range / maxRange, 2.2), 0, 1);
+  let gain = inv * taper;
+
+  let occludedWalls = 0;
+  if (map && range > 1.2) {
+    const lPt = { x: listener.x, z: listener.z, level: listener.level };
+    const cPt = { x: cuePos.x, z: cuePos.z, level: cuePos.level };
+    const clear = map.sightline(lPt, cPt, listenerFloor, cueHeight);
+    if (!clear) {
+      occludedWalls = 1;
+      if (map.collisionSolidsAt) {
+        const solids = map.collisionSolidsAt(lPt, cPt, .15);
+        let hits = 0;
+        for (let i = 0; i < solids.length && hits < 3; i++) {
+          if (segmentIntersectsAcousticSolid(listener.x, listenerFloor, listener.z, cuePos.x, cueHeight, cuePos.z, solids[i])) {
+            hits++;
+          }
+        }
+        occludedWalls = Math.max(1, Math.min(3, hits));
+      }
+    }
+    if (cuePos.level && listener.level && cuePos.level !== listener.level) {
+      occludedWalls = Math.min(3, occludedWalls + 1);
+    } else if (Math.abs(cueHeight - listenerFloor) > 2.2) {
+      occludedWalls = Math.min(3, occludedWalls + 1);
+    }
+  }
+
+  // Wall occlusion attenuates volume and heavily rolls off high frequencies (masonry muffling).
+  if (occludedWalls > 0) {
+    const occGain = occludedWalls === 1 ? .58 : occludedWalls === 2 ? .36 : .24;
+    gain *= occGain;
+  }
+  // Subtle front-vs-behind level cue.
+  gain *= 1 - behind * .12;
+
+  // Air absorption + front/back pinna shadow + wall lowpass.
+  const distNorm = clamp(range / maxRange, 0, 1);
+  let lowpassHz = 16500 * Math.pow(1 - distNorm * .78, 1.45);
+  lowpassHz *= 1 - behind * .24;
+  if (occludedWalls === 1) lowpassHz = Math.min(lowpassHz, 1550);
+  else if (occludedWalls === 2) lowpassHz = Math.min(lowpassHz, 860);
+  else if (occludedWalls >= 3) lowpassHz = Math.min(lowpassHz, 540);
+  lowpassHz = clamp(lowpassHz, 420, 16500);
+
+  // Close sounds stay tight/dry; mid/far sounds pick up courtyard reflections.
+  const wetBoost = clamp((range - 5) / 38, 0, .38) + (occludedWalls > 0 ? .12 : 0);
+
+  return { gain: clamp(gain, 0, 1), pan, range, lowpassHz, wetBoost, occludedWalls, behind };
+}
 
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 
@@ -271,6 +418,7 @@ export class FpsBroadcastAudio {
   private context?: AudioContext;
   private master?: GainNode;
   private dryBus?: GainNode;
+  private dryPresenceFilter?: BiquadFilterNode;
   private wetBus?: GainNode;
   private noise?: AudioBuffer;
   private pinkNoise?: AudioBuffer;
@@ -286,8 +434,13 @@ export class FpsBroadcastAudio {
   private activeVoices = 0;
   private footstepParity = 0;
   private mapProfile?: LiveMapAudioProfile;
+  private acousticMap?: AcousticMapQuery;
   private wetFilter?: BiquadFilterNode;
   private wetConvolver?: ConvolverNode;
+
+  setAcousticMap(map?: AcousticMapQuery): void {
+    this.acousticMap = map;
+  }
 
   setMapProfile(profile: LiveMapAudioProfile): void {
     this.mapProfile = profile;
@@ -344,6 +497,7 @@ export class FpsBroadcastAudio {
     this.context = undefined;
     this.master = undefined;
     this.dryBus = undefined;
+    this.dryPresenceFilter = undefined;
     this.wetBus = undefined;
     this.wetFilter = undefined;
     this.wetConvolver = undefined;
@@ -364,32 +518,47 @@ export class FpsBroadcastAudio {
     if (!this.enabled || this.activeVoices > 110) return;
     const context = this.getContext();
     if (!context || context.state !== 'running') return;
+    const maxRangeForCue = cue.kind === 'footstep'
+      ? (cue.stance === 'crouch' ? 5.5 : cue.stance === 'run' ? 21 : 9.8)
+      : cue.kind === 'jump' ? 21
+      : cue.kind === 'bombTick' ? 24
+      : cue.kind === 'impact' ? 26
+      : cue.kind === 'nearMiss' ? 17
+      : cue.kind === 'grenadeThrow' ? 18
+      : cue.kind === 'bombPlant' ? 32
+      : cue.kind === 'bombDefuse' ? 34
+      : 76;
+    const refDistForCue = cue.kind === 'footstep'
+      ? (cue.stance === 'crouch' ? 2.6 : cue.stance === 'run' ? 6.8 : 4.2)
+      : cue.kind === 'jump' ? 7.5
+      : cue.kind === 'heExplode' || cue.kind === 'flashPop' ? 18
+      : cue.kind === 'gunshot' ? 16
+      : 11;
+    const cuePos = {
+      x: cue.x,
+      z: cue.z,
+      y: 'y' in cue ? cue.y : undefined,
+      level: 'level' in cue ? cue.level : undefined,
+    };
     const spatial = cue.kind === 'bombExplode'
-      ? { ...this.spatial(cue.x, cue.z, listener), gain: clamp(1 - Math.hypot(cue.x - listener.x, cue.z - listener.z) / 145, .32, 1) }
+      ? { ...this.spatial(cuePos, listener, 145, 36), gain: clamp(1 - Math.hypot(cue.x - listener.x, cue.z - listener.z) / 145, .32, 1) }
       : cue.kind === 'impact' ? this.impactSpatial(cue, listener)
-      : this.spatial(cue.x, cue.z, listener);
-    if ((cue.kind === 'footstep' && spatial.range > (cue.stance === 'crouch' ? 11 : cue.stance === 'run' ? 30 : 22))
-      || (cue.kind === 'bombTick' && spatial.range > 24)
-      || (cue.kind === 'jump' && spatial.range > 26)
-      || (cue.kind === 'impact' && spatial.range > 26)
-      || (cue.kind === 'nearMiss' && spatial.range > 17)
-      || (cue.kind === 'grenadeThrow' && spatial.range > 22)
-      || (cue.kind === 'bombPlant' && spatial.range > 36)
-      || (cue.kind === 'bombDefuse' && spatial.range > 38)) return;
+      : this.spatial(cuePos, listener, maxRangeForCue, refDistForCue);
+    if (spatial.range > maxRangeForCue) return;
     if (spatial.gain < .004) return;
     switch (cue.kind) {
-      case 'gunshot': this.playGunshot(context, cue.weapon, spatial.gain, spatial.pan, spatial.range); break;
-      case 'reload': this.playReload(context, spatial.gain, spatial.pan); break;
-      case 'footstep': this.playFootstep(context, cue.stance, spatial.gain, spatial.pan, spatial.range, cue.surface ?? this.mapProfile?.defaultSurface); break;
-      case 'jump': this.playJump(context, cue.phase, spatial.gain, spatial.pan, cue.surface ?? this.mapProfile?.defaultSurface); break;
+      case 'gunshot': this.playGunshot(context, cue.weapon, spatial); break;
+      case 'reload': this.playReload(context, spatial); break;
+      case 'footstep': this.playFootstep(context, cue.stance, spatial, cue.surface ?? this.mapProfile?.defaultSurface); break;
+      case 'jump': this.playJump(context, cue.phase, spatial, cue.surface ?? this.mapProfile?.defaultSurface); break;
       case 'bombTick': this.playBombTick(context, cue.urgency, spatial.gain, spatial.pan); break;
       case 'impact': this.playImpact(context, cue.region, cue.lethal, spatial.gain, spatial.pan); break;
       case 'nearMiss': this.playNearMiss(context, spatial.gain, spatial.pan); break;
-      case 'grenadeThrow': this.playGrenadeThrow(context, spatial.gain, spatial.pan, cue.throwStyle); break;
-      case 'smokeBloom': this.playSmokeBloom(context, spatial.gain, spatial.pan); break;
-      case 'flashPop': this.playFlashPop(context, spatial.gain, spatial.pan, spatial.range); break;
-      case 'heExplode': this.playHeExplode(context, spatial.gain, spatial.pan); break;
-      case 'fireIgnite': this.playFireIgnite(context, spatial.gain, spatial.pan); break;
+      case 'grenadeThrow': this.playGrenadeThrow(context, spatial, cue.throwStyle); break;
+      case 'smokeBloom': this.playSmokeBloom(context, spatial); break;
+      case 'flashPop': this.playFlashPop(context, spatial, listener); break;
+      case 'heExplode': this.playHeExplode(context, spatial); break;
+      case 'fireIgnite': this.playFireIgnite(context, spatial); break;
       case 'bombPlant': this.playBombPlant(context, cue.phase, spatial.gain, spatial.pan); break;
       case 'bombDefuse': this.playBombDefuse(context, cue.phase, spatial.gain, spatial.pan); break;
       case 'bombExplode': this.playBombExplode(context, spatial.gain, spatial.pan); break;
@@ -450,7 +619,12 @@ export class FpsBroadcastAudio {
 
     const dryBus = context.createGain();
     dryBus.gain.value = 1;
-    dryBus.connect(shaper);
+    const dryPresenceFilter = context.createBiquadFilter();
+    dryPresenceFilter.type = 'lowpass';
+    dryPresenceFilter.frequency.value = 18000;
+    dryPresenceFilter.Q.value = .65;
+    dryBus.connect(dryPresenceFilter);
+    dryPresenceFilter.connect(shaper);
 
     // Subtle courtyard/urban early-reflection slapback bus
     const wetBus = context.createGain();
@@ -483,6 +657,7 @@ export class FpsBroadcastAudio {
     this.context = context;
     this.master = master;
     this.dryBus = dryBus;
+    this.dryPresenceFilter = dryPresenceFilter;
     this.wetBus = wetBus;
     this.wetFilter = wetFilter;
     this.wetConvolver = convolver;
@@ -584,21 +759,21 @@ export class FpsBroadcastAudio {
    * A headshot is heard at full volume by the gunner (from the victim's side) and by the player hit (centred), wherever
    * they are. Everyone else, and every body hit, hears it from the victim's position.
    */
-  private impactSpatial(cue: Extract<FpsAudioCue, { kind: 'impact' }>, listener: FpsAudioListener): { gain: number; pan: number; range: number } {
-    const spatial = this.spatial(cue.x, cue.z, listener);
+  private impactSpatial(cue: Extract<FpsAudioCue, { kind: 'impact' }>, listener: FpsAudioListener): AcousticProximity {
+    const spatial = this.spatial({ x: cue.x, z: cue.z }, listener, 26, 10);
     if (cue.region !== 'head' || listener.id === undefined) return spatial;
-    if (listener.id === cue.victimId) return { gain: 1, pan: 0, range: 0 };
-    if (listener.id === cue.shooterId) return { gain: 1, pan: spatial.pan, range: 0 };
+    if (listener.id === cue.victimId) return { ...spatial, gain: 1, pan: 0, range: 0, lowpassHz: 16500, occludedWalls: 0 };
+    if (listener.id === cue.shooterId) return { ...spatial, gain: 1, pan: spatial.pan, range: 0, lowpassHz: 16500, occludedWalls: 0 };
     return spatial;
   }
 
-  private spatial(x: number, z: number, listener: FpsAudioListener): { gain: number; pan: number; range: number } {
-    const dx = x - listener.x, dz = z - listener.z;
-    const range = Math.hypot(dx, dz);
-    const direction = range > .001 ? Math.atan2(dx, dz) : listener.yaw;
-    const pan = clamp(Math.sin(direction - listener.yaw), -1, 1);
-    const falloff = clamp(1 - range / 76, 0, 1);
-    return { gain: falloff * falloff, pan, range };
+  private spatial(
+    cuePos: { x: number; y?: number; z: number; level?: FpsTerrainLevel },
+    listener: FpsAudioListener,
+    maxRange = 76,
+    refDistance = 12,
+  ): AcousticProximity {
+    return computeAcousticProximity(cuePos, listener, this.acousticMap, maxRange, refDistance);
   }
 
   private voice<T extends AudioNode>(node: T, pan: number, gain: number, reflectWeight = .28): T {
@@ -681,22 +856,24 @@ export class FpsBroadcastAudio {
     this.releaseVoice(osc, start + duration + .01);
   }
 
-  private playGunshot(context: AudioContext, weapon: LiveWeapon, distanceGain: number, pan: number, range: number): void {
+  private playGunshot(context: AudioContext, weapon: LiveWeapon, spatial: AcousticProximity): void {
     const now = context.currentTime;
-    const distanceMute = clamp(1 - range / 90, .42, 1);
+    const { gain: distanceGain, pan, range, lowpassHz, wetBoost, occludedWalls } = spatial;
+    const distanceMute = clamp(lowpassHz / 16000, .28, 1);
     const sample = this.gunshotSamples.get(weapon);
     if (sample) {
+      const cutoff = clamp(lowpassHz, occludedWalls > 0 ? 780 : 2800, 16500);
       this.playBufferSlice(context, sample.buffer, now, sample.start, sample.duration, pan, sample.gain * distanceGain,
-        1, 'lowpass', 16000 * distanceMute * distanceMute, .18, undefined, .003);
+        1, 'lowpass', cutoff, clamp(.16 + wetBoost * .85, .14, .58), undefined, .003);
       return;
     }
-    const sig = GUNSHOT_SIGNATURES[weapon], muffle = sig.suppressed ? 1 : distanceMute;
-    const layer = (n: ReportNoise) => this.playNoiseBurst(context, now + (n.at ?? 0), n.dur, pan, n.gain * distanceGain, n.type, n.freq * muffle, n.to, n.q, n.warm, n.reflect);
+    const sig = GUNSHOT_SIGNATURES[weapon], muffle = sig.suppressed && occludedWalls === 0 ? 1 : distanceMute;
+    const layer = (n: ReportNoise) => this.playNoiseBurst(context, now + (n.at ?? 0), n.dur, pan, n.gain * distanceGain, n.type, n.freq * muffle, n.to * Math.max(.55, muffle), n.q, n.warm, clamp(n.reflect + wetBoost * .7, 0, .82));
     layer(sig.crack);
-    this.playTone(context, sig.body.wave, now, sig.body.dur, sig.body.from, sig.body.to, sig.body.gain * distanceGain, pan, sig.body.reflect);
+    this.playTone(context, sig.body.wave, now, sig.body.dur, sig.body.from, sig.body.to, sig.body.gain * distanceGain, pan, clamp(sig.body.reflect + wetBoost * .4, 0, .65));
     layer(sig.tail);
-    // The bolt, pump or slide is only heard close by.
-    if (sig.action && range < 30) for (const [delay, freq] of sig.action) this.playNoiseBurst(context, now + delay, .05, pan, .11 * distanceGain, 'bandpass', freq, freq * 1.25, 2.2, false, .08);
+    // The bolt, pump or slide is only heard close by and unoccluded.
+    if (sig.action && range < 24 && occludedWalls === 0) for (const [delay, freq] of sig.action) this.playNoiseBurst(context, now + delay, .05, pan, .11 * distanceGain, 'bandpass', freq, freq * 1.25, 2.2, false, .08);
   }
 
   private synthesizeBootImpact(
@@ -707,15 +884,19 @@ export class FpsBroadcastAudio {
     pitch: number,
     soleDelay: number,
     gritGain: number,
+    brightness = 1,
+    reflectWeight = .05,
   ): void {
-    // 1. Damped boot heel weight: ultra-short sub pulse (<20ms) + pink-noise body (no synth bongo tone)
-    this.playTone(context, 'triangle', at, .018, 108 * pitch, 44, level * .28, pan, .03);
-    this.playNoiseBurst(context, at, .026, pan, level * .88, 'lowpass', 240 * pitch, 75, 1.15, true, .05);
-    // 2. Crisp heel strike on Mediterranean limestone
-    this.playNoiseBurst(context, at, .011, pan, level * .62, 'bandpass', 2100 * pitch, 1150, 2.0, false, .06);
-    // 3. Forefoot sole roll + stone/sand grit scuff
-    this.playNoiseBurst(context, at + soleDelay, .024, pan, level * .52, 'bandpass', 1280 * pitch, 780, 1.6, false, .05);
-    this.playNoiseBurst(context, at + soleDelay + .004, .032, pan, level * gritGain, 'bandpass', 3050 * pitch, 1850, 1.85, false, .04);
+    // 1. Damped boot heel weight: ultra-short sub pulse (<20ms) + pink-noise body (passes through walls cleanly)
+    this.playTone(context, 'triangle', at, .018, 108 * pitch, 44, level * .30, pan, reflectWeight * .6);
+    this.playNoiseBurst(context, at, .028, pan, level * .88, 'lowpass', Math.max(120, 250 * pitch * Math.max(.6, brightness)), 72, 1.15, true, reflectWeight);
+    // 2. Crisp heel strike on stone/masonry (softened naturally with distance and wall occlusion)
+    if (brightness > .22) {
+      this.playNoiseBurst(context, at, .011, pan, level * .62 * brightness, 'bandpass', Math.max(420, 2100 * pitch * brightness), Math.max(300, 1150 * brightness), 2.0, false, reflectWeight * 1.1);
+      // 3. Forefoot sole roll + stone/sand grit scuff
+      this.playNoiseBurst(context, at + soleDelay, .024, pan, level * .52 * brightness, 'bandpass', Math.max(380, 1280 * pitch * brightness), Math.max(260, 780 * brightness), 1.6, false, reflectWeight);
+      this.playNoiseBurst(context, at + soleDelay + .004, .032, pan, level * gritGain * brightness * brightness, 'bandpass', Math.max(600, 3050 * pitch * brightness), Math.max(420, 1850 * brightness), 1.85, false, reflectWeight * .8);
+    }
   }
 
   private pickFootstepSliceIndex(stance: 'walk' | 'run' | 'crouch'): number {
@@ -741,124 +922,134 @@ export class FpsBroadcastAudio {
     return chosen;
   }
 
-  private playFootstep(context: AudioContext, stance: 'walk' | 'run' | 'crouch', _distanceGain: number, pan: number, range: number, surface?: LiveSurfaceAcoustic): void {
+  private playFootstep(context: AudioContext, stance: 'walk' | 'run' | 'crouch', spatial: AcousticProximity, surface?: LiveSurfaceAcoustic): void {
     const now = context.currentTime;
     const run = stance === 'run', crouch = stance === 'crouch';
-    const maxRange = crouch ? 11 : run ? 30 : 22;
-    const stepFalloff = clamp(1 - range / maxRange, 0, 1);
-    const stepGain = Math.pow(stepFalloff, 2.1);
+    const { gain: stepGain, pan, range, lowpassHz, wetBoost, occludedWalls } = spatial;
     if (stepGain < .004) return;
-    const crowdScale = this.lastFootstepAt >= 0 && now - this.lastFootstepAt < .042 ? .48 : 1;
+    const crowdScale = this.lastFootstepAt >= 0 && now - this.lastFootstepAt < .042 ? .52 : 1;
     this.lastFootstepAt = now;
     this.footstepParity ^= 1;
     const acoustic = surfaceAudioCharacteristics(surface ?? this.mapProfile?.defaultSurface ?? 'stone');
     const parityPitch = (this.footstepParity ? 1.035 : .965) * acoustic.heelPitch;
     const microPan = clamp(pan + (this.footstepParity ? .035 : -.035) * stepGain, -1, 1);
     const soleDelay = crouch ? .044 : run ? .026 : .034;
-    const gritGain = (crouch ? .22 : run ? .34 : .26) * acoustic.grit;
+    const gritGain = (crouch ? .20 : run ? .34 : .24) * acoustic.grit;
+    const maxRange = crouch ? 5.5 : run ? 21 : 9.8;
+    const distSoft = clamp(1 - (range / maxRange) * .68, .28, 1);
+    const brightness = clamp((lowpassHz / 12000) * distSoft, .18, 1);
+    const stepReflect = clamp(.05 + wetBoost * .48, .04, .28);
+    if (run && range < 6.5 && occludedWalls === 0) {
+      const rustle = clamp(1 - range / 6.5, 0, 1) * .028 * crowdScale;
+      this.playNoiseBurst(context, now + .012, .055, microPan, rustle, 'bandpass', 1950, 1250, 1.4, true, .02);
+    }
 
     if (acoustic.splash) {
-      const splashLevel = (crouch ? .075 : run ? .22 : .135) * stepGain * crowdScale;
-      this.playNoiseBurst(context, now, run ? .11 : .08, microPan, splashLevel, 'bandpass', crouch ? 1250 : 1850, crouch ? 680 : 940, .85, true, .14);
-      this.playNoiseBurst(context, now + .018, run ? .14 : .09, microPan, splashLevel * .55, 'highpass', 2400, 1450, .75, false, .12);
+      const splashLevel = (crouch ? .06 : run ? .23 : .11) * stepGain * crowdScale;
+      this.playNoiseBurst(context, now, run ? .11 : .08, microPan, splashLevel, 'bandpass', Math.min(lowpassHz, crouch ? 1250 : 1850) * distSoft, crouch ? 620 : 880, .85, true, stepReflect + .08);
+      if (occludedWalls === 0) this.playNoiseBurst(context, now + .018, run ? .14 : .09, microPan, splashLevel * .52 * brightness, 'highpass', 2200 * distSoft, 1350, .75, false, stepReflect + .06);
       this.playTone(context, 'sine', now + .006, .055, 360 * parityPitch, 145 * parityPitch, splashLevel * .28, microPan, .08);
-      this.playTone(context, 'triangle', now, .025, 115, 48, splashLevel * .25, microPan, .04);
+      this.playTone(context, 'triangle', now, .025, 115, 48, splashLevel * .26, microPan, .04);
       return;
     }
 
     if (acoustic.metalPing) {
-      const metalLevel = (crouch ? .055 : run ? .16 : .1) * stepGain * crowdScale;
-      this.synthesizeBootImpact(context, now, metalLevel * .82, microPan, parityPitch, soleDelay, gritGain);
-      this.playTone(context, 'triangle', now, .055, 680 * parityPitch, 610 * parityPitch, metalLevel * .24, microPan, .16);
-      this.playTone(context, 'sine', now + .004, .048, 1420 * parityPitch, 1340 * parityPitch, metalLevel * .11, microPan, .14);
+      const metalLevel = (crouch ? .045 : run ? .17 : .085) * stepGain * crowdScale;
+      this.synthesizeBootImpact(context, now, metalLevel * .82, microPan, parityPitch, soleDelay, gritGain, brightness, stepReflect);
+      this.playTone(context, 'triangle', now, .055, 680 * parityPitch, 610 * parityPitch, metalLevel * .24 * brightness, microPan, stepReflect + .10);
+      if (occludedWalls === 0) this.playTone(context, 'sine', now + .004, .048, 1420 * parityPitch, 1340 * parityPitch, metalLevel * .11 * brightness, microPan, stepReflect + .08);
       return;
     }
 
     if (acoustic.surface === 'grass') {
-      const grassLevel = (crouch ? .05 : run ? .145 : .09) * stepGain * crowdScale;
-      this.playNoiseBurst(context, now, crouch ? .045 : .065, microPan, grassLevel * .95, 'bandpass', acoustic.filterHz * parityPitch, 1120, .85, true, .04);
-      this.playNoiseBurst(context, now + soleDelay * .7, .05, microPan, grassLevel * .45, 'highpass', 2450 * parityPitch, 1850, .8, false, .03);
-      this.playTone(context, 'triangle', now, .022, 82, 38, grassLevel * .32, microPan, .02);
+      const grassLevel = (crouch ? .04 : run ? .15 : .075) * stepGain * crowdScale;
+      this.playNoiseBurst(context, now, crouch ? .045 : .065, microPan, grassLevel * .95, 'bandpass', Math.min(lowpassHz, acoustic.filterHz * parityPitch * distSoft), 920, .85, true, .04);
+      if (occludedWalls === 0) this.playNoiseBurst(context, now + soleDelay * .7, .05, microPan, grassLevel * .45 * brightness, 'highpass', 2450 * parityPitch * distSoft, 1650, .8, false, .03);
+      this.playTone(context, 'triangle', now, .022, 82, 38, grassLevel * .34, microPan, .02);
       return;
     }
 
     if (acoustic.surface === 'wood') {
-      const woodLevel = (crouch ? .055 : run ? .155 : .095) * stepGain * crowdScale;
-      this.synthesizeBootImpact(context, now, woodLevel * .78, microPan, parityPitch, soleDelay, gritGain);
-      this.playTone(context, 'triangle', now + .002, .052, 205 * parityPitch, 118 * parityPitch, woodLevel * .42, microPan, .12);
+      const woodLevel = (crouch ? .045 : run ? .16 : .08) * stepGain * crowdScale;
+      this.synthesizeBootImpact(context, now, woodLevel * .78, microPan, parityPitch, soleDelay, gritGain, brightness, stepReflect);
+      this.playTone(context, 'triangle', now + .002, .052, 205 * parityPitch, 118 * parityPitch, woodLevel * .44, microPan, stepReflect + .06);
       return;
     }
 
     if (this.footstepsBuffer && this.footstepSlices.length > 0) {
       const idx = this.pickFootstepSliceIndex(stance);
       const slice = this.footstepSlices[idx];
-      const sampleLevel = (crouch ? .085 : run ? .24 : .145) * stepGain * crowdScale;
-      const filterFreq = Math.min(acoustic.filterHz, crouch ? 1750 : run ? 4400 : 3200);
-      const rate = parityPitch * (run ? 1.05 : crouch ? .92 : .985);
-      this.playBufferSlice(context, this.footstepsBuffer, now, slice.start, slice.duration, microPan, sampleLevel, rate, 'lowpass', filterFreq, .09, 95);
-      const heelLevel = (crouch ? .028 : run ? .062 : .042) * stepGain * crowdScale;
-      this.synthesizeBootImpact(context, now, heelLevel, microPan, parityPitch, soleDelay, gritGain);
+      const sampleLevel = (crouch ? .068 : run ? .25 : .115) * stepGain * crowdScale;
+      const baseCut = Math.min(acoustic.filterHz, crouch ? 1650 : run ? 4200 : 2850) * distSoft;
+      const filterFreq = clamp(Math.min(baseCut, lowpassHz), 420, 4400);
+      const rate = parityPitch * (run ? 1.04 : crouch ? .92 : .985);
+      this.playBufferSlice(context, this.footstepsBuffer, now, slice.start, slice.duration, microPan, sampleLevel, rate, 'lowpass', filterFreq, stepReflect, occludedWalls > 0 ? 55 : 90);
+      const heelLevel = (crouch ? .024 : run ? .066 : .034) * stepGain * crowdScale;
+      this.synthesizeBootImpact(context, now, heelLevel, microPan, parityPitch, soleDelay, gritGain, brightness, stepReflect);
       return;
     }
-    const level = (crouch ? .06 : run ? .16 : .095) * stepGain * crowdScale;
-    this.synthesizeBootImpact(context, now, level, microPan, parityPitch, soleDelay, gritGain);
-    this.playNoiseBurst(context, now + .008, crouch ? .04 : .05, microPan, level * (run ? .18 : .14), 'bandpass', 580 * parityPitch, 400, 1.15, true, .03);
+    const level = (crouch ? .05 : run ? .17 : .08) * stepGain * crowdScale;
+    this.synthesizeBootImpact(context, now, level, microPan, parityPitch, soleDelay, gritGain, brightness, stepReflect);
+    this.playNoiseBurst(context, now + .008, crouch ? .04 : .05, microPan, level * (run ? .18 : .14), 'bandpass', Math.min(lowpassHz, 580 * parityPitch), 360, 1.15, true, .03);
   }
 
-  private playReload(context: AudioContext, distanceGain: number, pan: number): void {
+  private playReload(context: AudioContext, spatial: AcousticProximity): void {
     const now = context.currentTime;
-    // Mag release -> mag insert -> slide/bolt snap
-    this.playNoiseBurst(context, now, .035, pan, .11 * distanceGain, 'bandpass', 2400, 1200, 2.2, false, .06);
-    this.playNoiseBurst(context, now + .085, .075, pan, .09 * distanceGain, 'bandpass', 1350, 2100, 1.9, false, .08);
-    this.playTone(context, 'triangle', now + .09, .045, 580, 260, .06 * distanceGain, pan, .05);
-    this.playNoiseBurst(context, now + .18, .048, pan, .12 * distanceGain, 'bandpass', 2600, 1500, 2.5, false, .08);
+    const { gain: distanceGain, pan, lowpassHz, wetBoost } = spatial;
+    const hi = clamp(lowpassHz / 12000, .25, 1);
+    const ref = clamp(.06 + wetBoost * .4, .06, .24);
+    this.playNoiseBurst(context, now, .035, pan, .11 * distanceGain * hi, 'bandpass', 2400 * hi, 1200 * hi, 2.2, false, ref);
+    this.playNoiseBurst(context, now + .085, .075, pan, .09 * distanceGain, 'bandpass', 1350 * hi, 2100 * hi, 1.9, false, ref);
+    this.playTone(context, 'triangle', now + .09, .045, 580, 260, .06 * distanceGain, pan, ref * .8);
+    this.playNoiseBurst(context, now + .18, .048, pan, .12 * distanceGain * hi, 'bandpass', 2600 * hi, 1500 * hi, 2.5, false, ref);
   }
 
-  private playJump(context: AudioContext, phase: 'takeoff' | 'landing', distanceGain: number, pan: number, surface?: LiveSurfaceAcoustic): void {
+  private playJump(context: AudioContext, phase: 'takeoff' | 'landing', spatial: AcousticProximity, surface?: LiveSurfaceAcoustic): void {
     const now = context.currentTime, landing = phase === 'landing';
+    const { gain: distanceGain, pan, lowpassHz, wetBoost, occludedWalls } = spatial;
+    const brightness = clamp(lowpassHz / 12000, .22, 1);
+    const ref = clamp(.08 + wetBoost * .5, .08, .32);
     const acoustic = surfaceAudioCharacteristics(surface ?? this.mapProfile?.defaultSurface ?? 'stone');
     if (landing) {
       if (acoustic.splash) {
         const splashHeavy = .28 * distanceGain;
-        this.playNoiseBurst(context, now, .16, pan, splashHeavy, 'bandpass', 1650, 720, .8, true, .2);
-        this.playNoiseBurst(context, now + .02, .2, pan, splashHeavy * .65, 'highpass', 2300, 1250, .7, false, .18);
-        this.playTone(context, 'sine', now + .008, .085, 340, 120, splashHeavy * .32, pan, .12);
+        this.playNoiseBurst(context, now, .16, pan, splashHeavy, 'bandpass', Math.min(lowpassHz, 1650), 680, .8, true, ref + .1);
+        if (occludedWalls === 0) this.playNoiseBurst(context, now + .02, .2, pan, splashHeavy * .65 * brightness, 'highpass', 2300 * brightness, 1250, .7, false, ref + .08);
+        this.playTone(context, 'sine', now + .008, .085, 340, 120, splashHeavy * .32, pan, ref);
         return;
       }
       if (acoustic.metalPing) {
         const heavy = .22 * distanceGain;
-        this.synthesizeBootImpact(context, now, heavy * .88, pan, 1.08, .022, .38);
-        this.playTone(context, 'triangle', now, .085, 680, 590, heavy * .36, pan, .22);
-        this.playTone(context, 'sine', now + .008, .065, 1380, 1290, heavy * .18, pan, .18);
+        this.synthesizeBootImpact(context, now, heavy * .88, pan, 1.08, .022, .38, brightness, ref);
+        this.playTone(context, 'triangle', now, .085, 680, 590, heavy * .36 * brightness, pan, ref + .12);
+        if (occludedWalls === 0) this.playTone(context, 'sine', now + .008, .065, 1380, 1290, heavy * .18 * brightness, pan, ref + .08);
         return;
       }
       if (acoustic.surface === 'grass') {
         const heavy = .2 * distanceGain;
-        this.playNoiseBurst(context, now, .095, pan, heavy * .95, 'bandpass', 1600, 820, .85, true, .06);
+        this.playNoiseBurst(context, now, .095, pan, heavy * .95, 'bandpass', Math.min(lowpassHz, 1600), 780, .85, true, .06);
         this.playTone(context, 'triangle', now, .035, 88, 36, heavy * .42, pan, .04);
         return;
       }
       if (this.footstepsBuffer && this.footstepSlices.length > 0 && acoustic.surface !== 'wood') {
         const idx = this.pickFootstepSliceIndex('run');
         const slice = this.footstepSlices[idx];
-        this.playBufferSlice(context, this.footstepsBuffer, now, slice.start, Math.min(.22, slice.duration), pan, .28 * distanceGain, .88 * acoustic.heelPitch, 'lowpass', Math.min(3600, acoustic.filterHz), .14, 95);
-        this.playNoiseBurst(context, now + .012, .085, pan, .075 * distanceGain, 'bandpass', 640, 380, 1.1, true, .06);
+        this.playBufferSlice(context, this.footstepsBuffer, now, slice.start, Math.min(.22, slice.duration), pan, .28 * distanceGain, .88 * acoustic.heelPitch, 'lowpass', clamp(Math.min(3600, acoustic.filterHz, lowpassHz), 450, 3600), ref, occludedWalls > 0 ? 55 : 90);
+        this.playNoiseBurst(context, now + .012, .085, pan, .075 * distanceGain, 'bandpass', Math.min(lowpassHz, 640), 340, 1.1, true, ref * .6);
         return;
       }
-      // Staggered two-boot landing + gear settle
       const heavy = .22 * distanceGain;
-      this.synthesizeBootImpact(context, now, heavy, pan, .92 * acoustic.heelPitch, .022, .42 * acoustic.grit);
-      this.synthesizeBootImpact(context, now + .026, heavy * .82, pan, 1.03 * acoustic.heelPitch, .022, .38 * acoustic.grit);
-      if (acoustic.surface === 'wood') this.playTone(context, 'triangle', now, .075, 195, 108, heavy * .44, pan, .16);
-      this.playNoiseBurst(context, now + .01, .085, pan, .085 * distanceGain, 'bandpass', 640, 380, 1.1, true, .06);
+      this.synthesizeBootImpact(context, now, heavy, pan, .92 * acoustic.heelPitch, .022, .42 * acoustic.grit, brightness, ref);
+      this.synthesizeBootImpact(context, now + .026, heavy * .82, pan, 1.03 * acoustic.heelPitch, .022, .38 * acoustic.grit, brightness, ref);
+      if (acoustic.surface === 'wood') this.playTone(context, 'triangle', now, .075, 195, 108, heavy * .44, pan, ref + .06);
+      this.playNoiseBurst(context, now + .01, .085, pan, .085 * distanceGain, 'bandpass', Math.min(lowpassHz, 640), 340, 1.1, true, ref * .6);
     } else {
-      // Push-off boot scuff + cloth shift
       if (acoustic.splash) {
-        this.playNoiseBurst(context, now, .09, pan, .14 * distanceGain, 'bandpass', 1900, 950, .85, true, .1);
+        this.playNoiseBurst(context, now, .09, pan, .14 * distanceGain, 'bandpass', Math.min(lowpassHz, 1900), 920, .85, true, ref);
       } else {
-        this.playNoiseBurst(context, now, .048, pan, .11 * distanceGain, 'bandpass', Math.min(2400, 1750 * acoustic.heelPitch), 820, 1.35, false, .06);
+        this.playNoiseBurst(context, now, .048, pan, .11 * distanceGain * brightness, 'bandpass', Math.min(lowpassHz, 1750 * acoustic.heelPitch), 780, 1.35, false, ref * .6);
       }
-      this.playNoiseBurst(context, now + .006, .065, pan, .08 * distanceGain, 'lowpass', 520, 240, .9, true, .05);
+      this.playNoiseBurst(context, now + .006, .065, pan, .08 * distanceGain, 'lowpass', Math.min(lowpassHz, 520), 220, .9, true, ref * .5);
     }
   }
 
@@ -896,41 +1087,80 @@ export class FpsBroadcastAudio {
     this.playTone(context, 'sine', now, .085, 290, 92, .05 * distanceGain, pan, .06);
   }
 
-  private playGrenadeThrow(context: AudioContext, distanceGain: number, pan: number, throwStyle?: LiveThrowStyle): void {
+  private playGrenadeThrow(context: AudioContext, spatial: AcousticProximity, throwStyle?: LiveThrowStyle): void {
     const now = context.currentTime;
+    const { gain: distanceGain, pan, lowpassHz } = spatial;
+    const hi = clamp(lowpassHz / 12000, .28, 1);
     const underhand = throwStyle === 'underhand';
     const armScale = underhand ? .65 : 1;
-    // Spoon/pin metallic click + sleeve whoosh (softer wrist flick for underhand)
-    this.playNoiseBurst(context, now, .018, pan, .075 * armScale * distanceGain, 'bandpass', 3200, 1900, 2.4, false, .04);
-    this.playNoiseBurst(context, now + .01, underhand ? .06 : .09, pan, .11 * armScale * distanceGain, 'bandpass', underhand ? 520 : 780, underhand ? 1050 : 1750, 1.25, true, .07);
+    this.playNoiseBurst(context, now, .018, pan, .075 * armScale * distanceGain * hi, 'bandpass', 3200 * hi, 1900 * hi, 2.4, false, .04);
+    this.playNoiseBurst(context, now + .01, underhand ? .06 : .09, pan, .11 * armScale * distanceGain, 'bandpass', (underhand ? 520 : 780) * hi, (underhand ? 1050 : 1750) * hi, 1.25, true, .07);
     this.playTone(context, 'triangle', now + .012, .042, underhand ? 185 : 230, underhand ? 240 : 350, .032 * armScale * distanceGain, pan, .04);
   }
 
-  private playSmokeBloom(context: AudioContext, distanceGain: number, pan: number): void {
+  private playSmokeBloom(context: AudioContext, spatial: AcousticProximity): void {
     const now = context.currentTime;
-    // Initial canister pop + deep pressurized smoke cloud hiss
-    this.playTone(context, 'triangle', now, .09, 260, 88, .22 * distanceGain, pan, .25);
-    this.playNoiseBurst(context, now + .01, 1.05, pan, .38 * distanceGain, 'bandpass', 1650, 580, .65, true, .3);
-    this.playNoiseBurst(context, now + .04, .75, pan, .18 * distanceGain, 'highpass', 2200, 1100, .7, false, .18);
+    const { gain: distanceGain, pan, lowpassHz, wetBoost } = spatial;
+    const hi = clamp(lowpassHz / 12000, .3, 1);
+    this.playTone(context, 'triangle', now, .09, 260, 88, .22 * distanceGain, pan, clamp(.22 + wetBoost * .5, .2, .55));
+    this.playNoiseBurst(context, now + .01, 1.05, pan, .38 * distanceGain, 'bandpass', 1650 * hi, 540 * hi, .65, true, clamp(.26 + wetBoost * .6, .24, .65));
+    this.playNoiseBurst(context, now + .04, .75, pan, .18 * distanceGain * hi, 'highpass', 2200 * hi, 1100 * hi, .7, false, .18);
   }
 
-  private playFlashPop(context: AudioContext, distanceGain: number, pan: number, range: number): void {
+  private playFlashPop(context: AudioContext, spatial: AcousticProximity, listener: FpsAudioListener): void {
     const now = context.currentTime;
-    this.playNoiseBurst(context, now, .11, pan, .82 * distanceGain, 'highpass', 1100, 380, .7, false, .45);
-    this.playTone(context, 'triangle', now, .09, 320, 90, .42 * distanceGain, pan, .32);
-    if (range < 18) {
-      this.playTone(context, 'sine', now + .02, .55, 3600, 2950, .065 * distanceGain, pan, .08);
+    const { gain: distanceGain, pan, range, lowpassHz, wetBoost, occludedWalls } = spatial;
+    const hi = clamp(lowpassHz / 13500, .25, 1);
+    const ref = clamp(.34 + wetBoost * .75, .30, .78);
+    // 1. Razor-sharp metallic canister snap + supersonic flashbang BANG transient
+    this.playNoiseBurst(context, now, .032, pan, .92 * distanceGain * hi, 'highpass', 2400 * hi, 920 * hi, .85, false, ref * .7);
+    this.playNoiseBurst(context, now, .13, pan, .86 * distanceGain, 'bandpass', Math.min(lowpassHz, 1550), 380, .72, false, ref);
+    // 2. Tight concussive air-pop pressure chest thump
+    this.playTone(context, 'triangle', now, .095, 290, 74, .48 * distanceGain, pan, ref * .65);
+    // 3. Courtyard/stone slapback crack tail
+    this.playNoiseBurst(context, now + .035, .28, pan, .34 * distanceGain, 'bandpass', Math.min(lowpassHz, 1150), 320, .8, true, clamp(ref + .18, .4, .85));
+    // 4. CS2-style blinded ear-ringing + brief high-cut audio ducking when directly flashed
+    const blindLevel = clamp((listener.blinded ?? 0) / 2.2, 0, 1);
+    const closeDirect = occludedWalls === 0 && range < 22;
+    if (closeDirect && (blindLevel > .18 || range < 13)) {
+      const ringStrength = Math.max(blindLevel, clamp(1 - range / 13, 0, 1) * .55);
+      const ringDur = .75 + ringStrength * 1.45;
+      this.playTone(context, 'sine', now + .018, ringDur, 3420, 3180, .062 * ringStrength * Math.max(.45, distanceGain), pan * .35, .04);
+      this.playTone(context, 'sine', now + .022, ringDur * .72, 6840, 6400, .016 * ringStrength * Math.max(.45, distanceGain), pan * .2, .02);
+      if (this.dryPresenceFilter && blindLevel > .25) {
+        const freq = this.dryPresenceFilter.frequency;
+        freq.cancelScheduledValues(now);
+        freq.setValueAtTime(18000, now);
+        freq.exponentialRampToValueAtTime(clamp(1600 - blindLevel * 850, 650, 1800), now + .04);
+        freq.exponentialRampToValueAtTime(18000, now + Math.min(2.2, .7 + blindLevel * 1.3));
+      }
     }
   }
 
-  private playHeExplode(context: AudioContext, distanceGain: number, pan: number): void {
+  private playHeExplode(context: AudioContext, spatial: AcousticProximity): void {
     const now = context.currentTime;
-    // Crisp HE frag casing crack + tight concussive snap + shrapnel tail (distinct from C4 rumble)
-    this.playNoiseBurst(context, now, .075, pan, .92 * distanceGain, 'bandpass', 2400, 680, .85, false, .52);
-    this.playNoiseBurst(context, now + .004, .22, pan, .72 * distanceGain, 'bandpass', 1180, 320, .72, true, .38);
-    this.playTone(context, 'triangle', now, .14, 158, 42, .68 * distanceGain, pan, .32);
-    this.playNoiseBurst(context, now + .018, .32, pan, .36 * distanceGain, 'highpass', 3400, 1450, 1.05, false, .26);
-    this.playNoiseBurst(context, now + .14, .24, pan, .22 * distanceGain, 'bandpass', 780, 290, .8, true, .2);
+    const { gain: distanceGain, pan, range, lowpassHz, wetBoost, occludedWalls } = spatial;
+    const hi = clamp(lowpassHz / 13500, .26, 1);
+    const ref = clamp(.38 + wetBoost * .85, .36, .88);
+    // 1. Sharp metallic HE casing crack + blast front
+    this.playNoiseBurst(context, now, .065, pan, .95 * distanceGain * hi, 'bandpass', Math.min(lowpassHz, 2600), 620, .82, false, ref);
+    // 2. Visceral sub-bass pressure thump (penetrates masonry walls realistically)
+    const bassGain = distanceGain * (occludedWalls > 0 ? 1.25 : 1);
+    this.playTone(context, 'triangle', now, .19, 148, 34, .76 * bassGain, pan, ref * .65);
+    this.playTone(context, 'sine', now + .006, .34, 72, 24, .54 * bassGain, pan, ref * .55);
+    // 3. Explosive blast roar + expanding shock pressure
+    this.playNoiseBurst(context, now + .005, .34, pan, .78 * distanceGain, 'lowpass', Math.min(lowpassHz, 1450), 210, .68, true, ref);
+    // 4. Staggered stone/dirt shrapnel & debris clatter (close/mid unoccluded)
+    if (range < 26 && occludedWalls <= 1) {
+      const debrisScale = clamp(1 - range / 26, 0, 1) * (occludedWalls === 0 ? 1 : .45);
+      const ticks: readonly [number, number, number][] = [[.055, 3400, .28], [.11, 2700, .22], [.17, 3900, .17], [.24, 2150, .15], [.31, 2950, .11]];
+      for (const [delay, freq, lvl] of ticks) {
+        const dp = clamp(pan + (Math.random() - .5) * .35, -1, 1);
+        this.playNoiseBurst(context, now + delay, .038, dp, lvl * debrisScale * distanceGain, 'bandpass', freq * hi, freq * .55 * hi, 1.9, false, .18);
+      }
+    }
+    // 5. Outdoor courtyard low-mid rumble tail (richer wet send at range)
+    this.playNoiseBurst(context, now + .09, .58, pan, .32 * distanceGain, 'bandpass', Math.min(lowpassHz, 680), 190, .72, true, clamp(ref + .15, .45, .9));
   }
 
   private playBombExplode(context: AudioContext, distanceGain: number, pan: number): void {
@@ -948,11 +1178,14 @@ export class FpsBroadcastAudio {
     }
   }
 
-  private playFireIgnite(context: AudioContext, distanceGain: number, pan: number): void {
+  private playFireIgnite(context: AudioContext, spatial: AcousticProximity): void {
     const now = context.currentTime;
-    this.playNoiseBurst(context, now, .06, pan, .22 * distanceGain, 'highpass', 2400, 1200, 1.4, false, .18);
-    this.playNoiseBurst(context, now + .03, .62, pan, .36 * distanceGain, 'bandpass', 620, 280, .75, true, .28);
-    this.playTone(context, 'sine', now + .02, .22, 130, 56, .2 * distanceGain, pan, .18);
+    const { gain: distanceGain, pan, lowpassHz, wetBoost } = spatial;
+    const hi = clamp(lowpassHz / 12000, .3, 1);
+    const ref = clamp(.20 + wetBoost * .5, .18, .55);
+    this.playNoiseBurst(context, now, .06, pan, .22 * distanceGain * hi, 'highpass', 2400 * hi, 1200 * hi, 1.4, false, ref * .8);
+    this.playNoiseBurst(context, now + .03, .62, pan, .36 * distanceGain, 'bandpass', Math.min(lowpassHz, 640), 260, .75, true, ref);
+    this.playTone(context, 'sine', now + .02, .22, 130, 56, .2 * distanceGain, pan, ref * .7);
   }
 
   private playBombPlant(context: AudioContext, phase: 'start' | 'complete', distanceGain: number, pan: number): void {

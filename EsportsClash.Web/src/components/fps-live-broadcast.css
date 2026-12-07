@@ -893,13 +893,14 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 5px 9px;
-  background: rgba(6, 13, 23, 0.88);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 4px 8px;
+  background: rgba(6, 13, 23, 0.36);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 5px;
   width: 100%;
   box-sizing: border-box;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 .broadcast-callout-feed--blue .broadcast-callout-feed__head {
@@ -937,13 +938,14 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 4px 8px;
-  background: rgba(6, 13, 23, 0.86);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 3px 8px;
+  background: rgba(6, 13, 23, 0.32);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 5px;
   font-size: 10px;
-  line-height: 1.3;
+  line-height: 1.28;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   animation: blastSlideIn 0.2s ease-out;
 }
 
@@ -1099,7 +1101,7 @@
 .live-fps__flash {
   position: absolute;
   inset: 0;
-  background: #f8fafc;
+  background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f1f7ff 48%, #dceafe 100%);
   pointer-events: none;
   z-index: 8;
 }
@@ -2505,4 +2507,31 @@
   }
   .broadcast-player-card__name { font-size: 9px; }
   .broadcast-focus-card { padding-inline: 5px; }
+}
+
+/* World markers move through reusable DOM refs; only their content follows the 10 Hz HUD clock. */
+.broadcast-world-markers { position:absolute; inset:0; overflow:hidden; pointer-events:none; contain:layout paint; z-index:3; }
+.broadcast-world-markers[hidden] { display:none; }
+.broadcast-world-marker { position:absolute; left:0; top:0; visibility:hidden; width:0; height:0; will-change:transform,opacity; color:#38bdf8; font-size:10px; line-height:1.15; text-shadow:0 1px 3px #000d; }
+.broadcast-world-marker.is-t { color:#f97316; }
+.broadcast-world-marker__tag { position:absolute; bottom:0; left:-46px; width:92px; border-bottom:1px solid currentColor; background:rgba(8,17,30,.42); backdrop-filter:blur(3px); padding:2px 5px; border-radius:3px; box-shadow:0 1px 5px rgba(0,0,0,.35); }
+.broadcast-world-marker.is-focused .broadcast-world-marker__tag { background:rgba(8,17,30,.58); }
+.broadcast-world-marker__head { display:flex; align-items:center; gap:4px; min-width:0; }
+.broadcast-world-marker__slot { flex:0 0 auto; display:grid; place-items:center; width:13px; height:13px; border:1px solid currentColor; background:rgba(8,17,30,.55); border-radius:2px; font-size:8px; font-weight:800; line-height:1; }
+.broadcast-world-marker__name { display:block; min-width:0; color:#f8fafc; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.broadcast-world-marker__item { display:flex; align-items:center; gap:3px; height:12px; opacity:.82; margin-top:1px; }
+.broadcast-world-marker__item svg { width:28px; height:11px; fill:currentColor; }
+.broadcast-world-marker__item b { font-size:7px; letter-spacing:.03em; }
+.broadcast-world-marker__health { display:block; height:2px; margin-top:2px; background:#ffffff26; border-radius:1px; overflow:hidden; }
+.broadcast-world-marker__health i { display:block; height:100%; background:currentColor; }
+.broadcast-world-marker__bubble { position:absolute; bottom:34px; left:0; transform:translateX(-50%); width:max-content; max-width:168px; padding:2px 7px; border:1px solid rgba(255,255,255,.22); border-radius:999px; background:rgba(8,17,30,.48); backdrop-filter:blur(4px); box-shadow:0 1px 5px rgba(0,0,0,.38); white-space:nowrap; }
+.broadcast-world-marker__cues { display:flex; align-items:center; gap:5px; text-transform:uppercase; font-size:8px; letter-spacing:.05em; color:#e2e8f0; }
+.broadcast-world-marker__cues b { color:#fff; font-weight:800; }
+.broadcast-world-marker__cues:empty { display:none; }
+.broadcast-focus-card__mood { margin-left:6px; padding:1px 5px; border-radius:999px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.08); color:#e2e8f0; font-size:8px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+@media(max-width:600px) {
+  .broadcast-world-marker { font-size:8.5px; }
+  .broadcast-world-marker__tag { left:-38px; width:76px; padding:2px 4px; }
+  .broadcast-world-marker__item svg { width:22px; height:9px; }
+  .broadcast-world-marker__bubble { bottom:30px; max-width:132px; font-size:7.5px; }
 }

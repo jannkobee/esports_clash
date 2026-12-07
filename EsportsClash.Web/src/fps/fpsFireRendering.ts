@@ -903,3 +903,448 @@ export class LiveC4ExplosionEffect {
   get active(): boolean { return this.blastId >= 0 && !!this.root; }
   get drawCount(): number { return (this.sprites && !this.sprites.isDisposed() ? 1 : 0) + (this.rings && !this.rings.isDisposed() ? 1 : 0) + (this.crater && !this.crater.isDisposed() ? 1 : 0); }
 }
+
+Effect.ShadersStore.heBurstSpritesVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 sprite;
+uniform mat4 world;
+uniform mat4 view;
+uniform mat4 viewProjection;
+uniform float age;
+uniform float radius;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+void main(){
+  float seed=sprite.x,band=sprite.y,size=sprite.z,kind=sprite.w;
+  float s2=fract(seed*7.31+0.19),s3=fract(seed*13.7+0.43),s4=fract(seed*23.1+0.71);
+  vec3 camR=vec3(view[0][0],view[1][0],view[2][0]);
+  vec3 camU=vec3(view[0][1],view[1][1],view[2][1]);
+  vec3 origin=(world*vec4(0.0,0.0,0.0,1.0)).xyz;
+  vec3 at=origin+position;
+  float ang=seed*6.2831853,ca=cos(ang),sa=sin(ang);
+  float t=0.0,w=1.0,h=1.0,a=0.0;
+  if(kind<0.5){
+    // Incandescent HE detonation flash core (0..0.18s)
+    t=clamp(age/0.18,0.0,1.0);
+    a=step(0.0,age)*step(age,0.20)*(1.0-smoothstep(0.12,1.0,t));
+    float burst=sqrt(t);
+    w=size*(0.55+burst*1.35);h=w*(0.90+0.20*s2);
+    at+=vec3(ca*burst*0.75*s3,0.18+burst*0.55*s2,sa*burst*0.75*s3);
+  }else if(kind<1.5){
+    // Tight violent HE fireball (0..0.42s)
+    float span=0.28+0.16*s2;
+    t=clamp(age/span,0.0,1.0);
+    a=step(0.0,age)*step(age,span)*(0.35+0.65*smoothstep(0.0,0.08,t))*(1.0-smoothstep(0.32,1.0,t));
+    float expn=pow(t,0.48);
+    float rDist=(0.35+radius*0.24*band)*expn;
+    at+=vec3(ca*rDist,0.25+expn*(1.15+1.35*s3),sa*rDist);
+    w=size*(0.65+expn*1.15);h=w*(0.88+0.24*s4);
+  }else if(kind<2.5){
+    // Dense dark charcoal-brown HE blast smoke & dust puff (0.02..1.35s)
+    float localAge=age-0.02*band;
+    float span=0.95+0.42*s2;
+    t=clamp(localAge/span,0.0,1.0);
+    a=step(0.0,localAge)*step(localAge,span)*smoothstep(0.0,0.09,t)*(1.0-smoothstep(0.46,1.0,t));
+    float rise=pow(t,0.58);
+    float rDist=(0.55+radius*0.36*band)*rise;
+    at+=vec3(ca*rDist,0.35+rise*(1.65+1.85*s3),sa*rDist);
+    w=size*(0.75+rise*1.45);h=w*(0.85+0.28*s4);
+  }else{
+    // Ballistic sparks & dark shrapnel/dirt clods (0..0.95s)
+    float span=0.45+0.50*s2;
+    t=clamp(age/span,0.0,1.0);
+    a=step(0.0,age)*step(age,span)*(1.0-t*t);
+    float speed=5.5+11.5*s3;
+    float upV=4.2+7.8*s2;
+    at+=vec3(ca*speed*age,max(0.04,upV*age-5.2*age*age),sa*speed*age);
+    w=band>0.48?0.12*(0.7+s4):0.075*(0.7+s4);
+    h=band>0.48?w*(0.9+0.4*s2):w*2.4;
+  }
+  if(a<0.002){gl_Position=vec4(0.0,0.0,2.0,1.0);vCorner=vec2(0.0);vData=vec4(0.0);vKind=kind;return;}
+  vec3 p=at+camR*(uv.x*w)+camU*((uv.y*2.0-1.0)*h);
+  vCorner=vec2(uv.x,uv.y*2.0-1.0);vData=vec4(seed,t,a,band);vKind=kind;
+  gl_Position=viewProjection*vec4(p,1.0);
+}`;
+
+Effect.ShadersStore.heBurstSpritesFragmentShader = `precision highp float;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+uniform float age;
+uniform sampler2D noiseMap;
+${RAMP}
+void main(){
+  float seed=vData.x,t=vData.y,a=vData.z,band=vData.w;
+  vec2 p=vCorner;
+  float r=length(p);
+  if(vKind<0.5){
+    float glow=exp(-r*r*2.8)*a;
+    if(glow<0.008)discard;
+    vec3 col=mix(vec3(1.0,0.72,0.28),vec3(1.0,0.99,0.95),smoothstep(0.20,0.92,1.0-r));
+    gl_FragColor=vec4(col*glow*1.55,min(1.0,glow*0.92));
+  }else if(vKind<1.5){
+    float n1=texture2D(noiseMap,p*0.28+vec2(seed*3.1,seed-age*0.45)).r;
+    float n2=texture2D(noiseMap,p*0.62-vec2(age*0.55,seed*2.3)).g;
+    float d=r+(n1-0.5)*0.65+(n2-0.5)*0.32;
+    float mask=(1.0-smoothstep(0.18,0.96,d))*a;
+    if(mask<0.01)discard;
+    float temp=clamp((1.0-t*0.85)*(1.05-r*0.52)+(n2-0.45)*0.30,0.0,1.0);
+    vec3 col=mix(vec3(0.16,0.13,0.11),fireRamp(temp,0.40),smoothstep(0.14,0.58,temp));
+    gl_FragColor=vec4(col*mask*1.2,mask*0.86);
+  }else if(vKind<2.5){
+    float n1=texture2D(noiseMap,p*0.24+vec2(seed*4.1,seed*1.7-age*0.22)).r;
+    float n2=texture2D(noiseMap,p*0.52-vec2(age*0.26,seed*3.3)).g;
+    float d=r+(n1-0.5)*0.72+(n2-0.5)*0.35;
+    float mask=(1.0-smoothstep(0.20,0.98,d))*a;
+    if(mask<0.008)discard;
+    float emberCore=max(0.0,1.0-t*2.6)*(1.0-r*0.7)*(0.55+0.45*n2);
+    vec3 smokeCol=mix(vec3(0.14,0.13,0.12),vec3(0.34,0.30,0.26),smoothstep(0.18,0.85,n1)*0.65+max(0.0,p.y)*0.22);
+    vec3 col=mix(smokeCol,fireRamp(clamp(emberCore,0.0,1.0),0.25),smoothstep(0.10,0.68,emberCore));
+    gl_FragColor=vec4(col*mask,mask*0.74);
+  }else{
+    float d=band>0.48?r:length(vec2(p.x*1.85,p.y*0.65));
+    float mask=(1.0-smoothstep(0.15,0.95,d))*a;
+    if(mask<0.015)discard;
+    vec3 col=band>0.48?vec3(0.16,0.13,0.11):mix(vec3(1.0,0.48,0.08),vec3(1.0,0.94,0.68),smoothstep(0.2,0.9,1.0-t));
+    gl_FragColor=vec4(col*mask*(band>0.48?0.9:1.4),mask*(band>0.48?0.85:0.75));
+  }
+}`;
+
+Effect.ShadersStore.heBurstGroundVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 world;
+uniform mat4 worldViewProjection;
+uniform float radius;
+varying vec2 vLocal;
+void main(){
+  vLocal=uv;
+  float reach=max(2.6,radius*0.72);
+  vec3 pos=vec3(position.x*reach,position.y,position.z*reach);
+  gl_Position=worldViewProjection*vec4(pos,1.0);
+}`;
+
+Effect.ShadersStore.heBurstGroundFragmentShader = `precision highp float;
+varying vec2 vLocal;
+uniform float age;
+uniform sampler2D noiseMap;
+void main(){
+  float r=length(vLocal);
+  if(r>1.0)discard;
+  float n=texture2D(noiseMap,vLocal*1.35+vec2(0.31,0.17)).r;
+  // Shockwave dust ring (0..0.44s)
+  float ringT=clamp(age/0.44,0.0,1.0);
+  float ringR=0.14+pow(ringT,0.58)*0.84;
+  float ringW=0.075+ringT*0.09;
+  float ring=exp(-pow((r-ringR)/ringW,2.0))*step(age,0.46)*(1.0-smoothstep(0.25,1.0,ringT))*(0.65+0.35*n);
+  // Warm ground flash illumination (0..0.22s)
+  float flash=exp(-r*r*3.8)*max(0.0,1.0-age/0.22);
+  // Lingering scorch mark (0..6.0s)
+  float scorchFade=smoothstep(0.0,0.12,age)*(1.0-smoothstep(3.8,6.0,age));
+  float scorch=(1.0-smoothstep(0.18,0.58,r+(n-0.5)*0.22))*scorchFade*0.58;
+  vec3 col=vec3(0.06,0.055,0.05)*scorch + vec3(0.76,0.68,0.58)*ring*0.62 + vec3(1.0,0.62,0.22)*flash*0.85;
+  float alpha=clamp(scorch + ring*0.52 + flash*0.48,0.0,0.92);
+  if(alpha<0.008)discard;
+  gl_FragColor=vec4(col,alpha);
+}`;
+
+Effect.ShadersStore.flashBurstSpritesVertexShader = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 sprite;
+uniform mat4 world;
+uniform mat4 view;
+uniform mat4 viewProjection;
+uniform float age;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+void main(){
+  float seed=sprite.x,band=sprite.y,size=sprite.z,kind=sprite.w;
+  vec3 camR=vec3(view[0][0],view[1][0],view[2][0]);
+  vec3 camU=vec3(view[0][1],view[1][1],view[2][1]);
+  vec3 origin=(world*vec4(0.0,0.0,0.0,1.0)).xyz;
+  float t=0.0,w=1.0,h=1.0,a=0.0;
+  if(kind<0.5){
+    // Blinding white-blue starburst core (0..0.24s)
+    t=clamp(age/0.24,0.0,1.0);
+    a=step(0.0,age)*step(age,0.26)*(1.0-smoothstep(0.10,1.0,t));
+    float pop=pow(t,0.32);
+    w=size*(0.45+pop*1.45);h=w;
+  }else if(kind<1.5){
+    // Expanding crisp shockwave halo (0..0.34s)
+    t=clamp(age/0.34,0.0,1.0);
+    a=step(0.0,age)*step(age,0.36)*(1.0-smoothstep(0.18,1.0,t));
+    float pop=pow(t,0.45);
+    w=size*(0.55+pop*2.15);h=w;
+  }else{
+    // Subtle ionized white flash wisp (0.02..0.42s)
+    float localAge=age-0.02;
+    t=clamp(localAge/0.40,0.0,1.0);
+    a=step(0.0,localAge)*step(localAge,0.42)*smoothstep(0.0,0.12,t)*(1.0-smoothstep(0.35,1.0,t));
+    float expn=pow(t,0.55);
+    float ang=seed*6.2831853;
+    origin+=vec3(cos(ang)*expn*0.55,expn*0.35,sin(ang)*expn*0.55);
+    w=size*(0.5+expn*0.95);h=w;
+  }
+  if(a<0.002){gl_Position=vec4(0.0,0.0,2.0,1.0);vCorner=vec2(0.0);vData=vec4(0.0);vKind=kind;return;}
+  vec3 p=origin+camR*(uv.x*w)+camU*((uv.y*2.0-1.0)*h);
+  vCorner=vec2(uv.x,uv.y*2.0-1.0);vData=vec4(seed,t,a,band);vKind=kind;
+  gl_Position=viewProjection*vec4(p,1.0);
+}`;
+
+Effect.ShadersStore.flashBurstSpritesFragmentShader = `precision highp float;
+varying vec2 vCorner;
+varying vec4 vData;
+varying float vKind;
+uniform sampler2D noiseMap;
+void main(){
+  float seed=vData.x,t=vData.y,a=vData.z;
+  vec2 p=vCorner;
+  float r=length(p);
+  if(r>1.0)discard;
+  if(vKind<0.5){
+    // Intense white core + 6-point starburst lens spikes
+    float core=exp(-r*r*7.5);
+    float ang=atan(p.y,p.x);
+    float spike=pow(max(0.0,cos(ang*3.0+seed*6.2831853)),10.0)*exp(-r*2.6)*0.85;
+    float horiz=exp(-abs(p.y)*14.0)*exp(-abs(p.x)*2.1)*0.75;
+    float intensity=(core+spike+horiz)*a;
+    if(intensity<0.008)discard;
+    vec3 col=mix(vec3(0.72,0.88,1.0),vec3(1.0,1.0,1.0),smoothstep(0.15,0.85,core));
+    gl_FragColor=vec4(col*intensity*1.6,min(1.0,intensity));
+  }else if(vKind<1.5){
+    // Crisp spherical shock halo
+    float ringR=0.35+t*0.58;
+    float halo=exp(-pow((r-ringR)/0.11,2.0))*a*0.78;
+    if(halo<0.008)discard;
+    vec3 col=vec3(0.84,0.94,1.0);
+    gl_FragColor=vec4(col*halo*1.3,halo*0.72);
+  }else{
+    float n=texture2D(noiseMap,p*0.38+vec2(seed*2.1,seed*3.7)).r;
+    float mask=(1.0-smoothstep(0.15,0.95,r+(n-0.5)*0.45))*a*0.36;
+    if(mask<0.008)discard;
+    gl_FragColor=vec4(vec3(0.92,0.95,0.98)*mask,mask);
+  }
+}`;
+
+interface HeBurstSlot {
+  root: TransformNode;
+  sprites: Mesh;
+  spriteMat: ShaderMaterial;
+  ground: Mesh;
+  groundMat: ShaderMaterial;
+  blastId: number;
+  startedAt: number;
+  radius: number;
+  x: number;
+  y: number;
+  z: number;
+  groundY: number;
+}
+
+interface FlashBurstSlot {
+  root: TransformNode;
+  sprites: Mesh;
+  spriteMat: ShaderMaterial;
+  blastId: number;
+  startedAt: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * Pooled, zero-runtime-allocation HE & Flashbang 3D detonation effects.
+ * All meshes and shaders are built once at startup (no scene lights, safe for Spillway & low-end GPUs).
+ */
+export class LiveGrenadeBurstEffects {
+  private readonly scene: Scene;
+  private readonly noise: RawTexture;
+  private readonly ownsNoise: boolean;
+  private readonly heSlots: HeBurstSlot[] = [];
+  private readonly flashSlots: FlashBurstSlot[] = [];
+  private visible = true;
+
+  constructor(scene: Scene, sharedNoise?: RawTexture, hePoolSize = 4, flashPoolSize = 4) {
+    this.scene = scene;
+    this.ownsNoise = !sharedNoise;
+    this.noise = sharedNoise ?? createFireNoise(scene);
+    const heSpecs = this.buildHeSpecs();
+    const flashSpecs = this.buildFlashSpecs();
+    for (let i = 0; i < hePoolSize; i++) this.heSlots.push(this.createHeSlot(i, heSpecs));
+    for (let i = 0; i < flashPoolSize; i++) this.flashSlots.push(this.createFlashSlot(i, flashSpecs));
+  }
+
+  private buildHeSpecs(): SpriteSpec[] {
+    const specs: SpriteSpec[] = [];
+    for (let i = 0; i < 8; i++) specs.push({ at: [0, 0.15, 0], seed: spread(i, 111), far: spread(i, 112), size: 1.35 + spread(i, 113) * 0.95, kind: 0 });
+    for (let i = 0; i < 18; i++) specs.push({ at: [0, 0.1, 0], seed: spread(i, 121), far: 0.15 + 0.85 * spread(i, 122), size: 0.95 + spread(i, 123) * 0.95, kind: 1 });
+    for (let i = 0; i < 24; i++) specs.push({ at: [0, 0.15, 0], seed: spread(i, 131), far: 0.1 + 0.9 * spread(i, 132), size: 1.05 + spread(i, 133) * 1.15, kind: 2 });
+    for (let i = 0; i < 36; i++) specs.push({ at: [0, 0.12, 0], seed: spread(i, 141), far: i % 2 === 0 ? 0.8 : 0.2, size: 1, kind: 3 });
+    return specs;
+  }
+
+  private buildFlashSpecs(): SpriteSpec[] {
+    const specs: SpriteSpec[] = [];
+    for (let i = 0; i < 2; i++) specs.push({ at: [0, 0, 0], seed: spread(i, 151), far: 0, size: 2.3 + i * 0.65, kind: 0 });
+    specs.push({ at: [0, 0, 0], seed: 0.37, far: 0, size: 2.1, kind: 1 });
+    for (let i = 0; i < 5; i++) specs.push({ at: [0, 0, 0], seed: spread(i, 161), far: spread(i, 162), size: 0.72 + spread(i, 163) * 0.45, kind: 2 });
+    return specs;
+  }
+
+  private buildGroundQuad(name: string, material: ShaderMaterial): Mesh {
+    const positions = [-1, 0.04, -1, 1, 0.04, -1, 1, 0.04, 1, -1, 0.04, 1];
+    const uvs = [-1, -1, 1, -1, 1, 1, -1, 1];
+    const indices = [0, 1, 2, 0, 2, 3];
+    const mesh = new Mesh(name, this.scene), vd = new VertexData();
+    vd.positions = positions; vd.uvs = uvs; vd.indices = indices;
+    vd.applyToMesh(mesh);
+    mesh.material = material;
+    mesh.isPickable = false; mesh.receiveShadows = false;
+    mesh.renderingGroupId = 0;
+    mesh.alphaIndex = LIVE_GROUND_ALPHA_INDEX;
+    mesh.setBoundingInfo(new BoundingInfo(new Vector3(-7, -1, -7), new Vector3(7, 2, 7)));
+    mesh.doNotSyncBoundingInfo = true;
+    return mesh;
+  }
+
+  private createHeSlot(index: number, specs: SpriteSpec[]): HeBurstSlot {
+    const root = new TransformNode(`he-burst-pool-${index}`, this.scene);
+    const spriteMat = new ShaderMaterial(`he-burst-smat-${index}`, this.scene, 'heBurstSprites', {
+      attributes: ['position', 'uv', 'sprite'],
+      uniforms: ['world', 'view', 'viewProjection', 'age', 'radius'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    spriteMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    spriteMat.disableDepthWrite = true; spriteMat.backFaceCulling = false;
+    spriteMat.setTexture('noiseMap', this.noise).setFloat('age', 10).setFloat('radius', 5.5);
+    const sprites = buildSprites(`he-burst-sprites-${index}`, this.scene, spriteMat, specs, 9, 8);
+    sprites.parent = root; sprites.renderingGroupId = 0;
+
+    const groundMat = new ShaderMaterial(`he-burst-gmat-${index}`, this.scene, 'heBurstGround', {
+      attributes: ['position', 'uv'],
+      uniforms: ['world', 'worldViewProjection', 'age', 'radius'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    groundMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    groundMat.disableDepthWrite = true; groundMat.backFaceCulling = false; groundMat.zOffset = -2;
+    groundMat.setTexture('noiseMap', this.noise).setFloat('age', 10).setFloat('radius', 5.5);
+    const ground = this.buildGroundQuad(`he-burst-ground-${index}`, groundMat);
+    ground.parent = root;
+
+    sprites.setEnabled(false); ground.setEnabled(false); root.setEnabled(false);
+    return { root, sprites, spriteMat, ground, groundMat, blastId: -1, startedAt: -100, radius: 5.5, x: 0, y: 0, z: 0, groundY: 0 };
+  }
+
+  private createFlashSlot(index: number, specs: SpriteSpec[]): FlashBurstSlot {
+    const root = new TransformNode(`flash-burst-pool-${index}`, this.scene);
+    const spriteMat = new ShaderMaterial(`flash-burst-smat-${index}`, this.scene, 'flashBurstSprites', {
+      attributes: ['position', 'uv', 'sprite'],
+      uniforms: ['world', 'view', 'viewProjection', 'age'],
+      samplers: ['noiseMap'], needAlphaBlending: true,
+    });
+    spriteMat.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    spriteMat.disableDepthWrite = true; spriteMat.backFaceCulling = false;
+    spriteMat.setTexture('noiseMap', this.noise).setFloat('age', 10);
+    const sprites = buildSprites(`flash-burst-sprites-${index}`, this.scene, spriteMat, specs, 6, 6);
+    sprites.parent = root; sprites.renderingGroupId = 0;
+    sprites.setEnabled(false); root.setEnabled(false);
+    return { root, sprites, spriteMat, blastId: -1, startedAt: -100, x: 0, y: 0, z: 0 };
+  }
+
+  update(
+    blasts: readonly { id: number; x: number; z: number; y?: number; startedAt: number; endsAt: number; radius: number; kind?: 'he' | 'flash' | 'c4' }[],
+    renderTime: number,
+    heightAt: (x: number, z: number) => number,
+  ): void {
+    for (const blast of blasts) {
+      if (blast.kind === 'c4' || renderTime < blast.startedAt) continue;
+      if (blast.kind === 'flash') {
+        let slot = this.flashSlots.find((s) => s.blastId === blast.id);
+        if (!slot) {
+          slot = this.flashSlots.find((s) => s.blastId < 0 || renderTime - s.startedAt > 0.45)
+            ?? this.flashSlots.reduce((a, b) => (a.startedAt <= b.startedAt ? a : b));
+          slot.blastId = blast.id;
+          slot.startedAt = blast.startedAt;
+          slot.x = blast.x;
+          slot.z = blast.z;
+          slot.y = blast.y ?? (heightAt(blast.x, blast.z) + 1.15);
+          slot.root.position.set(slot.x, slot.y, slot.z);
+        }
+      } else {
+        let slot = this.heSlots.find((s) => s.blastId === blast.id);
+        if (!slot) {
+          slot = this.heSlots.find((s) => s.blastId < 0 || renderTime - s.startedAt > 6.1)
+            ?? this.heSlots.reduce((a, b) => (a.startedAt <= b.startedAt ? a : b));
+          slot.blastId = blast.id;
+          slot.startedAt = blast.startedAt;
+          slot.radius = blast.radius;
+          slot.x = blast.x;
+          slot.z = blast.z;
+          slot.groundY = heightAt(blast.x, blast.z);
+          slot.y = Math.max(slot.groundY, blast.y ?? slot.groundY);
+          slot.root.position.set(slot.x, slot.y, slot.z);
+          slot.ground.position.y = slot.groundY - slot.y;
+        }
+      }
+    }
+
+    for (const slot of this.heSlots) {
+      const age = renderTime - slot.startedAt;
+      const alive = slot.blastId >= 0 && age >= 0 && age <= 6.0;
+      if (!alive) {
+        if (slot.blastId >= 0 && (age < -0.05 || age > 6.0)) slot.blastId = -1;
+        slot.sprites.setEnabled(false);
+        slot.ground.setEnabled(false);
+        slot.root.setEnabled(false);
+        continue;
+      }
+      slot.spriteMat.setFloat('age', age).setFloat('radius', slot.radius);
+      slot.groundMat.setFloat('age', age).setFloat('radius', slot.radius);
+      slot.sprites.setEnabled(this.visible && age <= 1.4);
+      slot.ground.setEnabled(this.visible);
+      slot.root.setEnabled(this.visible);
+    }
+
+    for (const slot of this.flashSlots) {
+      const age = renderTime - slot.startedAt;
+      const alive = slot.blastId >= 0 && age >= 0 && age <= 0.44;
+      if (!alive) {
+        if (slot.blastId >= 0 && (age < -0.05 || age > 0.44)) slot.blastId = -1;
+        slot.sprites.setEnabled(false);
+        slot.root.setEnabled(false);
+        continue;
+      }
+      slot.spriteMat.setFloat('age', age);
+      slot.sprites.setEnabled(this.visible);
+      slot.root.setEnabled(this.visible);
+    }
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    if (!visible) {
+      for (const s of this.heSlots) { s.sprites.setEnabled(false); s.ground.setEnabled(false); s.root.setEnabled(false); }
+      for (const s of this.flashSlots) { s.sprites.setEnabled(false); s.root.setEnabled(false); }
+    }
+  }
+
+  clear(): void {
+    for (const s of this.heSlots) { s.blastId = -1; s.startedAt = -100; s.sprites.setEnabled(false); s.ground.setEnabled(false); s.root.setEnabled(false); }
+    for (const s of this.flashSlots) { s.blastId = -1; s.startedAt = -100; s.sprites.setEnabled(false); s.root.setEnabled(false); }
+  }
+
+  dispose(): void {
+    this.clear();
+    for (const s of this.heSlots) { s.sprites.dispose(); s.ground.dispose(); s.spriteMat.dispose(false, false); s.groundMat.dispose(false, false); s.root.dispose(); }
+    for (const s of this.flashSlots) { s.sprites.dispose(); s.spriteMat.dispose(false, false); s.root.dispose(); }
+    this.heSlots.length = 0;
+    this.flashSlots.length = 0;
+    if (this.ownsNoise) this.noise.dispose();
+  }
+
+  get poolCounts(): { he: number; flash: number } { return { he: this.heSlots.length, flash: this.flashSlots.length }; }
+}

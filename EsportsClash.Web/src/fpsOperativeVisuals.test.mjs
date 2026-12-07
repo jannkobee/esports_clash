@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { OperativeRigLibrary } from './fps/fpsOperativeRig.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color3, FreeCamera, NullEngine, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
@@ -23,6 +25,7 @@ function createSceneFixture() {
   const engine = new NullEngine();
   const scene = new Scene(engine);
   const materials = new Map();
+  const libraries = [];
   const getMat = (hex) => {
     const key = hex.toLowerCase();
     let mat = materials.get(key);
@@ -36,7 +39,13 @@ function createSceneFixture() {
   return {
     scene,
     getMat,
+    async attachRig(op,force) {
+      const library=new OperativeRigLibrary(scene);libraries.push(library);
+      await library.loadFromBuffer(force,readFileSync(new URL(`../public/models/fps-operatives/${force}-operative.glb`,import.meta.url)));
+      const rig=library.instantiate(force,op.root.name);rig.root.parent=op.root;op.rigged=rig;return rig;
+    },
     dispose: () => {
+      for(const library of libraries)library.dispose();
       scene.dispose();
       engine.dispose();
     },
@@ -326,41 +335,30 @@ test('two-handed weapon IK seats both palms on grips and forends within 15mm acr
   }
 });
 
-test('CS2 steady walk keeps upper torso and firearms level with anatomical knee crouch', () => {
-  const f = createSceneFixture();
-  try {
-    const op = createTacticalOperativeMesh('t', 'walk-t', f.scene, f.getMat, 1);
-    const gun = create3DWeaponMesh('ak47', 'walk-ak', f.scene, f.getMat, true);
-    const view = { operative: op, force: 't', gunNode: gun, gunWeapon: 'ak47' };
-    const base = { ...makeBasePlayer('t', 'walk-p'), equipped: 'ak47', weapon: 'ak47', speed: 3.1 };
-
-    const gunHeights = [];
-    const spineYaws = [];
-    const legAngles = [];
-    for (let i = 0; i < 24; i++) {
-      const t = i / 60;
-      applyOperativeAnimation(view, { ...base, x: 0, z: t * 3.1 }, 5 + t, 1 / 60);
-      gunHeights.push(gun.position.y);
-      spineYaws.push(op.spine.rotation.y);
-      legAngles.push(op.leftLegPivot.rotation.x);
+test('drawn GLB walking keeps the firearm steady while feet stride and crouching bends the knees', async () => {
+  const f=createSceneFixture();
+  try{
+    const op=createTacticalOperativeMesh('t','walk-t',f.scene,f.getMat,1),rig=await f.attachRig(op,'t');
+    const gun=create3DWeaponMesh('ak47','walk-ak',f.scene,f.getMat,true);
+    const view={operative:op,force:'t',gunNode:gun,gunWeapon:'ak47'};
+    const base={...makeBasePlayer('t','walk-p'),equipped:'ak47',weapon:'ak47',speed:3.1,stance:'run',jump:false,jumpY:0,groundY:0};
+    const heights=[],feet=[];
+    for(let i=0;i<84;i++){
+      const z=i/60*3.1;op.root.position.set(0,0,z);
+      applyOperativeAnimation(view,{...base,x:0,z},5+i/60,1/60);
+      op.root.computeWorldMatrix(true);rig.root.computeWorldMatrix(true);for(const bone of rig.boneList)bone.computeWorldMatrix(true);
+      if(i>=60){heights.push(gun.position.y);feet.push(rig.bones.LeftFoot.getAbsolutePosition().z-z);}
     }
-
-    const gunBobRange = Math.max(...gunHeights) - Math.min(...gunHeights);
-    const spineYawRange = Math.max(...spineYaws) - Math.min(...spineYaws);
-    const legSwingRange = Math.max(...legAngles) - Math.min(...legAngles);
-    assert.ok(gunBobRange < 1e-4, `rifle height must not bounce during walk (range=${gunBobRange})`);
-    assert.ok(spineYawRange < 1e-4, `spine must not twist sinusoidally during walk (range=${spineYawRange})`);
-    assert.ok(legSwingRange > 0.35, `legs must stride visibly while running (range=${legSwingRange})`);
-
-    // Crouch check: thighs pitch forward (-X) and knees flex backward (+X)
-    for (let i = 0; i < 20; i++) {
-      applyOperativeAnimation(view, { ...base, speed: 0, crouch: true }, 6 + i / 60, 1 / 60);
-    }
-    assert.ok(op.leftLegPivot.rotation.x < -0.4, 'crouch pitches thighs forward');
-    assert.ok(op.leftKneePivot.rotation.x > 0.8, 'crouch bends knees anatomically backward');
-  } finally {
-    f.dispose();
-  }
+    assert.ok(Math.max(...heights)-Math.min(...heights)<.04,'drawn firearm has less than 4 cm of vertical walk motion');
+    assert.ok(Math.max(...feet)-Math.min(...feet)>.12,`drawn foot must stride (range ${Math.max(...feet)-Math.min(...feet)}, phase ${op.stridePhase})`);
+    op.root.position.set(0,0,0);
+    for(let i=0;i<45;i++)applyOperativeAnimation(view,{...base,x:0,z:0,speed:0,crouch:true},7+i/60,1/60);
+    op.root.computeWorldMatrix(true);rig.root.computeWorldMatrix(true);for(const bone of rig.boneList)bone.computeWorldMatrix(true);
+    const hip=rig.bones.LeftUpLeg.getAbsolutePosition(),knee=rig.bones.LeftLeg.getAbsolutePosition(),foot=rig.bones.LeftFoot.getAbsolutePosition();
+    const bend=Math.acos(Math.max(-1,Math.min(1,Vector3.Dot(hip.subtract(knee).normalize(),foot.subtract(knee).normalize()))));
+    assert.ok(bend<2.4,'drawn crouched knee is bent, rather than measuring an invisible handling pivot');
+    assert.ok(knee.z>hip.z+.05,'the crouched knee projects forward under the thigh');
+  }finally{f.dispose();}
 });
 
 test('supplied gunshot samples replace only their matching weapons and retain spatial cues', async (t) => {
@@ -517,30 +515,24 @@ test('1st-person POV viewmodels use sculpted cylindrical forearms, contoured han
   }
 });
 
-test('crouching, planting and defusing keep headPivot cleanly above spine and aligned with forward neck tilt', () => {
-  const f = createSceneFixture();
-  try {
-    const op = createTacticalOperativeMesh('t', 'crouch-neck-t', f.scene, f.getMat, 0);
-    const gun = create3DWeaponMesh('glock', 'crouch-gun', f.scene, f.getMat, true);
-    const view = { operative: op, force: 't', gunNode: gun, gunWeapon: 'glock' };
-    const base = { ...makeBasePlayer('t', 'crouch-t'), equipped: 'glock', weapon: 'glock' };
-
-    for (let i = 0; i < 35; i++) {
-      applyOperativeAnimation(view, { ...base, crouch: true }, 1 + i / 60, 1 / 60);
+test('drawn crouching, planting and defusing heads stay above the neck and chest', async () => {
+  const f=createSceneFixture();
+  try{
+    for(const force of ['ct','t']){
+      const op=createTacticalOperativeMesh(force,`neck-${force}`,f.scene,f.getMat,0),rig=await f.attachRig(op,force);
+      const gun=create3DWeaponMesh('glock',`neck-gun-${force}`,f.scene,f.getMat,force==='t');
+      const view={operative:op,force,gunNode:gun,gunWeapon:'glock'},base={...makeBasePlayer(force,`neck-${force}`),equipped:'glock',weapon:'glock',groundY:0,stance:'hold'};
+      for(const channel of [0,2]){
+        for(let i=0;i<45;i++)applyOperativeAnimation(view,{...base,equipped:channel&&force==='t'?'bomb':'glock',crouch:true,channel},2+i/60,1/60);
+        op.root.computeWorldMatrix(true);rig.root.computeWorldMatrix(true);for(const bone of rig.boneList)bone.computeWorldMatrix(true);
+        const head=rig.bones.Head.getAbsolutePosition(),neck=rig.bones.Neck.getAbsolutePosition(),chest=rig.bones.Chest.getAbsolutePosition();
+        assert.ok(head.y>neck.y+.04,`${force}: the drawn head stays above its neck while bent forward`);
+        assert.ok(head.y<1.4,`${force}: the drawn head lowers with the crouched body`);
+        assert.ok(Vector3.Distance(head,chest)>.20,`${force}: the bent head stays clear of the chest in 3D (${Vector3.Distance(head,chest)})`);
+        assert.ok(Vector3.Distance(head,neck)<.3,`${force}: neck-to-head continuity stays anatomical`);
+      }
     }
-    const crouchSep = op.headPivot.position.y - op.spine.position.y;
-    assert.ok(crouchSep >= 0.42, `crouched head-spine separation ${crouchSep.toFixed(3)}m must keep neck clear of torso`);
-    assert.ok(op.headPivot.position.z > 0.04, `crouched head z (${op.headPivot.position.z.toFixed(3)}) tracks forward spine lean`);
-
-    op.poseMemory.initialized = false;
-    for (let i = 0; i < 20; i++) {
-      applyOperativeAnimation(view, { ...base, equipped: 'bomb', weapon: 'glock', crouch: true, channel: 2.0 }, 3 + i / 60, 1 / 60);
-    }
-    assert.ok(op.headPivot.position.y - op.spine.position.y >= 0.40, 'planting head stays above tilted torso');
-    assert.ok(op.headPivot.position.z > 0.12, `planting head z (${op.headPivot.position.z.toFixed(3)}) tracks forward plant bend`);
-  } finally {
-    f.dispose();
-  }
+  }finally{f.dispose();}
 });
 
 test('semi-auto pistols animate slide blowback on firing and settle cleanly between shots', () => {

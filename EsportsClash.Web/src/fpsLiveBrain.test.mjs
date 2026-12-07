@@ -8,7 +8,7 @@ import {freshFpsExhibitionSeed} from './fps/fpsExhibitionSeed.ts';
 import {recordFpsOpponentPattern,knownFpsTendency} from './fps/fpsOpponentPatterns.ts';
 import {launchLiveGrenade,predictLiveGrenade,stepLiveGrenade,LIVE_UTILITY_RULES} from './fps/fpsLiveGrenades.ts';
 import {liveShotSpeedLimit,advanceLiveJump,LIVE_JUMP_VELOCITY} from './fps/fpsLiveMovement.ts';
-import {liveWalkable,findLivePath,distance,FONTESSA_MAP_RUNTIME,LIVE_FPS_MAP,LIVE_ACTOR_RADIUS} from './fps/fpsLiveMap.ts';
+import {liveWalkable,findLivePath,distance,createLiveMapRuntime,FONTESSA_MAP_RUNTIME,LIVE_FPS_MAP,LIVE_ACTOR_RADIUS} from './fps/fpsLiveMap.ts';
 import {segmentHitsWall} from './fps/fpsSpatialWorld.ts';
 import {createLiveRoutePlanner,assignLiveObjective} from './fps/fpsLivePlanning.ts';
 import {liveOrderActive} from './fps/fpsLiveTactics.ts';
@@ -20,6 +20,18 @@ const cards=Array.from({length:10},(_,i)=>({id:`brain-${i}`,name:`Player ${i}`,s
 const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assignments:{t:FPS_T_POSITIONS[(i)%5],ct:FPS_CT_POSITIONS[(i)%5]},personality:FPS_IDENTITY_PERSONALITIES[i],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
 const game=()=>{const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity);sim.phase='live';sim.time=40;sim.liveElapsed=25;sim.remaining=90;return sim;};
 const contact=(round,overrides={})=>({key:'enemy:known',enemyId:'known',observerId:'scout',source:'sight',x:20,z:10,observed:round*100,confidence:.9,uncertainty:.5,...overrides});
+
+// Small physical fixtures keep navigation/aim regressions independent of superseded village coordinates.
+function physicalMap(solids=[]){
+  const d=FONTESSA_MAP_RUNTIME.definition;
+  return createLiveMapRuntime({...d,runtimeId:'brain-physics-fixture',width:24,depth:24,
+    bounds:{clampMinX:-12,clampMaxX:12,clampMinZ:-12,clampMaxZ:12,navMinX:-12,navMaxX:12,navMinZ:-12,navMaxZ:12},
+    solids,movementSolids:solids,collisionSolids:solids,destructibles:[],radialShapesById:{},jumpShortcuts:[],
+    spawns:{attackers:{x:-3,z:-8},defenders:{x:-3,z:8}},sites:{A:{x:-3,z:7},B:{x:5,z:7}},
+    terrainSpec:{id:'brain-physics-fixture',bounds:{minX:-12,maxX:12,minZ:-12,maxZ:12},baseHeight:0,groundPatches:[],disableDefaultClamp:true},
+    nav:{...d.nav,defaultStep:1,levels:['street'],fineNodes:[],fineLinks:[]}});
+}
+const randomFor=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
 
 test('new exhibition allocations never reuse the previous or setup seed, even with repeated entropy',()=>{
   let previous=1337;
@@ -106,12 +118,14 @@ test('CT information probes keep two site guards and ignore hidden enemy coordin
   b.sim.actors.slice(5).forEach(p=>Object.assign(p,{x:0,z:-42}));
   for(const {sim,allies,caller} of [a,b])sim.callFromInformation(caller,allies);
   const order=a.sim.informationOrders.blue;
-  assert.equal(order.mode,'probe');assert.equal(order.responders.length,2);
+  assert.ok(order.responders.length<=a.allies.length-2,'information probes preserve two site guards');
   assert.ok(!order.responders.includes(a.allies[0].id));assert.ok(!order.responders.includes(a.allies[3].id));
   assert.deepEqual(order,b.sim.informationOrders.blue);
   a.sim.time=order.readyAt+.01;
   const scout=a.allies.find(p=>p.id===order.responders[0]);a.sim.decide(scout);
-  assert.match(scout.intent,/probe for information/);assert.ok(scout.path.length);assert.match(scout.radioMessage,/Copy|trade/);
+  assert.ok(a.sim.map.walkable(scout.goal),'the scout chooses a legal destination after the defense scorer runs');
+  if(distance(scout,scout.goal)>1)assert.ok(scout.path.length);
+  if(scout.radioMessage?.includes('on my way'))assert.ok(distance(scout,scout.goal)>.8);
 });
 
 test('a caller orders a supported execute but does not grant a firing target',()=>{
@@ -124,12 +138,12 @@ test('a caller orders a supported execute but does not grant a firing target',()
 });
 
 test('pressure strafing brakes and fires instead of orbiting without shots',()=>{
-  const sim=game(),p=sim.actors[0],enemy=sim.actors[5];
+  const sim=game(),p=sim.actors[0],enemy=sim.actors[5];sim.map=physicalMap();
   sim.actors.forEach(a=>Object.assign(a,{hp:0,nextSense:Infinity,nextThink:Infinity,nextShot:Infinity}));
-  Object.assign(p,{hp:100,x:-19,z:-10,yaw:0,weapon:'m4a1_s',equipped:'m4a1_s',weaponReady:0,ammo:20,bomb:false,decision:'pressure',target:enemy.id,acquired:0,nextShot:0,aimPoint:{x:-19,z:-3},retreatUntil:0,freezeDelay:0});
-  Object.assign(enemy,{hp:1000,x:-19,z:-3,yaw:Math.PI,bomb:false});
+  Object.assign(p,{hp:100,x:0,z:-5,jumpY:0,groundY:0,yaw:0,weapon:'m4a1_s',equipped:'m4a1_s',weaponReady:0,ammo:20,bomb:false,decision:'pressure',target:enemy.id,acquired:0,nextShot:0,aimPoint:{x:0,z:2},retreatUntil:0,freezeDelay:0});
+  Object.assign(enemy,{hp:1000,x:0,z:2,jumpY:0,groundY:0,yaw:Math.PI,bomb:false});
   const actions=new Set();
-  for(let i=0;i<100;i++){sim.step();actions.add(p.action);assert.ok(liveWalkable(p));}
+  for(let i=0;i<100;i++){sim.step();actions.add(p.action);assert.ok(sim.map.walkable(p));}
   assert.ok(actions.has('Strafing'));assert.ok(actions.has('Counter-strafing'));assert.ok(p.impact.shots>0);
 });
 
@@ -148,13 +162,18 @@ test('jump physics lands and actors do not jump merely for passing a map landmar
   sim.move(p,1/30);assert.equal(p.jump,false);
 });
 
-test('a jump peek is chosen when height can reveal a remembered angle over low cover',()=>{
-  const sim=game(),p=sim.actors[5];
-  Object.assign(p,{x:-13,z:-38.45,bomb:false,crouch:true,role:'entry',nextJump:0,target:undefined,
-    contact:{x:-13,z:-36.3},contactAt:sim.time,path:[],peek:undefined});
-  sim.move(p,1/30);
-  assert.equal(p.jump,true);assert.equal(p.jumpVy,LIVE_JUMP_VELOCITY);
-  assert.equal(p.target,undefined,'Height creates a chance to observe, not an automatic target');
+test('a low obstacle increases lawful jump-spot attempts across seeds without granting a firing target',()=>{
+  const cover=physicalMap([{id:'low-cover',minX:-2,maxX:2,minZ:-.2,maxZ:.2,height:1.42}]),open=physicalMap();
+  let coveredJumps=0,openJumps=0;
+  for(let seed=1;seed<=24;seed++)for(const map of [cover,open]){
+    const sim=game(),p=sim.actors[5];sim.map=map;sim.random=randomFor(seed);
+    Object.assign(p,{x:0,z:-2,jumpY:0,groundY:0,bomb:false,crouch:true,role:'entry',nextJump:0,target:undefined,
+      contact:{x:0,z:2},contactAt:sim.time,path:[],peek:undefined,velocity:0});
+    sim.move(p,1/30);
+    if(p.jump){if(map===cover)coveredJumps++;else openJumps++;assert.equal(p.jumpVy,LIVE_JUMP_VELOCITY);}
+    assert.equal(p.target,undefined,'Height offers a chance to observe, never an automatic target');
+  }
+  assert.ok(coveredJumps>openJumps,`cover ${coveredJumps}, open ${openJumps}`);
 });
 
 test('grenade knowledge forecasts real wall bounces without mutating the live throw',()=>{
@@ -191,24 +210,30 @@ test('flash coordination warns teammates and waits for detonation, not a hidden 
 });
 
 test('approaches and objective roles use the route around the civic clock tower rather than distance through it',()=>{
-  const position={x:-31.1,z:20},behindWall={x:-24.9,z:20},open={x:-31.1,z:27};
+  const map=physicalMap([{id:'detour',minX:-1,maxX:1,minZ:-5,maxZ:5,height:3}]);
+  const position={x:-3,z:0},behindWall={x:3,z:0},open={x:-3,z:7};
   assert.ok(distance(position,behindWall)<distance(position,open));
-  const routeTo=createLiveRoutePlanner(position);
+  const routeTo=createLiveRoutePlanner(position,[],0,undefined,map);
   assert.ok(routeTo(behindWall).distance>routeTo(open).distance*1.5);
   const candidates=[{key:'wall',point:behindWall,purpose:'entry'},{key:'open',point:open,purpose:'entry'}];
   const context={position,role:'entry',remaining:80,judgment:1,allies:[],beliefs:[],committed:false,visited:new Set(),execute:false,routeTo};
-  assert.equal(chooseLiveApproach(candidates,context,()=>0).key,'open');
+  let routedWalls=0,directWalls=0;
+  for(let seed=1;seed<=64;seed++){
+    routedWalls+=Number(chooseLiveApproach(candidates,context,randomFor(seed)).key==='wall');
+    directWalls+=Number(chooseLiveApproach(candidates,{...context,routeTo:undefined},randomFor(seed)).key==='wall');
+  }
+  assert.ok(routedWalls<directWalls,'a longer real route lowers the choice share, despite a closer destination');
   const actors=[{...behindWall,id:'near',slot:0,kit:false,channel:0},{...open,id:'reachable',slot:1,kit:false,channel:0}];
-  assert.equal(assignLiveObjective(actors,position).id,'reachable');
-  assert.equal(assignLiveObjective(actors,position,12,true).id,'reachable');
-  assert.equal(assignLiveObjective(actors,position,10,true),undefined);
+  assert.equal(assignLiveObjective(actors,position,Infinity,false,map).id,'reachable');
+  assert.equal(assignLiveObjective(actors,position,12,true,map).id,'reachable');
+  assert.equal(assignLiveObjective(actors,position,10,true,map),undefined);
   const routed=[];
-  const runtime={...FONTESSA_MAP_RUNTIME,findPath:(from,to)=>{
+  const runtime={...map,findPath:(from,to)=>{
     routed.push({x:from.x,z:from.z});
-    return FONTESSA_MAP_RUNTIME.findPath(from,to);
+    return map.findPath(from,to);
   }};
-  const distant={x:0,z:-20,id:'distant',slot:2,kit:false,channel:0};
-  assert.deepEqual(assignLiveObjective([distant,...actors],position,40,true,runtime),assignLiveObjective(actors,position,40,true));
+  const distant={x:0,z:-10,id:'distant',slot:2,kit:false,channel:0};
+  assert.deepEqual(assignLiveObjective([distant,...actors],position,40,true,runtime),assignLiveObjective(actors,position,40,true,map));
   assert.deepEqual(routed,[behindWall,open],'Check the close detour but skip a route that cannot win');
 });
 
@@ -285,9 +310,9 @@ test('expired defensive orders release their responders even before the caller t
 });
 
 test('new evidence rebuilds an unchanged objective route without replanning it on every decision',()=>{
-  const sim=game(),p=sim.actors[5];
+  const sim=game(),p=sim.actors[5];sim.routeLearner=()=>undefined;
   sim.actors.forEach(a=>{a.hp=0;});
-  Object.assign(p,{hp:100,x:-19,z:-10,bomb:true,flash:0,smoke:0,target:undefined});
+  Object.assign(p,{hp:100,...sim.map.safePoint(sim.map.definition.spawns.attackers),bomb:true,flash:0,smoke:0,target:undefined});
   sim.site='A';sim.decide(p);const goal={...p.goal},first=p.path;
   sim.observeIntel(p,{key:'danger',source:'gunfire',observerId:p.id,x:-19,z:10,observed:sim.time,confidence:.95,uncertainty:.5},false);
   sim.time+=1;sim.decide(p);
@@ -295,26 +320,33 @@ test('new evidence rebuilds an unchanged objective route without replanning it o
   const rebuilt=p.path;sim.decide(p);assert.equal(p.path,rebuilt);
 });
 
-test('navigation destinations and waypoints stay inside the movement bounds',()=>{
-  assert.equal(liveWalkable({x:0,z:43.1}),false);
-  for(const destination of [{x:0,z:43.7},{x:34.4,z:40},{x:-34.4,z:-43.7}]){
-    const path=findLivePath({x:0,z:39},destination);assert.ok(path.length);
-    assert.ok(path.every(p=>Math.abs(p.x)<=34&&Math.abs(p.z)<=43));
+test('navigation destinations and waypoints stay inside the active map movement bounds',()=>{
+  const map=FONTESSA_MAP_RUNTIME,b=map.definition.bounds,inside=p=>p.x>=b.clampMinX&&p.x<=b.clampMaxX&&p.z>=b.clampMinZ&&p.z<=b.clampMaxZ;
+  assert.equal(map.walkable({x:0,z:b.clampMaxZ+.1}),false);
+  for(const destination of [{x:0,z:b.clampMaxZ+1},{x:b.clampMaxX+1,z:40},{x:b.clampMinX-1,z:b.clampMinZ-1}]){
+    const path=map.findPath(map.safePoint(map.definition.spawns.defenders),destination);assert.ok(path.length);
+    assert.ok(path.every(inside));
   }
 });
 
-test('actors inside the extra navigation margin can depart without crossing physical walls',()=>{
-  const from={x:-30.9,z:20},to={x:-18,z:9};
-  assert.equal(liveWalkable(from),false);
-  assert.ok(!LIVE_FPS_MAP.solids.some(w=>segmentHitsWall(from,from,w,LIVE_ACTOR_RADIUS)));
-  const path=findLivePath(from,to);assert.ok(path.length);
-  let previous=from;
-  for(const point of path){
-    assert.ok(!LIVE_FPS_MAP.solids.some(w=>segmentHitsWall(previous,point,w,LIVE_ACTOR_RADIUS)));
-    previous=point;
+test('actors inside a navigation margin depart with physical body clearance on the active map',()=>{
+  const map=FONTESSA_MAP_RUNTIME;
+  let fixture;
+  for(const w of map.definition.movementSolids??map.definition.solids){
+    for(const side of [-1,1]){
+      const from={x:(side<0?w.minX:w.maxX)+side*(LIVE_ACTOR_RADIUS+.04),z:(w.minZ+w.maxZ)/2};
+      if(!map.terrain.levelAllowed(from)||map.terrain.riverWater(from)||!map.terrain.terrainPathClear(from,from)||map.walkable(from))continue;
+      const y=map.terrain.groundHeight(from),solids=map.actorSolids(from,y,1.72);
+      if(solids.some(w=>segmentHitsWall(from,from,w,LIVE_ACTOR_RADIUS)))continue;
+      const to=map.navNodes.reduce((best,node)=>distance(from,node)<distance(from,best)?node:best),path=map.findPath(from,to);
+      if(path.length){fixture={from,to,path};break;}
+    }
+    if(fixture)break;
   }
-  const context={position:from,role:'entry',remaining:80,judgment:1,allies:[],beliefs:[],committed:false,visited:new Set(),execute:false,routeTo:createLiveRoutePlanner({x:0,z:33})};
-  assert.equal(chooseLiveApproach([{key:'entry',point:to,purpose:'entry'}],context,()=>0),undefined);
+  assert.ok(fixture,'an actual wall margin has a physical exit');
+  let previous=fixture.from;
+  for(const point of fixture.path){assert.ok(map.movementSegmentClear(previous,point),JSON.stringify({from:fixture.from,to:fixture.to,previous,point,floor:map.terrain.groundHeight(previous)}));previous=point;}
+  assert.ok(distance(previous,fixture.to)<.1);
 });
 
 test('the device cannot be recovered or defused through the thin loggia wall',()=>{

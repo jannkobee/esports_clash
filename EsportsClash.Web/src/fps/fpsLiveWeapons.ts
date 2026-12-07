@@ -8,6 +8,40 @@ export type LiveWeapon =
 
 export type LiveEquippedWeapon = LiveWeapon | 'knife' | 'flash' | 'smoke' | 'incendiary' | 'he' | 'bomb';
 
+/** Ready-pose physical tips measured from the drawn CT/T rigs and held-item vertices (metres).
+ * Keep this import-free. Stance changes the shoulder socket as well as the item's height. */
+export interface LiveHeldTip { forward:number; right:number; height:number; crouchForward:number; crouchRight:number; crouchHeight:number; pivotForward:number; pitchScale:number }
+const heldTip=(forward:number,right:number,height:number,crouchForward:number,crouchRight:number,crouchHeight:number,pivotForward=0,pitchScale=1):LiveHeldTip=>({forward,right,height,crouchForward,crouchRight,crouchHeight,pivotForward,pitchScale});
+export const LIVE_HELD_OBJECT_TIPS:Readonly<Record<LiveEquippedWeapon,LiveHeldTip>>=Object.freeze({
+  sniper:heldTip(1.355,0.223,1.349,1.444,0.239,0.907,0.11,1),
+  scout:heldTip(1.132,0.223,1.38,1.216,0.239,0.938,0.11,1),
+  ak47:heldTip(1.004,0.223,1.36,1.111,0.239,0.918,0.11,1),
+  rifle:heldTip(1.022,0.223,1.36,1.111,0.239,0.918,0.11,1),
+  m4a1_s:heldTip(0.948,0.223,1.353,1.036,0.239,0.91,0.11,1),
+  budget_t:heldTip(0.936,0.223,1.369,1.043,0.239,0.926,0.11,1),
+  negev:heldTip(0.949,0.227,1.37,1.029,0.247,0.927,0.11,1),
+  nova:heldTip(0.982,0.227,1.359,1.068,0.247,0.917,0.11,1),
+  budget_ct:heldTip(0.83,0.223,1.362,0.915,0.239,0.92,0.11,1),
+  usp_s:heldTip(0.741,0.02,1.248,0.741,0.012,0.91,0.435,0.85),
+  smg:heldTip(0.689,0.223,1.343,0.788,0.24,0.901,0.11,1),
+  mp9:heldTip(0.601,0.003,1.225,0.707,-0.011,0.887,0.37,0.85),
+  mac10:heldTip(0.599,0.006,1.22,0.695,-0.008,0.882,0.37,0.85),
+  mag7:heldTip(0.736,-0.017,1.215,0.819,-0.031,0.877,0.37,0.85),
+  pistol:heldTip(0.625,0.024,1.248,0.625,0.016,0.91,0.435,0.85),
+  glock:heldTip(0.625,0.024,1.248,0.625,0.016,0.91,0.435,0.85),
+  deagle:heldTip(0.666,0.022,1.255,0.666,0.014,0.917,0.435,0.85),
+  p250:heldTip(0.615,0.025,1.246,0.615,0.017,0.908,0.435,0.85),
+  fiveseven:heldTip(0.655,0.023,1.248,0.655,0.015,0.91,0.435,0.85),
+  tec9:heldTip(0.641,0.015,1.241,0.641,0.007,0.903,0.385,0.85),
+  cz75:heldTip(0.585,0.019,1.243,0.585,0.011,0.905,0.385,0.85),
+  knife:heldTip(0.697,0.143,1.162,0.697,0.143,0.812,0.35,0.85),
+  bomb:heldTip(0.47,0.043,1.133,0.47,0.043,0.783,0.35,0.85),
+  flash:heldTip(0.426,0.16,1.178,0.488,0.16,0.828,0.35,0.85),
+  smoke:heldTip(0.441,0.16,1.168,0.503,0.16,0.818,0.35,0.85),
+  he:heldTip(0.443,0.16,1.16,0.505,0.16,0.81,0.35,0.85),
+  incendiary:heldTip(0.44,0.16,1.18,0.502,0.16,0.83,0.35,0.85),
+});
+
 export interface LiveWeaponStats {
   readonly name: string;
   readonly cost: number;

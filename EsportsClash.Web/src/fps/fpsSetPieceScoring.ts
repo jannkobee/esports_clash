@@ -286,6 +286,31 @@ export function createSetPieceTracker(runtime: LiveMapRuntime) {
   };
 }
 
+/**
+ * Multi-vector Execute & Retake Creativity Score (0–100):
+ * Rewards attacking/retaking from multiple directions (left flank, right flank, CT-spawn/elevated/sewer pinch),
+ * coordinated wave/utility synchronization, anti-repeat route diversity across rounds, and objective conversion.
+ */
+export function scoreSetPieceCreativity(samples: readonly SetPieceSample[], breakdown: ReturnType<typeof summarizeSetPieces>): number | undefined {
+  if (!samples.length) return undefined;
+  const sum = <K extends 'coordinated' | 'attempts' | 'multiEntrance' | 'multiEligible' | 'differentRoutePairs' | 'routePairs' | 'converted'>(k: K) =>
+    breakdown.reduce((acc, s) => acc + s[k], 0);
+  const attempts = sum('attempts');
+  if (!attempts) return undefined;
+  const multiEligible = sum('multiEligible');
+  const routePairs = sum('routePairs');
+  const multiRate = multiEligible ? sum('multiEntrance') / multiEligible : 0;
+  const threeVectorRate = samples.filter(s => s.entrances.length >= 3).length / samples.length;
+  const coordRate = sum('coordinated') / attempts;
+  const varietyRate = routePairs ? sum('differentRoutePairs') / routePairs : (multiRate > 0 ? .5 : .25);
+  const conversionRate = sum('converted') / attempts;
+  const raw = Math.min(35, multiRate * 30 + threeVectorRate * 14)
+    + coordRate * 30
+    + varietyRate * 25
+    + conversionRate * 10;
+  return Math.round(Math.max(0, Math.min(100, raw)) * 10) / 10;
+}
+
 export function summarizeSetPieceMatch(takes: readonly SetPieceSample[], retakes: readonly SetPieceSample[], opening: OpeningCounts = blankOpeningCounts()) {
   const takeBreakdown = summarizeSetPieces(takes), retakeBreakdown = summarizeSetPieces(retakes);
   type Breakdown = ReturnType<typeof summarizeSetPieces>;
@@ -295,6 +320,12 @@ export function summarizeSetPieceMatch(takes: readonly SetPieceSample[], retakes
     return eligible ? breakdown.reduce((sum, site) => sum + site[numerator], 0) * 100 / eligible : undefined;
   };
   const pct = (count: number, total: number) => total ? count * 100 / total : undefined;
+  const takeCreativityScore = scoreSetPieceCreativity(takes, takeBreakdown);
+  const retakeCreativityScore = scoreSetPieceCreativity(retakes, retakeBreakdown);
+  const combinedScores = [takeCreativityScore, retakeCreativityScore].filter((v): v is number => v !== undefined);
+  const executeCreativityScore = combinedScores.length
+    ? Math.round((combinedScores.reduce((a, b) => a + b, 0) / combinedScores.length) * 10) / 10
+    : undefined;
   return { takes: takeBreakdown, retakes: retakeBreakdown, opening, metrics: {
     takeCoordinationPct: rate(takeBreakdown, 'coordinated', 'attempts'),
     retakeCoordinationPct: rate(retakeBreakdown, 'coordinated', 'attempts'),
@@ -302,6 +333,9 @@ export function summarizeSetPieceMatch(takes: readonly SetPieceSample[], retakes
     retakeMultiEntryPct: rate(retakeBreakdown, 'multiEntrance', 'multiEligible'),
     takeRouteVarietyPct: rate(takeBreakdown, 'differentRoutePairs', 'routePairs'),
     retakeRouteVarietyPct: rate(retakeBreakdown, 'differentRoutePairs', 'routePairs'),
+    ...(takeCreativityScore !== undefined ? { takeCreativityScore } : {}),
+    ...(retakeCreativityScore !== undefined ? { retakeCreativityScore } : {}),
+    ...(executeCreativityScore !== undefined ? { executeCreativityScore } : {}),
     earlyUtilityImpactPct: pct(opening.T.effective + opening.CT.effective, opening.T.throws + opening.CT.throws),
     earlyTProtectedSmokePct: pct(opening.T.protectedCrossings, opening.T.smokes),
     earlyCtDelaySmokePct: pct(opening.CT.delayingSmokes, opening.CT.smokes),

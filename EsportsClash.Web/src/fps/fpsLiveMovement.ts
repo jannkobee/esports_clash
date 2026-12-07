@@ -124,7 +124,7 @@ export function applyLiveBulletTag(
 export const LIVE_SCOPED_WALK_SPEED=1.1;
 export const LIVE_RELOAD_MOVE_SPEED=3.3;
 
-export const LIVE_CROUCH_BASE_COOLDOWN=0.65;
+export const LIVE_CROUCH_BASE_COOLDOWN=0.78;
 export const LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE=1.15;
 export const LIVE_CROUCH_FATIGUE_STEP=0.34;
 export const LIVE_CROUCH_FATIGUE_DECAY=0.26;
@@ -286,6 +286,9 @@ export function stepLiveCrouchState(input:LiveCrouchStateInput):LiveCrouchStateR
   if(input.wasCrouched&&!want&&!input.airborne&&input.overheadClear===false){
     want=true;
     blockedByCeiling=true;
+  }
+  if(input.wasCrouched&&!want&&!input.airborne&&!input.channeling&&input.now-lastToggle<0.12){
+    want=true;
   }
 
   let toggledOnGround=false;

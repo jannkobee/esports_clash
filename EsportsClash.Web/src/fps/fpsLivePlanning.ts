@@ -1,3 +1,4 @@
+import { nearbyCoverGap, livePositionDanger } from './fpsLivePositionDanger.ts';
 import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
@@ -149,7 +150,7 @@ export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelB
   // A single static query keeps findPath's goal-directed search and cache.
   let pathsFrom:((destination:FpsPoint)=>FpsPoint[])|undefined,queries=0;
   const pathTo=(destination:FpsPoint)=>{
-    if(!searchThreats.length&&!heatAt&&queries++===0)return runtime.findPath(origin,destination);
+    if(!searchThreats.length&&!heatAt&&queries++===0)return runtime.findPath(origin,destination,searchThreats,caution);
     pathsFrom??=runtime.findPathsFrom(origin,searchThreats,caution,heatAt,shared);
     return pathsFrom(destination);
   };
@@ -180,7 +181,7 @@ export function createLiveRoutePlanner(from:FpsPoint,beliefs:readonly LiveIntelB
 }
 
 export interface LiveObjectiveCandidate extends FpsPoint {
-  id:string;slot:number;kit:boolean;channel:number;
+  id:string;slot:number;kit:boolean;channel:number;perceivedRemaining?:number;
 }
 export interface LiveObjectiveAssignment {id:string;seconds:number;route:LiveRoutePlan}
 
@@ -195,8 +196,9 @@ export function assignLiveObjective(actors:readonly LiveObjectiveCandidate[],tar
     const actionSeconds=defuse?Math.max(0,(actor.kit?5:10)-(channeling?actor.channel:0)):0;
     // Straight-line travel underestimates the full route. Leave room for segment rounding.
     const travelFloor=inRange?0:Math.max(0,distance(actor,destination)/LIVE_RUN_SPEED-1e-9);
-    return {actor,inRange,channeling,actionSeconds,earliest:actionSeconds+travelFloor};
-  }).filter(candidate=>candidate.earliest<=remaining);
+    const actorLimit=actor.perceivedRemaining??remaining;
+    return {actor,inRange,channeling,actionSeconds,earliest:actionSeconds+travelFloor,actorLimit};
+  }).filter(candidate=>candidate.earliest<=candidate.actorLimit);
   const tieBreak=(a:LiveObjectiveCandidate,b:LiveObjectiveCandidate)=>a.slot-b.slot||a.id.localeCompare(b.id);
   contenders.sort((a,b)=>Number(b.channeling)-Number(a.channeling)||a.earliest-b.earliest||tieBreak(a.actor,b.actor));
   let best:{actor:LiveObjectiveCandidate;channeling:boolean;seconds:number;route:LiveRoutePlan}|undefined;
@@ -204,7 +206,7 @@ export function assignLiveObjective(actors:readonly LiveObjectiveCandidate[],tar
     if(best&&((best.channeling&&!candidate.channeling)||candidate.earliest>best.seconds))break;
     const route=createLiveRoutePlanner(candidate.actor,undefined,0,undefined,runtime)(target);
     const seconds=(candidate.inRange?0:route.seconds)+candidate.actionSeconds;
-    if(!Number.isFinite(seconds)||seconds>remaining)continue;
+    if(!Number.isFinite(seconds)||seconds>candidate.actorLimit)continue;
     if(!best||seconds<best.seconds||(seconds===best.seconds&&tieBreak(candidate.actor,best.actor)<0)){
       best={actor:candidate.actor,channeling:candidate.channeling,seconds,route};
     }
@@ -258,22 +260,23 @@ const siteCorridorCache = new WeakMap<LiveMapRuntime, Record<'A' | 'B', LiveSite
  * choke geometry (zero authored bot go-here lists; automatically discovers elevated balconies/Heaven,
  * subterranean sewers/canals, arcades, backsite passages, and flanking lanes on any map).
  */
-export function discoverSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): readonly LiveSiteCorridor[] {
-  let cached = siteCorridorCache.get(runtime);
-  if (!cached) {
-    cached = { A: buildSiteCorridors(runtime, 'A'), B: buildSiteCorridors(runtime, 'B') };
-    siteCorridorCache.set(runtime, cached);
-  }
-  return cached[site];
+type CorridorRawItem = { point: FpsPoint; isChoke: boolean; gate?: number };
+type CorridorBucket = { point: FpsPoint; sector: number; band: 'subterranean' | 'street' | 'elevated'; bearing: number; siteDistance: number; score: number; gate?: number };
+interface CorridorBuildProgress {
+  site: 'A' | 'B';
+  sitePos: FpsPoint;
+  directBearing: number;
+  raw: CorridorRawItem[];
+  index: number;
+  buckets: Map<string, CorridorBucket>;
 }
+const siteCorridorProgress = new WeakMap<LiveMapRuntime, { A?: CorridorBuildProgress; B?: CorridorBuildProgress; doneA?: LiveSiteCorridor[]; doneB?: LiveSiteCorridor[] }>();
 
-function buildSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): LiveSiteCorridor[] {
+function initCorridorProgress(runtime: LiveMapRuntime, site: 'A' | 'B'): CorridorBuildProgress {
   const sitePos = runtime.definition.sites[site];
   const atkSpawn = runtime.definition.spawns.attackers;
   const directBearing = Math.atan2(atkSpawn.x - sitePos.x, atkSpawn.z - sitePos.z);
-  const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-
-  const raw: { point: FpsPoint; isChoke: boolean; gate?: number }[] = [];
+  const raw: CorridorRawItem[] = [];
   for (const [i, choke] of runtime.definition.tactical.chokes.entries()) {
     if (choke.routeSite && choke.routeSite !== site) continue;
     const pt = runtime.walkable(choke.center) ? choke.center : runtime.safePoint(choke.center);
@@ -285,9 +288,14 @@ function buildSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): LiveSiteC
     const d = distance(node, sitePos);
     if (d >= 9 && d <= 25) raw.push({ point: node, isChoke: false });
   }
+  return { site, sitePos, directBearing, raw, index: 0, buckets: new Map() };
+}
 
-  const buckets = new Map<string, { point: FpsPoint; sector: number; band: 'subterranean' | 'street' | 'elevated'; bearing: number; siteDistance: number; score: number; gate?: number }>();
-  for (const item of raw) {
+function stepCorridorProgress(runtime: LiveMapRuntime, prog: CorridorBuildProgress, budget: number): LiveSiteCorridor[] | undefined {
+  const { site, sitePos, directBearing, raw, buckets } = prog;
+  const end = Math.min(raw.length, prog.index + budget);
+  for (; prog.index < end; prog.index++) {
+    const item = raw[prog.index];
     const pt = item.point;
     const h = runtime.terrain.groundHeight(pt);
     const band: 'subterranean' | 'street' | 'elevated' =
@@ -306,11 +314,13 @@ function buildSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): LiveSiteC
       buckets.set(key, { point: { x: pt.x, z: pt.z, ...(pt.level ? { level: pt.level } : {}) }, sector, band, bearing, siteDistance: dSite, score: candScore, gate: item.gate });
     }
   }
-
+  if (prog.index < raw.length) return undefined;
+  const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   const sorted = [...buckets.values()].sort((a, b) => b.score - a.score || a.sector - b.sector);
   const gateways = sorted.filter(candidate => candidate.gate !== undefined);
   const chosen: LiveSiteCorridor[] = [];
   for (const cand of [...gateways, ...sorted.filter(candidate => candidate.gate === undefined)]) {
+    if (chosen.some(c => c.sector === cand.sector && c.band === cand.band)) continue;
     if (chosen.some(c => c.point.level === cand.point.level && distance(c.point, cand.point) < 5.5)) continue;
     const offDirect = Math.abs(wrapAngle(cand.bearing - directBearing));
     const purpose: 'entry' | 'control' | 'flank' =
@@ -329,4 +339,92 @@ function buildSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): LiveSiteC
     if (chosen.length >= 10 + gateways.length) break;
   }
   return chosen;
+}
+
+/**
+ * Incrementally pre-warm site corridor discovery during freeze time (fixed node budget per step so
+ * every machine stays deterministic) instead of computing both sites on the first live tick.
+ */
+export function prepareSiteCorridors(runtime: LiveMapRuntime, budget = 16): boolean {
+  if (siteCorridorCache.has(runtime)) return true;
+  let state = siteCorridorProgress.get(runtime);
+  if (!state) { state = {}; siteCorridorProgress.set(runtime, state); }
+  if (!state.doneA) {
+    state.A ??= initCorridorProgress(runtime, 'A');
+    const done = stepCorridorProgress(runtime, state.A, budget);
+    if (done) state.doneA = done;
+    else return false;
+  }
+  if (!state.doneB) {
+    state.B ??= initCorridorProgress(runtime, 'B');
+    const done = stepCorridorProgress(runtime, state.B, budget);
+    if (done) state.doneB = done;
+    else return false;
+  }
+  siteCorridorCache.set(runtime, { A: state.doneA, B: state.doneB });
+  siteCorridorProgress.delete(runtime);
+  return true;
+}
+
+export function discoverSiteCorridors(runtime: LiveMapRuntime, site: 'A' | 'B'): readonly LiveSiteCorridor[] {
+  let cached = siteCorridorCache.get(runtime);
+  if (!cached) {
+    while (!prepareSiteCorridors(runtime, 10000)) { /* finish remaining nodes */ }
+    cached = siteCorridorCache.get(runtime)!;
+  }
+  return cached[site];
+}
+
+const coverGapCellCache = new WeakMap<LiveMapRuntime, Map<string, number>>();
+function cachedCoverGap(runtime: LiveMapRuntime, p: FpsPoint): number {
+  let cache = coverGapCellCache.get(runtime);
+  if (!cache) { cache = new Map(); coverGapCellCache.set(runtime, cache); }
+  const key = `${Math.round(p.x * 2)},${Math.round(p.z * 2)},${p.level ?? ''}`;
+  let gap = cache.get(key);
+  if (gap === undefined) {
+    gap = Math.min(2, nearbyCoverGap(runtime, p, 2));
+    if (cache.size >= 16384) cache.clear();
+    cache.set(key, gap);
+  }
+  return gap;
+}
+
+/** Offset a route within its lawful walkable corridor. The destination and every connecting segment stay clear. */
+export function liveCoverRoute(from:FpsPoint,path:readonly FpsPoint[],runtime:LiveMapRuntime,caution:number,enemyOrigin:FpsPoint,lateralPreference=0):FpsPoint[] {
+  if(caution<=0||!path.length)return path.map(p=>({...p}));
+  const expanded:FpsPoint[]=[];let prev=from;
+  let horizon=0;
+  for(const end of path){
+    const same=(prev.level??'street')===(end.level??'street');
+    const segLen=distance(prev,end);
+    // Only subdivide within the active near horizon (24 m); distant legs are replanned long before arrival.
+    const count=same&&horizon<24?Math.max(1,Math.ceil(segLen/3)):1;
+    for(let i=1;i<count;i++)expanded.push({x:prev.x+(end.x-prev.x)*i/count,z:prev.z+(end.z-prev.z)*i/count,level:end.level});
+    expanded.push({...end});horizon+=segLen;prev=end;
+  }
+  prev=from;
+  let covered=0;
+  for(let i=0;i<expanded.length-1;i++){
+    const base=expanded[i],next=expanded[i+1],len=distance(prev,next);
+    covered+=distance(prev,base);
+    if(i>=6&&covered>24)break;
+    if(len<.1||runtime.terrain.onStairs(base)||(prev.level??'street')!==(next.level??'street')){prev=base;continue;}
+    const nx=(next.z-prev.z)/len,nz=-(next.x-prev.x)/len;
+    const score=(p:FpsPoint,offset:number)=>{
+      const gap=cachedCoverGap(runtime,p);
+      return gap*caution + Math.abs(offset)*.10 - offset*lateralPreference*.10
+        + livePositionDanger(runtime,p,enemyOrigin).danger*caution*.28;
+    };
+    let best=base,bestScore=score(base,0);
+    for(const offset of [-1.4,-.9,-.45,.45,.9,1.4]){
+      const p={x:base.x+nx*offset,z:base.z+nz*offset,level:base.level};
+      if(!runtime.terrain.levelAllowed(p)||!runtime.walkable(p)||runtime.terrain.onStairs(p)
+        ||Math.abs(runtime.terrain.groundHeight(p)-runtime.terrain.groundHeight(base))>.12
+        ||!runtime.movementSegmentClear(prev,p)||!runtime.movementSegmentClear(p,next))continue;
+      const value=score(p,offset);
+      if(value<bestScore){best=p;bestScore=value;}
+    }
+    expanded[i]=best;prev=best;
+  }
+  return expanded;
 }

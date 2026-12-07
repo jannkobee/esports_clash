@@ -129,8 +129,7 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     const checkingCrossing=id.startsWith('probe:crossing:');
     const prior=(ctx.priorKind===kind?.3:0)+(!checkingCrossing&&site&&ctx.priorSite===site?.2:0)+(ctx.priorBonus?.[id]??ctx.priorBonus?.[kind]??0);
     // Defaults (keep the opening plan, hold the setup) are not commitments and do not resist change.
-    const continuity=ctx.current?.id===id&&ctx.current.participantsAvailable&&!DEFAULT_OPTIONS.has(kind)&&!checkingCrossing?.65:0;
-    options.push({id,kind,site,score:score+prior+continuity+(ctx.learnedPrior?.(kind)??0),reason,
+    options.push({id,kind,site,score:score+prior+(ctx.learnedPrior?.(kind)??0),reason,
       eligible:!rejection,...(rejection?{rejection}:{}),travelSeconds});
   };
   if(ctx.planted){

@@ -135,7 +135,7 @@ test('Bakery vents block player-height fire and the canal mouths stay open below
       `${side} water mouth is open below grade`);
     assert.equal(map.sightline({ x: outsideX, z: .3 }, { x: insideX, z: .3 }, 3.4, 3.4), true,
       `${side} raised vent is physically open`);
-    assert.ok(!FONTESSA_MAP_RUNTIME.definition.solids.some(wall => wall.id === wallId));
+    assert.ok(FONTESSA_MAP_RUNTIME.definition.solids.some(wall => wall.id === wallId));
   }
   for (const x of [3.6, 16.65, 29.7]) {
     assert.ok(map.wallIntersections({ x, y: -1.42, z: .3 }, { x, y: .1, z: .3 })
@@ -196,9 +196,8 @@ test('CT reaches B through Public Services while the street wall still closes th
   walk(sim, ct, b);
   walk(sim, b, ct);
   walk(sim, { x: -3.1, z: 16 }, { x: -.5, z: 23 });
-  const replayBin = FONTESSA_MAP_RUNTIME.definition.solids.find(s => s.id === 'village-bin-market');
   const exhibitionBin = map.definition.solids.find(s => s.id === 'village-bin-market');
-  assert.deepEqual([replayBin.minX, replayBin.maxX, replayBin.minZ, replayBin.maxZ], [26.9, 27.5, 15.7, 16.3]);
+  assert.equal(FONTESSA_MAP_RUNTIME, map, 'Unified Fontessa runtime is used everywhere (retired legacy replay map removed)');
   assert.deepEqual([exhibitionBin.minX, exhibitionBin.maxX, exhibitionBin.minZ, exhibitionBin.maxZ], [30.68, 31.28, 10, 10.6]);
   assert.ok(map.movementSegmentClear({ x: 27.4, z: 16.2 }, { x: 28.2, z: 16.2 }),
     'The Exhibition stair approach must be clear of the relocated bin');
@@ -206,8 +205,8 @@ test('CT reaches B through Public Services while the street wall still closes th
   assert.equal(roof.shape, 'hipped');
   assert.ok(map.collisionSolids.filter(s => s.id.startsWith('visual-market-annex-hip-roof-')).length >= 100,
     'The hipped roof needs matching collision bands');
-  assert.ok(!FONTESSA_MAP_RUNTIME.definition.solids.some(s => s.id.startsWith('market-annex-wall-')),
-    'The Public Services redesign must remain Exhibition-only');
+  assert.ok(FONTESSA_MAP_RUNTIME.definition.solids.some(s => s.id.startsWith('market-annex-wall-')),
+    'Unified Fontessa includes the current Public Services layout everywhere');
 });
 
 test('geometry-derived crate route lands on each actual top before reaching the balcony', () => {
@@ -279,9 +278,9 @@ test('garden gives real cover and soft ground, and the A arcade is physically co
   ]) { walk(sim, a, b); walk(sim, b, a); }
 });
 
-test('replay Fontessa retains its geometry while exhibition navigation reaches both sites from expanded spawn', () => {
-  assert.equal(FONTESSA_MAP_RUNTIME.definition.width, 72);
-  assert.equal(FONTESSA_MAP_RUNTIME.definition.spawns.attackers.z, -30.5);
+test('unified Fontessa navigation reaches both sites from expanded spawn', () => {
+  assert.equal(FONTESSA_MAP_RUNTIME.definition.width, 84);
+  assert.equal(FONTESSA_MAP_RUNTIME.definition.spawns.attackers.z, -47);
   const sim = walkingFixture();
   for (const target of [{ x: -23, z: 18.1 }, { x: 22, z: 17.95 }]) {
     walk(sim, map.definition.spawns.attackers, target, true);
@@ -291,7 +290,7 @@ test('replay Fontessa retains its geometry while exhibition navigation reaches b
 });
 
 test('A Heaven has rear-alley and Town Hall access with a low view over the wider A courtyard', () => {
-  const ct = { x: -26.5 + FONTESSA_A_CIVIC_SHIFT_X, z: 36.65 };
+  const ct = { x: -26.5 + FONTESSA_A_CIVIC_SHIFT_X, z: 38.05 };
   const x = (FONTESSA_HEAVEN_SILL.minX + FONTESSA_HEAVEN_SILL.maxX) / 2;
   const overlook = { x, z: 14.2 };
   const rear = { x: (FONTESSA_HEAVEN_REAR_DOOR.minX + FONTESSA_HEAVEN_REAR_DOOR.maxX) / 2, z: 7.15 };
@@ -314,12 +313,11 @@ test('A Heaven has rear-alley and Town Hall access with a low view over the wide
   assert.ok(map.walkable(formerStairs));
   const oldTownHallStep = { x: -23, z: 25.8 };
   assert.equal(map.terrain.groundHeight(oldTownHallStep), 0);
-  assert.ok(FONTESSA_MAP_RUNTIME.terrain.groundHeight(oldTownHallStep) > 0);
   assert.equal(map.wallIntersections({ ...oldTownHallStep, y: .05 }, { ...oldTownHallStep, y: .4 }).length, 0);
   assert.ok(map.findPath(plant, overlook).some(p => p.z < FONTESSA_HEAVEN_REAR_DOOR.minZ));
   assert.equal(map.terrain.levelAllowed({ x: -10, z: 7, level: 'upper' }), false);
-  assert.equal(FONTESSA_MAP_RUNTIME.definition.solids.find(w => w.id === 'a-crates').minX, -30.5);
-  assert.equal(FONTESSA_MAP_RUNTIME.definition.solids.find(w => w.id === 'a-loggia-wall').minX, -27.8);
+  assert.equal(FONTESSA_MAP_RUNTIME.definition.solids.find(w => w.id === 'a-crates').minX, -30.5 + FONTESSA_A_CIVIC_SHIFT_X);
+  assert.equal(FONTESSA_MAP_RUNTIME.definition.solids.find(w => w.id === 'a-loggia-wall').minX, -27.8 + FONTESSA_A_CIVIC_SHIFT_X);
   const sim = walkingFixture();
   walk(sim, ct, overlook);
   walk(sim, overlook, ct);

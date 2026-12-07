@@ -104,8 +104,40 @@
 - **Connect a new doorway to the floor outside it.** Check both floor heights, build the connecting treads and cut any gallery rail at the same opening.
 - **Share the junction of authored navigation links.** The rear Heaven and Town Hall paths were individually clear, but their endpoints differed by 5 cm. Use the same coordinate at the junction and test the whole route in both directions.
 - **Clear wall-mounted scenery from new openings.** Fontessa's backsite door had full collision clearance while a noticeboard and plinth crossed its rendered opening. Check the doorway at standing eye height from both sides.
-- **Pin the Fontessa layout for official matches.** New official allocations use the revised Fontessa runtime and carry its ID into replay frames. Allocations and recordings without a layout pin use legacy Fontessa. Geometry, destructibles, terrain, navigation and scenery belong to the map runtime.
+- **Pin the Fontessa layout for official matches.** Superseded (Owner, 2026-12-07): legacy Fontessa v12 replay fallback has been removed; all matches and replays use the single unified 84×104 m Fontessa runtime.
+- **Verify a held crosshair in duel fixtures.** Align the fixture with the engine-selected hit point before stepping the duel and assert zero manual adjustments before the holder's first shot; an acquisition win alone does not test passive crosshair readiness.
+- **Bound synchronous test runs externally.** Node test timeouts cannot interrupt a busy synchronous match. Record the elapsed limit and avoid launching duplicate full-match baselines while one is still running.
+- **Establish a passing test before mutating it.** A deliberate break counts only when the unmodified test passes and the changed test fails for the intended guard, rather than an import or fixture error.
+- **Keep utility-plan bookkeeping in a typed helper.** A filter can narrow `utilityPreparation` to undefined across a later `throwUtility()` call; record the new preparation through one helper instead of relying on the caller's stale narrowing.
+- **Price scavenging hazards continuously.** Use lawful fire observations, route arrival time, remaining burn and health in a finite cost; do not turn a fire penalty into a behavioral ban with negative infinity.
+- **Move render fixtures between floors completely.** Reset both `jumpY` and `groundY` when relocating an actor; a stale spawn floor can incorrectly keep its crouched body in an airborne pose.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
+
+## Broadcast smoothness, Web Worker offload & Play-UI removal (2026-12-07)
+
+Read [the record](docs/fps-performance-smoothness-20261207.md) before changing the broadcast Web Worker (`fpsLiveBroadcastWorker.ts`, `FpsLiveBroadcast.tsx`), nav/terrain/danger hot-path caches (`fpsLiveMap.ts`, `fpsLiveTerrain.ts`, `fpsLivePlanning.ts`, `fpsStaticGeometry.ts`, `fpsLivePositionDanger.ts`), Fontessa foliage/bakery geometry budgets (`fpsFontessaCraft.ts`, `fpsFontessaBakery.ts`, `fpsLiveScenery.ts`), or adaptive render quality (`fpsLiveRenderQuality.ts`, `fpsVolumeDepth.ts`, `fpsLiveViewer.ts`).
+
+- **Pre-warm static map discovery during freeze time and keep adaptive quality floors below the base setting.** Computing `discoverSiteCorridors()` lazily on the first live tick caused a `1.33 s` stall, and `MIN_SHADOW_RESOLUTION = 1024` made shadow downscaling a no-op against `baseShadowResolution = 1024`. Pre-warm static site surveys incrementally during freeze time (`prepareSiteCorridors`), keep `MIN_SHADOW_RESOLUTION = 512`, and run live exhibitions in `fpsLiveBroadcastWorker.ts` so AI ticks never block 3D frames.
+- **Keep the Play UI removed.** Owner decided (2026-12-07) to remove playable human control from the broadcast UI (`FpsHumanControl.tsx`, `fpsHumanInput.ts`, `fps-human-control.css`, viewer `setLocalView`); keep live matches pure spectator experience.
+
+## Wall-occluded X-Ray, non-blocking broadcast HUD, pooled HE/Flash VFX & 3D audio proximity (2026-12-07)
+
+Read [the record](docs/fps-xray-audio-and-burst-vfx-20261207.md) before changing X-Ray stencil/LOS gating (`fpsLiveViewer.ts`), non-blocking broadcast markers/focused mood pills (`FpsLiveBroadcast.tsx`, `fps-live-broadcast.css`), pooled HE/Flash 3D burst shaders (`fpsFireRendering.ts`, `fpsLiveActorTypes.ts`, `fpsLiveSimulation.ts`), or 3D acoustic proximity / wall-occlusion / footsteps / HE & flash audio (`fpsBroadcastAudio.ts`).
+
+- **Gate X-Ray with camera LOS and operative stencil masking.** `Constants.GREATER` depth alone passes where a visible operative's vest, arms, or weapon overlap their body; mark visible operative materials with `stencil = 1`, require `stencil.func = NOTEQUAL` (`funcRef = 1`) on X-Ray materials, and disable X-Ray clones when `isLiveXrayOccludedByWalls` sees all 3 body points unobstructed.
+- **Render HE and Flash bursts from pre-allocated shader pools with zero scene lights.** Adding Babylon `PointLight`s pushes Spillway materials past GPU light limits and hides weapons, and creating sphere/torus meshes mid-match causes frame hitches; keep all burst effects inside pre-allocated `LiveGrenadeBurstEffects` slots.
+
+## FPS polish, X-Ray, held-object intel and truthful comms (2026-12-07)
+
+Read [the record](docs/fps-polish-xray-barrel-and-comms-20261207.md) before changing cover route offsets, reaction/anticipation timing, held-object sight metadata, utility/comms cancellation, X-Ray or overhead broadcast markers. Keep held-object sight separate from anatomical vision and bullet traces; keep X-Ray clones at rig attachment with shared geometry/skeleton; keep projected marker positions outside React's frame loop. Preserve the owner's prior Fontessa and adaptive render-quality changes.
+
+## Unified Fontessa, tactical box cover, organic timing, uncertain CT bomb clock, 5-factor utility grading & Macro/Micro tactics (2026-12-07)
+
+Read [the record](docs/fps-fontessa-and-tactical-ai-20261207.md) before changing the unified Fontessa layout (`fpsFontessaAHeaven.ts`, `fpsFontessaExpansion.ts`, `fpsFontessaMidScenery.ts`, `fpsLiveMap.ts`, `fpsLiveMapRegistry.ts`), organic bot cadence / moving crosshair placement / post-kill unlock / uncertain CT bomb clock / concealed saving / Flooding & Scaling (`fpsLiveSimulation.ts`, `fpsLivePositionDanger.ts`, `fpsLiveBrain.ts`, `fpsLiveTiming.ts`), 5-factor Flash/HE/Incendiary grading (`fpsUtilityPurpose.ts`, `fpsUtilityBrain.ts`, `FpsLiveBroadcast.tsx`), or execute creativity scoring (`fpsSetPieceScoring.ts`).
+
+- **Match smoke staging visibility range to `inImmediateFight`.** `liveSmokeStagingSpot()` must check watcher sightlines out to `68 m` (matching `inImmediateFight()`'s `65 m` visibility range) and ramp travel cost past `35 m` on early smokes so bots never stage a lineup in direct sniper sight or out of round-start reach.
+- **Enforce grounded crouch dwell and long-hold cooldown.** `LIVE_CROUCH_BASE_COOLDOWN` (`0.78 s`) and a `0.12 s` minimum grounded crouch dwell in `stepLiveCrouchState()` prevent rapid re-crouches after long save/hold crouches (where fatigue decays to zero) and 1-tick ground crouch bobs when `decide()` assigns a new move immediately after a hold crouch starts.
+- **Filter defense perches by `livePositionDanger` and yield non-kit defuses to nearby kit teammates.** `selectPerchForHold()` must verify perch exposure against `watchPoint` (and stay `>= 5 m` off the open plant centre pre-plant), and `ctDefuseFeasibleClock()` must drop optimistic guess margin when a nearby kit teammate can finish faster.
 
 ## 5-factor smoke grading, throwable staging, anti-self-block & entry smoke-sync (2026-12-06)
 

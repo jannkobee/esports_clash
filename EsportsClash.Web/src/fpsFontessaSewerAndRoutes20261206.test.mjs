@@ -42,8 +42,9 @@ test('1. Chiavica storm sewer connects Mid and B below street grade while keepin
     minX: FONTESSA_SEWER_SHAFTS.market.minX + .5, maxX: FONTESSA_SEWER_SHAFTS.market.maxX - .5,
     minZ: FONTESSA_SEWER_SHAFTS.market.minZ + .3, maxZ: FONTESSA_SEWER_SHAFTS.market.maxZ - .3,
   }).length, 0, 'B Market manhole pit cuts street paving');
-  // Replay Fontessa retains its original layout without Exhibition sewer.
-  assert.equal(FONTESSA_MAP_RUNTIME.definition.destructibles?.length ?? 0, 0);
+  // Unified Fontessa carries the Chiavica sewer and destructible shutter directly.
+  assert.equal(FONTESSA_MAP_RUNTIME, map);
+  assert.ok((FONTESSA_MAP_RUNTIME.definition.destructibles?.length ?? 0) >= 1);
 });
 
 test('2. Forno murder-hole shutter blocks sight until shattered, reveals breaker via lawful sound intel, and resets each round', () => {

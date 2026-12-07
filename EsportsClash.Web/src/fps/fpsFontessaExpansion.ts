@@ -1,4 +1,7 @@
-import { FONTESSA_A_ALLEY_DOOR, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER, FONTESSA_HEAVEN_CLOCK, FONTESSA_HEAVEN_PATCHES, FONTESSA_HEAVEN_SOLIDS } from './fpsFontessaAHeaven.ts';
+import {
+  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER, FONTESSA_ARCO_PALAZZO,
+  FONTESSA_HEAVEN_CLOCK, FONTESSA_HEAVEN_PATCHES, FONTESSA_HEAVEN_SOLIDS, FONTESSA_PORTA_CIVICA,
+} from './fpsFontessaAHeaven.ts';
 import { FONTESSA_MID_BRIDGE_MASONRY } from './fpsFontessaMidBridge.ts';
 import { FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_SOLIDS } from './fpsFontessaSewer.ts';
 import { FONTESSA_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
@@ -232,6 +235,64 @@ export const FONTESSA_ARCADE_FURNITURE = [
   { id: 'east-bench', minX: -8.34, maxX: -5.91, minZ: 3.2, maxZ: 3.79, height: .49, color: '#92765a' },
 ] as const;
 
+export const FONTESSA_ARCADE_COLONNADE = {
+  piers: [
+    { id: 'west', minX: -12.87, maxX: -12.19, minZ: 6.36, maxZ: 7.04, height: FONTESSA_ARCADE.top },
+    { id: 'east', minX: -9.25, maxX: -8.57, minZ: 6.36, maxZ: 7.04, height: FONTESSA_ARCADE.top },
+  ],
+  westCaskPallet: { id: 'a-arcade-west-cask-pallet', minX: -15.20, maxX: -13.90, minZ: 5.75, maxZ: 6.95, height: 1.28, color: '#8f6c47' },
+  eastArchCheek: { id: 'a-arcade-east-cheek', minX: -5.50, maxX: -4.70, minZ: 7.60, maxZ: 9.20, height: 2.65, color: '#c6b394' },
+} as const;
+
+export interface FontessaSteppedCrateCluster {
+  id: string;
+  tall: { minX: number; maxX: number; minZ: number; maxZ: number; height: number };
+  step: { minX: number; maxX: number; minZ: number; maxZ: number; height: number };
+  tarpColor: string;
+  stepTarpColor: string;
+  caskOffset?: { x: number; z: number };
+}
+
+/** Venetian mercantile stepped tactical crate clusters ("Tripla / Firebox" functional silhouette). */
+export const FONTESSA_STEPPED_CRATES: readonly FontessaSteppedCrateCluster[] = [
+  {
+    id: 'a-tripla',
+    tall: { minX: -25.0, maxX: -23.78, minZ: 16.25, maxZ: 17.75, height: 1.72 },
+    step: { minX: -23.78, maxX: -22.80, minZ: 16.40, maxZ: 17.55, height: .78 },
+    tarpColor: '#b56c50', stepTarpColor: '#58715c', caskOffset: { x: -.76, z: -.48 },
+  },
+  {
+    id: 'a-firebox',
+    tall: { minX: -17.15, maxX: -15.95, minZ: 24.45, maxZ: 25.85, height: 1.72 },
+    step: { minX: -17.15, maxX: -16.10, minZ: 23.52, maxZ: 24.45, height: .78 },
+    tarpColor: '#58715c', stepTarpColor: '#b56c50',
+  },
+  {
+    id: 'arcade-tripla',
+    tall: { minX: -10.65, maxX: -9.55, minZ: 7.20, maxZ: 8.70, height: 1.72 },
+    step: { minX: -11.60, maxX: -10.65, minZ: 7.35, maxZ: 8.45, height: .78 },
+    tarpColor: '#b56c50', stepTarpColor: '#6b7d64',
+  },
+  {
+    id: 'mid-north-tripla',
+    tall: { minX: -3.50, maxX: -2.42, minZ: 12.65, maxZ: 14.25, height: 1.72 },
+    step: { minX: -2.42, maxX: -1.50, minZ: 12.85, maxZ: 13.95, height: .78 },
+    tarpColor: '#b56c50', stepTarpColor: '#58715c',
+  },
+  {
+    id: 'mid-south-tripla',
+    tall: { minX: -2.60, maxX: -1.55, minZ: -23.75, maxZ: -22.15, height: 1.72 },
+    step: { minX: -1.55, maxX: -.62, minZ: -23.55, maxZ: -22.45, height: .78 },
+    tarpColor: '#58715c', stepTarpColor: '#b56c50',
+  },
+  {
+    id: 'b-firebox',
+    tall: { minX: 17.65, maxX: 19.55, minZ: 24.55, maxZ: 25.55, height: 1.72 },
+    step: { minX: 17.95, maxX: 19.15, minZ: 23.62, maxZ: 24.55, height: .78 },
+    tarpColor: '#b56c50', stepTarpColor: '#58715c', caskOffset: { x: -1.12, z: -.18 },
+  },
+];
+
 export const FONTESSA_A_CRATES = [
   { id: 'a-crate-town-hall-stack', minX: -25.52, maxX: -24.17, minZ: 22.96, maxZ: 24.15, height: 1.42, color: '#9c7d56' },
   { id: 'a-crate-town-hall-low', minX: -24.17, maxX: -23.19, minZ: 23.2, maxZ: 24.18, height: .78, color: '#a98559' },
@@ -277,6 +338,8 @@ const archPatches = [
   ...FONTESSA_ARCADE_WINDOWS.map(window => ({ ...window, id: `a-arcade-arch-fill-${window.id}`, top: FONTESSA_ARCADE.top, depth: FONTESSA_ARCADE.frontDepth })),
   ...FONTESSA_ANNEX_DOORS.map(door => ({ ...door, id: `market-annex-arch-fill-${door.id}` })),
   { ...FONTESSA_OVEN_LANE_PORTAL, id: 'oven-lane-arch-fill' },
+  { ...FONTESSA_PORTA_CIVICA, id: 'porta-civica-arch-fill' },
+  { ...FONTESSA_ARCO_PALAZZO, id: 'arco-palazzo-arch-fill' },
 ].flatMap(opening => Array.from({ length: 32 }, (_, i) => {
   const a = opening.from + (opening.to - opening.from) * i / 32;
   const b = a + (opening.to - opening.from) / 32;
@@ -438,11 +501,18 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     FONTESSA_ARCADE.face + FONTESSA_ARCADE.frontDepth, FONTESSA_ARCADE.sill, '#bca889', -2.5),
   ...FONTESSA_ARCADE_PIERS.map(([a, b], i) => solid(`a-arcade-pier-${i}`,
     a, b, FONTESSA_ARCADE.face, FONTESSA_ARCADE.face + FONTESSA_ARCADE.frontDepth, FONTESSA_ARCADE.top, '#c6b394', FONTESSA_ARCADE.sill)),
+  ...FONTESSA_ARCADE_COLONNADE.piers.map(p => solid(`a-arcade-colonnade-pier-${p.id}`, p.minX, p.maxX, p.minZ, p.maxZ, p.height, '#cbb99b')),
+  { ...FONTESSA_ARCADE_COLONNADE.westCaskPallet, surface: 'wood' as const, bulletPenetration: .36 },
+  { ...FONTESSA_ARCADE_COLONNADE.eastArchCheek, surface: 'stone' as const },
   ...FONTESSA_ARCADE_FURNITURE.map(p => ({ ...p, id: `a-arcade-${p.id}`, surface: 'wood' as const })),
   { ...solid('a-arcade-roof', FONTESSA_ARCADE.minX - .08, FONTESSA_ARCADE.maxX + .08,
     FONTESSA_ARCADE.face - .13, FONTESSA_ARCADE.back + .06, 3.87, '#b07454', FONTESSA_ARCADE.top), cutawayGroup: 'roof' },
   ...FONTESSA_HEAVEN_SOLIDS,
   ...FONTESSA_A_CRATES.map(crate => ({ ...crate, surface: 'wood' as const, bulletPenetration: .36 })),
+  ...FONTESSA_STEPPED_CRATES.flatMap(cluster => [
+    { ...solid(`crate-stepped-${cluster.id}-tall`, cluster.tall.minX, cluster.tall.maxX, cluster.tall.minZ, cluster.tall.maxZ, cluster.tall.height, '#9a7852', 0, 'wood'), bulletPenetration: .36 },
+    { ...solid(`crate-stepped-${cluster.id}-step`, cluster.step.minX, cluster.step.maxX, cluster.step.minZ, cluster.step.maxZ, cluster.step.height, '#a8845b', 0, 'wood'), bulletPenetration: .36 },
+  ]),
   { ...FONTESSA_A_CIVIC_PLANTER, surface: 'stone' as const },
   { id: 'a-quartiere-planter', ...FONTESSA_A_PLANTER, surface: 'stone', color: '#c1af92' },
   solid('civic-tower-west-party-wall', -34, FONTESSA_HEAVEN_CLOCK.minX,

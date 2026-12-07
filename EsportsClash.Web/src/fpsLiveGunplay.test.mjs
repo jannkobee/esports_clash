@@ -414,8 +414,8 @@ test('computeLiveAnticipationReadiness preserves cold-start reaction and speeds 
     crosshairSkill: 1,
     communication: 1,
   });
-  assert.ok(Math.abs(clamped.reactionScale - (1 - 0.62 * 0.52)) < 1e-9, 'readiness clamps at 0.62');
-  assert.ok(Math.abs(clamped.perceptionScale - Math.max(0.22, 1 - 0.62 * 0.65)) < 1e-9, 'perception scale respects readiness cap');
+  assert.ok(Math.abs(clamped.reactionScale - (1 - 0.78 * 0.64)) < 1e-9, 'readiness clamps at 0.78');
+  assert.ok(Math.abs(clamped.perceptionScale - Math.max(0.22, 1 - 0.78 * 0.65)) < 1e-9, 'perception scale respects readiness cap');
 });
 
 test('applyLiveAimPunch perturbs errPitch on headshots and heavy unarmored hits while composure dampens kick', () => {

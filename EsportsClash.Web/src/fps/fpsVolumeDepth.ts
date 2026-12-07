@@ -14,6 +14,7 @@ export class LiveVolumeDepth {
   private proxyMaterial?: StandardMaterial;
   private toggled: Mesh[] = [];
   private enabled = new Set<Camera>();
+  private resolutionScale = 1;
   /**
    * Smoke nearer to a camera than this is not drawn, in metres. A camera that trails a player uses it to see that
    * player when both stand in smoke; what lies beyond the player stays as hidden as it is to them.
@@ -26,6 +27,15 @@ export class LiveVolumeDepth {
     this.supported = 'webGLVersion' in engine && Number(engine.webGLVersion) > 1 && Boolean(caps.textureHalfFloatRender);
   }
 
+  /** Allows adaptive render quality to lower the depth-prepass fillrate (e.g. 0.5x on slower GPUs). */
+  setResolutionScale(scale: number): void {
+    this.resolutionScale = Number.isFinite(scale) ? Math.max(0.5, Math.min(1, scale)) : 1;
+  }
+
+  getResolutionScale(): number {
+    return this.resolutionScale;
+  }
+
   /**
    * The map's solid pieces. `toggled` ones (cutaway roofs) stay separate, so hiding one hides it here too. Only what lies
    * within `bounds` is kept: smoke never reaches the scenery outside the play area, so it has nothing to end against there.
@@ -34,7 +44,8 @@ export class LiveVolumeDepth {
     this.clearStatic();
     if (!this.supported) return;
     const solid = (mesh: Mesh) => !mesh.isDisposed() && mesh.getTotalVertices() > 0 && mesh.isVisible && mesh.material && !mesh.infiniteDistance
-      && !mesh.material.needAlphaBlending() && !mesh.material.disableDepthWrite && !/sky|dome|atmosphere|backdrop|cloud/.test(mesh.name);
+      && !mesh.material.needAlphaBlending() && !mesh.material.disableDepthWrite && !mesh.metadata?.skipVolumeDepth
+      && !/sky|dome|atmosphere|backdrop|cloud|fontessa-leaves/.test(mesh.name);
     const skip = new Set(toggled), parts = meshes.filter((mesh) => !skip.has(mesh) && !mesh.skeleton && mesh.isEnabled() && solid(mesh));
     this.toggled = toggled.filter(solid);
     let vertices = 0, count = 0;
@@ -81,7 +92,9 @@ export class LiveVolumeDepth {
     for (const camera of this.enabled) if (!cameras.includes(camera)) this.scene.enableDepthRenderer(camera).enabled = false;
     this.enabled.clear();
     if (!this.supported || !this.proxy) return;
-    const engine = this.scene.getEngine(), width = engine.getRenderWidth(true), height = engine.getRenderHeight(true);
+    const engine = this.scene.getEngine();
+    const width = Math.max(1, Math.round(engine.getRenderWidth(true) * this.resolutionScale));
+    const height = Math.max(1, Math.round(engine.getRenderHeight(true) * this.resolutionScale));
     for (const camera of cameras) {
       const renderer = this.scene.enableDepthRenderer(camera, false, false, Constants.TEXTURE_NEAREST_SAMPLINGMODE, true), map = renderer.getDepthMap();
       renderer.useOnlyInActiveCamera = true;

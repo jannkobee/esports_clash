@@ -127,18 +127,28 @@ export function createLiveTerrainRuntime(spec: LiveTerrainSpec): LiveTerrainRunt
   const cols = Math.max(1, Math.ceil((spec.bounds.maxX - spec.bounds.minX) / cellSize));
   const rows = Math.max(1, Math.ceil((spec.bounds.maxZ - spec.bounds.minZ) / cellSize));
   const patchCells: GroundPatch[][] = Array.from({ length: cols * rows }, () => []);
+  const patchCellIndices: number[][] = Array.from({ length: cols * rows }, () => []);
 
-  for (const patch of spec.groundPatches) {
+  for (let pi = 0; pi < spec.groundPatches.length; pi++) {
+    const patch = spec.groundPatches[pi];
     const x0 = Math.floor((patch.minX - spec.bounds.minX) / cellSize);
     const x1 = Math.floor((patch.maxX - spec.bounds.minX) / cellSize);
     const z0 = Math.floor((patch.minZ - spec.bounds.minZ) / cellSize);
     const z1 = Math.floor((patch.maxZ - spec.bounds.minZ) / cellSize);
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (x >= 0 && x < cols && z >= 0 && z < rows) patchCells[z * cols + x].push(patch);
+        if (x >= 0 && x < cols && z >= 0 && z < rows) {
+          const cellIdx = z * cols + x;
+          patchCells[cellIdx].push(patch);
+          patchCellIndices[cellIdx].push(pi);
+        }
       }
     }
   }
+  const patchSeen = new Int32Array(spec.groundPatches.length);
+  let patchSeenGen = 0;
+  const cutsBuf: number[] = [];
+  const samplePt: FpsPoint = { x: 0, z: 0, level: undefined };
 
   const canalFootprint = spec.canalFootprint ?? [];
   const canalAccess = spec.canalAccess ?? [];
@@ -297,10 +307,12 @@ export function createLiveTerrainRuntime(spec: LiveTerrainSpec): LiveTerrainRunt
     }
     const dx = to.x - from.x, dz = to.z - from.z;
     if (Math.abs(dx) + Math.abs(dz) < 1e-10) return !riverWater(to);
-    const cuts = [0, 1];
+    cutsBuf.length = 2;
+    cutsBuf[0] = 0;
+    cutsBuf[1] = 1;
     const minX = Math.min(from.x, to.x), maxX = Math.max(from.x, to.x);
     const minZ = Math.min(from.z, to.z), maxZ = Math.max(from.z, to.z);
-    const cut = (t: number) => { if (t > 0 && t < 1) cuts.push(t); };
+    const cut = (t: number) => { if (t > 0 && t < 1) cutsBuf.push(t); };
 
     if (spec.terraceBounds) {
       for (const patch of spec.groundPatches) {
@@ -309,16 +321,20 @@ export function createLiveTerrainRuntime(spec: LiveTerrainSpec): LiveTerrainRunt
         if (Math.abs(dz) > 1e-10) { cut((patch.minZ - from.z) / dz); cut((patch.maxZ - from.z) / dz); }
       }
     } else {
-      const seen = new Set<GroundPatch>();
+      let gen = ++patchSeenGen;
+      if (gen === 0x7fffffff) { patchSeen.fill(0); patchSeenGen = gen = 1; }
       const x0 = Math.max(0, Math.min(cols - 1, Math.floor((minX - spec.bounds.minX) / cellSize)));
       const x1 = Math.max(0, Math.min(cols - 1, Math.floor((maxX - spec.bounds.minX) / cellSize)));
       const z0 = Math.max(0, Math.min(rows - 1, Math.floor((minZ - spec.bounds.minZ) / cellSize)));
       const z1 = Math.max(0, Math.min(rows - 1, Math.floor((maxZ - spec.bounds.minZ) / cellSize)));
       for (let gz = z0; gz <= z1; gz++) {
         for (let gx = x0; gx <= x1; gx++) {
-          for (const patch of patchCells[gz * cols + gx]) {
-            if (seen.has(patch)) continue;
-            seen.add(patch);
+          const indices = patchCellIndices[gz * cols + gx];
+          for (let k = 0; k < indices.length; k++) {
+            const pi = indices[k];
+            if (patchSeen[pi] === gen) continue;
+            patchSeen[pi] = gen;
+            const patch = spec.groundPatches[pi];
             if (maxX < patch.minX || minX > patch.maxX || maxZ < patch.minZ || minZ > patch.maxZ) continue;
             if (Math.abs(dx) > 1e-10) { cut((patch.minX - from.x) / dx); cut((patch.maxX - from.x) / dx); }
             if (Math.abs(dz) > 1e-10) { cut((patch.minZ - from.z) / dz); cut((patch.maxZ - from.z) / dz); }
@@ -345,17 +361,25 @@ export function createLiveTerrainRuntime(spec: LiveTerrainSpec): LiveTerrainRunt
       }
     }
 
-    cuts.sort((a, b) => a - b);
+    // Insertion sort on typically tiny cut arrays avoids Array.sort comparator overhead.
+    for (let i = 1; i < cutsBuf.length; i++) {
+      const v = cutsBuf[i];
+      let j = i - 1;
+      while (j >= 0 && cutsBuf[j] > v) { cutsBuf[j + 1] = cutsBuf[j]; j--; }
+      cutsBuf[j + 1] = v;
+    }
     let count = 1;
-    for (let i = 1; i < cuts.length; i++) if (cuts[i] - cuts[count - 1] > 1e-10) cuts[count++] = cuts[i];
-    cuts.length = count;
+    for (let i = 1; i < cutsBuf.length; i++) if (cutsBuf[i] - cutsBuf[count - 1] > 1e-10) cutsBuf[count++] = cutsBuf[i];
+    cutsBuf.length = count;
     let support = Math.max(groundHeight(from), feetY ?? -Infinity);
     const allowed = allowJump ? .6 : LIVE_STEP_HEIGHT;
-    for (let i = 0; i < cuts.length; i++) {
-      const t = i === cuts.length - 1 ? 1 : (cuts[i] + cuts[i + 1]) / 2;
-      const point: FpsPoint = { x: from.x + dx * t, z: from.z + dz * t, level: from.level };
-      const ground = groundHeight(point);
-      if (riverWater(point) || !levelAllowed(point)) return false;
+    samplePt.level = from.level;
+    for (let i = 0; i < count; i++) {
+      const t = i === count - 1 ? 1 : (cutsBuf[i] + cutsBuf[i + 1]) / 2;
+      samplePt.x = from.x + dx * t;
+      samplePt.z = from.z + dz * t;
+      const ground = groundHeight(samplePt);
+      if (riverWater(samplePt) || !levelAllowed(samplePt)) return false;
       if (ground > support + allowed + 1e-6) return false;
       support = Math.max(ground, feetY ?? -Infinity);
     }

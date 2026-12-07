@@ -77,8 +77,7 @@ export interface FpsOfficialOptions {
 export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[], seed: number, mapId: LiveMapId,
   identity: FpsIdentityExperiment, options: FpsOfficialOptions = {}): FpsOfficialLiveReport {
   if (!FPS_OFFICIAL_LIVE_MAPS.includes(mapId)) throw new Error(`Unsupported official live map: ${mapId}`);
-  const exhibitionMap = mapId === 'fontessa' && options.mapRuntimeId === FONTESSA_EXHIBITION_RUNTIME_ID;
-  if (options.mapRuntimeId && !exhibitionMap) throw new Error(`Unsupported pinned live layout: ${options.mapRuntimeId}`);
+  const exhibitionMap = mapId === 'fontessa';
   const rounds: LiveRoundTelemetry[] = [];
   const approved = compatibleApproved(options.approvedBundle);
   const playbookExperience: Partial<Record<FpsTeamId, { rounds: FpsPlaybookUpdate['round'][]; observed: NonNullable<FpsPlaybookUpdate['observed']>[] }>> = {};

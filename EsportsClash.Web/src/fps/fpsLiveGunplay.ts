@@ -152,14 +152,14 @@ export function stepLiveManualAim(
       // Higher sensitivity turns faster on large flicks with slightly looser fine-correction variance;
       // lower sensitivity steadies micro-corrections at the cost of slower wide swipes.
       const gainNoiseScale = ballistic ? sens.turnScale : sens.microNoiseScale;
-      const sprayGainBias = options.spraying ? .90 + precision * .08 : (ballistic ? .94 + flick * .05 : .88 + precision * .1);
-      const gain = sprayGainBias + gauss(random) * (((ballistic ? .11 : options.spraying ? .095 : .07) * (1 - skill) + .025) * gainNoiseScale);
+      const sprayGainBias = options.spraying ? .90 + precision * .08 : (ballistic ? .83 + flick * .10 : .88 + precision * .1);
+      const gain = sprayGainBias + gauss(random) * (((ballistic ? .16 + Math.min(1, size) * .10 : options.spraying ? .095 : .07) * (1 - skill) + (ballistic ? .045 + Math.min(1, size) * .04 : .025)) * gainNoiseScale);
       // Signal-dependent noise: bigger, faster movements land less precisely; pressure adds shake.
       const shake = 1 + pressure * (1 - composure) * .8;
       const optic = options.scoped && !ballistic ? .55 : 1;
       const sensPrecisionScale = ballistic ? 1 : sens.microNoiseScale;
       const sprayJitter = options.spraying ? 1.15 + (1 - precision) * .25 : 1;
-      const sd = (size * (.035 + .1 * (1 - skill)) + .0007 + (1 - precision) * .0035) * shake * optic * sensPrecisionScale * sprayJitter;
+      const sd = (size * (.035 + .1 * (1 - skill) + (ballistic ? Math.min(1, size) * .07 : 0)) + .0007 + (1 - precision) * .0035) * shake * optic * sensPrecisionScale * sprayJitter;
       aim.fromYaw = aim.errYaw; aim.fromPitch = aim.errPitch;
       aim.toYaw = aim.errYaw * (1 - gain) + gauss(random) * sd;
       aim.toPitch = aim.errPitch * (1 - gain) + gauss(random) * sd * (ballistic ? .75 : options.spraying ? .85 : .60);
@@ -672,18 +672,18 @@ export function computeLiveAnticipationReadiness(input: LiveAnticipationReadines
     readiness += 0.42 * (0.5 + clamp01(input.tradingSkill ?? 0.5) * 0.5) * (0.6 + clamp01(input.communication ?? 0.5) * 0.4);
   }
   if (input.angularError < 0.22) {
-    readiness += (1 - Math.max(0, input.angularError) / 0.22) * 0.28 * (0.4 + clamp01(input.crosshairSkill ?? 0.5) * 0.6);
+    readiness += (1 - Math.max(0, input.angularError) / 0.22) * 0.52 * (0.4 + clamp01(input.crosshairSkill ?? 0.5) * 0.6);
   }
   // Swinging an angle yourself: readiness follows peeking quality (0.18 at an average rating). Contact that
   // information already placed in the crosshair is the same for everyone; the larger of the two applies.
   const peekReady = input.isPeekingContact ? 0.18 * (0.45 + clamp01(input.peekingSkill ?? 0.5) * 1.1) : 0;
-  readiness += Math.max(peekReady, input.isPreAimedContact ? 0.18 : 0);
+  readiness += Math.max(peekReady, input.isPreAimedContact ? 0.28 * Math.exp(-Math.max(0,input.angularError) / .22) : 0);
   if (input.partnerFightingNear) {
     readiness += 0.16;
   }
-  readiness = Math.max(0, Math.min(0.62, readiness));
+  readiness = Math.max(0, Math.min(0.78, readiness));
   return {
-    reactionScale: 1 - readiness * 0.52,
+    reactionScale: 1 - readiness * 0.64,
     perceptionScale: Math.max(0.22, 1 - readiness * 0.65),
   };
 }

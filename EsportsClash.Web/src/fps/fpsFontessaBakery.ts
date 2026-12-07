@@ -328,13 +328,12 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
     for (let shelf = 0; shelf < 4; shelf++) {
       const y = .55 + shelf * .64;
       box(`bakery-rack-${name}-shelf-${shelf}`, x, y, z, alongX ? length + .2 : .75, .075, alongX ? .75 : length + .2, '#9c7850');
-      for (let i = 0; i < Math.floor(length / .4); i++) {
-        const along = -length / 2 + .3 + i * .4;
-        const loaf = detail(MeshBuilder.CreateSphere(`bakery-rack-${name}-bread-${shelf}-${i}`, { diameter: .26, segments: 10 }, scene), ['#bc8e50', '#d0aa6b', '#ab7842'][i % 3]);
+      for (let i = 0; i < Math.floor(length / .45); i++) {
+        const along = -length / 2 + .32 + i * .45;
+        const loaf = detail(MeshBuilder.CreateSphere(`bakery-rack-${name}-bread-${shelf}-${i}`, { diameter: .26, segments: 4 }, scene), ['#bc8e50', '#d0aa6b', '#ab7842'][i % 3]);
         loaf.scaling.set(alongX ? 1 : 1.65, .65, alongX ? 1.65 : 1);
         loaf.position.set(alongX ? x + along : x, y + .13, alongX ? z : z + along);
-        for (let slash = 0; slash < 3; slash++) box(`bakery-bread-score-${name}-${shelf}-${i}-${slash}`,
-          loaf.position.x + (slash - 1) * .055, y + .217, loaf.position.z, .012, .008, .12, '#e1c48d');
+        loaf.metadata = { castShadow: false, skipVolumeDepth: true };
       }
     }
   }
@@ -350,13 +349,14 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       const tz = z - len / 2 + .7 + tray * (len - 1.4) / Math.max(1, trays - 1);
       box(`bakery-counter-tray-${x}-${tray}`, x, 1.14, tz, .78, .07, .85, '#8a6d43');
       for (let bread = 0; bread < 4; bread++) {
-        const roll = detail(MeshBuilder.CreateSphere(`bakery-counter-roll-${x}-${tray}-${bread}`, { diameter: .24, segments: 8 }, scene), '#c9a064');
+        const roll = detail(MeshBuilder.CreateSphere(`bakery-counter-roll-${x}-${tray}-${bread}`, { diameter: .24, segments: 4 }, scene), '#c9a064');
         roll.position.set(x + (bread % 2 - .5) * .26, 1.23, tz - .22 + Math.floor(bread / 2) * .26); roll.scaling.y = .7;
+        roll.metadata = { castShadow: false, skipVolumeDepth: true };
       }
     }
   }
   for (const [x, z] of [[7.5, 10.7], [9.2, 10.8], [27.1, 10.7]]) {
-    const sack = detail(MeshBuilder.CreateSphere(`bakery-flour-sack-${x}`, { diameter: .7, segments: 12 }, scene), '#c3b691');
+    const sack = detail(MeshBuilder.CreateSphere(`bakery-flour-sack-${x}`, { diameter: .7, segments: 6 }, scene), '#c3b691');
     sack.scaling.set(.9, 1.35, .8); sack.position.set(x, .47, z);
     box(`bakery-sack-seam-${x}`, x, .91, z, .25, .06, .24, '#a69470');
   }

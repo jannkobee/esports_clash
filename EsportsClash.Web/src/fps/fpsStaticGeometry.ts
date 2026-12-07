@@ -2,27 +2,62 @@ import type {FpsPoint,FpsWall} from './fpsSpatialWorld.ts';
 
 /** Immutable broad phase. Exact capsule/ray/height tests remain authoritative. */
 export function createLiveGeometryIndex<T extends FpsWall>(solids:readonly T[],size=6){
-  const cells=new Map<string,number[]>(),regions=new Map<string,readonly T[]>();
+  const empty:readonly T[]=Object.freeze([]);
+  if(!solids.length)return ()=>empty;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-  for(const [i,solid] of solids.entries()){
+  const boundsX0=new Int32Array(solids.length),boundsX1=new Int32Array(solids.length);
+  const boundsZ0=new Int32Array(solids.length),boundsZ1=new Int32Array(solids.length);
+  for(let i=0;i<solids.length;i++){
+    const solid=solids[i];
     const x0=Math.floor(solid.minX/size),x1=Math.floor(solid.maxX/size),z0=Math.floor(solid.minZ/size),z1=Math.floor(solid.maxZ/size);
-    minX=Math.min(minX,x0);maxX=Math.max(maxX,x1);minZ=Math.min(minZ,z0);maxZ=Math.max(maxZ,z1);
-    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
-      const key=`${x}:${z}`,cell=cells.get(key);if(cell)cell.push(i);else cells.set(key,[i]);
+    boundsX0[i]=x0;boundsX1[i]=x1;boundsZ0[i]=z0;boundsZ1[i]=z1;
+    if(x0<minX)minX=x0;if(x1>maxX)maxX=x1;if(z0<minZ)minZ=z0;if(z1>maxZ)maxZ=z1;
+  }
+  const cols=maxX-minX+1,rows=maxZ-minZ+1,cellCount=cols*rows;
+  const cells:number[][]=Array.from({length:cellCount},()=>[]);
+  for(let i=0;i<solids.length;i++){
+    for(let z=boundsZ0[i];z<=boundsZ1[i];z++){
+      const rowOffset=(z-minZ)*cols;
+      for(let x=boundsX0[i];x<=boundsX1[i];x++)cells[rowOffset+(x-minX)].push(i);
     }
   }
-  const cellSolids=new Map([...cells].map(([key,ids])=>[key,Object.freeze(ids.map(i=>solids[i]))]));
-  const empty:readonly T[]=Object.freeze([]);
+  const cellSolids:(readonly T[])[]=cells.map(ids=>ids.length?Object.freeze(ids.map(i=>solids[i])):empty);
+  const regions=new Map<number,readonly T[]>();
+  const seen=new Int32Array(solids.length);
+  let seenGen=0;
+  const scratch:number[]=[];
+  const invSize=1/size;
   return (a:FpsPoint,b:FpsPoint=a,radius=0):readonly T[]=>{
-    const x0=Math.max(minX,Math.floor((Math.min(a.x,b.x)-radius)/size)),x1=Math.min(maxX,Math.floor((Math.max(a.x,b.x)+radius)/size));
-    const z0=Math.max(minZ,Math.floor((Math.min(a.z,b.z)-radius)/size)),z1=Math.min(maxZ,Math.floor((Math.max(a.z,b.z)+radius)/size));
+    const ax=a.x,bx=b.x,az=a.z,bz=b.z;
+    let x0=Math.floor(((ax<bx?ax:bx)-radius)*invSize);
+    let x1=Math.floor(((ax>bx?ax:bx)+radius)*invSize);
+    let z0=Math.floor(((az<bz?az:bz)-radius)*invSize);
+    let z1=Math.floor(((az>bz?az:bz)+radius)*invSize);
+    if(x0<minX)x0=minX;if(x1>maxX)x1=maxX;
+    if(z0<minZ)z0=minZ;if(z1>maxZ)z1=maxZ;
     if(x0>x1||z0>z1)return empty;
-    if(x0===x1&&z0===z1)return cellSolids.get(`${x0}:${z0}`)??empty;
-    const key=`${x0}:${x1}:${z0}:${z1}`,cached=regions.get(key);if(cached)return cached;
-    const indices=new Set<number>();
-    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)for(const i of cells.get(`${x}:${z}`)??[])indices.add(i);
-    const result=Object.freeze([...indices].sort((a,b)=>a-b).map(i=>solids[i]));
-    if(regions.size>=512)regions.delete(regions.keys().next().value!);
-    regions.set(key,result);return result;
+    const lx0=x0-minX,lx1=x1-minX,lz0=z0-minZ,lz1=z1-minZ;
+    if(lx0===lx1&&lz0===lz1)return cellSolids[lz0*cols+lx0];
+    const key=((lx0*cols+lx1)*rows+lz0)*rows+lz1;
+    const cached=regions.get(key);
+    if(cached!==undefined)return cached;
+    let gen=++seenGen;
+    if(gen===0x7fffffff){seen.fill(0);seenGen=gen=1;}
+    scratch.length=0;
+    for(let z=lz0;z<=lz1;z++){
+      const rowOffset=z*cols;
+      for(let x=lx0;x<=lx1;x++){
+        const ids=cells[rowOffset+x];
+        for(let k=0;k<ids.length;k++){
+          const idx=ids[k];
+          if(seen[idx]!==gen){seen[idx]=gen;scratch.push(idx);}
+        }
+      }
+    }
+    scratch.sort((u,v)=>u-v);
+    const result=scratch.length?Object.freeze(scratch.map(i=>solids[i])):empty;
+    if(regions.size>=4096)regions.delete(regions.keys().next().value!);
+    regions.set(key,result);
+    return result;
   };
 }

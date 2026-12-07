@@ -1,3 +1,4 @@
+import { LIVE_HELD_OBJECT_TIPS, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import type {LiveWorldPoint} from './fpsLiveMap.ts';
 
@@ -65,6 +66,21 @@ export function liveBodyVisionPoints(target:Pick<LiveHitTarget,'x'|'z'|'crouch'|
     at('leftShin',-legs.side,legs.bottom+.2,legs.forward),
     at('rightShin',legs.side,legs.bottom+.2,legs.forward),
   ];
+}
+
+/** Intel-only silhouette tips. Never feed these points to traceLiveActorHit or body aiming. */
+export function liveHeldObjectVisionPoints(target:LiveHitTarget & {equipped:LiveEquippedWeapon;pitch?:number;weaponReady?:number;reload?:number;channel?:number;jump?:boolean;flash?:number;smoke?:number;he?:number;incendiary?:number;bomb?:boolean}):LiveWorldPoint[] {
+  // A gun being drawn/reloaded is not in its ready pose; do not invent a ready barrel through a wall.
+  if((target.weaponReady??0)>0||(target.reload??0)>0||(target.channel??0)>0)return [];
+  const item=target.equipped;
+  if((item==='flash'||item==='smoke'||item==='he'||item==='incendiary')&&(target[item]??1)<=0)return [];
+  if(item==='bomb'&&target.bomb===false)return [];
+  const tip=LIVE_HELD_OBJECT_TIPS[item],yaw=target.yaw??0,pitch=(target.pitch??0)*tip.pitchScale;
+  const crouch=!!target.crouch&&!target.jump;
+  const forward=crouch?tip.crouchForward:tip.forward,right=crouch?tip.crouchRight:tip.right;
+  const reach=forward-tip.pivotForward,f=tip.pivotForward+reach*Math.cos(pitch);
+  const y=(target.jumpY??0)+(crouch?tip.crouchHeight:tip.height)+reach*Math.sin(pitch);
+  return [{x:target.x+Math.sin(yaw)*f+Math.cos(yaw)*right,y,z:target.z+Math.cos(yaw)*f-Math.sin(yaw)*right}];
 }
 
 export function liveRayDirection(yaw:number,pitch:number):LiveRayDirection {

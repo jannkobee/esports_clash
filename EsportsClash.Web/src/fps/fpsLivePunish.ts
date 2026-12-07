@@ -83,10 +83,10 @@ export function evaluateLivePunish(read:LivePunishRead):LivePunishChoice {
 
 /**
  * The other side of the same coin: a player who was looking away pays for it. Finding a threat far off the
- * crosshair (seconds added to the reaction) costs nothing inside about 20 degrees and up to 0.22 s for a threat
+ * crosshair (seconds added to the reaction) costs nothing inside about 7.5 degrees and up to 0.58 s for a threat
  * directly behind; awareness (0..1) shortens it.
  */
 export function liveTurnAwayReaction(offset:number,awareness:number):number {
-  const offAxis=Math.max(0,Math.min(1,(Math.abs(offset)-.35)/(Math.PI-.35)));
-  return offAxis*(.06+.16*(1-Math.max(0,Math.min(1,awareness))));
+  const offAxis=Math.max(0,Math.min(1,(Math.abs(offset)-.13)/(Math.PI-.13)));
+  return Math.pow(offAxis,.72)*(.32+.26*(1-Math.max(0,Math.min(1,awareness))));
 }

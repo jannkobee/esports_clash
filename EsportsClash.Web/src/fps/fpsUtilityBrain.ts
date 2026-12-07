@@ -685,6 +685,19 @@ export function learnFpsThrowOutcome(brain: FpsUtilityBrain, outcome: FpsThrowOu
         if (rememberedSpot.successes <= 0) delete brain.spots[outcome.spotKey];
       }
     }
+  } else if ((kind === 'he' || kind === 'incendiary') && outcome.tacticalAchieved === false) {
+    entry.stale = prevStale + 1;
+    const score = outcome.smokeScore;
+    if (score !== undefined && score < 50 && entry.successes > 0) {
+      entry.successes = Math.max(0, entry.successes - 1);
+    }
+    if (outcome.spot && outcome.spotKey) {
+      const rememberedSpot = brain.spots[outcome.spotKey];
+      if (rememberedSpot && Math.hypot(rememberedSpot.x - outcome.spot.x, rememberedSpot.z - outcome.spot.z) < 1.5) {
+        rememberedSpot.successes--;
+        if (rememberedSpot.successes <= 0) delete brain.spots[outcome.spotKey];
+      }
+    }
   } else if (kind === 'flash' && outcome.tacticalAchieved === false) {
     entry.stale = prevStale + 1;
     entry.step = Math.min(1, Math.max(0.25, (prevStep ?? 0.4) * 1.15));

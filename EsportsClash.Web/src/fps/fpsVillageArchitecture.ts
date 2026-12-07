@@ -2,7 +2,7 @@ import {liveCutPavingRect, type LiveTerrainRuntime} from './fpsLiveTerrain.ts';
 import { MeshBuilder, Mesh, VertexData, Vector3, type Scene, type StandardMaterial } from '@babylonjs/core';
 import { LIVE_FPS_MAP, type LiveSolid } from './fpsLiveMap.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
-import { FONTESSA_HEAVEN_LINKS, FONTESSA_HEAVEN_TOWN_HALL } from './fpsFontessaAHeaven.ts';
+import { FONTESSA_HEAVEN_LINKS, FONTESSA_TOWN_HALL_MOUTH } from './fpsFontessaAHeaven.ts';
 import {buildVillageMarket} from './fpsVillageMarket.ts';
 import {buildVillageFurnishings} from './fpsVillageFurnishings.ts';
 import { LIVE_SURFACE_METRES, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
@@ -476,9 +476,9 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       if(exchangeFront)opening={center:x,halfWidth:1.68};
       const exhibitionHall=exhibition&&wall.id==='a-loggia-wall';
       if(exhibitionHall){
-        const hall=FONTESSA_HEAVEN_TOWN_HALL, link=FONTESSA_HEAVEN_LINKS[1];
-        const left=face>0?hall.minX+.48:link.minX+.24;
-        const right=face>0?hall.maxX-.48:link.maxX-.24;
+        const mouth=FONTESSA_TOWN_HALL_MOUTH, link=FONTESSA_HEAVEN_LINKS[1];
+        const left=face>0?mouth.minX+.12:link.minX+.24;
+        const right=face>0?mouth.maxX-.12:link.maxX-.24;
         opening={center:(left+right)/2,halfWidth:(right-left)/2};
         if(face>0){
           const lintelY=wall.baseY??3.26;
@@ -790,13 +790,13 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   const olives=[[-43,-42],[-43.2,23.2],[43,-42],[44,22],[-12,-51],
     ...[-1,1].flatMap(side=>[64,77].flatMap(x=>[-42,-25,-8,9,26,43].map(z=>[side*x,z])))];
   for(const [x,z] of olives.filter(([x,z])=>!exhibition||z!==-51)){
-    const trunk=detail(MeshBuilder.CreateCylinder(`village-outside-olive-trunk-${x}-${z}`,{height:3,diameter:.35,tessellation:8},scene),'#6a5740');trunk.position.set(x,1.5,z);
+    const trunk=detail(MeshBuilder.CreateCylinder(`village-outside-olive-trunk-${x}-${z}`,{height:3,diameter:.35,tessellation:5},scene),'#6a5740');trunk.position.set(x,1.5,z);
     for(let i=0;i<5;i++){
-      const crown=detail(MeshBuilder.CreateSphere(`village-outside-olive-crown-${x}-${z}-${i}`,{diameter:2.4,segments:10},scene),'#64795c');
+      const crown=detail(MeshBuilder.CreateSphere(`village-outside-olive-crown-${x}-${z}-${i}`,{diameter:2.4,segments:5},scene),'#64795c');
       crown.position.set(x+Math.cos(i*2.4)*.8,3.7+(i%2)*.45,z+Math.sin(i*2.4)*.8);crown.scaling.y=.7;
     }
   }
   for(const [x,z,w,h,d] of [[-165,80,80,23,100],[165,90,100,28,80],[-25,185,130,25,80]] as number[][]){
-    const hill=detail(MeshBuilder.CreateSphere(`village-outside-hill-${x}-${z}`,{diameter:1,segments:16},scene),'#879176');hill.scaling.set(w,h,d);hill.position.set(x,-h*.25,z);
+    const hill=detail(MeshBuilder.CreateSphere(`village-outside-hill-${x}-${z}`,{diameter:1,segments:8},scene),'#879176');hill.scaling.set(w,h,d);hill.position.set(x,-h*.25,z);
   }
 }

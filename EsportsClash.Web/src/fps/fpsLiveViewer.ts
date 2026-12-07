@@ -1,7 +1,7 @@
 import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES } from './fpsFontessaExpansion.ts';
 import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose} from './fpsLiveRagdoll.ts';
 import { Engine, Scene, FreeCamera,
-  Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
+  Constants, FresnelParameters, Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
 import { FONTESSA_EXHIBITION_RUNTIME_ID, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import type { LiveMapId, LiveMapRuntime } from './fpsLiveMapTypes.ts';
@@ -23,11 +23,12 @@ import type { FpsTeamId } from './fpsTypes.ts';
 import { liveSmokeCloudLobes } from './fpsLiveBrain.ts';
 import { stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind } from './fpsLiveGrenades.ts';
 import {batchStaticLiveGeometry,compactLiveRig,interpolateLivePlayer,LiveRenderCache,LiveTintMaterials,skipHiddenMeshes} from './fpsLiveRenderOptimization.ts';
+import {advanceLiveRenderQuality,createLiveRenderQualityState} from './fpsLiveRenderQuality.ts';
 import {resolveOperativeStyle,resolveOperativeVariantIndex,type OperativeStyleProfile} from './fpsOperativeDesign.ts';
 import {createRoundedOperativeCylinder,OPERATIVE_BUILD} from './fpsOperativeGeometry.ts';
 const SHOULDER_X=OPERATIVE_BUILD.shoulderX;
 import { LIVE_UTILITY_RULES } from './fpsLiveGrenades.ts';
-import { LiveC4ExplosionEffect, LiveFireEffects, LIVE_GROUND_ALPHA_INDEX, type LiveTorchState } from './fpsFireRendering.ts';
+import { LiveC4ExplosionEffect, LiveFireEffects, LiveGrenadeBurstEffects, LIVE_GROUND_ALPHA_INDEX, type LiveTorchState } from './fpsFireRendering.ts';
 import { buildIncendiary, buildLighter, buildMolotov, GRENADE_RING_HOME } from './fpsIncendiaryDetail.ts';
 import { buildViewmodelArm, type ViewmodelArmOptions, type ViewmodelHold } from './fpsViewmodelArms.ts';
 import { applyWeaponRecoilMechanics, KNIFE_TURN, LIVE_PISTOLS, PIN_ARM_REST, poseUtilityRing, poseViewmodel, FIRST_PERSON_HOLD, VIEWMODEL_LENS, viewmodelPose, type ViewmodelReloadFamily, type WeaponViewMetadata } from './fpsViewmodelPose.ts';
@@ -187,6 +188,61 @@ export interface OperativeView {
   poseMemory?:{nodes:TransformNode[];rotations:Float32Array;initialized:boolean};
   /** The only visible operative body: the glTF 2.0 skinned rig. */
   rigged?: RiggedOperativeInstance;
+  xrayMeshes?:Mesh[];
+}
+
+export interface ProjectedPlayerAnchor {id:string;x:number;y:number;visible:boolean;distance:number}
+/** Shared per viewer; only wall-occluded silhouette pixels (never visible operative pixels) pass depth + stencil tests. */
+export function createLiveXrayMaterial(scene:Scene,force:'ct'|'t'):StandardMaterial {
+  const mat=new StandardMaterial(`xray-${force}`,scene),color=Color3.FromHexString(force==='ct'?'#38bdf8':'#f97316');
+  mat.disableLighting=true;mat.disableDepthWrite=true;mat.depthFunction=Constants.GREATER;
+  mat.stencil.enabled=true;mat.stencil.func=Constants.NOTEQUAL;mat.stencil.funcRef=1;
+  mat.stencil.opStencilFail=Constants.KEEP;mat.stencil.opDepthFail=Constants.KEEP;mat.stencil.opStencilDepthPass=Constants.KEEP;
+  mat.diffuseColor=color;mat.emissiveColor=color;mat.alpha=.46;mat.backFaceCulling=true;
+  const rim=new FresnelParameters();rim.leftColor=color;rim.rightColor=color.scale(.20);rim.power=2.6;
+  mat.emissiveFresnelParameters=rim;
+  return mat;
+}
+/** Marks visible operative body/gear pixels in the stencil buffer so X-Ray never bleeds over unblocked limbs or vests. */
+export function markOperativeXrayStencil(rig:Pick<RiggedOperativeInstance,'meshes'>):void {
+  for(const mesh of rig.meshes){
+    const mat=mesh.material;
+    if(!mat||!('stencil' in mat)||!mat.stencil)continue;
+    mat.stencil.enabled=true;
+    mat.stencil.func=Constants.ALWAYS;
+    mat.stencil.funcRef=1;
+    mat.stencil.opStencilFail=Constants.KEEP;
+    mat.stencil.opDepthFail=Constants.KEEP;
+    mat.stencil.opStencilDepthPass=Constants.REPLACE;
+  }
+}
+/** True when any part of the player's body (head, chest, hips) is blocked by static map walls from the active camera. */
+export function isLiveXrayOccludedByWalls(
+  cameraPos:{x:number;y:number;z:number},
+  player:Pick<LivePlayer,'x'|'z'|'jumpY'|'crouch'|'level'>,
+  map:Pick<LiveMapRuntime,'sightline'|'terrain'>,
+):boolean {
+  const floor=player.jumpY??map.terrain.groundHeight(player);
+  const camPt={x:cameraPos.x,z:cameraPos.z};
+  const heights=player.crouch?[floor+1.14,floor+.76,floor+.42]:[floor+1.60,floor+1.18,floor+.76];
+  for(const targetY of heights){
+    if(!map.sightline(camPt,player,cameraPos.y,targetY))return true;
+  }
+  return false;
+}
+/** Built only when a GLB rig is attached. Clones share vertices and skeleton, never shadow or pick. */
+export function createLiveXrayMeshes(rig:Pick<RiggedOperativeInstance,'shadowCasters'|'skeleton'>&Partial<Pick<RiggedOperativeInstance,'meshes'>>,material:StandardMaterial):Mesh[] {
+  if(rig.meshes)markOperativeXrayStencil({meshes:rig.meshes});
+  return rig.shadowCasters.map(source=>{
+    const mesh=source.clone(`${source.name}-xray`,source.parent,true)!;
+    mesh.skeleton=rig.skeleton;mesh.material=material;mesh.isPickable=false;mesh.receiveShadows=false;
+    mesh.useVertexColors=false;mesh.renderingGroupId=0;mesh.alphaIndex=30;mesh.setEnabled(false);
+    return mesh;
+  });
+}
+export function setLiveXrayVisibility(meshes:readonly Mesh[],enabled:boolean,localView:boolean,cleanEnvironment:boolean,hp:number,hidden:boolean,occluded=true):void {
+  const show=enabled&&!localView&&!cleanEnvironment&&hp>0&&!hidden&&occluded;
+  for(const mesh of meshes)if(mesh.isEnabled()!==show)mesh.setEnabled(show);
 }
 
 export interface ActorView {
@@ -1299,7 +1355,6 @@ export function captureOperativeRagdollPose(o:OperativeView):LiveRagdollPose {
 
 interface SmokeView { root:TransformNode; lobes:Mesh[]; material:StandardMaterial|LiveSmokeRenderVolume['material'];volume?:LiveSmokeRenderVolume }
 interface BloodView { splats:Mesh[] }
-interface BlastView {sphere:Mesh;ring:Mesh;sphereMaterial:StandardMaterial;ringMaterial:StandardMaterial}
 interface TracerView {world:LinesMesh;firstPerson?:LinesMesh;actorId:string}
 
 /** Invisible handling anchors; CT/T body geometry comes exclusively from the rigged GLB assets. */
@@ -1834,6 +1889,7 @@ export class FpsLiveViewer {
   private lastScopeZoom=.28;
   private readonly fireFx:LiveFireEffects;
   private readonly c4Explosion:LiveC4ExplosionEffect;
+  private readonly grenadeBursts:LiveGrenadeBurstEffects;
   private readonly volumeDepth:LiveVolumeDepth;
   private activeC4Blast?:{id:number;x:number;z:number;startedAt:number;radius:number};
   private impactMarks:{mesh:Mesh;material:StandardMaterial}[]=[];
@@ -1842,7 +1898,6 @@ export class FpsLiveViewer {
   private fireRound=0;
   private fpPinAt=0;
   private fpPinKey='';
-  private blasts=new Map<number,BlastView>();
   private smokeTexture?:DynamicTexture;
   private tracers=new Map<number,TracerView>();
   private grenades=new Map<number,TransformNode>();
@@ -1861,7 +1916,6 @@ export class FpsLiveViewer {
   private fpSwitch=createViewmodelSwitch();private fpRaise=0;
   private fpMotion=createViewmodelMotion();private fpMotionId='';private fpMotionTime=0;
   private currentEyeY=1.6;
-  private localView?:{id:string;yaw:number;pitch:number};
   private fpMuzzleFlash?:Mesh;
   private fpWeaponViews=new LiveRenderCache<string,{root:TransformNode;flash?:Mesh}>(72,value=>{value.flash?.material?.dispose();value.root.dispose();});
   private prewarmedSig='';
@@ -1885,6 +1939,14 @@ export class FpsLiveViewer {
   private debugEnabled=false;
   private overviewEnabled=false;
   private cleanEnvironment=false;
+  private xrayEnabled=false;
+  private xrayMatCT!:StandardMaterial;
+  private xrayMatT!:StandardMaterial;
+  readonly projectedPlayerAnchors:ProjectedPlayerAnchor[]=Array.from({length:10},()=>({id:'',x:0,y:0,visible:false,distance:0}));
+  private readonly anchorPoint=new Vector3();
+  private readonly anchorProjected=new Vector3();
+  private readonly anchorIdentity=Matrix.Identity();
+  private readonly anchorViewport=new Viewport(0,0,1,1);
   private debugRoot?:TransformNode;
   private debugMaterials:StandardMaterial[]=[];
   private mapRuntime:LiveMapRuntime=FONTESSA_MAP_RUNTIME;
@@ -1921,18 +1983,23 @@ export class FpsLiveViewer {
   private mainFollowedId='';
   private directorKey='';
   private directorDecision?:ReturnType<typeof evaluateBroadcastDirector>;
-  private frameAverage=1/60;private qualityAt=0;
+  private frameAverage=1/60;
+  private qualityState=createLiveRenderQualityState(1024);
+  private baseShadowResolution=1024;
   effectiveMode:Exclude<LiveCameraMode,'director'>='cinematic';
 
   constructor(canvas:HTMLCanvasElement,onLost:()=>void) {
     this.engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true});
     this.scene=new Scene(this.engine);
+    this.xrayMatCT=createLiveXrayMaterial(this.scene,'ct');
+    this.xrayMatT=createLiveXrayMaterial(this.scene,'t');
     this.rigTints=new LiveTintMaterials(this.scene,'rig-tint');
     this.operativeRigs=new OperativeRigLibrary(this.scene);
     this.operativeRigs.preload();
     this.surfaces=new LiveSurfaceLibrary(this.scene);
     this.fireFx=new LiveFireEffects(this.scene);
     this.c4Explosion=new LiveC4ExplosionEffect(this.scene,this.fireFx.sharedNoise);
+    this.grenadeBursts=new LiveGrenadeBurstEffects(this.scene,this.fireFx.sharedNoise);
     this.volumeDepth=new LiveVolumeDepth(this.scene);
     prewarmLiveSmoke(this.scene,this.volumeDepth);
     this.camera=new FreeCamera('broadcast-camera',new Vector3(0,72,-63),this.scene);
@@ -2037,6 +2104,7 @@ export class FpsLiveViewer {
       this.fireRound=current.round;
       this.fireFx.clear();
       this.c4Explosion.clear();
+      this.grenadeBursts.clear();
       this.activeC4Blast=undefined;
       this.clearImpactMarks();
     }
@@ -2086,16 +2154,9 @@ export class FpsLiveViewer {
   setOverview(enabled:boolean):void {
     this.overviewEnabled=enabled;
   }
+  setXray(enabled:boolean):void {this.xrayEnabled=enabled;}
   setCleanEnvironment(enabled:boolean):void {
     this.cleanEnvironment=enabled;
-  }
-  /**
-   * Exhibition control: the first-person camera of the player being played uses the browser's live look
-   * (no step or interpolation delay), plus the weapon kick from the latest frame. Undefined restores the
-   * broadcast camera.
-   */
-  setLocalView(view:{id:string;yaw:number;pitch:number}|undefined):void {
-    this.localView=view;
   }
   setDebugOverlays(enabled:boolean):void {
     this.debugEnabled=enabled;
@@ -2205,6 +2266,9 @@ export class FpsLiveViewer {
   private buildMapEnvironment(runtime:LiveMapRuntime):void {
     this.clearMapEnvironment();
     this.mapRuntime=runtime;
+    this.baseShadowResolution=runtime.id==='fontessa'?2048:1024;
+    this.qualityState=createLiveRenderQualityState(this.baseShadowResolution);
+    this.shadows.getShadowMap()?.resize(this.baseShadowResolution);
     this.mapTints=new LiveTintMaterials(this.scene,`${runtime.id}-tint`);
     this.freeControls.setBounds(runtime.definition.bounds);
     this.director=createDirectorState();
@@ -2225,21 +2289,16 @@ export class FpsLiveViewer {
       this.sunLight.intensity=1.04;this.sunLight.diffuse=new Color3(1,.91,.77);
 
       const staticStart=this.scene.meshes.length;
-      const exhibition=runtime.definition.runtimeId===FONTESSA_EXHIBITION_RUNTIME_ID;
-      this.shadows.getShadowMap()?.resize(exhibition?2048:1024);
-      if(exhibition){
-        this.skyLight.intensity=.74;this.skyLight.groundColor=new Color3(.56,.5,.4);
-        this.sunLight.direction.set(-.45,-1,-.3);this.sunLight.position.set(35,65,35);
-        this.sunLight.diffuse.set(1,.94,.82);
-      }
+      const exhibition=true;
+      this.skyLight.intensity=.74;this.skyLight.groundColor=new Color3(.56,.5,.4);
+      this.sunLight.direction.set(-.45,-1,-.3);this.sunLight.position.set(35,65,35);
+      this.sunLight.diffuse.set(1,.94,.82);
       for(const [index,rect] of runtime.terrain.cutPavingRect(runtime.definition.bounds).entries()){
         const w=rect.maxX-rect.minX,d=rect.maxZ-rect.minZ;
         const floor=MeshBuilder.CreateGround(`village-paving-${index}`,{width:w,height:d},this.scene);floor.position.set((rect.minX+rect.maxX)/2,.003,(rect.minZ+rect.maxZ)/2);
-        floor.setVerticesData('uv',[0,0,w/4,0,0,d/4,w/4,d/4]);floor.material=this.surfaces.material(exhibition?'gravel':'paving',exhibition?'#b0a58b':'#aba38f');floor.receiveShadows=true;floor.isPickable=false;
+        floor.setVerticesData('uv',[0,0,w/4,0,0,d/4,w/4,d/4]);floor.material=this.surfaces.material('gravel','#b0a58b');floor.receiveShadows=true;floor.isPickable=false;
       }
-      const canalSegments=exhibition
-        ?FONTESSA_EXHIBITION_CANAL_WATER_SURFACES
-        :[{name:'fontessa-canal',bedName:'canal-stone-bed',minX:LIVE_RIVER.minX,maxX:LIVE_RIVER.maxX}];
+      const canalSegments=FONTESSA_EXHIBITION_CANAL_WATER_SURFACES;
       const riverMat=new StandardMaterial('canal-water',this.scene);riverMat.diffuseColor=new Color3(.17,.38,.34);riverMat.specularColor=new Color3(.65,.8,.75);riverMat.specularPower=92;riverMat.alpha=.96;
       this.mapMaterials.push(riverMat);
       for(const segment of canalSegments){
@@ -2247,26 +2306,15 @@ export class FpsLiveViewer {
         const river=MeshBuilder.CreateGround(segment.name,{width,height:depth},this.scene);river.position.set(cx,LIVE_RIVER.waterY,cz);river.material=riverMat;river.isPickable=false;
         const riverBed=MeshBuilder.CreateGround(segment.bedName,{width,height:depth},this.scene);riverBed.position.set(cx,LIVE_RIVER.bedY,cz);riverBed.material=this.surfaces.material('stone','#697d69');riverBed.isPickable=false;
       }
-      if(!exhibition){
-        const harbor=MeshBuilder.CreateGround('ct-port-water',{width:LIVE_PORT.maxX-LIVE_PORT.minX,height:LIVE_PORT.maxZ-LIVE_PORT.minZ},this.scene);harbor.position.set(0,LIVE_PORT.waterY,(LIVE_PORT.minZ+LIVE_PORT.maxZ)/2);harbor.material=riverMat;harbor.isPickable=false;
-        harbor.setVerticesData('uv',[0,0,1,0,0,16,1,16]);
-      }
       const flow=new DynamicTexture('river-flow-lines',{width:256,height:128},this.scene,false),flowContext=flow.getContext() as unknown as CanvasRenderingContext2D;flowContext.fillStyle='#3b756c';flowContext.fillRect(0,0,256,128);for(let i=0;i<22;i++){flowContext.strokeStyle=i%3?'#5a8d7d':'#83a493';flowContext.lineWidth=i%3?1:2;flowContext.beginPath();flowContext.moveTo((i*71)%256,(i*37)%128);flowContext.bezierCurveTo((i*71)%256+10,(i*37)%128+4,(i*71)%256+22,(i*37)%128-4,(i*71)%256+34,(i*37)%128);flowContext.stroke();}flow.update();flow.uScale=40;flow.vScale=1;riverMat.diffuseTexture=flow;
       this.waterFlows.push(flow);this.mapTextures.push(flow);
-      const masonryBanks=exhibition ? [] : [[-115,115,LIVE_RIVER.minZ],[-115,-20.5,LIVE_RIVER.maxZ],[30.4,115,LIVE_RIVER.maxZ]];
-      for(const [i,[minX,maxX,z]] of masonryBanks.entries()){
-        const bank=MeshBuilder.CreateBox(`canal-masonry-bank-${i}`,{width:maxX-minX,height:-LIVE_RIVER.bedY,depth:.12},this.scene);
-        bank.position.set((minX+maxX)/2,LIVE_RIVER.bedY/2,z);bank.material=this.surfaces.material('stone','#8d9b8e');bank.isPickable=false;
-      }
-      for(const [i,bridge] of LIVE_RIVER_BRIDGES.entries()){
-        if(i!==4||exhibition)continue;const width=bridge.maxX-bridge.minX,deck=MeshBuilder.CreateBox(`canal-street-crossing-${i}`,{width,height:.22,depth:LIVE_RIVER.maxZ-LIVE_RIVER.minZ},this.scene);deck.position.set((bridge.minX+bridge.maxX)/2,1.8-.11,(LIVE_RIVER.minZ+LIVE_RIVER.maxZ)/2);deck.material=this.surfaces.material('stone','#c3b99b');deck.receiveShadows=true;deck.isPickable=false;
-      }
       for(const wall of [...runtime.definition.solids,...runtime.terrain.terrainSolids]) {
-        if(exhibition&&(wall.id==='garden-tree-trunk'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
+        if(wall.id==='garden-tree-trunk'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
           ||wall.id.startsWith('bakery-timber-leaf-')||wall.id.startsWith('mid-bridge-vault-')
           ||wall.id.startsWith('oven-lane-arch-fill-')||wall.id.startsWith('a-arcade-arch-fill-')||wall.id.startsWith('a-civic-arch-fill-')
           ||wall.id.startsWith('market-annex-arch-fill-')||wall.id.startsWith('bakery-entry-return-slice-')
-          ||wall.id.startsWith('bakery-culvert-arch-fill-')))continue;
+          ||wall.id.startsWith('bakery-culvert-arch-fill-')||wall.id.startsWith('porta-civica-arch-fill-')
+          ||wall.id.startsWith('arco-palazzo-arch-fill-'))continue;
         // The fountain's visible radial geometry is built below; its rectangle is movement clearance only.
         if(wall.id==='b-fountain'||wall.id==='mid-window-front-pier-west'||(wall.id.startsWith('restaurant-table-')||wall.id.startsWith('restaurant-outside-table-'))||wall.id.startsWith('village-tree-')||wall.id.startsWith('village-bin-'))continue;
         let minX=wall.minX,maxX=wall.maxX,minZ=wall.minZ,maxZ=wall.maxZ,top=wall.height;
@@ -2506,10 +2554,13 @@ export class FpsLiveViewer {
     attachCarriedUtilityToRig(rigged,operative.utilityCarry);
     operative.magazine.material=this.material('#2b3138');
     operative.magazine.scaling.set(.55,.92,1.05);
+    operative.xrayMeshes=createLiveXrayMeshes(rigged,force==='ct'?this.xrayMatCT:this.xrayMatT);
     operative.rigged=rigged;
     return true;
   }
   private disposeOperativeView(operative:OperativeView):void {
+    for(const mesh of operative.xrayMeshes??[])mesh.dispose(false,false);
+    operative.xrayMeshes=undefined;
     if(operative.rigged){
       for(const mesh of operative.rigged.meshes)this.shadows?.removeShadowCaster(mesh);
       operative.rigged.dispose();
@@ -2878,9 +2929,8 @@ export class FpsLiveViewer {
   render(previous:LiveSnapshot,current:LiveSnapshot,alpha:number,mode:LiveCameraMode,selected:string,elapsed=1/60,allowPip=true,lookAhead?:LiveSnapshot,showLineups=true):LiveRenderResult {
     if(this.disposed)return {followedId:selected,effectiveMode:'cinematic',pip:{active:false,phase:'planting',progress:0,duration:3.2,spot:{x:0,z:0}}};
     const nextMap=current.mapId??'fontessa';
-    const revisedFontessa=current.mapRuntimeId===FONTESSA_EXHIBITION_RUNTIME_ID;
-    if(nextMap!==this.mapRuntime.id||(current.mapRuntimeId&&current.mapRuntimeId!==this.mapRuntime.definition.runtimeId))
-      this.setMap(nextMap,revisedFontessa);
+    if(nextMap!==this.mapRuntime.id)
+      this.setMap(nextMap,true);
     const renderTime=previous.round===current.round&&current.time>=previous.time?mix(previous.time,current.time,alpha):current.time;
     if(this.animationRound!==current.round){
       this.animationRound=current.round;
@@ -3029,7 +3079,6 @@ export class FpsLiveViewer {
     }
     this.updateFire(previous,current,alpha,renderTime,elapsed,players);
     const liveBlasts:LiveBlast[]=current.blasts??[];
-    const heBlasts=liveBlasts.filter(blast=>blast.kind!=='c4');
     const c4Blast=liveBlasts.find(blast=>blast.kind==='c4');
     if(c4Blast&&renderTime>=c4Blast.startedAt)this.activeC4Blast={id:c4Blast.id,x:c4Blast.x,z:c4Blast.z,startedAt:c4Blast.startedAt,radius:c4Blast.radius};
     else if(current.bomb.status!=='exploded')this.activeC4Blast=undefined;
@@ -3043,22 +3092,7 @@ export class FpsLiveViewer {
       },
       (x,z)=>this.mapRuntime.terrain.groundHeight(c4Blast??{x,z}),
     );
-    for(const [id,view] of this.blasts)if(!heBlasts.some(blast=>blast.id===id)){view.sphere.dispose();view.ring.dispose();view.sphereMaterial.dispose();view.ringMaterial.dispose();this.blasts.delete(id);}
-    for(const blast of heBlasts){
-      let view=this.blasts.get(blast.id);
-      if(!view){
-        const sphere=MeshBuilder.CreateSphere(`he-blast-${blast.id}`,{diameter:1,segments:10},this.scene);
-        const ring=MeshBuilder.CreateTorus(`he-blast-ring-${blast.id}`,{diameter:1,thickness:.08,tessellation:24},this.scene);
-        const sphereMaterial=new StandardMaterial(`he-blast-material-${blast.id}`,this.scene);sphereMaterial.diffuseColor=new Color3(1,.68,.2);sphereMaterial.emissiveColor=new Color3(1,.32,.04);sphereMaterial.alpha=.7;sphereMaterial.disableLighting=true;sphereMaterial.disableDepthWrite=true;sphere.material=sphereMaterial;
-        const ringMaterial=new StandardMaterial(`he-blast-ring-material-${blast.id}`,this.scene);ringMaterial.diffuseColor=new Color3(1,.28,.04);ringMaterial.emissiveColor=new Color3(1,.2,.015);ringMaterial.alpha=.78;ringMaterial.disableLighting=true;ringMaterial.disableDepthWrite=true;ringMaterial.zOffset=-1;ring.material=ringMaterial;
-        sphere.isPickable=false;ring.isPickable=false;view={sphere,ring,sphereMaterial,ringMaterial};this.blasts.set(blast.id,view);
-      }
-      const age=Math.max(0,renderTime-blast.startedAt),life=Math.max(0,Math.min(1,(blast.endsAt-renderTime)/Math.max(.01,blast.endsAt-blast.startedAt)));
-      const scale=.35+age*13;
-      view.sphere.position.set(blast.x,this.mapRuntime.terrain.groundHeight(blast)+.75,blast.z);view.sphere.scaling.set(scale,scale*.45,scale);
-      view.ring.position.set(blast.x,this.mapRuntime.terrain.groundHeight(blast)+.08,blast.z);view.ring.scaling.set(scale*1.1,1,scale*1.1);
-      view.sphereMaterial.alpha=.7*life;view.ringMaterial.alpha=.78*life;
-    }
+    this.grenadeBursts.update(liveBlasts,renderTime,(x,z)=>this.mapRuntime.terrain.groundHeight({x,z}));
     for(const [id,mesh] of this.grenades)if(!current.grenades.some(g=>g.id===id)){mesh.dispose();this.grenades.delete(id);}
     for(const grenade of current.grenades) {
       const prevGrenade=previous.round===current.round?previous.grenades.find(g=>g.id===grenade.id):undefined;
@@ -3208,8 +3242,7 @@ export class FpsLiveViewer {
       if(this.fpPinKey!==pinKey){this.fpPinKey=pinKey;this.fpPinAt=followed.utilityPrep?.phase==='pin'?renderTime:renderTime-9;}
       // Footstep bob, turn lag, strafe lean and landing dip. The camera and the crosshair do not move with it.
       if(this.fpMotionId!==followed.id){this.fpMotionId=followed.id;this.fpMotion=createViewmodelMotion();}
-      const look=this.localView?.id===followed.id?this.localView:followed;
-      const sway=stepViewmodelMotion(this.fpMotion,{dt:Math.max(0,Math.min(.1,renderTime-this.fpMotionTime)),time:renderTime,x:followed.x,z:followed.z,yaw:look.yaw,pitch:look.pitch??0,
+      const sway=stepViewmodelMotion(this.fpMotion,{dt:Math.max(0,Math.min(.1,renderTime-this.fpMotionTime)),time:renderTime,x:followed.x,z:followed.z,yaw:followed.yaw,pitch:followed.pitch??0,
         speed:followed.speed,jumpY:followed.jumpY??0,groundY:followed.groundY??followed.jumpY??0,crouch:!!followed.crouch,
         scoped:followed.scopeState==='scoped'||followed.scopeState==='raising'?Math.max(0,Math.min(1,followed.scopeLevel??1)):0,
         stridePhase:followedOp?.rigged?.feet.initialized?followedOp.rigged.feet.phase:undefined,
@@ -3252,6 +3285,7 @@ export class FpsLiveViewer {
     }
     this.fireFx.setVisible(!this.cleanEnvironment);
     this.c4Explosion.setVisible(!this.cleanEnvironment);
+    this.grenadeBursts.setVisible(!this.cleanEnvironment);
     if (this.cleanEnvironment) {
       for (const v of this.actors.values()) {
         v.operative.root.setEnabled(false);
@@ -3298,13 +3332,33 @@ export class FpsLiveViewer {
       this.pipActive=false;
     }
 
-    this.updateVolumeDepth(players,pipShouldRender);
-    if(elapsed>0&&elapsed<.25)this.frameAverage=this.frameAverage*.96+elapsed*.04;
-    if(current.time-this.qualityAt>2){
-      this.qualityAt=current.time;
+    if(elapsed>0&&elapsed<1){
+      this.frameAverage=this.frameAverage*.96+elapsed*.04;
       const base=Math.max(1,window.devicePixelRatio||1),scale=this.engine.getHardwareScalingLevel();
-      if(this.frameAverage>1/38&&scale<base*1.8)this.engine.setHardwareScalingLevel(Math.min(base*1.8,scale*1.12));
-      else if(this.frameAverage<1/58&&scale>base)this.engine.setHardwareScalingLevel(Math.max(base,scale/1.08));
+      const quality=advanceLiveRenderQuality(this.qualityState,scale,base,this.frameAverage,elapsed,this.baseShadowResolution);
+      this.qualityState=quality.state;
+      if(quality.scale!==scale)this.engine.setHardwareScalingLevel(quality.scale);
+      const shadowMap=this.shadows.getShadowMap();
+      if(shadowMap&&quality.state.shadowResolution!==shadowMap.getSize().width){
+        shadowMap.resize(quality.state.shadowResolution);
+      }
+      if(shadowMap&&shadowMap.refreshRate!==quality.state.shadowRefreshRate){
+        shadowMap.refreshRate=quality.state.shadowRefreshRate;
+      }
+      if(this.shadows.usePercentageCloserFiltering!==quality.state.shadowPcf){
+        this.shadows.usePercentageCloserFiltering=quality.state.shadowPcf;
+      }
+      this.volumeDepth.setResolutionScale(quality.state.volumeDepthScale);
+    }
+    this.updateVolumeDepth(players,pipShouldRender);
+    this.updateWorldMarkers(players);
+    for(const player of players){
+      const meshes=this.actors.get(player.id)?.operative.xrayMeshes;
+      if(!meshes)continue;
+      const occluded=this.xrayEnabled&&!this.cleanEnvironment&&player.hp>0&&!this.mainHiddenIds.has(player.id)
+        ?isLiveXrayOccludedByWalls(this.camera.position,player,this.mapRuntime)
+        :false;
+      setLiveXrayVisibility(meshes,this.xrayEnabled,false,this.cleanEnvironment,player.hp,this.mainHiddenIds.has(player.id),occluded);
     }
     this.scene.render();
     return decision;
@@ -3313,6 +3367,26 @@ export class FpsLiveViewer {
    * What moves the first-person view besides the player's own look: a headshot knocking the head (on the display clock,
    * like the shot's tracer), and the death cam's fall and turn to the killer, which replaces the look.
    */
+  private updateWorldMarkers(players:readonly LivePlayer[]):void {
+    for(const anchor of this.projectedPlayerAnchors)anchor.visible=false;
+    if(this.cleanEnvironment)return;
+    const canvas=this.engine.getRenderingCanvas();
+    if(!canvas)return;
+    this.anchorViewport.width=canvas.clientWidth;this.anchorViewport.height=canvas.clientHeight;
+    this.camera.getViewMatrix(true);this.camera.getProjectionMatrix(true);
+    const transform=this.camera.getTransformationMatrix();
+    for(let i=0;i<players.length&&i<this.projectedPlayerAnchors.length;i++){
+      const player=players[i],anchor=this.projectedPlayerAnchors[i];anchor.id=player.id;
+      if(player.hp<=0||this.mainHiddenIds.has(player.id))continue;
+      const bone=this.actors.get(player.id)?.operative.rigged?.bones.Head;
+      if(!bone)continue;
+      bone.computeWorldMatrix(true);this.anchorPoint.copyFrom(bone.getAbsolutePosition());this.anchorPoint.y+=.36;
+      anchor.distance=Vector3.Distance(this.camera.position,this.anchorPoint);
+      Vector3.ProjectToRef(this.anchorPoint,this.anchorIdentity,transform,this.anchorViewport,this.anchorProjected);
+      anchor.x=this.anchorProjected.x;anchor.y=this.anchorProjected.y;
+      anchor.visible=this.anchorProjected.z>0&&this.anchorProjected.z<1&&anchor.x>=0&&anchor.y>=0&&anchor.x<=canvas.clientWidth&&anchor.y<=canvas.clientHeight;
+    }
+  }
   private firstPersonKick(followed:LivePlayer,current:LiveSnapshot,renderTime:number,deathCam?:{diedAt:number;killerId?:string}):{drop:number;pitch:number;yaw:number;roll:number;absolute:boolean}|undefined {
     if(renderTime<this.rattleAt)this.rattleAt=-Infinity;
     for(const shot of current.shots){
@@ -3343,8 +3417,7 @@ export class FpsLiveViewer {
       const eyeWorld=jumpOffset+this.currentEyeY;
       this.camera.fov=zoom?zoom:1.12;
       this.camera.position.set(clampedX,eyeWorld,clampedZ);
-      const local=this.localView?.id===player.id?this.localView:undefined;
-      let pitch=(local?local.pitch:player.pitch??0)+(player.recoilPitch??0),yaw=(local?local.yaw:player.yaw)+(player.recoilYaw??0);
+      let pitch=(player.pitch??0)+(player.recoilPitch??0),yaw=player.yaw+(player.recoilYaw??0);
       if(kick?.absolute){pitch=kick.pitch;yaw=kick.yaw;}else if(kick){pitch+=kick.pitch;yaw+=kick.yaw;}
       const horizontal=Math.cos(pitch)*20;
       this.cameraTarget.set(clampedX+Math.sin(yaw)*horizontal,eyeWorld+Math.sin(pitch)*20,clampedZ+Math.cos(yaw)*horizontal);
@@ -3456,7 +3529,7 @@ export class FpsLiveViewer {
       if(view.weaponViews)view.weaponViews.clear();else view.gunNode?.dispose();
     }
     this.operativeRigs?.dispose();
-    this.fireFx?.dispose();this.c4Explosion?.dispose();this.clearImpactMarks();this.volumeDepth?.dispose();
+    this.fireFx?.dispose();this.c4Explosion?.dispose();this.grenadeBursts?.dispose();this.xrayMatCT?.dispose();this.xrayMatT?.dispose();this.clearImpactMarks();this.volumeDepth?.dispose();
     this.scene.dispose();this.engine.dispose();
   }
 }

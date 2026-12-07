@@ -52,6 +52,8 @@ export interface LiveCommsActorSummary {
   smoke: number;
   bomb: boolean;
   callout: string;
+  /** Map-derived current area; a quiet-lane report requires its scout to be there. */
+  area?:'A'|'B'|'Mid';
   x: number;
   z: number;
 }
@@ -252,7 +254,7 @@ export function evaluateMidRoundComms(ctx: {
     const crossing = (['A', 'B', 'Mid'] as const).reduce((best, next) =>
       (ctx.forecast?.[next] ?? 0) > (ctx.forecast?.[best] ?? 0) ? next : best);
     const crossingEvidence = ctx.forecast?.[crossing] ?? 0;
-    const scout = allies.find((a) => a.id !== igl.id && (a.duty === 'lurker' || !a.bomb)) ?? allies[1];
+    const scout = allies.find((a) => a.id !== igl.id && a.area===area && (a.duty === 'lurker' || !a.bomb));
     if (scout) {
       state.lastConversationAt[team] = now;
       state.proposalAt[team] = now;

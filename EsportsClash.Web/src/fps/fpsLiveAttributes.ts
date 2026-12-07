@@ -9,7 +9,7 @@ export function liveSkills(stats:PlayerAttributes):LiveSkills {
 /** Attributes change the quality/timing of an attempt, never guarantee the selected outcome. */
 export function liveDecisionInterval(skills:LiveSkills):number {return 1.65-skills.gameSense*.45-skills.flexibility*.5;}
 export function liveReactionTime(skills:LiveSkills,pressure:number,exertion:number):number {
-  return .49-skills.mechanics*.19-skills.gameSense*.08+pressure*(1-skills.clutch)*.14+exertion*(1-skills.stamina)*.1;
+  return .63-skills.mechanics*.29-skills.gameSense*.145+pressure*(1-skills.clutch)*.14+exertion*(1-skills.stamina)*.1;
 }
 export function livePressure(allies:number,knownThreats:number,remaining:number,objective:boolean):number {
   return Math.min(1,(allies===1?.5:0)+Math.max(0,knownThreats-allies)*.15+(objective&&remaining<15?.4:0));

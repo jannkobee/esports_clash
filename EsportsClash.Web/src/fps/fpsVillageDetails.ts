@@ -132,9 +132,9 @@ export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: 
     }
   }
 
-  // Palazzo Comunale portico: the two side bays get tall barred windows instead of blank wall.
+  // Palazzo Comunale portico: place barred windows strictly on the solid eastern facade bays (never across the open hall-link mouth).
   const palazzo = solid('a-loggia-wall');
-  if (palazzo) for (const wx of [palazzo.minX + 1.75, palazzo.maxX - 1.75]) {
+  if (palazzo) for (const wx of [palazzo.maxX - 4.5, palazzo.maxX - 1.65]) {
     const fz = palazzo.minZ - .03;
     surfaceBox(`palazzo-bay-window-frame-${wx}`, 'stone', wx, 1.78, fz, 1.12, 1.96, .06, '#e0cfab');
     box(`palazzo-bay-window-glass-${wx}`, wx, 1.78, fz - .03, .92, 1.76, .02, '#30474b');

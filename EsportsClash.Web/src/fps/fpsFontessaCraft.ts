@@ -43,21 +43,22 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     draft.quad(points, { x: -normal.x, y: -normal.y, z: -normal.z }, uv);
   };
   const flower = (x: number, y: number, z: number, radius: number, color: string, seed: number) => {
-    for (let petal = 0; petal < 5; petal++) {
-      const a = petal * Math.PI * 2 / 5 + seed;
-      leaf(x + Math.cos(a) * radius * .5, y, z + Math.sin(a) * radius * .5,
-        radius * 1.1, radius * .65, a, .15, color);
+    for (let petal = 0; petal < 3; petal++) {
+      const a = petal * Math.PI * 2 / 3 + seed;
+      leaf(x + Math.cos(a) * radius * .48, y, z + Math.sin(a) * radius * .48,
+        radius * 1.25, radius * .82, a, .15, color);
     }
-    leaf(x, y + .009, z, radius * .48, radius * .48, 0, 0, '#d6b46c');
+    leaf(x, y + .009, z, radius * .52, radius * .52, 0, 0, '#d6b46c');
   };
   const planting = (_name: string, x: number, y: number, z: number, w: number, d: number, count: number, blossoms = true) => {
-    for (let i = 0; i < count; i++) {
+    const tufts = Math.max(2, Math.ceil(count * .55));
+    for (let i = 0; i < tufts; i++) {
       const seed = i + x * 31 + z * 17;
       const px = x + (craftNoise(seed) - .5) * w, pz = z + (craftNoise(seed + 1) - .5) * d;
       const h = .12 + craftNoise(seed + 2) * .28, angle = craftNoise(seed + 3) * Math.PI * 2;
-      for (let k = 0; k < 5; k++) leaf(px, y + h * k / 5, pz, .16 + h * .45, .06,
+      for (let k = 0; k < 3; k++) leaf(px, y + h * k / 3, pz, .22 + h * .52, .09,
         angle + k * 2.399, .35, ['#57704a', '#7b8955', '#91a06b'][i % 3]);
-      if (blossoms && i % 3 !== 0) flower(px, y + h + .03, pz, .065 + h * .08,
+      if (blossoms && i % 3 !== 0) flower(px, y + h + .03, pz, .072 + h * .09,
         ['#c17a88', '#d9b9af', '#e5d6ad', '#b75f87'][i % 4], angle);
     }
   };
@@ -65,28 +66,28 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     const profile = [new Vector3(radius * .55, 0, 0), new Vector3(radius * .62, .08 * h, 0),
       new Vector3(radius * .91, h * .85, 0), new Vector3(radius, h * .88, 0), new Vector3(radius, h, 0),
       new Vector3(radius * .84, h, 0), new Vector3(radius * .82, h * .87, 0)];
-    const mesh = surface(MeshBuilder.CreateLathe(name, { shape: profile, tessellation: 20, sideOrientation: Mesh.DOUBLESIDE }, scene), 'clay', '#a96c4c');
+    const mesh = surface(MeshBuilder.CreateLathe(name, { shape: profile, tessellation: 10, sideOrientation: Mesh.DOUBLESIDE }, scene), 'clay', '#a96c4c');
     mesh.position.set(x, y, z);
-    const soil = b.detail(MeshBuilder.CreateDisc(`${name}-soil`, { radius: radius * .82, tessellation: 20 }, scene), '#65513b');
+    const soil = b.detail(MeshBuilder.CreateDisc(`${name}-soil`, { radius: radius * .82, tessellation: 10 }, scene), '#65513b');
     soil.rotation.x = Math.PI / 2; soil.position.set(x, y + h * .9, z);
-    planting(name, x, y + h * .9, z, radius * 1.6, radius * 1.6, Math.ceil(radius * 60), blossoms);
+    planting(name, x, y + h * .9, z, radius * 1.6, radius * 1.6, Math.ceil(radius * 30), blossoms);
   };
   const tree = (name: string, x: number, z: number, height: number, width: number, seed: number) => {
     const trunk = [new Vector3(x, 0, z), new Vector3(x - .12, height * .4, z + .08),
       new Vector3(x + .08, height * .75, z - .1), new Vector3(x, height, z)];
-    b.detail(MeshBuilder.CreateTube(`${name}-bark`, { path: trunk, radius: .23, tessellation: 12 }, scene), '#776448');
-    for (let branch = 0; branch < 9; branch++) {
+    b.detail(MeshBuilder.CreateTube(`${name}-bark`, { path: trunk, radius: .23, tessellation: 8 }, scene), '#776448');
+    for (let branch = 0; branch < 7; branch++) {
       const a = branch * 2.399, reach = width * (.3 + craftNoise(seed + branch) * .2);
       const end = new Vector3(x + Math.cos(a) * reach, height + craftNoise(seed + branch + 8), z + Math.sin(a) * reach);
-      b.detail(MeshBuilder.CreateTube(`${name}-branch-${branch}`, { path: [trunk[2], end], radius: .065, tessellation: 7 }, scene), '#887553');
-      for (let twig = 0; twig < 7; twig++) {
+      b.detail(MeshBuilder.CreateTube(`${name}-branch-${branch}`, { path: [trunk[2], end], radius: .065, tessellation: 5 }, scene), '#887553');
+      for (let twig = 0; twig < 5; twig++) {
         const ta = twig * 2.399 + a, tip = end.add(new Vector3(Math.cos(ta) * .8, Math.sin(twig) * .4, Math.sin(ta) * .8));
-        b.detail(MeshBuilder.CreateTube(`${name}-twig-${branch}-${twig}`, { path: [end, tip], radius: .018, tessellation: 5 }, scene), '#8c7b57');
-        for (let n = 0; n < 90; n++) {
+        b.detail(MeshBuilder.CreateTube(`${name}-twig-${branch}-${twig}`, { path: [end, tip], radius: .018, tessellation: 4 }, scene), '#8c7b57');
+        for (let n = 0; n < 24; n++) {
           const key = seed + branch * 211 + twig * 23 + n, t = craftNoise(key);
           const p = Vector3.Lerp(end, tip, t);
-          leaf(p.x + (craftNoise(key + 1) - .5) * .5, p.y + (craftNoise(key + 2) - .5) * .5,
-            p.z + (craftNoise(key + 3) - .5) * .5, .25 + craftNoise(key + 4) * .12, .105,
+          leaf(p.x + (craftNoise(key + 1) - .5) * .56, p.y + (craftNoise(key + 2) - .5) * .52,
+            p.z + (craftNoise(key + 3) - .5) * .56, .38 + craftNoise(key + 4) * .16, .185,
             ta + n % 2, .4, ['#6a7f54', '#819363', '#9ba57d'][n % 3]);
         }
       }
@@ -113,7 +114,7 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     springY: number, rise: number, topY: number, color = '#d5c5a5', bothFaces = false, kind: LiveSurface = 'plaster') => {
     const draft = new MeshDraft();
     addArchedWall(draft, { along, from, to, openFrom: from, openTo: to, springY, rise, topY,
-      faceA: face, faceB: face + depth, metres: 3, steps: 40 });
+      faceA: face, faceB: face + depth, metres: 3, steps: 18 });
     surface(draft.build(name, scene), kind, color);
     const half = (to - from) / 2, centre = (to + from) / 2;
     const radius = (half * half + rise * rise) / (2 * rise);
@@ -147,7 +148,10 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     }
   };
   const flush = () => {
-    for (const [color, draft] of foliage) b.detail(draft.build(`fontessa-leaves-${color}`, scene), color);
+    for (const [color, draft] of foliage) {
+      const m = b.detail(draft.build(`fontessa-leaves-${color}`, scene), color);
+      m.metadata = { ...(m.metadata ?? {}), castShadow: false, skipVolumeDepth: true };
+    }
     foliage.clear();
   };
   return { leaf, flower, planting, pot, tree, prism, arch, beam, surface, flush };

@@ -5,7 +5,6 @@ import {distance} from './fps/fpsLiveMap.ts';
 import {livePlantSite} from './fps/fpsLivePlanning.ts';
 import {LIVE_RUN_SPEED} from './fps/fpsLiveMovement.ts';
 import {idleLiveHumanCommand,liveHumanWish,liveHumanMoveSpeed,liveWeaponAutomatic,liveHumanSprayKick} from './fps/fpsLiveHumanControl.ts';
-import {applyHumanKey,applyHumanLook,createHumanInputState,humanCommandFrom} from './components/fpsHumanInput.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 
@@ -25,22 +24,12 @@ function command(sim,patch){
   sim.setHumanCommand({...idleLiveHumanCommand(view.yaw,view.pitch,view.viewSeq),...patch});
 }
 
-test('keys and mouse become a command: W is forward along the look, right turns right, diagonals are not faster',()=>{
-  const state=createHumanInputState(0,0,3);
-  for(const code of ['KeyW','KeyD','ShiftLeft'])assert.equal(applyHumanKey(state,code,true),true);
-  assert.equal(applyHumanKey(state,'Space',true),true);assert.equal(applyHumanKey(state,'Space',true,true),true);
-  assert.equal(applyHumanKey(state,'Digit4',true),true);
-  assert.equal(applyHumanKey(state,'KeyZ',true),false,'Unbound keys stay with the page');
-  const c=humanCommandFrom(state);
-  assert.deepEqual([c.forward,c.strafe,c.walk,c.jumpSeq,c.slot,c.slotSeq,c.viewSeq],[1,1,true,1,'utility',1,3],'A held repeat does not jump again');
+test('internal puppet motion helpers preserve speed, wish normalization, and spray climb',()=>{
   const wish=liveHumanWish({forward:1,strafe:1,yaw:0},4);
   assert.ok(Math.abs(Math.hypot(wish.x,wish.z)-4)<1e-9);
   assert.ok(wish.x>0&&wish.z>0,'Facing +z, right is +x');
   const ahead=liveHumanWish({forward:1,strafe:0,yaw:Math.PI/2},1);
   assert.ok(Math.abs(ahead.x-1)<1e-9&&Math.abs(ahead.z)<1e-9,'Yaw π/2 faces +x');
-  applyHumanLook(state,100,-50,.002);
-  assert.ok(state.yaw>0&&state.pitch>0,'Mouse right turns right, mouse up looks up');
-  applyHumanLook(state,0,-1e6,.002);assert.ok(state.pitch<Math.PI/2,'Never past straight up');
   assert.equal(liveHumanMoveSpeed('knife',false,false)>liveHumanMoveSpeed('ak47',false,false),true);
   assert.equal(liveHumanMoveSpeed('ak47',false,true)<liveHumanMoveSpeed('ak47',true,false)+.2,true);
   assert.equal(liveWeaponAutomatic('ak47'),true);assert.equal(liveWeaponAutomatic('deagle'),false);assert.equal(liveWeaponAutomatic('cz75'),true);

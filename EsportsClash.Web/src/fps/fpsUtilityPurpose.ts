@@ -118,8 +118,9 @@ export function classifyFpsUtilityThrow(ctx: FpsUtilityThrowContext): FpsUtility
   return intent(ctx, 'Damage an expected position', 'ENEMY_DAMAGE');
 }
 
-/** Letter grade for tactical smoke quality (aligned with CS2 S/A/B/C/D/F grading). */
+/** Letter grade for tactical utility quality (aligned with CS2 S/A/B/C/D/F grading). */
 export type FpsSmokeGrade = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
+export type FpsUtilityGrade = FpsSmokeGrade;
 
 /** Multi-factor physical & tactical inputs measured for a single smoke throw. */
 export interface FpsSmokeGradeInput {
@@ -316,6 +317,287 @@ export function gradeFpsSmokeOutcome(intent: FpsUtilityIntent, input: FpsSmokeGr
   };
 }
 
+/** 5-axis 0–100 breakdown for Flash, HE, or Incendiary/Molotov throws (mirrors gradeFpsSmokeOutcome). */
+export interface FpsUtilityGradeBreakdown {
+  kind: 'flash' | 'he' | 'incendiary';
+  score: number;
+  grade: FpsUtilityGrade;
+  /** 0–20: pop surprise (flash) or landing accuracy (HE/incendiary). */
+  placement: number;
+  /** 0–25/30: primary tactical effect (blind impact / HE damage / displacement). */
+  impact: number;
+  /** 0–15/20: secondary tactical quality (team-flash safety / smoke-clear / burn & denial). */
+  discipline: number;
+  /** 0–15: thrower & friendly-fire safety. */
+  safety: number;
+  /** 0–15/20: live post-detonation conversion payoff. */
+  conversion: number;
+  exposedThrow: boolean;
+  summary: string;
+}
+
+export interface FpsFlashGradeInput {
+  landingError?: number;
+  /** True when the flash popped from occluded flight (true pop-flash). */
+  popOccluded?: boolean;
+  enemiesBlinded?: number;
+  enemiesTurnedAway?: number;
+  maxBlindDuration?: number;
+  alliesBlinded?: number;
+  exposedEnemiesAtThrow?: number;
+  throwerDamaged?: boolean;
+  throwerKilled?: boolean;
+  teammateUsedOpening?: boolean;
+  followUpKills?: number;
+  enemiesDisplaced?: number;
+  conversionMeasured?: boolean;
+}
+
+export function gradeFpsFlashOutcome(intent: FpsUtilityIntent, input: FpsFlashGradeInput): FpsUtilityGradeBreakdown {
+  const err = input.landingError;
+  const hasErr = err !== undefined && Number.isFinite(err);
+  // 1. Placement / Pop surprise (0..20)
+  let placement = hasErr ? (err <= 1.5 ? 14 : err <= 4.0 ? 14 - ((err - 1.5) / 2.5) * 8 : 3) : 10;
+  if (input.popOccluded) placement += 6;
+  placement = Math.round(clampSmoke(placement, 0, 20));
+
+  // 2. Blind impact (0..25)
+  const blinded = Math.max(0, input.enemiesBlinded ?? 0);
+  const turned = Math.max(0, input.enemiesTurnedAway ?? 0);
+  const durBonus = Math.min(5, (input.maxBlindDuration ?? 0) * 2.2);
+  let impact = blinded === 0 && turned === 0
+    ? ((input.enemiesDisplaced ?? 0) > 0 ? 9 : 0)
+    : Math.min(25, (blinded >= 3 ? 23 : blinded === 2 ? 20 : blinded === 1 ? 15 : 0) + turned * 8 + durBonus);
+  impact = Math.round(clampSmoke(impact, 0, 25));
+
+  // 3. Team-flash discipline (0..20)
+  const teamFlashed = Math.max(0, input.alliesBlinded ?? 0);
+  const discipline = Math.round(clampSmoke(20 - teamFlashed * 12, 0, 20));
+
+  // 4. Thrower safety (0..15)
+  const exposedEnemies = Math.max(0, input.exposedEnemiesAtThrow ?? 0);
+  const exposedThrow = !!input.throwerKilled || !!input.throwerDamaged || exposedEnemies > 0;
+  let safety = 15;
+  if (input.throwerKilled) safety = 0;
+  else {
+    if (input.throwerDamaged) safety -= 8;
+    safety -= Math.min(11, exposedEnemies * 4);
+  }
+  safety = Math.round(clampSmoke(safety, 0, 15));
+
+  // 5. Follow-up conversion (0..20)
+  const kills = Math.max(0, input.followUpKills ?? 0);
+  let conversion = 8;
+  if (kills > 0 || input.teammateUsedOpening) {
+    conversion = Math.min(20, 12 + (input.teammateUsedOpening ? 5 : 0) + kills * 5);
+  } else if (input.conversionMeasured) {
+    conversion = blinded > 0 || turned > 0 ? 5 : 2;
+  }
+  conversion = Math.round(clampSmoke(conversion, 0, 20));
+
+  let score = Math.round(clampSmoke(placement + impact + discipline + safety + conversion, 0, 100));
+  if (teamFlashed > 0 && blinded === 0 && turned === 0) score = Math.min(score, 34);
+  if (input.throwerKilled) score = Math.min(score, 45);
+  if (input.conversionMeasured && blinded === 0 && turned === 0 && (input.enemiesDisplaced ?? 0) === 0) score = Math.min(score, 42);
+
+  const summary = input.throwerKilled
+    ? 'Caught holding flash'
+    : teamFlashed > 0 && blinded === 0
+      ? `Team-flashed ${teamFlashed} ally${teamFlashed === 1 ? '' : 's'}`
+      : kills > 0
+        ? `Flashed ${blinded} · ${kills} follow-up kill${kills === 1 ? '' : 's'}`
+        : input.teammateUsedOpening
+          ? `Flashed ${blinded} · teammate converted`
+          : blinded > 0
+            ? `Blinded ${blinded} opponent${blinded === 1 ? '' : 's'}`
+            : turned > 0
+              ? `Turned ${turned} opponent${turned === 1 ? '' : 's'} away`
+              : intent.primary === 'INFORMATION_GATHERING'
+                ? 'Info flash · no contact'
+                : 'Empty flash';
+
+  return {
+    kind: 'flash', score, grade: fpsSmokeGradeFromScore(score),
+    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+  };
+}
+
+export interface FpsHeGradeInput {
+  landingError?: number;
+  enemyDamage?: number;
+  enemiesHit?: number;
+  enemyKills?: number;
+  allyDamage?: number;
+  smokesDisturbed?: number;
+  enemiesDisplaced?: number;
+  exposedEnemiesAtThrow?: number;
+  throwerDamaged?: boolean;
+  throwerKilled?: boolean;
+  followUpPayoff?: boolean;
+  conversionMeasured?: boolean;
+}
+
+export function gradeFpsHeOutcome(intent: FpsUtilityIntent, input: FpsHeGradeInput): FpsUtilityGradeBreakdown {
+  const err = input.landingError;
+  const hasErr = err !== undefined && Number.isFinite(err);
+  // 1. Placement / Airburst accuracy (0..20)
+  const placement = Math.round(clampSmoke(
+    hasErr ? (err <= 1.4 ? 20 : err <= 4.2 ? 20 - ((err - 1.4) / 2.8) * 12 : Math.max(0, 8 * (1 - (err - 4.2) / 3.5))) : 12,
+    0, 20,
+  ));
+
+  // 2. Damage & finish impact (0..30)
+  const dmg = Math.max(0, input.enemyDamage ?? 0);
+  const kills = Math.max(0, input.enemyKills ?? 0);
+  const hits = Math.max(0, input.enemiesHit ?? (dmg > 0 ? 1 : 0));
+  const impact = Math.round(clampSmoke(
+    kills > 0 ? 30 : Math.min(28, dmg * .46 + (hits >= 2 ? 5 : 0)),
+    0, 30,
+  ));
+
+  // 3. Tactical purpose (0..15): smoke-clearing or displacement
+  const smokeClear = Math.max(0, input.smokesDisturbed ?? 0);
+  const displaced = Math.max(0, input.enemiesDisplaced ?? 0);
+  const discipline = Math.round(clampSmoke(
+    intent.primary === 'SMOKE_CLEARING'
+      ? (smokeClear > 0 ? 15 : 0)
+      : (smokeClear > 0 ? 13 : displaced > 0 ? 12 : dmg >= 25 ? 11 : dmg > 0 ? 7 : 2),
+    0, 15,
+  ));
+
+  // 4. Safety & friendly-fire discipline (0..15)
+  const allyDmg = Math.max(0, input.allyDamage ?? 0);
+  const exposedEnemies = Math.max(0, input.exposedEnemiesAtThrow ?? 0);
+  const exposedThrow = !!input.throwerKilled || !!input.throwerDamaged || exposedEnemies > 0;
+  let safety = 15 - allyDmg * .35;
+  if (input.throwerKilled) safety = 0;
+  else {
+    if (input.throwerDamaged) safety -= 7;
+    safety -= Math.min(10, exposedEnemies * 4);
+  }
+  safety = Math.round(clampSmoke(safety, 0, 15));
+
+  // 5. Follow-through conversion (0..20)
+  let conversion = 7;
+  if (kills > 0 || input.followUpPayoff) conversion = 20;
+  else if (smokeClear > 0 && intent.primary === 'SMOKE_CLEARING') conversion = 14;
+  else if (dmg >= 40) conversion = 14;
+  else if (input.conversionMeasured) conversion = dmg > 0 || displaced > 0 ? 6 : 2;
+  conversion = Math.round(clampSmoke(conversion, 0, 20));
+
+  let score = Math.round(clampSmoke(placement + impact + discipline + safety + conversion, 0, 100));
+  if (allyDmg >= 25 && dmg < 15) score = Math.min(score, 34);
+  if (input.throwerKilled) score = Math.min(score, 45);
+  if (dmg === 0 && smokeClear === 0 && displaced === 0) score = Math.min(score, 40);
+
+  const summary = input.throwerKilled
+    ? 'Caught holding HE'
+    : allyDmg >= 20 && dmg < 15
+      ? `Friendly HE (${Math.round(allyDmg)} team dmg)`
+      : kills > 0
+        ? `HE finish (${Math.round(dmg)} dmg)`
+        : smokeClear > 0 && intent.primary === 'SMOKE_CLEARING'
+          ? 'Cleared smoke for sightline'
+          : dmg >= 35
+            ? `Heavy HE tag (${Math.round(dmg)} dmg)`
+            : dmg > 0
+              ? `Chip HE (${Math.round(dmg)} dmg)`
+              : 'Missed HE';
+
+  return {
+    kind: 'he', score, grade: fpsSmokeGradeFromScore(score),
+    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+  };
+}
+
+export interface FpsIncendiaryGradeInput {
+  landingError?: number;
+  ignited?: boolean;
+  extinguishedEarly?: boolean;
+  enemyDamage?: number;
+  allyDamage?: number;
+  enemiesDisplaced?: number;
+  enemiesDelayed?: number;
+  deniedObjective?: boolean;
+  exposedEnemiesAtThrow?: number;
+  throwerDamaged?: boolean;
+  throwerKilled?: boolean;
+  followUpPayoff?: boolean;
+  burnMeasured?: boolean;
+}
+
+export function gradeFpsIncendiaryOutcome(intent: FpsUtilityIntent, input: FpsIncendiaryGradeInput): FpsUtilityGradeBreakdown {
+  const err = input.landingError;
+  const hasErr = err !== undefined && Number.isFinite(err);
+  // 1. Placement accuracy (0..20)
+  let placement = !input.ignited ? 0
+    : hasErr ? (err <= 1.2 ? 20 : err <= 3.8 ? 20 - ((err - 1.2) / 2.6) * 11 : Math.max(0, 9 * (1 - (err - 3.8) / 3.5))) : 14;
+  if (input.extinguishedEarly) placement = Math.min(placement, 8);
+  placement = Math.round(clampSmoke(placement, 0, 20));
+
+  // 2. Displacement & choke delay impact (0..25)
+  const displaced = Math.max(0, input.enemiesDisplaced ?? 0);
+  const delayed = Math.max(0, input.enemiesDelayed ?? 0);
+  const impact = Math.round(clampSmoke(
+    !input.ignited ? 0 : Math.min(25, displaced * 15 + delayed * 11),
+    0, 25,
+  ));
+
+  // 3. Burn damage & objective denial (0..25)
+  const dmg = Math.max(0, input.enemyDamage ?? 0);
+  const discipline = Math.round(clampSmoke(
+    !input.ignited ? 0
+      : (input.deniedObjective ? 22 : 0) + Math.min(25, dmg * .55),
+    0, 25,
+  ));
+
+  // 4. Thrower & ally safety (0..15)
+  const allyDmg = Math.max(0, input.allyDamage ?? 0);
+  const exposedEnemies = Math.max(0, input.exposedEnemiesAtThrow ?? 0);
+  const exposedThrow = !!input.throwerKilled || !!input.throwerDamaged || exposedEnemies > 0;
+  let safety = 15 - allyDmg * .35;
+  if (input.throwerKilled) safety = 0;
+  else {
+    if (input.throwerDamaged) safety -= 7;
+    safety -= Math.min(10, exposedEnemies * 4);
+  }
+  safety = Math.round(clampSmoke(safety, 0, 15));
+
+  // 5. Conversion payoff (0..15)
+  const hasPayoff = dmg > 0 || displaced > 0 || delayed > 0 || !!input.deniedObjective || !!input.followUpPayoff;
+  let conversion = 6;
+  if (input.followUpPayoff) conversion = 15;
+  else if (hasPayoff) conversion = Math.min(15, 8 + (input.deniedObjective ? 5 : 0) + (displaced > 0 ? 4 : 0) + (delayed > 0 ? 3 : 0));
+  else if (input.burnMeasured) conversion = 2;
+  conversion = Math.round(clampSmoke(conversion, 0, 15));
+
+  let score = Math.round(clampSmoke(placement + impact + discipline + safety + conversion, 0, 100));
+  if (!input.ignited) score = Math.min(score, 26);
+  if (input.throwerKilled) score = Math.min(score, 45);
+  if (input.burnMeasured && !hasPayoff) score = Math.min(score, 43);
+
+  const summary = input.throwerKilled
+    ? 'Caught holding fire'
+    : !input.ignited
+      ? 'Extinguished / failed to ignite'
+      : input.deniedObjective
+        ? 'Denied plant/defuse with fire'
+        : displaced > 0
+          ? `Flushed ${displaced} from cover${dmg > 0 ? ` (${Math.round(dmg)} dmg)` : ''}`
+          : delayed > 0
+            ? `Delayed ${delayed} push${delayed === 1 ? '' : 'es'}`
+            : dmg > 0
+              ? `Burned for ${Math.round(dmg)} dmg`
+              : input.burnMeasured
+                ? `Empty ${intent.primary === 'DELAY' ? 'delay' : 'clear'} fire`
+                : 'Burning active zone';
+
+  return {
+    kind: 'incendiary', score, grade: fpsSmokeGradeFromScore(score),
+    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+  };
+}
+
 /** Judging a throw against its purpose once it has gone off (the reference's outcome evaluation). */
 export interface FpsUtilityOutcome {
   /** Metres from where it was meant to land (smokes and fire) when known. */
@@ -332,6 +614,8 @@ export interface FpsUtilityOutcome {
   teammateUsedOpening?: boolean;
   /** Multi-factor smoke grade breakdown when evaluated in live simulation. */
   smokeGrade?: FpsSmokeGradeBreakdown;
+  /** Multi-factor grade breakdown for flash, HE, or incendiary/molotov throws. */
+  utilityGrade?: FpsUtilityGradeBreakdown;
   /** Whether the throw achieved what its purpose needs. */
   achieved: boolean;
 }
@@ -350,11 +634,22 @@ export function judgeFpsUtilityOutcome(intent: FpsUtilityIntent, o: Omit<FpsUtil
         achieved = o.landingError !== undefined && Number.isFinite(o.landingError) && o.landingError <= 3.8;
       }
       break;
-    case 'flash': achieved = (o.enemiesBlinded ?? 0) > 0 || (o.enemiesTurnedAway ?? 0) > 0 || ((intent.primary === 'RETREAT_PROTECTION' || intent.primary === 'INFORMATION_GATHERING') && (o.enemiesDisplaced ?? 0) > 0 && (o.alliesBlinded ?? 0) === 0 && (o.landingError ?? 0) <= 3.0); break;
-    case 'incendiary': achieved = !!o.ignited && (o.landingError ?? 0) <= 3.5; break;
-    default: achieved = intent.primary === 'SMOKE_CLEARING'
-      ? (o.smokesDisturbed ?? 0) > 0
-      : (o.enemyDamage ?? 0) >= 12 || (o.enemiesDisplaced ?? 0) > 0;
+    case 'flash':
+      achieved = o.utilityGrade
+        ? o.utilityGrade.score >= 52 && ((o.enemiesBlinded ?? 0) > 0 || (o.enemiesTurnedAway ?? 0) > 0 || (o.enemiesDisplaced ?? 0) > 0)
+        : (o.enemiesBlinded ?? 0) > 0 || (o.enemiesTurnedAway ?? 0) > 0 || ((intent.primary === 'RETREAT_PROTECTION' || intent.primary === 'INFORMATION_GATHERING') && (o.enemiesDisplaced ?? 0) > 0 && (o.alliesBlinded ?? 0) === 0 && (o.landingError ?? 0) <= 3.0);
+      break;
+    case 'incendiary':
+      achieved = o.utilityGrade
+        ? !!o.ignited && o.utilityGrade.score >= 52
+        : !!o.ignited && (o.landingError ?? 0) <= 3.5;
+      break;
+    default:
+      achieved = o.utilityGrade
+        ? o.utilityGrade.score >= 52 && (intent.primary === 'SMOKE_CLEARING' ? (o.smokesDisturbed ?? 0) > 0 : (o.enemyDamage ?? 0) >= 12 || (o.enemiesDisplaced ?? 0) > 0)
+        : intent.primary === 'SMOKE_CLEARING'
+          ? (o.smokesDisturbed ?? 0) > 0
+          : (o.enemyDamage ?? 0) >= 12 || (o.enemiesDisplaced ?? 0) > 0;
   }
   if ((o.alliesBlinded ?? 0) > 0 && intent.grenade === 'flash' && !(o.enemiesBlinded ?? 0) && !(o.enemiesTurnedAway ?? 0)) achieved = false;
   return {...o, achieved};

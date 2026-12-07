@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {NullEngine, Scene, StandardMaterial, SceneLoader} from '@babylonjs/core';
 import {OperativeRigLibrary} from './fps/fpsOperativeRig.ts';
-import {createTacticalOperativeMesh, FpsLiveViewer} from './fps/fpsLiveViewer.ts';
+import {createLiveXrayMaterial, createTacticalOperativeMesh, FpsLiveViewer} from './fps/fpsLiveViewer.ts';
 
 const bytes=force=>readFileSync(new URL(`../public/models/fps-operatives/${force}-operative.glb`,import.meta.url));
 function fixture(){const engine=new NullEngine(),scene=new Scene(engine),library=new OperativeRigLibrary(scene);
@@ -25,14 +25,15 @@ test('live and corpse operatives contain only the rigged body plus independently
  try{
   for(const force of ['ct','t'])await f.library.loadFromBuffer(force,bytes(force));
   await f.library.prepare();
-  const viewer={operativeRigs:f.library,material:f.getMat,shadows:{addShadowCaster:m=>casters.push(m)}};
+  const viewer={operativeRigs:f.library,material:f.getMat,xrayMatCT:createLiveXrayMaterial(f.scene,'ct'),xrayMatT:createLiveXrayMaterial(f.scene,'t'),shadows:{addShadowCaster:m=>casters.push(m)}};
   for(const force of ['ct','t'])for(const kind of ['live','corpse']){
    const id=`only-${force}-${kind}`,op=createTacticalOperativeMesh(force,id,f.scene,f.getMat);
    assert.equal(op.root.getChildMeshes().length,5);
    assert.equal(op.root.getChildMeshes().filter(m=>m.isEnabled()).length,0);
    assert.equal(FpsLiveViewer.prototype.attachRiggedModelIfReady.call(viewer,op,force,id),true);
    const meshes=op.root.getChildMeshes().filter(m=>m.getTotalVertices()>0);
-   assert.equal(meshes.length,op.rigged.meshes.length+5);
+   assert.equal(meshes.length,op.rigged.meshes.length+5+2);
+   assert.equal(op.xrayMeshes.length,2);assert.ok(op.xrayMeshes.every(m=>!m.isEnabled()&&!m.isPickable&&m.skeleton===op.rigged.skeleton));
    assert.ok(op.rigged.meshes.every(m=>m.skeleton&&m.isEnabled()));
    assert.equal(meshes.filter(m=>m.isEnabled()).length,op.rigged.meshes.length);
    assert.equal(op.rigged.shadowCasters.length,2);

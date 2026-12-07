@@ -57,7 +57,7 @@ function nearestNode(map: LiveMapRuntime, point: FpsPoint): number {
   return best;
 }
 
-function nearbyCoverGap(map: LiveMapRuntime, point: FpsPoint, radius = 1.55): number {
+export function nearbyCoverGap(map: LiveMapRuntime, point: FpsPoint, radius = 1.55): number {
   const floor = map.terrain.groundHeight(point);
   return map.movementSolidsAt(point, point, radius).reduce((best, wall) => {
     if ((wall.baseY ?? 0) > floor + .12 || wall.height < floor + .68) return best;
@@ -125,8 +125,9 @@ function bodyShareSeen(map: LiveMapRuntime, threat: FpsPoint, eyeY: number, spot
   const head = points[0];
   const blocker = map.sightBlocker(threat, { x: head.x, z: head.z, level: spot.level }, eyeY, head.y);
   const eye = { x: threat.x, y: eyeY, z: threat.z };
-  let seen = 0;
-  for (const point of points) {
+  let seen = blocker ? 0 : 1;
+  for (let i = 1; i < points.length; i++) {
+    const point = points[i];
     if (blocker && map.wallSegmentHit(eye, point, blocker) !== undefined) continue;
     if (map.sightline(threat, { x: point.x, z: point.z, level: spot.level }, eyeY, point.y)) seen++;
   }
@@ -152,24 +153,27 @@ export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatO
   const here = nearestNode(map, spot);
   const ownDistance = here >= 0 ? field.distance[here] : Infinity;
   // Candidate sources per bearing sector, nearest first: places the opponents pass before reaching this spot.
-  const sectors: number[][] = Array.from({ length: SECTORS }, () => []);
-  for (let i = 0; i < map.navNodes.length; i++) {
-    const n = map.navNodes[i], d = planar(n, spot);
-    if (d < NEAR || d > FAR || !(field.distance[i] < ownDistance - 2)) continue;
-    const bearing = Math.atan2(n.x - spot.x, n.z - spot.z);
+  const nearSq = NEAR * NEAR, farSq = FAR * FAR, maxDist = ownDistance - 2;
+  const sectors: { i: number; d2: number }[][] = Array.from({ length: SECTORS }, () => []);
+  const nodes = map.navNodes, fd = field.distance;
+  for (let i = 0; i < nodes.length; i++) {
+    if (!(fd[i] < maxDist)) continue;
+    const n = nodes[i], dx = n.x - spot.x, dz = n.z - spot.z, d2 = dx * dx + dz * dz;
+    if (d2 < nearSq || d2 > farSq) continue;
+    const bearing = Math.atan2(dx, dz);
     const sector = Math.min(SECTORS - 1, Math.floor(((bearing + Math.PI) / (2 * Math.PI)) * SECTORS));
-    sectors[sector].push(i);
+    sectors[sector].push({ i, d2 });
   }
   let angles = 0, exposure = 0;
   const seeing: FpsPoint[] = [], seen: { bearing: number; share: number }[] = [];
   for (const list of sectors) {
     if (!list.length) continue;
-    list.sort((a, b) => planar(map.navNodes[a], spot) - planar(map.navNodes[b], spot));
+    list.sort((a, b) => a.d2 - b.d2);
     // Sample across the sector's depth: the nearest node and one further out.
     const picks = list.length <= TESTS_PER_SECTOR ? list : [list[0], list[Math.floor(list.length / 2)]];
     let best = 0, bestNode: FpsPoint | undefined;
-    for (const i of picks) {
-      const n = map.navNodes[i];
+    for (const item of picks) {
+      const n = nodes[item.i];
       const share = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch);
       // Equal shares go to the farther source: the watch looks down the lane, not at the nearest tile.
       if (share > 0 && share >= best) { best = share; bestNode = n; }
@@ -353,6 +357,44 @@ export function liveCornerHoldPoint(map: LiveMapRuntime, point: FpsPoint, watch:
   return best?.point;
 }
 
+/** Map-derived local wall/crate enclosure (0 = open courtyard, 1 = tucked deep in a corner/alcove behind cover). */
+export function liveConcealmentEnclosure(map: LiveMapRuntime, point: FpsPoint): { enclosure: number; crouchCover: number } {
+  const floor = map.terrain.groundHeight(point);
+  const standY = floor + 1.55, crouchY = floor + 1.05;
+  let standHits = 0, crouchHits = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const tx = point.x + Math.sin(a) * 1.65, tz = point.z + Math.cos(a) * 1.65;
+    if (!map.sightline(point, { x: tx, z: tz, level: point.level }, standY, standY)) standHits++;
+    if (!map.sightline(point, { x: tx, z: tz, level: point.level }, crouchY, crouchY)) crouchHits++;
+  }
+  // Peak enclosure is 3..6 blocked rays (tucked corner or alcove with an exit); >6 is tight pocket.
+  const enclosure = Math.min(1, (crouchHits * .65 + standHits * .35) / 5.5);
+  const crouchCover = Math.min(1, Math.max(0, (crouchHits - standHits) / 3) + (crouchHits >= 3 ? .35 : 0));
+  return { enclosure, crouchCover };
+}
+
+/** Best nearby tucked hiding pocket for a saving player: maximizes concealment without requiring an open watch lane. */
+export function liveHideCornerPoint(map: LiveMapRuntime, point: FpsPoint, origin: FpsPoint): FpsPoint | undefined {
+  const floor = map.terrain.groundHeight(point);
+  const currentDanger = livePositionDanger(map, point, origin, true);
+  const currentEnc = liveConcealmentEnclosure(map, point);
+  const currentScore = currentEnc.enclosure * 1.35 + currentEnc.crouchCover * .55 - currentDanger.danger * 1.8 - currentDanger.exposure * .9;
+  let best: { point: FpsPoint; score: number } | undefined;
+  for (const radius of [.55, .95, 1.35]) for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const candidate: FpsPoint = { x: point.x + Math.sin(a) * radius, z: point.z + Math.cos(a) * radius, level: point.level };
+    if (!map.walkable(candidate) || !map.movementSegmentClear(point, candidate)) continue;
+    const candFloor = map.terrain.groundHeight(candidate);
+    if (Math.abs(candFloor - floor) > .35) continue;
+    const candDanger = livePositionDanger(map, candidate, origin, true);
+    const candEnc = liveConcealmentEnclosure(map, candidate);
+    const score = candEnc.enclosure * 1.35 + candEnc.crouchCover * .55 - candDanger.danger * 1.8 - candDanger.exposure * .9 - radius * .06;
+    if (score > Math.max(currentScore + .12, best?.score ?? -Infinity)) best = { point: candidate, score };
+  }
+  return best?.point;
+}
+
 export interface LiveCrouchHoldInput {
   standingDanger: number;
   crouchedDanger: number;
@@ -368,6 +410,7 @@ export interface LiveCrouchHoldInput {
   crouchFatigue: number;
   canReCrouch: boolean;
   currentlyCrouched: boolean;
+  savingHide?: boolean;
 }
 
 /** Continuous, lawful posture score for a stationary watched angle; no target or tactical state is inferred here. */
@@ -381,9 +424,11 @@ export function shouldLiveCrouchHold(input: LiveCrouchHoldInput): boolean {
   const exposureGain = Math.max(-.25, Math.min(.45, input.standingDanger - input.crouchedDanger));
   const weaponValue = input.weaponCategory === 'sniper' ? .12
     : input.weaponCategory === 'rifle' || input.weaponCategory === 'heavy' ? .06 : 0;
-  const sightPenalty = input.crouchedWatchClear ? 0
+  // A saving player hiding behind cover actively wants to break sightline rather than stand exposed over it.
+  const sightPenalty = input.savingHide || input.crouchedWatchClear ? 0
     : .78 * (1 - cover * clamp01(input.positionConcealment));
-  const score = exposureGain * 1.25 + cover * .34 + preference * .32 + weaponValue
+  const saveHideBonus = input.savingHide ? .24 + cover * .28 : 0;
+  const score = exposureGain * 1.25 + cover * .34 + preference * .32 + weaponValue + saveHideBonus
     - sightPenalty - clamp01(input.crouchFatigue) * .28;
   if (!input.currentlyCrouched && (!input.canReCrouch || input.crouchFatigue >= .60)) return false;
   return score >= (input.currentlyCrouched ? .20 : .36);

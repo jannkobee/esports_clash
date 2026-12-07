@@ -30,6 +30,7 @@ export function liveFestoonCablePoint(span:LiveFestoonSpan,t:number):Vector3 {
 /** Original Fontessa village: public market, civic courtyard and residential streets. */
 /** `batch: false` keeps every piece as its own named mesh (visual/collision audits); rendering always batches. */
 export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMaterial,surfaces?:LiveSurfaceLibrary,options:{batch?:boolean;exhibition?:boolean}={}):Mesh[] {
+  const exhibition = options.exhibition ?? true;
   const details:Mesh[]=[];
   const detailMesh=<T extends Mesh>(mesh:T,color:string)=>{
     mesh.material=material(color);mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
@@ -42,12 +43,12 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
   };
 
-  buildVillageArchitecture(scene,{box,detail:detailMesh},material,surfaces,options.exhibition,options.exhibition?FONTESSA_EXHIBITION_SOLIDS:undefined,options.exhibition?FONTESSA_EXHIBITION_TERRAIN:undefined);
-  buildCanalWaterfront(scene,{box,detail:detailMesh},surfaces,options.exhibition);
-  buildMidWindowScenery(scene,{box,detail:detailMesh},options.exhibition);
-  buildVillageDetails(scene,{box,detail:detailMesh},surfaces,options.exhibition?FONTESSA_EXHIBITION_SOLIDS:undefined);
-  if(options.exhibition)buildFontessaExpansionScenery(scene,{box,detail:detailMesh},surfaces,FONTESSA_EXHIBITION_SOLIDS);
-  if(!options.exhibition){
+  buildVillageArchitecture(scene,{box,detail:detailMesh},material,surfaces,exhibition,exhibition?FONTESSA_EXHIBITION_SOLIDS:undefined,exhibition?FONTESSA_EXHIBITION_TERRAIN:undefined);
+  buildCanalWaterfront(scene,{box,detail:detailMesh},surfaces,exhibition);
+  buildMidWindowScenery(scene,{box,detail:detailMesh},exhibition);
+  buildVillageDetails(scene,{box,detail:detailMesh},surfaces,exhibition?FONTESSA_EXHIBITION_SOLIDS:undefined);
+  if(exhibition)buildFontessaExpansionScenery(scene,{box,detail:detailMesh},surfaces,FONTESSA_EXHIBITION_SOLIDS);
+  if(!exhibition){
   box('trattoria-ceiling-beam',0,4.31,-31.5,18,.18,.2,'#69503a');
   box('trattoria-ceiling-beam-rear',0,4.31,-37,18,.18,.2,'#69503a');
   for(const side of [-1,1]){
@@ -106,15 +107,15 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     }
     return panel;
   };
-  if(!options.exhibition)paintedSign('jade-lantern-gold-sign','JADE LANTERN',0,3.87,-29.28,10.8,.72,'#293f37','#dfc38c');
+  if(!exhibition)paintedSign('jade-lantern-gold-sign','JADE LANTERN',0,3.87,-29.28,10.8,.72,'#293f37','#dfc38c');
   paintedSign('port-customs-name','DOGANA / PORTO FONTESSA',0,.51,43.9,6.8,.4,'#3d5c58','#e4d1a6');
-  if(!options.exhibition)paintedSign('jade-lantern-subtitle','NOODLE HOUSE  /  FONTESSA',0,3.35,-29.24,8,.24,'#293f37','#dbcaa4');
+  if(!exhibition)paintedSign('jade-lantern-subtitle','NOODLE HOUSE  /  FONTESSA',0,3.35,-29.24,8,.24,'#293f37','#dbcaa4');
   // Italian neighborhood shop signage & architectural landmarks across Mid and B Square.
   const pizzeriaSign=paintedSign('pizzeria-rusticanella-sign','RUSTICANELLA  •  PIZZERIA',-1.95,3.25,-15,3.8,.62,'#f2ead8','#8f392d');
   pizzeriaSign.rotation.y=Math.PI/2;
   const pizzeriaMenu=paintedSign('pizzeria-wall-menu','PIZZA  /  VINO',-1.95,1.1,-17.5,.66,.92,'#2a3531','#ede4cc');
   pizzeriaMenu.rotation.y=Math.PI/2;
-  if(!options.exhibition){
+  if(!exhibition){
   const formaggiSign=paintedSign('formaggi-market-sign','FORMAGGI  &  SALUMI',2.94,3.22,-12.5,3.6,.56,'#efe4c8','#8c3b2f');
   formaggiSign.rotation.y=Math.PI/2;
   }
@@ -541,7 +542,8 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     // three times the playable width. Rods thinner than a texel (rafters, pipes, rails) only alias.
     const outsidePlay=low.x< -40||high.x>40||low.z< -48||high.z>48;
     const extents=[high.x-low.x,high.y-low.y,high.z-low.z].sort((a,b)=>a-b);
-    mesh.metadata={...(mesh.metadata??{}),castShadow:mesh.metadata?.castShadow!==false&&!mesh.name.startsWith('village-outside')&&!outsidePlay&&extents[1]>=.11};
+    const smallDecor=/^(fontessa-leaves|festoon-bulb|bakery-basket|bakery-chandelier|market-fruit)/.test(mesh.name);
+    mesh.metadata={...(mesh.metadata??{}),castShadow:mesh.metadata?.castShadow!==false&&!smallDecor&&!mesh.name.startsWith('village-outside')&&!outsidePlay&&extents[1]>=.11};
   }
   if(options.batch===false)return details.filter(mesh=>mesh.metadata?.castShadow!==false);
   // Roofs over cutaway slabs batch among themselves so the viewer can hide them with the slabs. Batched first:

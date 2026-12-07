@@ -1,17 +1,21 @@
 import { MeshBuilder, Vector3, type Scene } from '@babylonjs/core';
 import {
-  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_ARCADE_FURNITURE,
-  FONTESSA_ARCADE_PIERS, FONTESSA_ARCADE_WINDOWS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE,
-  FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_DOORS, FONTESSA_QUAY_RAILS,
+  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_ARCADE_COLONNADE,
+  FONTESSA_ARCADE_FURNITURE, FONTESSA_ARCADE_PIERS, FONTESSA_ARCADE_WINDOWS, FONTESSA_CUSTOMS_BOOTH,
+  FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_DOORS, FONTESSA_QUAY_RAILS,
+  FONTESSA_STEPPED_CRATES,
 } from './fpsFontessaExpansion.ts';
 import { buildFontessaCraft } from './fpsFontessaCraft.ts';
 import type { LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 import {
-  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CLOSED_LANE, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER as planter, FONTESSA_HEAVEN_HOUSE as lookout, FONTESSA_HEAVEN_LINKS,
-  FONTESSA_HEAVEN_PARAPET_Y as parapetY, FONTESSA_HEAVEN_REAR_DOOR as rearDoor, FONTESSA_HEAVEN_REAR_WING as rearWing,
-  FONTESSA_HEAVEN_SILL as sill,
-  FONTESSA_HEAVEN_TOP_OF_PORTAL as header, FONTESSA_HEAVEN_TOWN_HALL as hall,
+  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CLOSED_LANE, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER as planter,
+  FONTESSA_ARCO_PALAZZO, FONTESSA_CLOCK_TOWER_INTERIOR, FONTESSA_HEAVEN_CLOCK as clockTower,
+  FONTESSA_HEAVEN_HOUSE as lookout, FONTESSA_HEAVEN_LINKS, FONTESSA_HEAVEN_PARAPET_Y as parapetY,
+  FONTESSA_HEAVEN_REAR_DOOR as rearDoor, FONTESSA_HEAVEN_REAR_WING as rearWing, FONTESSA_HEAVEN_SILL as sill,
+  FONTESSA_HEAVEN_TOP_OF_PORTAL as header, FONTESSA_HEAVEN_TOWN_HALL as hall, FONTESSA_HEAVEN_Y,
+  FONTESSA_PORTA_CIVICA, FONTESSA_RETAKE_CRACK_SEAL, FONTESSA_TOWN_HALL_INTERIOR,
+  FONTESSA_TOWN_HALL_REAR_BAFFLE, FONTESSA_TOWN_HALL_VESTIBULE_SCREEN,
 } from './fpsFontessaAHeaven.ts';
 
 export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surfaces?: LiveSurfaceLibrary): void {
@@ -132,6 +136,77 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
     const beam = box(`a-arcade-crossbeam-${z}`, (arcade.minX + arcade.maxX) / 2, arcade.top - .105, z,
       arcade.maxX - arcade.minX, .19, .15, '#7c6247');
     beam.metadata = { cutawayRoof: true };
+  }
+  // Venetian interior colonnade inside Arcade: moulded pier plinths/capitals, transverse ceiling ribs, west cask pallet & east arch cheek.
+  for (const pier of FONTESSA_ARCADE_COLONNADE.piers) {
+    const px = (pier.minX + pier.maxX) / 2, pz = (pier.minZ + pier.maxZ) / 2;
+    const pw = pier.maxX - pier.minX, pd = pier.maxZ - pier.minZ;
+    box(`a-arcade-colonnade-${pier.id}-plinth`, px, .22, pz, pw + .14, .44, pd + .14, '#bca98c');
+    box(`a-arcade-colonnade-${pier.id}-cap`, px, pier.height - .34, pz, pw + .18, .18, pd + .18, '#d9c7a6');
+    const rib = box(`a-arcade-colonnade-${pier.id}-rib`, px, pier.height - .16, (arcade.face + arcade.back) / 2,
+      .34, .32, arcade.back - arcade.face - .4, '#cbb99b');
+    rib.metadata = { cutawayRoof: true };
+  }
+  {
+    const pallet = FONTESSA_ARCADE_COLONNADE.westCaskPallet;
+    const px = (pallet.minX + pallet.maxX) / 2, pz = (pallet.minZ + pallet.maxZ) / 2;
+    const pw = pallet.maxX - pallet.minX, pd = pallet.maxZ - pallet.minZ;
+    box('a-arcade-west-pallet-cap', px, pallet.height + .018, pz, pw + .06, .065, pd + .06, '#a9845c');
+    for (const side of [-1, 1]) {
+      box(`a-arcade-west-pallet-band-${side}`, px + side * pw * .3, pallet.height * .52, pz, .05, pallet.height * .9, pd + .05, '#4c544b');
+      const barrel = detail(MeshBuilder.CreateCylinder(`a-arcade-west-cask-${side}`, {
+        height: .54, diameterTop: .38, diameterBottom: .42, tessellation: 14,
+      }, scene), '#7f5c3d');
+      barrel.position.set(px + side * .26, pallet.height + .29, pz);
+    }
+    const cheek = FONTESSA_ARCADE_COLONNADE.eastArchCheek;
+    box('a-arcade-east-cheek-cap', (cheek.minX + cheek.maxX) / 2, cheek.height + .05, (cheek.minZ + cheek.maxZ) / 2,
+      cheek.maxX - cheek.minX + .12, .12, cheek.maxZ - cheek.minZ + .12, '#d8c6a6');
+  }
+  // Venetian stepped tactical crate clusters ("Tripla / Firebox" functional silhouette with Italian freight craft).
+  for (const cluster of FONTESSA_STEPPED_CRATES) {
+    for (const [tier, rect, tarp] of [
+      ['tall', cluster.tall, cluster.tarpColor],
+      ['step', cluster.step, cluster.stepTarpColor],
+    ] as const) {
+      const id = `stepped-${cluster.id}-${tier}`;
+      const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
+      const cw = rect.maxX - rect.minX, cd = rect.maxZ - rect.minZ, ch = rect.height;
+      // Timber pallet runners
+      for (const offset of [-.34, 0, .34]) {
+        box(`${id}-skid-${offset}`, cx + offset * cw, .055, cz, .10, .11, cd + .04, '#6b4e34');
+      }
+      // Corner iron brackets & slatted oak bands
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(`${id}-corner-${sx}-${sz}`, cx + sx * (cw / 2 + .008), ch * .52, cz + sz * (cd / 2 + .008), .055, ch * .94, .055, '#465047');
+      }
+      const planks = tier === 'tall' ? 6 : 3;
+      for (let p = 0; p < planks; p++) {
+        const y = .12 + (p + .5) * (ch - .18) / planks;
+        const timber = ['#94724e', '#aa865d', '#8c6947', '#a27e56', '#98754f', '#ab875f'][p % 6];
+        box(`${id}-slat-${p}`, cx, y, cz, cw + .018, (ch - .18) / planks - .018, cd + .018, timber);
+      }
+      if (tier === 'tall') {
+        // Horizontal tier seam showing 2-high stacked crate structure
+        box(`${id}-mid-seam`, cx, ch * .5, cz, cw + .06, .07, cd + .06, '#5f4630');
+      }
+      // Folded Venetian canvas tarp & iron strapping
+      box(`${id}-tarp-top`, cx, ch + .016, cz, cw + .07, .048, cd + .07, tarp);
+      for (const side of [-1, 1]) {
+        box(`${id}-tarp-flap-${side}`, cx, ch - .13, cz + side * (cd / 2 + .035), cw * .86, .28, .026, tarp);
+        box(`${id}-strap-${side}`, cx + side * cw * .28, ch * .52, cz, .042, ch + .03, cd + .08, '#4e554a');
+      }
+      // Customs stencil plate
+      box(`${id}-stencil`, cx, ch * .68, cz + cd / 2 + .022, Math.min(.42, cw * .4), .24, .016, '#dfd2b3');
+    }
+    if (cluster.caskOffset) {
+      const cx = (cluster.tall.minX + cluster.tall.maxX) / 2 + cluster.caskOffset.x;
+      const cz = (cluster.tall.minZ + cluster.tall.maxZ) / 2 + cluster.caskOffset.z;
+      const cask = detail(MeshBuilder.CreateCylinder(`stepped-${cluster.id}-cask`, {
+        height: .68, diameterTop: .42, diameterBottom: .46, tessellation: 14,
+      }, scene), '#835e3e');
+      cask.position.set(cx, .34, cz);
+    }
   }
   // Natural Mediterranean civic tactical cover inside A Courtyard (draped pallets, wheeled mason cart, stone planter).
   for (const crate of FONTESSA_A_CRATES) {
@@ -448,5 +523,163 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
     23.51 + i * .35, .024, .53, .25, i % 2 ? '#d9cba6' : '#e6d6b2');
   lantern('public-office-reception-lantern', 8.54, 2.69, 23.23, -1, 0);
   lantern('public-office-exit-lantern', 8.89, 2.51, 22.64, 1, 0);
+
+  // =========================================================================
+  // CT-TO-A CIVIC GATES (PORTA CIVICA & ARCO DEL PALAZZO) + BACKSIDE BAFFLES
+  // =========================================================================
+  {
+    const g = FONTESSA_PORTA_CIVICA;
+    const midZ = (g.from + g.to) / 2, midX = g.face + g.depth / 2;
+    craft.arch('porta-civica-arch', g.along, g.from, g.to, g.face, g.depth, g.spring, g.rise, g.top, '#d4c2a3', true, 'stone');
+    box('porta-civica-cornice', midX, g.top + .09, (g.minZ + g.maxZ) / 2, g.depth + .26, .18, g.maxZ - g.minZ + .12, '#dfd0b3');
+    box('porta-civica-keystone', midX, g.spring + g.rise + .12, midZ, g.depth + .22, .38, .26, '#e3d4b8');
+    // Wrought-iron transom crossbar & radial grille ribs
+    box('porta-civica-transom-bar', midX, g.spring - .02, midZ, .08, .08, g.to - g.from, '#3e463f');
+    for (let i = -3; i <= 3; i++) {
+      const gz = midZ + i * .28;
+      const barH = Math.max(.14, g.rise - Math.abs(i) * .09);
+      box(`porta-civica-transom-rib-${i}`, midX, g.spring + barH / 2, gz, .04, barH, .04, '#3e463f');
+    }
+    // Pinned-open decorative wrought-iron double gate leaves tucked cleanly against the stone piers
+    for (const [side, hingeZ] of [[-1, g.from + .05], [1, g.to - .05]] as const) {
+      const leafZ = hingeZ - side * .02;
+      box(`porta-civica-gate-frame-${side}`, g.face - .38, 1.18, leafZ, .86, 2.24, .055, '#3b433c');
+      for (let b = 0; b < 4; b++) {
+        box(`porta-civica-gate-bar-${side}-${b}`, g.face - .14 - b * .22, 1.18, leafZ, .03, 2.1, .03, '#4b554c');
+      }
+    }
+    lantern('porta-civica-lantern-east', g.face + g.depth, 2.75, g.to + .08, 1, 0);
+    lantern('porta-civica-lantern-west', g.face, 2.75, g.from - .08, -1, 0);
+  }
+  {
+    const a = FONTESSA_ARCO_PALAZZO;
+    const midX = (a.from + a.to) / 2, midZ = a.face + a.depth / 2;
+    craft.arch('arco-palazzo-arch', a.along, a.from, a.to, a.face, a.depth, a.spring, a.rise, a.top, '#d2bf9f', true, 'stone');
+    box('arco-palazzo-cornice', midX, a.top + .08, midZ, a.to - a.from + .16, .18, a.depth + .24, '#dfd0b3');
+    lantern('arco-palazzo-lantern', midX, 2.68, a.face, 0, -1);
+  }
+  {
+    const rb = FONTESSA_TOWN_HALL_REAR_BAFFLE;
+    const rx = (rb.minX + rb.maxX) / 2, rz = (rb.minZ + rb.maxZ) / 2;
+    box('hall-rear-baffle-coping', rx, rb.height + .06, rz, rb.maxX - rb.minX + .16, .14, rb.maxZ - rb.minZ + .16, '#dfd0b3');
+    box('hall-rear-baffle-plinth', rx, .24, rz, rb.maxX - rb.minX + .10, .48, rb.maxZ - rb.minZ + .10, '#b5a285');
+    const cs = FONTESSA_RETAKE_CRACK_SEAL;
+    box('retake-crack-seal-coping', (cs.minX + cs.maxX) / 2, cs.height + .05, (cs.minZ + cs.maxZ) / 2,
+      cs.maxX - cs.minX + .08, .12, cs.maxZ - cs.minZ + .14, '#d8c6a6');
+  }
+
+  // =========================================================================
+  // TOWN HALL (PALAZZO COMUNALE) DETAILED INTERIOR
+  // =========================================================================
+  {
+    // Oak ceiling joists across expanded Council Hall (cutaway-aware)
+    for (const z of [27.8, 29.6, 31.4, 33.2, 35.8]) {
+      const joist = box(`town-hall-ceiling-beam-${z}`, (hall.minX + hall.maxX) / 2, header - .11, z,
+        hall.maxX - hall.minX - .35, .18, .18, '#694e36');
+      joist.metadata = { cutawayRoof: true };
+    }
+    // North Vestibule Clerk's Counter trim, brass scales & stacked parchment ledgers
+    const scr = FONTESSA_TOWN_HALL_VESTIBULE_SCREEN;
+    const sx = (scr.minX + scr.maxX) / 2, sz = (scr.minZ + scr.maxZ) / 2;
+    const sw = scr.maxX - scr.minX, sd = scr.maxZ - scr.minZ;
+    box('town-hall-clerk-cornice', sx, scr.height + .04, sz, sw + .10, .10, sd + .12, '#cbb899');
+    box('town-hall-clerk-counter-ledge', sx, 1.12, scr.maxZ + .12, sw - .25, .08, .28, '#8d6947');
+    box('town-hall-clerk-ledger-1', sx - .35, 1.19, scr.maxZ + .12, .36, .06, .26, '#5a3f32');
+    box('town-hall-clerk-ledger-2', sx + .28, 1.18, scr.maxZ + .11, .30, .04, .22, '#dfd2b1');
+    // East Archive Bookcases with rows of leatherbound ledgers & scrolls
+    const sh = FONTESSA_TOWN_HALL_INTERIOR.shelves;
+    const shX = sh.minX - .02;
+    for (let row = 0; row < 4; row++) {
+      const ry = sh.baseY + .45 + row * .48;
+      box(`town-hall-shelf-plank-${row}`, (sh.minX + sh.maxX) / 2, ry, (sh.minZ + sh.maxZ) / 2,
+        sh.maxX - sh.minX + .06, .05, sh.maxZ - sh.minZ - .08, '#95704c');
+      for (let b = 0; b < 8; b++) {
+        const bz = sh.minZ + .35 + b * .52;
+        const col = ['#6f3b31', '#3b544c', '#82643d', '#4c4f61', '#7b4938'][((row * 5) + b) % 5];
+        box(`town-hall-book-group-${row}-${b}`, shX + .12, ry + .17, bz, .22, .29, .34, col);
+      }
+    }
+    // Magistrate's Desk top trim, blotter, candelabra & high-back council chair
+    const dsk = FONTESSA_TOWN_HALL_INTERIOR.desk;
+    const dx = (dsk.minX + dsk.maxX) / 2, dz = (dsk.minZ + dsk.maxZ) / 2;
+    box('town-hall-desk-top', dx, dsk.height + .02, dz, dsk.maxX - dsk.minX + .12, .07, dsk.maxZ - dsk.minZ + .12, '#a37b52');
+    box('town-hall-desk-map-scroll', dx, dsk.height + .065, dz + .15, .58, .02, .42, '#e2d5b5');
+    box('town-hall-desk-inkstand', dx + .34, dsk.height + .08, dz - .42, .16, .06, .16, '#485049');
+    box('town-hall-chair-seat', dsk.maxX + .26, dsk.baseY + .46, dz, .42, .06, .44, '#7d5a3b');
+    box('town-hall-chair-back', dsk.maxX + .44, dsk.baseY + .88, dz, .06, .84, .44, '#6d4c31');
+    // Council Bench cushion/backrest & civic wall banners + interior sconces
+    const bn = FONTESSA_TOWN_HALL_INTERIOR.bench;
+    box('town-hall-bench-top', (bn.minX + bn.maxX) / 2, bn.height + .02, (bn.minZ + bn.maxZ) / 2,
+      bn.maxX - bn.minX + .06, .06, bn.maxZ - bn.minZ + .06, '#a4815a');
+    box('town-hall-civic-banner-west', hall.minX + .30, 2.28, 29.2, .04, 1.15, .56, '#7b3e33');
+    box('town-hall-civic-banner-gold', hall.minX + .32, 2.28, 29.2, .02, .22, .54, '#d9ba74');
+    lantern('town-hall-interior-sconce-east', hall.maxX, 2.48, 33.8, -1, 0);
+    lantern('town-hall-interior-sconce-south', -28.0, 2.48, hall.minZ + .38, 0, 1);
+  }
+
+  // =========================================================================
+  // CLOCK TOWER (CAMPANILE) DETAILED INTERIOR — GEARS, COUNTERWEIGHTS & BENCH
+  // =========================================================================
+  {
+    const ctFloor = FONTESSA_HEAVEN_Y;
+    // Timber ceiling joists framing the bell-rope shaft
+    for (const z of [18.9, 20.0, 21.1]) {
+      const beam = box(`clock-tower-joist-${z}`, (clockTower.minX + clockTower.maxX) / 2, header - .10, z,
+        clockTower.maxX - clockTower.minX - .72, .16, .16, '#654c35');
+      beam.metadata = { cutawayRoof: true };
+    }
+    // Exposed Patinated Brass Clockwork Gear Assembly in a timber wall frame on the west interior wall
+    const wb = FONTESSA_CLOCK_TOWER_INTERIOR.weightBox;
+    const gx = wb.minX + .24, gz = (wb.minZ + wb.maxZ) / 2;
+    for (const zOff of [-.52, .52]) {
+      box(`clockwork-frame-post-${zOff}`, gx + .12, ctFloor + 1.55, gz + zOff, .10, 1.35, .10, '#6a4d34');
+    }
+    for (const yOff of [.92, 2.18]) {
+      box(`clockwork-frame-bar-${yOff}`, gx + .12, ctFloor + yOff, gz, .10, .10, 1.18, '#6a4d34');
+    }
+    for (const [idx, [dy, dz, dia, col]] of [
+      [1.56, 0, .74, '#a6894b'],
+      [1.88, .36, .42, '#8b733e'],
+      [1.24, -.34, .48, '#9b7f45'],
+    ].entries() as IterableIterator<[number, [number, number, number, string]]>) {
+      const gear = detail(MeshBuilder.CreateCylinder(`clockwork-brass-gear-${idx}`, {
+        height: .07, diameter: dia, tessellation: 14,
+      }, scene), col);
+      gear.rotation.z = Math.PI / 2;
+      gear.position.set(gx + .12, ctFloor + dy, gz + dz);
+    }
+    // Hanging bronze counterweight cylinder & chain descending into the timber weight-box
+    const weight = detail(MeshBuilder.CreateCylinder('clockwork-counterweight', {
+      height: .44, diameter: .18, tessellation: 12,
+    }, scene), '#7b6840');
+    weight.position.set(gx + .22, ctFloor + 1.06, gz + .24);
+    craft.beam('clockwork-weight-chain', new Vector3(gx + .22, ctFloor + 1.28, gz + .24),
+      new Vector3(gx + .22, header - .12, gz + .24), .032, .032, '#485047');
+    box('clockwork-weight-box-lip', (wb.minX + wb.maxX) / 2, wb.height + .02, gz, wb.maxX - wb.minX + .06, .06, wb.maxZ - wb.minZ + .06, '#876646');
+
+    // Clockmaker's Workbench trim, spare gear & oil lamp (SW corner)
+    const bench = FONTESSA_CLOCK_TOWER_INTERIOR.workbench;
+    const bx = (bench.minX + bench.maxX) / 2, bz = (bench.minZ + bench.maxZ) / 2;
+    box('clock-workbench-top', bx, bench.height + .02, bz, bench.maxX - bench.minX + .08, .065, bench.maxZ - bench.minZ + .08, '#9e7850');
+    const spareGear = detail(MeshBuilder.CreateCylinder('clock-workbench-spare-gear', {
+      height: .035, diameter: .28, tessellation: 12,
+    }, scene), '#ad8f4d');
+    spareGear.position.set(bx + .14, bench.height + .07, bz - .12);
+    box('clock-workbench-toolbox', bx - .22, bench.height + .14, bz + .18, .38, .22, .24, '#5f4632');
+
+    // Maintenance Crate trim (NW corner — jumpable perch!)
+    const mc = FONTESSA_CLOCK_TOWER_INTERIOR.maintenanceCrate;
+    box('clock-maint-crate-lid', (mc.minX + mc.maxX) / 2, mc.height + .018, (mc.minZ + mc.maxZ) / 2,
+      mc.maxX - mc.minX + .05, .05, mc.maxZ - mc.minZ + .05, '#b08b60');
+
+    // Coiled bell-rope beside the turn baffle & warm tower lantern
+    const ropeCoil = detail(MeshBuilder.CreateTorus('clock-tower-bell-rope-coil', {
+      diameter: .44, thickness: .075, tessellation: 16,
+    }, scene), '#b89f72');
+    ropeCoil.position.set(-30.92, ctFloor + .04, 19.82);
+    craft.beam('clock-tower-bell-rope-drop', new Vector3(-30.92, ctFloor + .08, 19.82),
+      new Vector3(-30.92, header - .08, 19.82), .036, .036, '#b89f72');
+    lantern('clock-tower-interior-lantern', clockTower.maxX - .36, 2.52, 21.55, -1, 0);
+  }
   craft.flush();
 }

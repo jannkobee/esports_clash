@@ -112,14 +112,14 @@ test('3. move() aims and releases a relocated smoke lineup spot without stalling
 
 test('4. active known smokes reduce perceived route exposure and raise crossing play safety', () => {
   const rt = FONTESSA_MAP_RUNTIME;
-  const from = rt.safePoint({ x: -10, z: -4 });
-  const dest = rt.safePoint({ x: 10, z: -4 });
-  const watcher = rt.safePoint({ x: 0, z: 14 });
+  const from = rt.safePoint({ x: -5, z: 8 });
+  const dest = rt.safePoint({ x: 5, z: 8 });
+  const watcher = rt.safePoint({ x: 0, z: 18 });
   const intel = emptyLiveIntel();
   rememberLiveIntel(intel, { key: 'mid-watcher', observerId: 'p0', source: 'sight', x: watcher.x, z: watcher.z, observed: 19.5, confidence: .95, uncertainty: 1.0 }, 20);
   const beliefs = [{ key: 'mid-watcher', observerId: 'p0', source: 'sight', x: watcher.x, z: watcher.z, observed: 19.5, confidence: .95, uncertainty: 1.0, certainty: .92, age: .5, radius: 1.5 }];
   const dryPlan = createLiveRoutePlanner(from, beliefs, 0, undefined, rt)(dest);
-  const cloud = { id: 1, x: 0, z: 4, y: rt.terrain.groundHeight({ x: 0, z: 4 }) + 1.35, radius: 4.8, startedAt: 16, expires: 34 };
+  const cloud = { id: 1, x: 0, z: 12.5, y: rt.terrain.groundHeight({ x: 0, z: 12.5 }) + 1.35, radius: 4.8, startedAt: 16, expires: 34 };
   const smokedPlan = createLiveRoutePlanner(from, beliefs, 0, undefined, rt, undefined, [cloud], 20)(dest);
   assert.ok(dryPlan.exposure > 0, `dry Mid crossing should register watcher exposure (got ${dryPlan.exposure})`);
   assert.ok(smokedPlan.exposure < dryPlan.exposure * .5, `smoke between watcher and Mid crossing must cut exposure (${smokedPlan.exposure.toFixed(2)} vs ${dryPlan.exposure.toFixed(2)})`);
@@ -127,7 +127,7 @@ test('4. active known smokes reduce perceived route exposure and raise crossing 
   const belief = buildLiveTacticalBelief(rt, {
     now: 20, remaining: 5, attackers: true, roundElapsed: 8, clock: 100, memory: intel, confirmedDeaths: new Set(), clearedAt: () => -100,
   });
-  const play = { key: 'cross:mid', kind: 'control', point: { x: 0, z: -2 }, watch: watcher, area: 'Mid', intent: 'Cross Mid' };
+  const play = { key: 'cross:mid', kind: 'control', point: { x: 0, z: 8 }, watch: watcher, area: 'Mid', intent: 'Cross Mid' };
   const scoreFor = smokes => rankLiveTacticalPlays([play], {
     actor: { x: from.x, z: from.z, hp: 100, weapon: 'ak47' }, allies: [], belief,
     routeTo: createLiveRoutePlanner(from, beliefs, 0, undefined, rt, undefined, smokes, 20),

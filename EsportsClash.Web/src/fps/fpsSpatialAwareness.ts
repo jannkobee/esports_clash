@@ -240,7 +240,7 @@ export function selectSmartDefenseHold(
     let score = 0;
 
     const isCurrentGoal =
-      !!actor.currentGoal && distance(actor.currentGoal, hold) < 0.75;
+      !!actor.currentGoal && distance(actor.currentGoal, hold) < 1.6;
     if (isCurrentGoal) score += .45;
     score -= claimedHolds.reduce((penalty, c) => Math.max(penalty, Math.max(0, 1 - distance(c, hold) / 5.5)), 0);
 

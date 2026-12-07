@@ -48,6 +48,12 @@ export interface LiveApproachContext {
   forecastAt?:(point:FpsPoint,seconds:number)=>number;
   corridorSplitDrive?:number;
   groupedRush?:boolean;
+  /** Recently used approach/corridor keys from prior rounds to encourage multi-vector execute creativity. */
+  recentCorridors?:ReadonlySet<string>;
+  /** 0..1 continuous Flooding drive (T site overwhelm on pick/utility/eco or CT counter-flood reclaim). */
+  floodDrive?:number;
+  /** 0..1 continuous Scaling drive (expanding connected front onto next uncleared frontier within tradeable spacing). */
+  scalingDrive?:number;
 }
 
 /** Map affordances, not a sequence: each actor evaluates the reachable options, including map-derived corridors. */
@@ -97,13 +103,43 @@ export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapR
 
 /** A bounded local planner. No world opponents, secret orders or future outcomes are inputs. */
 export function chooseLiveApproach(candidates:readonly LiveApproach[],context:LiveApproachContext,random:()=>number):LiveApproach|undefined {
+  const sectorOf=(pt:FpsPoint)=>{
+    if(!context.objective)return -1;
+    const b=Math.atan2(pt.x-context.objective.x,pt.z-context.objective.z);
+    const s=((Math.floor(((b+Math.PI)/(Math.PI*2))*8)%8)+8)%8;
+    return pt.level==='canal'?s+16:pt.level==='upper'?s+8:s;
+  };
+  const allySectors=new Map<number,number>();
+  if(context.objective){
+    for(const pt of [...context.allies,...(context.alliedGoals??[])]){
+      if(distance(pt,context.objective)>32)continue;
+      const s=sectorOf(pt);
+      allySectors.set(s,(allySectors.get(s)??0)+1);
+    }
+  }
+  const splitDrive=context.corridorSplitDrive??.5;
+  const floodDrive=Math.max(0,Math.min(1,context.floodDrive??0));
+  const scalingDrive=Math.max(0,Math.min(1,context.scalingDrive??0));
   const tacticalScores=context.tacticalScores;
   if(tacticalScores){
     return selectLivePosition(candidates.flatMap(candidate=>{
-      const score=tacticalScores.get(candidate.key);
+      const base=tacticalScores.get(candidate.key);
+      if(base===undefined)return [];
       const momentum=candidate.key===context.previous&&context.committed&&!context.visited.has(candidate.key)
         ? .9*Math.exp(-Math.max(0,context.stalledSeconds??0)/1.5) : 0;
-      return score===undefined?[]:[{candidate,score:score+momentum}];
+      const sec=sectorOf(candidate.point);
+      const sectorLoad=sec>=0?(allySectors.get(sec)??0):0;
+      const isCorridor=candidate.key.includes(':corridor:')||candidate.purpose==='flank'||candidate.purpose==='control';
+      // Even when tacticalScores are supplied (T default), preserve multi-vector pinch diversity, anti-repeat creativity, Scaling & Flooding.
+      const multiLane=context.remaining>22&&!context.groupedRush&&floodDrive<.55;
+      const satPen=multiLane&&sectorLoad>=2?-(sectorLoad-1)*(.45+splitDrive*.5):0;
+      const pinchBonus=multiLane&&sectorLoad===0&&allySectors.size>0&&isCorridor?(.35+splitDrive*.65):0;
+      const repeatPen=context.recentCorridors?.has(candidate.key)?-.42:0;
+      const unc=context.uncertaintyAt?.(candidate.point)??0;
+      const nearMate=context.allies.some(a=>{const d=distance(a,candidate.point);return d>=3.2&&d<=10.5;});
+      const scaleTerm=scalingDrive>0&&unc>=.35&&unc<=.85&&nearMate?scalingDrive*.55:0;
+      const floodTerm=floodDrive>0&&candidate.purpose==='entry'?floodDrive*.75:0;
+      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm}];
     }))?.candidate;
   }
   const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
@@ -123,21 +159,6 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const dangerChanged=retained&&context.beliefs.some(b=>b.age<3&&b.certainty>=.55)
     &&pool.some(c=>dangerAt(c)+.5<dangerAt(retained));
   const retainBonus=retained&&context.committed&&!dangerChanged&&(previous?true:false)?1.35:0;
-  const sectorOf=(pt:FpsPoint)=>{
-    if(!context.objective)return -1;
-    const b=Math.atan2(pt.x-context.objective.x,pt.z-context.objective.z);
-    const s=((Math.floor(((b+Math.PI)/(Math.PI*2))*8)%8)+8)%8;
-    return pt.level==='canal'?s+16:pt.level==='upper'?s+8:s;
-  };
-  const allySectors=new Map<number,number>();
-  if(context.objective){
-    for(const pt of [...context.allies,...(context.alliedGoals??[])]){
-      if(distance(pt,context.objective)>32)continue;
-      const s=sectorOf(pt);
-      allySectors.set(s,(allySectors.get(s)??0)+1);
-    }
-  }
-  const splitDrive=context.corridorSplitDrive??.5;
   const scored=pool.map(candidate=>{
     const detour=candidate.purpose==='control'||candidate.purpose==='flank';
     const isCorridor=candidate.key.includes(':corridor:');
@@ -145,17 +166,24 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     const roleValue=candidate.purpose==='flank'?(context.role==='lurker'?3:isRetakePinch?1.15:isCorridor?.65+splitDrive*.75:.1)
       :candidate.purpose==='control'?(['caller','sniper','support'].includes(context.role)?1.3:isRetakePinch?1.05:isCorridor?.55+splitDrive*.65:.1)
       :candidate.purpose==='entry'?(context.role==='entry'?(context.execute?1.8:2.1):context.role==='trade'?(context.execute?1.8:1.1):(!context.execute&&['support','caller'].includes(context.role)?.55:.8)):.4;
-    const crowd=context.allies.filter(a=>distance(a,candidate.point)<5).length;
-    const reservations=context.alliedGoals?.filter(a=>distance(a,candidate.point)<5).length??0;
+    const crowd=context.allies.filter(a=>distance(a,candidate.point)<(floodDrive>.55?3.0:5.0)).length;
+    const reservations=context.alliedGoals?.filter(a=>distance(a,candidate.point)<(floodDrive>.55?3.0:5.0)).length??0;
     const sec=sectorOf(candidate.point);
     const sectorLoad=sec>=0?(allySectors.get(sec)??0):0;
-    const multiLaneBudget=context.phase==='retake'?(context.remaining>=14?1:0):(context.remaining>22&&!context.groupedRush?1:0);
+    const multiLaneBudget=context.phase==='retake'?(context.remaining>=14?1:0):(context.remaining>22&&!context.groupedRush&&floodDrive<.65?1:0);
     // Keep a 2-man entry+trade pair together on a lane, while encouraging 3rd+ teammates and retaking CTs
     // to pinch through uncontested distinct corridors instead of single-file funneling.
     const corridorSaturation=multiLaneBudget&&sectorLoad>=2?-(sectorLoad-1)*(context.phase==='retake'?.82:.58+splitDrive*.65):0;
     const pinchCorridorBonus=multiLaneBudget&&sectorLoad===0&&allySectors.size>0&&(isCorridor||detour)
       ?(context.phase==='retake'?.88+splitDrive*.72:(context.role==='entry'?.18:.58+splitDrive*.88))
       :0;
+    const repeatNoveltyPenalty=context.recentCorridors?.has(candidate.key)?-.48*(.5+splitDrive*.8):0;
+    const unc=context.uncertaintyAt?.(candidate.point)??0;
+    const tradeableSupport=context.allies.some(a=>{const d=distance(a,candidate.point);return d>=3.2&&d<=10.5;});
+    // Scaling: reward taking the next uncleared frontier node within tradeable spacing of allies.
+    const scalingBonus=scalingDrive>0&&unc>=.30&&unc<=.88&&tradeableSupport?scalingDrive*(.45+(candidate.purpose==='entry'||candidate.purpose==='control'?.25:.15)):0;
+    // Flooding: when floodDrive is high, tighten wave onto direct site entry/clear lanes to overwhelm anchors together.
+    const floodBonus=floodDrive>0&&(candidate.purpose==='entry'||candidate.purpose==='clear')?floodDrive*(1.05+(sectorLoad>=1&&sectorLoad<=3?.35:0)):0;
     const danger=dangerAt(candidate)+(context.forecastAt?.(candidate.point,(context.routeTo?.(candidate.point).seconds??0)+1)??0)*.42;
     const clearLaneValue=candidate.key.includes(':gate:') && multiLaneBudget && sectorLoad===0
       ? (.3+.55*splitDrive)/(1+Math.max(0,danger)) : 0;
@@ -179,14 +207,14 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     const rangeFit=context.objective&&context.preferredRange!==undefined&&candidate.purpose==='clear'
       ?Math.abs(distance(candidate.point,context.objective)-context.preferredRange)*(.04+context.judgment*.04):0;
     const reconBonus=!context.execute&&context.remaining>28
-      ?(context.uncertaintyAt?.(candidate.point)??0)*(context.role==='lurker'||context.role==='support'||context.role==='caller'||context.role==='anchor'?1.8:.85)*(t?.75+(t.activeInformation??50)/200:1)
+      ?unc*(context.role==='lurker'||context.role==='support'||context.role==='caller'||context.role==='anchor'?1.8:.85)*(t?.75+(t.activeInformation??50)/200:1)
       :0;
-    const entryPacingPenalty=!context.execute&&context.role!=='entry'&&context.role!=='lurker'&&context.entryAheadDist!==undefined&&context.objective&&candidate.purpose==='entry'&&distance(candidate.point,context.objective)<context.entryAheadDist-2.5
+    const entryPacingPenalty=!context.execute&&floodDrive<.45&&context.role!=='entry'&&context.role!=='lurker'&&context.entryAheadDist!==undefined&&context.objective&&candidate.purpose==='entry'&&distance(candidate.point,context.objective)<context.entryAheadDist-2.5
       ?.85*(.4+(behavior?.coordination??.5)*.6):0;
     const sniperPriorityBonus=context.role==='sniper'&&(context.sniperPriority??0)>.5&&(candidate.purpose==='control'||(candidate.purpose==='clear'&&(!context.objective||distance(candidate.point,context.objective)>=16)))
       ?(context.sniperPriority!-.5)*.9:0;
-    return {candidate,score:roleValue+preference+tendencyBias+capability+corridorSaturation+pinchCorridorBonus+clearLaneValue
-      -(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*distWeight-crowd*1.5-reservations*.8
+    return {candidate,score:roleValue+preference+tendencyBias+capability+corridorSaturation+pinchCorridorBonus+clearLaneValue+repeatNoveltyPenalty+scalingBonus+floodBonus
+      -(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*distWeight-crowd*(floodDrive>.55?.75:1.5)-reservations*(floodDrive>.55?.4:.8)
       -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4+retainBonus:0)};
   });
   scored.sort((a,b)=>b.score-a.score||a.candidate.key.localeCompare(b.candidate.key));
