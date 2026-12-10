@@ -4,7 +4,7 @@ The single status index that CHECK.md §19 and §24 require. Detailed evidence l
 
 - **Specification:** `prompts/CHECK.md` (stage order in §24, wave order in §19).
 - **Baseline revision:** `2ee3c8b` on `main` (Wave 0A audit).
-- **Current working revision:** branch `fps-ai-wave0b`. Wave 0B increment 1 is commit `ae93d9c`; increment 2 (audit §18) is the next commit on the branch.
+- **Current working revision:** branch `fps-ai-wave0b`. Wave 0B increment 1 is commit `ae93d9c`; increment 2 (audit §18) is `05f625d`; both are on local `main` (owner, not pushed). Increment 3 (audit §19) follows on `main`.
 - **Accepted (frozen) core revision:** none yet. Stage A is in progress.
 - **Records:**
   - The audit and Wave 0B record is [docs/fps-ai-audit-wave0a-progress-20261210.md](fps-ai-audit-wave0a-progress-20261210.md), cited below as "audit". Its §10 is the P1–P24 matrix, §13 covers P25–P45 prerequisites, and §17 covers increment 1.
@@ -37,7 +37,7 @@ The single status index that CHECK.md §19 and §24 require. Detailed evidence l
 | P15 Human-like imperfections | 5 | already satisfied (mechanism); calibration not inspected | audit §10 P15 | Re-measure diversity per personality after P17. | P17 |
 | P16 Decision vs execution quality | 5 | gap confirmed (process and outcome mixed) | audit §10 P16 | Score decision and execution separately. | P24 |
 | P17 Multi-frequency decisions | 0B | approved; implemented in increment 1 (`ae93d9c`), not verified | audit §14 step 1, §17 | Label churn is met. Not met: balance (T wins 50% → 75% over 64 rounds) and step p99. | P22 |
-| P18 Commitment and interruption | 0B | gap confirmed; selector commitment partly done in increment 1 | audit §10 P18, §17 | Increment 3: one commitment record with the reason each commitment ended. | P17, P10 |
+| P18 Commitment and interruption | 0B | approved; carrier advance and team-call ends implemented in increment 3 (audit §19), light-checked | audit §10 P18, §17, §19; test `fpsCommitment20261210` | Every end goes through `endTacticalChoice()` with a reason. Open: evidence-relevant ends, the `decisionRetention` check, the other commitment forms. | P17, P10 |
 | P19 Decision ownership | 0B | approved; implemented in increment 2 (audit §18), light-checked; full verification left to the reviewers | audit §6, §10 P19, §18; test `fpsEvidenceOwnership20261210` 5–6 | `decide()` is the only writer of `decision`. Teammates' calls arrive as `teamRequest` evidence. | P22, P17 |
 | P20 Adaptive attention | 0B (re-measure in 5) | gap confirmed (skill changes how often bots re-select) | audit §10 P20, §17.4 | Keep the cadence. Re-measure the think-scale sweep after P10. | P17, P10 |
 | P21 Predictive wakes | 5 | gap confirmed (low) | audit §10 P21 | CPU optimization only, once quiet thinks don't change behaviour. | P17, P10, P24 |

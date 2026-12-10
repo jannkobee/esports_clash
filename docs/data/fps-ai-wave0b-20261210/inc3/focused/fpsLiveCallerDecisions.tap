@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: fresh C4 reports can redirect an active call without needing a larger pressure total
+ok 1 - fresh C4 reports can redirect an active call without needing a larger pressure total
+  ---
+  duration_ms: 1567.026919
+  type: 'test'
+  ...
+# Subtest: seeing C4 draws support toward it while an unconfirmed opposite site retains its anchor
+ok 2 - seeing C4 draws support toward it while an unconfirmed opposite site retains its anchor
+  ---
+  duration_ms: 14.411818
+  type: 'test'
+  ...
+# Subtest: the opposite anchor can collapse when every remaining opponent is freshly located
+ok 3 - the opposite anchor can collapse when every remaining opponent is freshly located
+  ---
+  duration_ms: 14.960462
+  type: 'test'
+  ...
+# Subtest: stale last-opponent sightings and anonymous noises cannot release the opposite anchor
+ok 4 - stale last-opponent sightings and anonymous noises cannot release the opposite anchor
+  ---
+  duration_ms: 24.556601
+  type: 'test'
+  ...
+# Subtest: entry losses do not redirect the device into a stronger reported stack
+ok 5 - entry losses do not redirect the device into a stronger reported stack
+  ---
+  duration_ms: 54.914862
+  type: 'test'
+  ...
+# Subtest: late redirects use the carrier and regroup travel plus plant budget
+ok 6 - late redirects use the carrier and regroup travel plus plant budget
+  ---
+  duration_ms: 66.789763
+  type: 'test'
+  ...
+# Subtest: a dropped or missing carrier never receives a fictitious whole-team redirect
+ok 7 - a dropped or missing carrier never receives a fictitious whole-team redirect
+  ---
+  duration_ms: 12.278772
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4379.978273

@@ -1,0 +1,4 @@
+[2026-12-10T18:56:02+08:00] start inc2 commitment probe (worktree 05f625d)
+[2026-12-10T19:08:33+08:00] inc2 exit 0
+[2026-12-10T19:08:33+08:00] start inc3 commitment probe sha f3d53fe5d863
+[2026-12-10T19:22:43+08:00] inc3 exit 0

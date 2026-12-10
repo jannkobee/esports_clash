@@ -30,6 +30,8 @@ import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsThrowPlan, FpsUtilityLearningOptions, FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import type { FpsSmokeGrade, FpsUtilityIntent } from './fpsUtilityPurpose.ts';
 
+/** Why a commitment ended (P18): arrival, an enemy in view, new evidence, a team call, a physical stall, leaving range, or overrunning its expected time. */
+export type LiveCommitmentEndReason = 'arrived' | 'enemy' | 'evidence' | 'order' | 'stall' | 'range' | 'overdue';
 export interface LivePlayer extends FpsPoint {
   id: string; name: string; team: FpsTeamId; attacking: boolean; role: FpsPrimaryRole; yaw: number; pitch?: number;
   hp: number; armor: number; cash: number; weapon: LiveWeapon; ammo: number; reserve: number; reload: number; reloadDuration: number; reloadSilent: boolean;
@@ -93,6 +95,8 @@ export interface LiveActor extends LivePlayer {
   probeGoal?: string; probeVisited: Set<string>; holdingSince?: number;
   /** `revision` is the actor's evidence revision when the choice was last confirmed; CT holds keep it while unchanged. */
   tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number };
+  /** Why the actor's last commitment ended (P18): which commitment, the reason and when. */
+  commitmentEnd?: { kind: string; reason: LiveCommitmentEndReason; at: number };
   /** Counts material lawful evidence: it advances when what the actor knows changes, not when it merely thinks again. */
   evidenceRevision?: number; evidenceSignature?: string;
   /** Delivered non-sight intel (reports, sounds) received; part of the evidence signature. */

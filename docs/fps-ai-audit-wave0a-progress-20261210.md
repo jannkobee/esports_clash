@@ -961,3 +961,52 @@ Not qualified:
    - Implementation belongs to the gunplay stage (P36–P37, Sol G0–G1). Options (a) public and instant, and (c) not public, were rejected.
 2. **A separate decision RNG stream: approved for increment 4** (P23, RC7). Think jitter and the episode draws move to their own stream, so a behaviour change no longer reshuffles combat draws. Every seeded outcome changes once and baselines are re-recorded; recorded replays and official allocations are unaffected.
 3. **P7 stays in Wave 5,** as CHECK orders it.
+
+## 19. Wave 0B increment 3: commitment ends for a recorded reason (P18) (2026-12-10)
+
+Owner workflow: implemented without per-plan approval, light check only (§18.4). It is on local `main`, uncommitted until the light check passes. Data is in `docs/data/fps-ai-wave0b-20261210/inc3/`.
+
+### 19.1 Gap
+
+- **The carrier's advance.** It held only while a binary teammate-position condition stayed true (`alliesClearedAhead`: a teammate 5 m nearer the site and within 14 m, or the site entered, no lead, or under 28 s). Each advance think also renewed its 3.5 s timer. The commitment therefore ended whenever a teammate crossed a threshold: the carrier flip that is back on top of T quiet reversals (§17.6 item 3).
+- **No end reasons.** No commitment recorded why it ended (CHECK P18).
+- **A silent wipe.** Test 1 found that a new team call cleared every ally's `tacticalChoice` (`reassessTacticalOpportunity`, three sites), including the IGL's own while it was inside its `decide()`, with no record.
+
+### 19.2 What changed
+
+- **`endTacticalChoice(p, reason)`.** The single way to end a held tactical choice. It records `p.commitmentEnd = {kind: phase, reason, at}`. The reasons are `arrived`, `enemy`, `evidence`, `order`, `stall`, `range` and `overdue`. It is used by the carrier rule, the three team-call clears (`order`) and the failed route repair (`stall`).
+- **The carrier's advance commitment.** It is set once when the advance is chosen inside plant range (26 m, as before) and stores the evidence revision and the point. It holds until one of:
+  - the carrier is within 1.5 m of the point (`arrived`);
+  - an enemy is in view (`enemy`);
+  - the evidence revision changes (`evidence`);
+  - `stuckFor` reaches 1.5 s (`stall`);
+  - the carrier is 26 m or more from the site (`range`);
+  - its bounded age runs out (`overdue`). The age is `1 + 2 × siteTravelSeconds`, measured from the moment of choosing.
+
+  The binary teammate-position gate and the renewing 3.5 s timer are gone. Pack retention (§17.1) is unchanged, so commitment is still counted once.
+- **Probe `--commitment`** (observation only): plants, carrier-mode changes per carrier-minute, and commitment end reasons.
+
+### 19.3 Tests (`src/fpsCommitment20261210.test.mjs`)
+
+1. **No unrecorded ends.** A committed carrier advance never ends inside `decide()` without a recorded reason (seeds 101/202/303). In a 5-round run: 181 ends — evidence 96, enemy 37, arrived 30, order 16, range 2.
+2. **The stall rule** (twin sims, seeds 101–404). A 2 s stall ends the advance with `stall`, while the twin with nothing changed keeps the same commitment object.
+
+### 19.4 Light check
+
+| Check | Result |
+|---|---|
+| `tsc -b`, worker build, `node --check` | pass |
+| New tests break-tested in place (file hash checked after each revert) | helper without the record → test 1 fails ("ended … with no reason recorded"); no stall clause → test 2 fails; silent team-call clears restored → test 1 fails |
+| Focused suites (`fpsCommitment20261210`, `fpsDecisionEpisodes20261210`, `fpsEvidenceOwnership20261210`, `fpsRealismPolish20261202`, `fpsSidePriorities20261201`, `fpsLiveCallerDecisions`, `fpsLiveOpportunityIntegration`) | all pass except `fpsRealismPolish20261202` 4, a baseline name (§9.2) |
+| Probe `--commitment --check-determinism`, seeds 101/202, 16 rounds | probed = unprobed (`4506cbff7322be28`, `9f44ef4845796c23`) on source `f3d53fe5d863` |
+
+Probe, increment 2 → increment 3 (same seeds):
+- Carrier-mode changes per carrier-minute: 11.5 → 7.5. Advance↔pack flips went from 84 to 54 each way.
+- Commitment ends recorded: carrier advance 147 evidence, 87 arrived, 63 order, 59 enemy, 1 range. Team calls (`order`) also ended other kinds: regroup 96, defense 72, breach 45, bomb guard 17.
+- Quiet goal changes per actor-minute, T / CT: 11.0 / 5.7 → 11.1 / 5.8. Quiet reversals: 2.8 / 1.4 → 2.6 / 1.4.
+- Not qualified: plants 12 → 9 and T wins 15 → 9 on this one volatile seed pair. Balance and plants are left to the reviewers (owner workflow).
+
+Open for P18:
+- The carrier still flips mostly after `evidence` ends, then a fresh evaluator pass picks the pack. The evidence revision is broad (any changed belief), so a later increment could end a commitment only on evidence relevant to the advance.
+- `decisionRetention` was not measured against the episodes; that check is still open.
+- The other commitment forms (T approach momentum, CT `retainedKey`, the territory task) still end without a record.

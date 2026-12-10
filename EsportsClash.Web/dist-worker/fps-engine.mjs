@@ -395237,6 +395237,7 @@ var FpsLiveSimulation = class {
 			p.approachUntil = 0;
 			p.tacticalChoice = void 0;
 			p.carrierMode = void 0;
+			p.commitmentEnd = void 0;
 			p.decisionEpisode = void 0;
 			p.approachEpisode = void 0;
 			p.teamRequest = void 0;
@@ -402157,7 +402158,7 @@ var FpsLiveSimulation = class {
 			for (const ally of allies) {
 				if (ally.behavior) observeFpsBehavior(ally.behavior, "failedExecuteAdjustment", this.tVal(ally, "failedExecuteAdjustment") > .45);
 				if (!this.duelCommitted(ally)) {
-					ally.tacticalChoice = void 0;
+					this.endTacticalChoice(ally, "order");
 					ally.nextThink = this.time;
 				}
 			}
@@ -402277,7 +402278,7 @@ var FpsLiveSimulation = class {
 		}
 		for (const ally of allies) if (!this.duelCommitted(ally) && !ally.channel) {
 			if (responders.includes(ally.id) || ally.id === crossing?.guard?.id) {
-				ally.tacticalChoice = void 0;
+				this.endTacticalChoice(ally, "order");
 				ally.nextThink = Math.min(ally.nextThink, readyAt);
 			}
 		}
@@ -402319,7 +402320,7 @@ var FpsLiveSimulation = class {
 				for (const ally of allies) {
 					if (ally.behavior) observeFpsBehavior(ally.behavior, "failedExecuteAdjustment", this.tVal(ally, "failedExecuteAdjustment") > .45);
 					if (!this.duelCommitted(ally)) {
-						ally.tacticalChoice = void 0;
+						this.endTacticalChoice(ally, "order");
 						ally.nextThink = this.time;
 					}
 				}
@@ -404224,6 +404225,15 @@ var FpsLiveSimulation = class {
 		}
 		return false;
 	}
+	/** Ends the actor's tactical commitment and records why (P18); every end of a held choice goes through here. */
+	endTacticalChoice(p, reason) {
+		if (p.tacticalChoice) p.commitmentEnd = {
+			kind: p.tacticalChoice.phase,
+			reason,
+			at: this.time
+		};
+		p.tacticalChoice = void 0;
+	}
 	/** Bumps the actor's evidence revision when anything a held choice depends on changes. */
 	refreshEvidenceRevision(p) {
 		const order = this.informationOrders[p.team];
@@ -404890,7 +404900,19 @@ var FpsLiveSimulation = class {
 					const alliesClearedAhead = siteAlreadyEntered || packMates.some((a) => distance$3(a, primary) < distance$3(p, primary) - 5 && distance$3(a, p) < 14);
 					const lead = packMates.slice().sort((a, b) => Number(this.duty(b) === "entry") - Number(this.duty(a) === "entry") || distance$3(a, primary) - distance$3(b, primary))[0];
 					const leadActivity = lead ? this.teammateActivity(lead) : 0;
-					const committedAdvance = p.tacticalChoice?.phase === "carrier-advance" && this.time < p.tacticalChoice.until && !seen.length && distance$3(p, primary) < 26 && (alliesClearedAhead || siteAlreadyEntered || !lead || this.remaining < 28);
+					const advanceChoice = p.tacticalChoice?.phase === "carrier-advance" ? p.tacticalChoice : void 0;
+					const advanceEnd = !advanceChoice ? void 0 : seen.length ? "enemy" : advanceChoice.point && distance$3(p, advanceChoice.point) < 1.5 ? "arrived" : advanceChoice.revision !== (p.evidenceRevision ?? 0) ? "evidence" : p.stuckFor >= 1.5 ? "stall" : distance$3(p, primary) >= 26 ? "range" : this.time >= advanceChoice.until ? "overdue" : void 0;
+					if (advanceChoice && advanceEnd) this.endTacticalChoice(p, advanceEnd);
+					const committedAdvance = !!advanceChoice && !advanceEnd;
+					const commitAdvance = (point) => {
+						if (!committedAdvance && distance$3(p, primary) < 26) p.tacticalChoice = {
+							key: "carrier:advance",
+							phase: "carrier-advance",
+							until: this.time + 1 + 2 * this.siteTravelSeconds(p, this.site),
+							point: { ...point },
+							revision: p.evidenceRevision ?? 0
+						};
+					};
 					const carrierRetention = p.carrierMode === "pack" ? .9 * Math.exp(-Math.max(0, p.stuckFor) / 1.5) : 0;
 					const carrierChoice = livePlantSite(p, this.map) || committedAdvance ? { mode: "advance" } : evaluateCarrierAdvanceDecision({
 						remaining: this.remaining,
@@ -404931,22 +404953,12 @@ var FpsLiveSimulation = class {
 							p.intent = `Hold ${this.site} rally with the device while teammates take space`;
 						} else {
 							goal = plantPlan?.point ?? this.map.safePoint(primary);
-							p.tacticalChoice = {
-								key: "carrier:advance",
-								phase: "carrier-advance",
-								until: this.time + 3.5,
-								point: { ...goal }
-							};
+							commitAdvance(goal);
 							p.intent = `Advance to a reachable ${plantPlan?.site ?? this.site} plant position`;
 						}
 					} else {
 						goal = plantPlan?.point ?? this.map.safePoint(primary);
-						p.tacticalChoice = {
-							key: "carrier:advance",
-							phase: "carrier-advance",
-							until: this.time + 3.5,
-							point: { ...goal }
-						};
+						commitAdvance(goal);
 						p.intent = `Advance to a reachable ${plantPlan?.site ?? this.site} plant position`;
 					}
 				} else if (planter) {
@@ -408293,7 +408305,7 @@ var FpsLiveSimulation = class {
 				this.consumePath(p, .3);
 			} else {
 				p.probeVisited.clear();
-				p.tacticalChoice = void 0;
+				this.endTacticalChoice(p, "stall");
 				p.nextThink = Math.min(p.nextThink, this.time + .05);
 			}
 		}

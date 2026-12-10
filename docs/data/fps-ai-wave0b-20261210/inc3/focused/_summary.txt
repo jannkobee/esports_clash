@@ -1,0 +1,7 @@
+fpsRealismPolish20261202 rc=1
+fpsSidePriorities20261201 rc=0
+fpsLiveCallerDecisions rc=0
+fpsLiveOpportunityIntegration rc=0
+fpsDecisionEpisodes20261210 rc=0
+fpsCommitment20261210 rc=0
+fpsEvidenceOwnership20261210 rc=0

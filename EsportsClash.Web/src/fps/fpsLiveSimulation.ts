@@ -91,7 +91,7 @@ import type {
   LiveActor as Actor, LivePlayer, LiveRoundTelemetry, FpsPlaybookOptions, FpsPlaybookUpdate,
   LiveSimulationDiagnostics, LiveSimulationOptions, DroppedWeapon, LiveDroppedUtility, LiveFatalImpact,
   LiveCorpse, LiveTeamReport, LiveEvent, LiveShot, LiveSmoke, LiveFire, LiveBlast, LiveBloodMark,
-  LiveTeamPlan, LiveFireCue, LiveSmokeGradeRecord, LiveUtilityGradeRecord, LiveSnapshot,
+  LiveTeamPlan, LiveFireCue, LiveSmokeGradeRecord, LiveUtilityGradeRecord, LiveSnapshot, LiveCommitmentEndReason,
 } from './fpsLiveActorTypes.ts';
 import {
   FLASH_USEFUL_RANGE, LIVE_MAX_DROP_THROW_DIST, LIVE_INTERACT_PICKUP_DIST,
@@ -834,7 +834,7 @@ export class FpsLiveSimulation {
       p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;p.scopeHoldUntil=0;p.scopedAt=undefined;p.handoff=undefined;p.postAssignment=undefined;p.sampledHeadY=undefined;p.damageLedger?.clear();p.plantStyle=undefined;
       p.motionSamples.clear();p.anticipation=undefined;p.prefireAt=0;
       p.shotCommitUntil=0;p.targetCommitUntil=0;p.sidearmUntil=0;p.retakeWaitUntil=undefined;p.suppression=undefined;
-      p.approachUntil=0;p.tacticalChoice=undefined;p.carrierMode=undefined;p.decisionEpisode=undefined;p.approachEpisode=undefined;p.teamRequest=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
+      p.approachUntil=0;p.tacticalChoice=undefined;p.carrierMode=undefined;p.commitmentEnd=undefined;p.decisionEpisode=undefined;p.approachEpisode=undefined;p.teamRequest=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
       p.routeEvidence=undefined;p.routeUpdatedAt=undefined;p.approachContext=undefined;
       if(reset){p.patterns=[];p.recentDeathSpots=[];}
       p.progressAnchor=undefined;p.progressAt=undefined;p.anticipatedReadiness=undefined;p.turnedFromFlashBy=undefined;p.turnedFromFlashUntil=undefined;
@@ -5682,7 +5682,7 @@ export class FpsLiveSimulation {
       this.headCue(p,'cancel');this.radio(p,`Cancel the ${order.site??this.site} execute — reassessing.`,true);
       for(const ally of allies){
         if(ally.behavior)observeFpsBehavior(ally.behavior,'failedExecuteAdjustment',this.tVal(ally,'failedExecuteAdjustment')>.45);
-        if(!this.duelCommitted(ally)){ally.tacticalChoice=undefined;ally.nextThink=this.time;}
+        if(!this.duelCommitted(ally)){this.endTacticalChoice(ally,'order');ally.nextThink=this.time;}
       }
     }
     if((abandoning||moving)&&p.profile){
@@ -5776,7 +5776,7 @@ export class FpsLiveSimulation {
     if(p.profile){p.motor.commands++;p.motor.commandDelay=readyAt-this.time;}
     for(const ally of allies)if(!this.duelCommitted(ally)&&!ally.channel){
       if(responders.includes(ally.id)||ally.id===crossing?.guard?.id){
-        ally.tacticalChoice=undefined;ally.nextThink=Math.min(ally.nextThink,readyAt);
+        this.endTacticalChoice(ally,'order');ally.nextThink=Math.min(ally.nextThink,readyAt);
       }
     }
     // Holding the setup is the default, not a call worth the radio; a save is.
@@ -5818,7 +5818,7 @@ export class FpsLiveSimulation {
         order.mode='recheck';order.lifecycle='evaluating';order.until=this.time+Math.max(.6,1.1-decisive*.4);order.reason='New contact or entry losses; reassess the execute';
         for(const ally of allies){
           if(ally.behavior)observeFpsBehavior(ally.behavior,'failedExecuteAdjustment',this.tVal(ally,'failedExecuteAdjustment')>.45);
-          if(!this.duelCommitted(ally)){ally.tacticalChoice=undefined;ally.nextThink=this.time;}
+          if(!this.duelCommitted(ally)){this.endTacticalChoice(ally,'order');ally.nextThink=this.time;}
         }
       }
       if(p.profile){
@@ -7213,6 +7213,11 @@ export class FpsLiveSimulation {
     return false;
   }
 
+  /** Ends the actor's tactical commitment and records why (P18); every end of a held choice goes through here. */
+  private endTacticalChoice(p:Actor,reason:LiveCommitmentEndReason) {
+    if(p.tacticalChoice)p.commitmentEnd={kind:p.tacticalChoice.phase,reason,at:this.time};
+    p.tacticalChoice=undefined;
+  }
   /** Bumps the actor's evidence revision when anything a held choice depends on changes. */
   private refreshEvidenceRevision(p:Actor) {
     const order=this.informationOrders[p.team];
@@ -7679,9 +7684,23 @@ export class FpsLiveSimulation {
           const alliesClearedAhead=siteAlreadyEntered||packMates.some(a=>distance(a,primary)<distance(p,primary)-5&&distance(a,p)<14);
           const lead=packMates.slice().sort((a,b)=>(Number(this.duty(b)==='entry')-Number(this.duty(a)==='entry'))||distance(a,primary)-distance(b,primary))[0];
           const leadActivity=lead?this.teammateActivity(lead):0;
-          // The advance keeps its own commitment (an advance toward a reachable plant holds 3.5 s unless enemies show);
-          // retention below therefore applies only to trailing a moving pack, so commitment is counted once.
-          const committedAdvance=p.tacticalChoice?.phase==='carrier-advance'&&this.time<p.tacticalChoice.until&&!seen.length&&distance(p,primary)<26&&(alliesClearedAhead||siteAlreadyEntered||!lead||this.remaining<28);
+          // The advance keeps its own commitment (P18): set once when the advance is chosen, it holds until the
+          // carrier arrives, sees an enemy, gets new evidence, stalls, leaves plant range or overruns its expected
+          // walk, and records which. Retention below applies only to trailing a moving pack, so commitment is counted once.
+          const advanceChoice=p.tacticalChoice?.phase==='carrier-advance'?p.tacticalChoice:undefined;
+          const advanceEnd=!advanceChoice?undefined:seen.length?'enemy' as const
+            :advanceChoice.point&&distance(p,advanceChoice.point)<1.5?'arrived' as const
+            :advanceChoice.revision!==(p.evidenceRevision??0)?'evidence' as const
+            :p.stuckFor>=1.5?'stall' as const
+            :distance(p,primary)>=26?'range' as const
+            :this.time>=advanceChoice.until?'overdue' as const:undefined;
+          if(advanceChoice&&advanceEnd)this.endTacticalChoice(p,advanceEnd);
+          const committedAdvance=!!advanceChoice&&!advanceEnd;
+          const commitAdvance=(point:FpsPoint)=>{
+            // Bounded age: the expected walk to the site, with the same slack again, from the moment of choosing.
+            // Only inside plant range: farther out the advance is re-weighed on every think, as before.
+            if(!committedAdvance&&distance(p,primary)<26)p.tacticalChoice={key:'carrier:advance',phase:'carrier-advance',until:this.time+1+2*this.siteTravelSeconds(p,this.site),point:{...point},revision:p.evidenceRevision??0};
+          };
           const carrierRetention=p.carrierMode==='pack'?.9*Math.exp(-Math.max(0,p.stuckFor)/1.5):0;
           const carrierChoice=livePlantSite(p,this.map)||committedAdvance?{mode:'advance' as const}:evaluateCarrierAdvanceDecision({
             remaining:this.remaining,distanceToSite:distance(p,primary),siteTravelSeconds:this.siteTravelSeconds(p,this.site),
@@ -7706,12 +7725,12 @@ export class FpsLiveSimulation {
               p.intent=`Hold ${this.site} rally with the device while teammates take space`;
             }else{
               goal=plantPlan?.point??this.map.safePoint(primary);
-              p.tacticalChoice={key:'carrier:advance',phase:'carrier-advance',until:this.time+3.5,point:{...goal}};
+              commitAdvance(goal);
               p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
             }
           }else{
             goal=plantPlan?.point??this.map.safePoint(primary);
-            p.tacticalChoice={key:'carrier:advance',phase:'carrier-advance',until:this.time+3.5,point:{...goal}};
+            commitAdvance(goal);
             p.intent=`Advance to a reachable ${plantPlan?.site??this.site} plant position`;
           }
         } else if(planter) {
@@ -10702,7 +10721,7 @@ export class FpsLiveSimulation {
         this.consumePath(p, .3);
       } else {
         p.probeVisited.clear();
-        p.tacticalChoice = undefined;
+        this.endTacticalChoice(p, 'stall');
         p.nextThink = Math.min(p.nextThink, this.time + .05);
       }
     }

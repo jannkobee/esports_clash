@@ -20,6 +20,8 @@
 //                     decide(), by source line, and whether the actor's next decide keeps or replaces it and whether
 //                     the engine's evidence revision moved in between; and tally early wakes by source against
 //                     whether the think carried new evidence (probe signature, and the engine revision where present)
+//   --commitment      (Wave 0B increment 3, P18) carrier-mode changes per carrier-minute (and advance<->trail flips),
+//                     and why commitments ended (the engine's p.commitmentEnd, where present)
 //
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
@@ -41,6 +43,7 @@ const thinkScale = Number(arg('think-scale', '1'));
 const stickyRoll = flag('sticky-roll');
 const goalAttribution = flag('goal-attribution');
 const ownership = flag('ownership');
+const commitment = flag('commitment');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -262,7 +265,7 @@ function probedRun(seed, out) {
   };
 
   // ---- per-tick sampling ----
-  const equipped = new Map(), trail = new Map(), lastOrderKey = {}, orderSince = {}, seenReports = new Map();
+  const equipped = new Map(), trail = new Map(), lastOrderKey = {}, orderSince = {}, seenReports = new Map(), lastEnd = new Map(), lastMode = new Map();
   let lastRound = -1;
   for (let step = 0; step < 600000 && sim.phase !== 'finished' && rounds.length < roundsPerSeed; step++) {
     const before = new Set(sim.reports);
@@ -286,6 +289,16 @@ function probedRun(seed, out) {
       if (lastOrderKey[team] !== undefined && lastOrderKey[team] !== key) { out[side].orderChanges++; out[side].orderDurations.push(now() - orderSince[team]); orderSince[team] = now(); }
       if (lastOrderKey[team] === undefined) orderSince[team] = now();
       lastOrderKey[team] = key;
+    }
+    if (commitment) for (const p of sim.actors) {
+      if (p.hp <= 0) continue;
+      const endAt = p.commitmentEnd?.at;
+      if (endAt !== undefined && lastEnd.get(p.id) !== endAt) { lastEnd.set(p.id, endAt); inc(out.commitmentEnds, `${p.commitmentEnd.kind}:${p.commitmentEnd.reason}`); }
+      if (!p.bomb) continue;
+      out.carrierSeconds += DT;
+      const mode = p.carrierMode, prevMode = lastMode.get(p.id);
+      if (prevMode !== undefined && mode !== undefined && prevMode !== mode) { out.carrierModeChanges++; inc(out.carrierTransitions, `${prevMode}->${mode}`); }
+      if (mode !== undefined) lastMode.set(p.id, mode);
     }
     for (const p of sim.actors) {
       if (p.hp <= 0) continue;
@@ -317,7 +330,7 @@ function probedRun(seed, out) {
   }
   h.update(JSON.stringify(sim.score));
   out.score.push({ seed, ...sim.score, rounds: rounds.length, hash: h.digest('hex').slice(0, 16) });
-  for (const r of rounds) { out.rounds++; if (r.winner === r.attackTeam || r.winnerSide === 'T' || r.attackersWon) out.tWins++; }
+  for (const r of rounds) { out.rounds++; if (r.winner === r.attackTeam || r.winnerSide === 'T' || r.attackersWon) out.tWins++; if (r.planted) out.plants++; }
   for (const [k, v] of Object.entries(cost)) { const c = out.cost[k] ??= { calls: 0, ms: 0, samples: [] }; c.calls += v.calls; c.ms += v.ms; for (const x of v.samples.slice(0, 100000)) c.samples.push(x); }
   return { hash: out.score.at(-1).hash, roundsDone: rounds.length, roundSample: rounds[0] };
 }
@@ -326,7 +339,7 @@ const side = () => ({ actorSeconds: 0, quietSeconds: 0, stillSeconds: 0, oscilla
   decides: 0, earlyDecides: 0, noEvidenceDecides: 0, decisionChanges: 0, quietDecisionChanges: 0, choiceChanges: 0, goalChanges: 0, quietGoalChanges: 0,
   goalReversals: 0, quietGoalReversals: 0, weaponSwitches: 0, iglCalls: 0, iglPasses: 0, orderChanges: 0,
   thinkGaps: [], decisionDurations: [], reportToDecide: [], orderDurations: [] });
-const out = { T: side(), CT: side(), rng: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
+const out = { T: side(), CT: side(), rng: {}, plants: 0, carrierSeconds: 0, carrierModeChanges: 0, carrierTransitions: {}, commitmentEnds: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
   score: [], rounds: 0, tWins: 0, missingHooks: new Set() };
 
@@ -359,8 +372,8 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, node: process.version },
-  rounds: out.rounds, scores: out.score, determinism,
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, node: process.version },
+  rounds: out.rounds, tWins: out.tWins, plants: out.plants, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
   rngDrawsPerLiveSecond: Object.fromEntries(Object.entries(out.rng).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, perSec(v, liveTicks * DT)])),
@@ -373,6 +386,8 @@ const report = {
   missingHooks: [...out.missingHooks], roundKeys: out.roundKeys,
   ...(goalAttribution ? { goalChangeCauses: top(out.goalCause, 60), goalReversalCauses: top(out.reversalCause, 60),
     quietGoalIntentPairs: top(out.goalIntentPairs, 40), quietReversalIntentPairs: top(out.reversalIntentPairs, 40) } : {}),
+  ...(commitment ? { carrierSeconds: +out.carrierSeconds.toFixed(1), carrierModeChangesPerCarrierMinute: perSec(out.carrierModeChanges * 60, out.carrierSeconds),
+    carrierTransitions: out.carrierTransitions, commitmentEnds: out.commitmentEnds } : {}),
   ...(ownership ? { externalDecisionWrites: top(out.externalWrites, 40), externalDecisionOutcome: top(out.externalOutcome, 60),
     externalDecisionOutcomeShort: top(out.externalOutcomeShort, 40), externalWriteToNextDecideSeconds: summary(out.externalToDecide),
     wakesByEvidence: top(out.wakeEvidence, 80) } : {}),
