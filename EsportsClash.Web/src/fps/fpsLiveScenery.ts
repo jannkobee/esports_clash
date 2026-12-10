@@ -1,5 +1,5 @@
 import { FONTESSA_ANNEX_DOORS, FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_PARAPETS, FONTESSA_BALCONY_STAIRS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_HOUSE, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS } from './fpsFontessaExpansion.ts';
-import { FONTESSA_SPAWN_FLOOR_Y, fontessaShopFloor } from './fpsFontessaExpansion.ts';
+import { FONTESSA_B_MARKET_GATE_COLUMN, FONTESSA_SPAWN_FLOOR_Y, fontessaShopFloor } from './fpsFontessaExpansion.ts';
 import { FONTESSA_EXHIBITION_SOLIDS } from './fpsLiveMap.ts';
 import { FONTESSA_EXHIBITION_TERRAIN } from './fpsLiveTerrain.ts';
 import { buildFontessaExpansionScenery } from './fpsFontessaExpansionScenery.ts';
@@ -214,9 +214,11 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     const plane=MeshBuilder.CreatePlane('village-map-board-face',{width:.7,height:.56},scene);
     plane.parent=board;plane.position.z=-(.035/2+.006);plane.material=face;plane.isPickable=false;plane.receiveShadows=true;
   }
-  const marketHouseX=options.exhibition?(FONTESSA_MARKET_HOUSE.minX+FONTESSA_MARKET_HOUSE.maxX)/2:17.55;
-  const marketHouseFace=options.exhibition?FONTESSA_MARKET_HOUSE.minZ-.063:26.44;
-  paintedSign('casa-dolce-vigna-sign','CASA  DOLCE  VIGNA',marketHouseX,4.62,marketHouseFace,3.3,.46,'#e8e0ca','#5c4d3c');
+  const houseSign = paintedSign('casa-dolce-vigna-sign', 'CASA  DOLCE  VIGNA',
+    options.exhibition ? FONTESSA_MARKET_HOUSE.maxX + .063 : 17.55, 4.62,
+    options.exhibition ? (FONTESSA_MARKET_HOUSE.minZ + FONTESSA_MARKET_HOUSE.maxZ) / 2 : 26.44,
+    3.3, .46, '#e8e0ca', '#5c4d3c');
+  if (options.exhibition) houseSign.rotation.y = -Math.PI / 2;
   if(!options.exhibition){
   box('pizzeria-trattoria-cloth-west',-6,.843,-37,1.4,.012,1.24,'#b94c42');
   box('pizzeria-trattoria-cloth-east',6,.843,-37,1.4,.012,1.24,'#b94c42');
@@ -355,8 +357,10 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     }
   }
   for(const z of [14.9,21.6]) {
-    box(`b-apartments-column-plinth-${z}`,30.4,1.9,z,.36,.2,.36,'#d7c8a9');
-    box(`b-apartments-column-capital-${z}`,30.4,4.22,z,.36,.15,.36,'#e2d5b7');
+    box(`b-apartments-column-plinth-${z}`,FONTESSA_B_MARKET_GATE_COLUMN.x,1.9,z,
+      FONTESSA_B_MARKET_GATE_COLUMN.width,.2,FONTESSA_B_MARKET_GATE_COLUMN.depth,'#d7c8a9');
+    box(`b-apartments-column-capital-${z}`,FONTESSA_B_MARKET_GATE_COLUMN.x,4.22,z,
+      FONTESSA_B_MARKET_GATE_COLUMN.width,.15,FONTESSA_B_MARKET_GATE_COLUMN.depth,'#e2d5b7');
   }
   for(const z of [14.3,16.4,18.5,20.6])box(`b-apartments-roof-beam-${z}`,31.95,4.31,z,3.5,.08,.13,'#66513c');
   box('b-apartments-front-cornice',30.3,4.5,18,.34,.2,8.65,'#dfcaa4');
@@ -502,7 +506,17 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
   // Daytime bulbs: warm glass with a soft filament glow, not saturated orbs that out-shine the sun.
   const bulbMat=new StandardMaterial('festoon-bulb-mat',scene);
   bulbMat.emissiveColor=new Color3(.4,.27,.09);bulbMat.diffuseColor=new Color3(.84,.77,.57);bulbMat.specularColor=new Color3(.55,.5,.4);bulbMat.specularPower=72;
-  for(const source of LIVE_FESTOON_SPANS) {
+  const marketColors = ['#f8bd62', '#c75341', '#64a878'].map((hex, index) => {
+    const glass = new StandardMaterial(`mercato-bulb-${index}`, scene);
+    glass.diffuseColor = Color3.FromHexString(hex);
+    glass.emissiveColor = glass.diffuseColor.scale(.52);
+    return glass;
+  });
+  const marketSpans: LiveFestoonSpan[] = options.exhibition ? [
+    { id: 'mercato-fountain', from: { x: FONTESSA_MARKET_HOUSE.maxX, y: 5.35, z: 27.7 }, to: { x: 33.6, y: 5.35, z: 21 }, sag: .78 },
+    { id: 'mercato-court', from: { x: FONTESSA_MARKET_HOUSE.minX + 1.55, y: 5.2, z: FONTESSA_MARKET_HOUSE.minZ }, to: { x: FONTESSA_MARKET_ANNEX.maxX, y: 4.3, z: 23.5 }, sag: .42 },
+  ] : [];
+  for(const source of [...LIVE_FESTOON_SPANS, ...marketSpans]) {
     if(options.exhibition&&source.id.startsWith('banana-'))continue;
     const span:LiveFestoonSpan=options.exhibition&&source.id==='fountain-gallery'
       ?{...source,from:{...source.from,x:FONTESSA_MARKET_ANNEX.maxX+.035,z:18},to:{...source.to,z:18}}
@@ -510,14 +524,16 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     const cable=detailMesh(MeshBuilder.CreateTube(`festoon-cable-${span.id}`,{path:Array.from({length:33},(_,i)=>liveFestoonCablePoint(span,i/32)),radius:.012,tessellation:4},scene),'#303731');
     cable.freezeWorldMatrix();
     for(const [index,point] of [span.from,span.to].entries())box(`festoon-wall-anchor-${span.id}-${index}`,point.x,point.y,point.z,.12,.18,.18,'#424b45');
-    for(let i=1;i<=8;i++) {
-      const point=liveFestoonCablePoint(span,i/9);
+    const festive = span.id.startsWith('mercato-');
+    const bulbCount = festive ? 15 : 8;
+    for(let i=1;i<=bulbCount;i++) {
+      const point=liveFestoonCablePoint(span,i/(bulbCount+1));
       const drop=detailMesh(MeshBuilder.CreateCylinder(`festoon-drop-${span.id}-${i}`,{height:.12,diameter:.022,tessellation:5},scene),'#303731');
       drop.position.copyFrom(point);drop.position.y-=.06;
       const socket=detailMesh(MeshBuilder.CreateCylinder(`festoon-socket-${span.id}-${i}`,{height:.075,diameter:.065,tessellation:8},scene),'#4c5148');
       socket.position.copyFrom(point);socket.position.y-=.145;
       const bulb=MeshBuilder.CreateSphere(`festoon-bulb-${span.id}-${i}`,{diameter:.135,segments:10},scene);
-      bulb.position.copyFrom(point);bulb.position.y-=.235;bulb.scaling.y=1.25;bulb.material=bulbMat;bulb.isPickable=false;details.push(bulb);
+      bulb.position.copyFrom(point);bulb.position.y-=.235;bulb.scaling.y=1.25;bulb.material=festive?marketColors[(i-1)%marketColors.length]:bulbMat;bulb.isPickable=false;details.push(bulb);
     }
   }
 

@@ -4,7 +4,7 @@ import { getFontessaExhibitionRuntime, FONTESSA_MAP_RUNTIME, distance } from './
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { stepLiveGrenade } from './fps/fpsLiveGrenades.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
-import { FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_BAKERY_CULVERT, FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_PASSAGE, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE_PATCHES, FONTESSA_SPAWN_EXIT_GAPS, FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_STAIRS } from './fps/fpsFontessaExpansion.ts';
+import { FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_BAKERY_CULVERT, FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, FONTESSA_GARDEN_BOULDER, FONTESSA_MARKET_HOUSE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_PASSAGE, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE_PATCHES, FONTESSA_SPAWN_EXIT_GAPS, FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_STAIRS } from './fps/fpsFontessaExpansion.ts';
 import {
   FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_A_CLOSED_LANE, FONTESSA_A_GALLERY_BAYS, FONTESSA_HEAVEN_CLOCK, FONTESSA_HEAVEN_HOUSE, FONTESSA_HEAVEN_REAR_DOOR,
   FONTESSA_HEAVEN_SILL, FONTESSA_HEAVEN_Y,
@@ -29,7 +29,7 @@ function walk(sim, from, to, allowDrops = false) {
   Object.assign(p, { ...from, level: from.level, hp: 100, goal: to, path: map.findPath(from, to),
     vx: 0, vz: 0, speed: 0, jump: false, jumpY: floor, groundY: floor, jumpVy: 0,
     landRecoveryUntil: Infinity, crouch: false, target: undefined, contact: undefined, freezeDelay: 0,
-    objectiveUrgent: true, utilityPreparation: undefined, trafficChoice: undefined, stuckFor: 0 });
+    approachContext:{expectedThreat:0,timePressure:1,uncheckedUncertainty:0}, utilityPreparation: undefined, trafficChoice: undefined, stuckFor: 0 });
   assert.ok(p.path.length, `No route ${JSON.stringify({ from, to })}`);
   for (let i = 0; i < 1500 && distance(p, to) > .4; i++) {
     sim.time += 1 / 30;
@@ -209,58 +209,32 @@ test('CT reaches B through Public Services while the street wall still closes th
     'Unified Fontessa includes the current Public Services layout everywhere');
 });
 
-test('geometry-derived crate route lands on each actual top before reaching the balcony', () => {
-  const route = map.definition.jumpShortcuts.find(candidate => candidate.action === 'Climbing a map-derived crate route');
-  assert.ok(route);
-  assert.deepEqual(route.landings.map(landing => landing.height), [.6, 1.2, 1.8]);
-  for (const landing of route.landings) {
-    assert.ok(map.walkable(landing));
-    assert.ok(Math.abs(map.terrain.groundHeight(landing) - landing.height) < .02);
-  }
-  assert.ok(map.definition.jumpShortcuts.some(candidate => candidate.action === 'Vaulting the customs stair railing'),
-    'Keep the existing Customs stair railing shortcut');
-
-  const sim = walkingFixture();
-  const p = sim.actors.find(actor => actor.attacking);
-  const goal = { x: 32, z: 18.7 };
-  const dt = 1 / 30;
-  Object.assign(p, {
-    ...route.start, level: undefined, hp: 100, goal, path: map.findPath(route.start, goal),
-    vx: 0, vz: 0, speed: 0, jump: false, jumpY: 0, groundY: 0, jumpVy: 0,
-    landRecoveryUntil: 0, crouch: false, target: undefined, contact: undefined, freezeDelay: 0,
-    objectiveUrgent: true, utilityPreparation: undefined, trafficChoice: undefined, stuckFor: 0,
-    travelJump: { route, stage: 0, airborne: false, until: sim.time + 18 },
-  });
-  let completedLandings = 0;
-  for (let i = 0; i < 900 && p.travelJump; i++) {
-    const stage = p.travelJump.stage;
-    sim.time += dt;
-    sim.advanceElevation(p, dt);
-    sim.move(p, dt);
-    if (!p.travelJump || p.travelJump.stage > stage) {
-      const expected = route.landings[stage];
-      assert.equal(p.jump, false);
-      assert.ok(distance(p, expected) < .62, `Missed landing ${stage}: ${JSON.stringify(p)}`);
-      assert.ok(Math.abs(p.jumpY - expected.height) < .23);
-      completedLandings++;
-    }
-  }
-  assert.equal(p.travelJump, undefined, `The physical route should complete instead of aborting: ${JSON.stringify({
-    completedLandings, position: { x: p.x, z: p.z, jumpY: p.jumpY, jump: p.jump },
-  })}`);
-  assert.equal(completedLandings, route.landings.length, JSON.stringify({
-    position: { x: p.x, z: p.z, jumpY: p.jumpY, jump: p.jump },
-    lastExpected: route.landings[completedLandings],
-  }));
-  assert.ok(Math.abs(p.jumpY - 1.8) < .02);
+test('Customs retains its railing vault after the Market stair move', () => {
+  assert.ok(map.definition.jumpShortcuts.some(candidate => candidate.action === 'Vaulting the customs stair railing'));
 });
 
-test('B Market apartments can be reached by the front stair in both directions', () => {
+test('B Market uses the compact center stair in both directions and the original approach is level', () => {
   const sim = walkingFixture();
-  const market = { x: 26.15, z: 16.35 }, balcony = { x: 32, z: 16.35 };
-  assert.ok(map.pathLength(market, balcony) < 8);
+  const market = { x: 27.1, z: 18.88 }, balcony = { x: 32, z: 18.88 };
+  assert.equal(map.terrain.groundHeight({ x: 29, z: 16.35 }), 0);
+  assert.ok(map.pathLength(market, balcony) < 7);
   walk(sim, market, balcony);
   walk(sim, balcony, market);
+});
+
+test('market house closes the long straight view and the garden boulder gives cover with room on both sides', () => {
+  assert.ok(FONTESSA_MARKET_HOUSE.maxZ - FONTESSA_MARKET_HOUSE.minZ > FONTESSA_MARKET_HOUSE.maxX - FONTESSA_MARKET_HOUSE.minX);
+  const ctApproach = { x: 13.8, z: 33.4 }, marketCourt = { x: 13.8, z: 24 };
+  assert.equal(map.sightline(ctApproach, marketCourt, 1.6, 1.6), false, 'The former CT-side lane stays blocked');
+  assert.equal(map.movementSegmentClear(ctApproach, marketCourt), false);
+  assert.ok(Number.isFinite(map.pathLength(ctApproach, marketCourt)));
+  assert.ok(map.pathLength(ctApproach, marketCourt) > distance(ctApproach, marketCourt) + 1);
+  const { x, z } = FONTESSA_GARDEN_BOULDER;
+  assert.equal(map.sightBlocker({ x, z: z - 2 }, { x, z: z + 2 }, 1.6, 1.6)?.id, 'garden-boulder');
+  for (const side of [-1, 1]) {
+    const at = x + side * 1.8;
+    assert.equal(map.movementSegmentClear({ x: at, z: z - 1.8 }, { x: at, z: z + 1.8 }), true);
+  }
 });
 
 test('garden gives real cover and soft ground, and the A arcade is physically connected', () => {

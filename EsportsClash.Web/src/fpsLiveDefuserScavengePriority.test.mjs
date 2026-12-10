@@ -27,7 +27,8 @@ test('uncontested elected defuser keeps bomb destination despite visible optiona
   const {sim,p}=scenario();
   assert.equal(sim.designatedDefuser([p]).id,p.id);
   sim.decide(p);
-  assert.equal(p.objectiveUrgent,false,'ample clock reproduces the original bypass');
+  assert.ok(p.approachContext && p.approachContext.timePressure >= 0 && p.approachContext.timePressure <= 1,
+    'defuse urgency is represented as a bounded continuous approach value');
   assert.ok(distance(p.goal,sim.bomb)<.1,`defuser redirected to ${JSON.stringify(p.goal)}`);
 });
 

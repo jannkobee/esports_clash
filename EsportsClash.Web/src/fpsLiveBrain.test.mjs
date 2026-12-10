@@ -162,18 +162,16 @@ test('jump physics lands and actors do not jump merely for passing a map landmar
   sim.move(p,1/30);assert.equal(p.jump,false);
 });
 
-test('a low obstacle increases lawful jump-spot attempts across seeds without granting a firing target',()=>{
+test('a contact beyond low cover does not make a stationary bot jump or acquire a firing target',()=>{
   const cover=physicalMap([{id:'low-cover',minX:-2,maxX:2,minZ:-.2,maxZ:.2,height:1.42}]),open=physicalMap();
-  let coveredJumps=0,openJumps=0;
   for(let seed=1;seed<=24;seed++)for(const map of [cover,open]){
     const sim=game(),p=sim.actors[5];sim.map=map;sim.random=randomFor(seed);
     Object.assign(p,{x:0,z:-2,jumpY:0,groundY:0,bomb:false,crouch:true,role:'entry',nextJump:0,target:undefined,
       contact:{x:0,z:2},contactAt:sim.time,path:[],peek:undefined,velocity:0});
     sim.move(p,1/30);
-    if(p.jump){if(map===cover)coveredJumps++;else openJumps++;assert.equal(p.jumpVy,LIVE_JUMP_VELOCITY);}
-    assert.equal(p.target,undefined,'Height offers a chance to observe, never an automatic target');
+    assert.equal(p.jump,false,`quiet cover check in seed ${seed}`);
+    assert.equal(p.target,undefined,'A remembered point does not grant a firing target');
   }
-  assert.ok(coveredJumps>openJumps,`cover ${coveredJumps}, open ${openJumps}`);
 });
 
 test('grenade knowledge forecasts real wall bounces without mutating the live throw',()=>{
@@ -195,8 +193,10 @@ test('smoke blocks the actual eye ray and remains traversable rather than becomi
 
 test('flash coordination warns teammates and waits for detonation, not a hidden blind state',()=>{
   const sim=game(),p=sim.actors[5],entry=sim.actors[6];
-  Object.assign(p,{x:-19,z:-10,flash:1,utilityAt:0,reload:0});
-  Object.assign(entry,{x:-19,z:-9,yaw:Math.PI,target:undefined,bomb:false,path:[{x:-19,z:4}]});
+  const throwerAt={x:-19,z:-10,level:'street'},entryAt={x:-19,z:-9,level:'street'};
+  const throwerFloor=sim.map.terrain.groundHeight(throwerAt),entryFloor=sim.map.terrain.groundHeight(entryAt);
+  Object.assign(p,throwerAt,{groundY:throwerFloor,jumpY:throwerFloor,flash:1,utilityAt:0,reload:0});
+  Object.assign(entry,entryAt,{groundY:entryFloor,jumpY:entryFloor,yaw:Math.PI,target:undefined,bomb:false,path:[{x:-19,z:4}]});
   assert.equal(sim.throwUtility(p,'flash',{x:-19,z:0}),true);
   assert.equal(entry.flashWindow,undefined,'No warning is issued before committed release');
   sim.time=p.utilityPreparation.readyAt;sim.releaseUtilityPreparation(p);
@@ -207,6 +207,20 @@ test('flash coordination warns teammates and waits for detonation, not a hidden 
   const atPop={x:entry.x,z:entry.z};
   sim.time=entry.flashWindow.opens+.01;sim.move(entry,1/30);
   assert.ok(distance(atPop,entry)>beforePop,'Entry makes more progress once the called flash pops');
+});
+
+test('a called entry can swing after the pop from behind the cover that shields them',()=>{
+  const sim=game(),thrower=sim.actors[5],entry=sim.actors[6];
+  sim.map=physicalMap([{id:'corner',minX:-.3,maxX:.3,minZ:-.5,maxZ:.5,height:3}]);
+  Object.assign(thrower,{x:-3,z:-2,level:'street',groundY:0,jumpY:0});
+  Object.assign(entry,{x:-1,z:0,level:'street',groundY:0,jumpY:0,target:undefined});
+  const flash={x:1,z:0,y:1.6,detonateAt:sim.time+1.5},threat={x:2,z:0};
+  assert.equal(sim.map.sightline(entry,flash,1.6,flash.y),false);
+  assert.ok(sim.map.findPeek(entry,threat),'The called entry has a reachable peek');
+  sim.prepareFlashTeam(thrower,flash,{actorId:entry.id,threat});
+  assert.equal(entry.lookAwayPoint,undefined);
+  assert.deepEqual(entry.flashWindow?.swing,threat);
+  assert.ok(entry.flashWindow.opens>=flash.detonateAt);
 });
 
 test('approaches and objective roles use the route around the civic clock tower rather than distance through it',()=>{
@@ -294,7 +308,7 @@ test('route-based urgency releases slow crouched movement before the fixed final
   const route=createLiveRoutePlanner(p)({x:-23,z:21});
   sim.bomb={status:'planted',x:-23,z:21,site:'A',remaining:route.seconds+7};
   assert.ok(sim.bomb.remaining>12);sim.decide(p);
-  assert.equal(p.objectiveUrgent,true);sim.move(p,1/30);
+  assert.ok((p.approachContext?.timePressure??0)>=.72);sim.move(p,1/30);
   assert.equal(p.crouch,false);assert.equal(p.stance,'run');
 });
 

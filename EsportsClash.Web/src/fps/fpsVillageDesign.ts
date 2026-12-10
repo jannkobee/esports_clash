@@ -81,7 +81,6 @@ export function liveVillageAsset(id:string):VillageAsset {
   if(id.startsWith('quay-rail-core-'))return asset('Quay iron railing','gallery','#536854','metal');
   if(id.startsWith('mid-customs-booth-'))return asset('Masonry customs booth at the bridge landing','gallery','#b6a484','stone');
   if(id==='market-annex-roof')return asset('Cutaway Customs market wing roof','gallery','#a86c4e','clay');
-  if(id.startsWith('market-balcony-climb-crate-'))return asset('Stacked timber market crates','gallery','#806548','timber');
   if(id.startsWith('market-annex-interior-return-cap-'))return asset('Customs passage limestone return wall coping','gallery','#d2b898','stone');
   if(id.startsWith('customs-forecourt-'))return asset('Customs forecourt masonry','gallery','#ba8068','plaster');
   if(id.startsWith('a-arcade-')&&/bench|ledger/.test(id))

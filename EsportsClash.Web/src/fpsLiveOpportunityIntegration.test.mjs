@@ -15,8 +15,8 @@ const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{
   dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5,
 }])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
 
-function game(mapId='fontessa',seed=1337){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity,{mapId});
+function game(mapId='fontessa',seed=1337,exhibitionMap=false){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity,{mapId,exhibitionMap});
   Object.assign(sim,{phase:'live',time:40,roundLiveAt:15,liveElapsed:25,remaining:75,site:'A',tacticArchetype:'default_pick',roundAttackPlay:undefined});
   sim.pendingBuys.clear();
   for(const p of sim.actors)Object.assign(p,{
@@ -91,6 +91,23 @@ test('less defuse time increases saves and a called save produces an escape rout
     return saves;
   }
   assert.ok(attempts(4)>attempts(18));
+});
+
+test('two CTs retake B when the nearby defuse route is reachable',()=>{
+  const sim=game('fontessa',20261209,true),defenders=sim.actors.filter(p=>!p.attacking),[a,b]=defenders;
+  for(const p of defenders.slice(2))p.hp=0;
+  for(const p of sim.actors.filter(p=>p.attacking).slice(1)){p.hp=0;sim.confirmedDeaths.add(p.id);}
+  assert.equal(sim.knownEnemyCount(a.team),1);
+  sim.bomb={x:21,z:18,status:'planted',site:'B',remaining:20};
+  sim.site='B';
+  Object.assign(a,{x:20,z:24,kit:true});
+  Object.assign(b,{x:20.5,z:24.5,kit:true});
+
+  const assignment=sim.designatedDefuser(defenders);
+  assert.ok(assignment,JSON.stringify({reason:sim.informationOrders[a.team].reason}));
+  assert.ok(assignment.seconds<20,JSON.stringify(assignment));
+  sim.callFromInformation(sim.activeCaller(defenders),defenders);
+  assert.equal(sim.informationOrders[a.team].opportunityId,'retake:B');
 });
 
 test('a dead IGL stays on team comms and keeps calling without wiping the active order',()=>{

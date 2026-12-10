@@ -176,6 +176,6 @@ test('a real learned-route plant and objective result train once and load into a
 test('learning never diverts an urgent bomb carrier away from the reachable plant objective',()=>{
   const sim=game({mode:'learn',exploration:1});sim.phase='live';sim.time=40;sim.remaining=20;sim.site='A';
   const p=sim.actors.find(a=>a.bomb);Object.assign(p,{x:0,z:-33,target:undefined,noticedEnemies:[],flash:0,smoke:0,incendiary:0});
-  sim.decide(p);assert.equal(p.objectiveUrgent,true);assert.equal(sim.snapshot().learning.decisions,0);
+  sim.decide(p);assert.ok((p.approachContext?.timePressure??0)>=.72);assert.equal(sim.snapshot().learning.decisions,0);
   assert.ok(distance(p.goal,LIVE_FPS_MAP.sites.A)<3.5);
 });

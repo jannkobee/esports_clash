@@ -55,7 +55,7 @@ test('lower bridge arch passes a real head-height sightline but stops a ray thro
 function walk(from,to,maxTicks=2400){
  const sim=game(),p=sim.actors[0];for(const a of sim.actors)a.hp=a===p?100:0;
  Object.assign(sim,{phase:'live',time:20,roundLiveAt:0});
- Object.assign(p,{...from,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,crouch:false,vx:0,vz:0,speed:0,goal:to,path:findLivePath(from,to),objectiveUrgent:true,landRecoveryUntil:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
+ Object.assign(p,{...from,jump:false,jumpY:liveGroundHeight(from),jumpVy:0,crouch:false,vx:0,vz:0,speed:0,goal:to,path:findLivePath(from,to),approachContext:{expectedThreat:0,timePressure:1,uncheckedUncertainty:0},landRecoveryUntil:Infinity,nextPeek:Infinity,freezeDelay:0,target:undefined,contact:undefined,reload:0,equipped:'knife',weaponReady:0});
  assert.ok(p.path.length);
  let peak=p.jumpY,airborne=false;
  for(let i=0;i<maxTicks&&distance(p,to)>.25;i++){sim.time+=1/30;sim.advanceElevation(p,1/30);sim.move(p,1/30);peak=Math.max(peak,p.jumpY);airborne||=p.jump;}

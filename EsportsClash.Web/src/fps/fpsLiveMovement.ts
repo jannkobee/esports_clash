@@ -42,13 +42,15 @@ interface LiveDuelFootworkInput {
   spray: number;
   fatigue: number;
   swingCommitment: number;
+  movementBias?: number;
 }
 
 export function evaluateLiveDuelFootwork(input: LiveDuelFootworkInput): { strafe: number; crouch: number } {
   const close = 1 / (1 + input.range / 14);
   return {
     strafe: close * (.45 * input.initiative + .21 * input.control) + .33 * input.danger - .16
-      - .58 * input.firstShotValue - .58 * input.firingCommitment - .39 * input.scopedAim - .20 * input.followupAim,
+      - .58 * input.firstShotValue - .58 * input.firingCommitment - .39 * input.scopedAim - .20 * input.followupAim
+      + (input.movementBias ?? 0),
     crouch: input.spray * (.18 + .36 * input.crouchPreference) * (.55 + .45 * close)
       - .21 - .42 * input.fatigue - .28 * input.swingCommitment,
   };

@@ -42,7 +42,7 @@ export interface LivePlayer extends FpsPoint {
   impact: LiveImpact;
   speed: number; stance: LiveStance; crouch: boolean;
   jump?: boolean; jumpY?: number; jumpVy?: number; groundY?: number; radioAt?: number; radioMessage?: string; recoilYaw?: number; recoilPitch?: number; sprayIndex?: number; spreadEstimate?: number;
-  mood?: 'calm' | 'focused' | 'alert' | 'stressed' | 'clutch' | 'hyped' | 'flashed';
+  mood?: 'calm' | 'focused' | 'alert' | 'stressed' | 'clutch' | 'hyped' | 'flashed' | 'spectating';
   headCue?: {kind:'kill'|'headshot'|'trade'|'barrel'|'dodge_flash'|'under_fire'|'low_hp'|'clutch'|'plant'|'defuse'|'fake'|'save'|'cancel';at:number};
   equipped: LiveEquippedWeapon; weaponReady: number; lastSwing: number;
   primaryWeapon?: LiveWeapon; secondaryWeapon?: LiveWeapon; secondaryAmmo?: number; secondaryReserve?: number; meleeWeapon?: 'knife';
@@ -75,7 +75,6 @@ export interface LiveActor extends LivePlayer {
   engagementShots: number; engagementDamaged: boolean; openingAttempted: boolean;
   vx: number; vz: number; nextFootstep: number; nextAudioFootstep: number; stillSince: number; wasCrouched: boolean; nextPeek: number; peek?: { home: FpsPoint; out: FpsPoint; back: boolean; until: number; pause: number; style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake'; pumps: number; prefired: number };
   jump: boolean; jumpY: number; jumpVy: number; lastBotJumpAt?: number; jumpConfidence?: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
-  lastJumpSpot?: { from: FpsPoint; watch: FpsPoint; at: number };
   cleared: Set<string>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
   holdCrouch?: boolean; holdAnchor?: { origin: FpsPoint; point: FpsPoint; watch: FpsPoint };
@@ -103,9 +102,10 @@ export interface LiveActor extends LivePlayer {
   suppression?: { smokeId: number; key: string; startedAt: number; shots: number; burstShots: number; nextBurstAt: number };
   freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number; knifeStalk?: {targetId: string; until: number};
   approachUntil?: number; radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
-  knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number };
+  knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number; swing?: FpsPoint };
   reloadRounds: number;
-  routeEvidence?: string; routeUpdatedAt?: number; objectiveUrgent?: boolean;
+  routeEvidence?: string; routeUpdatedAt?: number;
+  approachContext?: LiveApproachContext;
   holsteredPrimary?: { weapon: LiveWeapon; ammo: number; reserve: number; nextShot?: number };
   sidearmLoadout?: { weapon: LiveWeapon; ammo: number; reserve: number; nextShot?: number };
   lastDropAt?: number;
@@ -114,11 +114,11 @@ export interface LiveActor extends LivePlayer {
   /** Passing an item to a teammate: draw the item, turn to face them, then drop/toss it (never a teleport). */
   handoff?: { point: FpsPoint; recipientId?: string; item: LiveEquippedWeapon; readyAt: number; giveUpAt: number; label: string; release: () => void };
   lastFireCallAt?: number;
-  underFireAt?: number; underFireFrom?: FpsPoint; underFireKind?: 'hit' | 'near-miss'; underFireCount?: number; lastUnderFireRadioAt?: number;
+  underFireAt?: number; underFireFrom?: FpsPoint; underFireKind?: 'hit' | 'near-miss'; underFireGun?: boolean; underFireCount?: number; lastUnderFireRadioAt?: number;
   travelJump?: { route: LiveJumpShortcut; stage: number; airborne: boolean; until: number };
   travelJumpRetryAt?: number;
   vaultDrop?: { target: FpsPoint; landingY: number; clearanceY: number; startedAt: number; until: number };
-  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; planItem?:LiveCallUtilityAssignment; radio?:string; intent?: FpsUtilityIntent };
+  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; flashSupport?: { actorId: string; threat: FpsPoint }; planItem?:LiveCallUtilityAssignment; radio?:string; intent?: FpsUtilityIntent };
   /** Holds the thrower's facing through grenade releaseAt + follow-through so utilities never leave out the bot's back/side. */
   throwLock?: { yaw: number; pitch: number; until: number };
   heardDefuseAt?: number;
@@ -181,6 +181,15 @@ export interface LiveActor extends LivePlayer {
   sprayAnchor?: FpsPoint & { yaw: number; pitch: number; at: number };
   /** Per-spray human recoil-pull calibration bias sampled once at spray onset. */
   sprayBias?: { pitchScale: number; yawScale: number; yawLag: number };
+}
+
+export interface LiveApproachContext {
+  /** 0..1: lawful expectation of an enemy along the active route. */
+  expectedThreat: number;
+  /** 0..1: clock urgency for the round objective. */
+  timePressure: number;
+  /** 0..1: influence-map uncertainty along upcoming nav edges. */
+  uncheckedUncertainty: number;
 }
 
 import type { LivePlayerProReview } from './fpsLiveProEvaluator.ts';

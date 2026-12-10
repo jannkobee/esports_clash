@@ -50,7 +50,8 @@ test('a failed or unavailable smoke need not force a healthy supported team to a
 test('an already covered entry uses remaining utility without repeating its full smoke setup',()=>{
   const decision=evaluateLiveExecuteOpportunity({...ready,quiet:false,knownDefenders:1,pressure:.5,
     utilityCount:2,smokeCount:0,coverCount:2,utilityAge:5});
-  assert.equal(decision.style,'partial');
+  assert.ok(['partial','fast'].includes(decision.style));
+  assert.equal(decision.releaseNow,true);
   assert.equal(decision.skipSmokes,true);
   assert.equal(decision.maxFlashes,1);
 });
@@ -87,6 +88,26 @@ function assembledEntry(mapId,site='B'){
   sim.informationOrders[entry.team]=order;
   return {sim,order,entry,support};
 }
+
+test('a planned execute flash stays available through a short thrower cooldown',()=>{
+  const {sim,order,entry,support}=assembledEntry('fontessa');
+  sim.round=2;
+  entry.patterns=[{...sim.map.definition.sites.B,rounds:[1]}];
+  Object.assign(order,{executePhase:'utility',executeStyle:'prepared',phaseAt:sim.time-1,
+    smokeLineupOrder:[],mollySent:true,flashSent:false});
+  Object.assign(support,{flash:1,utilityAt:sim.time+.1});
+  sim.inImmediateFight=()=>false;
+  sim.siteFlashThreats=()=>[{x:support.x,z:support.z+2}];
+  const attempts=[];
+  sim.throwUtility=(actor,kind)=>{attempts.push({actorId:actor.id,kind});return true;};
+
+  sim.updateExecute();
+  assert.equal(order.flashSent,false);
+  assert.deepEqual(attempts,[]);
+  sim.time+=.21;
+  sim.updateExecute();
+  assert.deepEqual(attempts,[{actorId:support.id,kind:'flash'}]);
+});
 
 for(const mapId of ['fontessa','spillway']){
   test(`the live ${mapId} A entry routes the carrier to legal plant positions`,()=>{

@@ -8,6 +8,7 @@ import {buildVillageFurnishings} from './fpsVillageFurnishings.ts';
 import { LIVE_SURFACE_METRES, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { MeshDraft, addArchedWall } from './fpsVillageMeshDraft.ts';
 import { CAMPANILE_BELFRY, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, palazzoFrontage, villageRoofChimneys, villageRoofShape } from './fpsVillageLayout.ts';
+import { FONTESSA_MARKET_HOUSE_DOOR } from './fpsFontessaExpansion.ts';
 
 export interface VillageBuilder {
   box:(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>Mesh;
@@ -132,17 +133,18 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       }
     }
   };
-  const panelDoor=(id:string,x:number,z:number,h:number,w:number,dirX:number,dirZ:number,style:BuildingStyle)=>{
+  const panelDoor=(id:string,x:number,z:number,h:number,w:number,dirX:number,dirZ:number,style:BuildingStyle,open=false)=>{
     const isZ=dirZ!==0;
     const place=(name:string,u:number,y:number,out:number,width:number,height:number,depth:number,color:string)=>
       box(`${id}-${name}`,x+dirX*out+(isZ?u:0),y,z+dirZ*out+(isZ?0:u),isZ?width:depth,height,isZ?depth:width,color);
-    // Each jamb ends at the opening. A door leaf sits between them with a real shadow gap.
+    // Each jamb meets the edge of the opening.
     for(const side of [-1,1]){
       place(`door-jamb-${side}`,side*(w/2+.057),h/2,.014,.114,h,.066,style.frame);
-      place(`door-jamb-foot-${side}`,side*(w/2+.057),.13,.019,.132,.26,.07,'#b8ab90');
+      place(`door-jamb-foot-${side}`,side*(w/2+(open ? .066 : .057)),.13,.019,.132,.26,.07,'#b8ab90');
     }
     place('door-header',0,h+.065,.013,w+.228,.13,.074,style.frame);
     place('door-cornice',0,h+.15,.017,w+.29,.06,.092,style.frame);
+    if(open)return;
     place('door-reveal',0,h/2,.004,w,h,.017,'#332d24');
     const panelWidth=(w-.04)/2;
     for(const side of [-1,1]){
@@ -454,7 +456,11 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       const exchangeFront=wall.id==='arrival-exchange-hall'&&face<0;
       const skipDoor=(wall.id==='a-loggia-wall'&&face<0)||(wall.id==='b-canal-house'&&face>0)||(wall.id==='mid-backstop'&&face<0)||(wall.id==='a-screen'&&face<0)||exchangeFront
         ||(exhibition&&wall.id==='mid-west-upper'&&face>0)||exhibitionShop||restaurantFront||craftedGardenDoor;
-      if(!skipDoor){
+      if(exhibition&&wall.id==='b-screen'){
+        const {centerX,halfWidth,height}=FONTESSA_MARKET_HOUSE_DOOR;
+        panelDoor(`${wall.id}-${face}`,centerX,fz-face*.028,height,halfWidth*2,0,face,style,true);
+        opening={center:centerX,halfWidth};
+      }else if(!skipDoor){
         const shopDir=face<0?'s':'n';
         if(style.shopFaces?.includes(shopDir)){
           const halfWidth=Math.min(2.35,w-.9)/2+.15;
@@ -464,11 +470,10 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
           }
         }
         else {
-          const doorX=wall.id==='b-screen'&&face<0?18.1:x;
           const halfWidth=Math.min(1.28,w*.46)/2+.135;
-          if(!blockedZ(wall.id,doorX,halfWidth+.085,.1,2.6,fz,face)){
-            door(`${wall.id}-${face}`,doorX,fz,wall.height,w,0,face,style);
-            opening={center:doorX,halfWidth};
+          if(!blockedZ(wall.id,x,halfWidth+.085,.1,2.6,fz,face)){
+            door(`${wall.id}-${face}`,x,fz,wall.height,w,0,face,style);
+            opening={center:x,halfWidth};
           }
         }
       }

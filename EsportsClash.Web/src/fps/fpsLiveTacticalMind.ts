@@ -348,6 +348,7 @@ export interface LiveTacticalPlay {
   area: LiveIntelArea;
   intent: string;
   pocket?: LiveTacticalPocket;
+  onwardMeters?: number;
 }
 
 const authoredPlays = new WeakMap<LiveMapRuntime, LiveTacticalPlay[]>();

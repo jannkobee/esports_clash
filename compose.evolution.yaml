@@ -1,4 +1,4 @@
-name: teamfight-evolution
+name: hexafrags
 x-api: &api
   image: teamfight-evolution-api:local
   build:
@@ -90,7 +90,7 @@ services:
 
   init:
     <<: *api
-    command: [sh, -c, "php artisan migrate --force && php artisan evolution:bootstrap-owner && php artisan online:install-catalog"]
+    command: [sh, -c, "php artisan migrate --force && php artisan evolution:bootstrap-owner && php artisan online:ensure-catalog"]
     depends_on:
       database: {condition: service_healthy}
     restart: "no"
@@ -205,5 +205,11 @@ services:
 
 volumes:
   evolution-database:
+    name: teamfight-evolution_evolution-database
+    external: true
   evolution-artifacts:
+    name: teamfight-evolution_evolution-artifacts
+    external: true
   online-matches:
+    name: teamfight-evolution_online-matches
+    external: true

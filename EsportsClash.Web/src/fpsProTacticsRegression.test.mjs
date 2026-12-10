@@ -203,7 +203,7 @@ test('Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke c
   Object.assign(lurk, {
     hp: 100, x: 18, z: 1.0, yaw: 0, jump: false, jumpY: 0, speed: 0, crouch: false,
     goal: { x: 18, z: 12 }, path: [{ x: 18, z: 12 }], freezeDelay: 0, smokeLineupId: undefined,
-    objectiveUrgent: false, utilityPreparation: undefined,
+    approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0}, utilityPreparation: undefined,
   });
   const fadingSmoke = { id: 101, x: 18, z: 6, y: 0, radius: 4, startedAt: mouzSim.time - 17, expires: mouzSim.time + 0.9 };
   mouzSim.smokes.push(fadingSmoke);

@@ -147,13 +147,6 @@ else
     check_warn "PostgreSQL Connection" "Database not reachable or container stopped"
 fi
 
-# Redis ping
-if ${COMPOSE_CMD} exec -T avatar-redis redis-cli ping 2>/dev/null | grep -q "PONG"; then
-    check_pass "Redis Queue Connection" "PONG received"
-else
-    check_warn "Redis Queue Connection" "Redis ping failed"
-fi
-
 # Backoffice API probe
 API_PORT="${EVOLUTION_API_PORT:-8089}"
 if command -v curl >/dev/null 2>&1; then

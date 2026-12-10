@@ -49,7 +49,7 @@ function resetActors(sim) {
       utilityAt: 0, utilityPreparation: undefined, smokeLineupGoal: undefined, smokeLineupId: undefined,
       retreatUntil: 0, tradeSwing: undefined, tradeContext: undefined, tradeFor: undefined, baitSwitch: undefined,
       peek: undefined, clearUntil: 0, flashWindow: undefined, knownSmokes: [], suppression: undefined,
-      objectiveUrgent: false, bombEscape: false, throwAt: undefined, throwKind: undefined,
+      approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0}, bombEscape: false, throwAt: undefined, throwKind: undefined,
       nextSense: Infinity, nextThink: Infinity, nextPeek: Infinity, nextJump: Infinity,
       vx: 0, vz: 0, speed: 0, crouch: false, jump: false, path: [], goal: undefined,
       ammo: 25, reserve: 75, equipped: a.weapon, blinded: 0,

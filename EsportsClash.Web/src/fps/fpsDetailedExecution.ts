@@ -16,6 +16,14 @@ export const emptyFpsSkillDiagnostics=():FpsSkillDiagnostics=>({noticedAt:-1,cue
 export const ability=(p:FpsSkillProfile,key:FpsExecutionChannel,sniper=false)=>fpsAbilityUnit(p,key,sniper);
 /** Visual reaction to a new enemy: about 0.195 s for the sharpest players up to about 0.63 s at the bottom of the scale. */
 export const detailedReactionDelay=(p:FpsSkillProfile,sniper=false)=>.195+.435*Math.pow(1-ability(p,'reactions',sniper),1.15);
+export function liveScorePressure(own: number, opponent: number, target: number, losses: number, composure: number, resilience: number): number {
+  const gap = own - opponent;
+  const late = Math.max(0, Math.min(1, (Math.max(own, opponent) - target + 5) / 4));
+  const stakes = late * (.55 * Math.exp(-Math.abs(gap) / 3) + .45 * (opponent >= target - 1 ? 1 : 0));
+  const setback = Math.min(1, losses / 5) * (.28 + .24 * (1 - Math.exp(-Math.max(0, -gap) / 4)));
+  return Math.min(1, stakes * (1 - .78 * composure) + setback * (1 - .8 * resilience));
+}
+
 export function tickFpsMentalState(p:FpsSkillProfile,state:FpsMentalState,dt:number,speed:number,engaged:boolean,quiet:number):FpsMentalState {
   const stamina=ability(p,'stamina'),focus=ability(p,'concentration'),resilience=ability(p,'resilience');
   return {setback:Math.max(0,state.setback-dt*(.018+resilience*.075)),

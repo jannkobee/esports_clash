@@ -39,26 +39,6 @@ export function buildVillageFurnishings(scene:Scene,{box,detail}:VillageBuilder,
         leaf.position.set(x+(plant%2-.5)*.45,wall.height+.24,z-1.05+plant*.35);leaf.scaling.y=.6;
       }
     }
-    if(wall.id.startsWith('market-balcony-climb-crate-')){
-      const base=wall.baseY??0,height=wall.height-base,width=wall.maxX-wall.minX,depth=wall.maxZ-wall.minZ;
-      box(`${wall.id}-body`,x,base+height/2,z,width-.08,height-.08,depth-.08,'#806548');
-      for(const side of [-1,1]){
-        const faceZ=z+side*(depth/2-.025),faceX=x+side*(width/2-.025);
-        for(const row of [0,1,2]){
-          const y=base+.12+row*(height-.24)/2;
-          box(`${wall.id}-front-rail-${side}-${row}`,x,y,faceZ,width,.075,.05,row%2?'#977550':'#73583f');
-          box(`${wall.id}-side-rail-${side}-${row}`,faceX,y,z,.05,.075,depth,row%2?'#977550':'#73583f');
-        }
-        for(const edge of [-1,1]){
-          box(`${wall.id}-corner-${side}-${edge}`,x+edge*(width/2-.07),base+height/2,faceZ,.1,height,.07,'#624b35');
-          box(`${wall.id}-side-corner-${side}-${edge}`,faceX,base+height/2,z+edge*(depth/2-.07),.07,height,.1,'#624b35');
-        }
-      }
-      for(let slat=0;slat<6;slat++){
-        box(`${wall.id}-top-slat-${slat}`,x,wall.height-.025,z-depth*.4+slat*depth*.16,width-.08,.05,.12,
-          slat%2?'#987753':'#73583f');
-      }
-    }
     if(wall.id.startsWith('village-bin-')){
       const body=detail(MeshBuilder.CreateCylinder(`${wall.id}-metal-body`,{height:1.02,diameter:.58,tessellation:16},scene),'#536d65');body.position.set(x,.51,z);
       const lid=detail(MeshBuilder.CreateCylinder(`${wall.id}-metal-lid`,{height:.08,diameter:.62,tessellation:16},scene),'#78867a');lid.position.set(x,1.01,z);

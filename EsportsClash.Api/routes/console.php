@@ -117,6 +117,17 @@ Artisan::command('online:install-catalog {--original-roster}', function () {
     $this->info('Versioned online starter catalog installed. Existing cards and saves preserved.');
 })->purpose('Install the server-authored card/avatar catalog for Normal matches');
 
+Artisan::command('online:ensure-catalog', function () {
+    if (\App\Models\OnlineCatalog::where('active', true)->exists()) {
+        $this->info('Existing active catalog preserved; upgrades remain explicit.');
+        return;
+    }
+
+    $exitCode = Artisan::call('online:install-catalog');
+    $this->output->write(Artisan::output());
+    if ($exitCode !== 0) throw new \RuntimeException('Initial online catalog installation failed.');
+})->purpose('Install the default catalog only when no active catalog exists');
+
 // Migrations can rewrite the active catalog in place (e.g. the v4 player architecture re-hashes it),
 // so the match worker must carry the database's catalog, not the packaged one, or every pinned plan is rejected.
 Artisan::command('online:export-worker-catalog {dir? : Output directory (default storage/app/worker-catalog)}', function () {

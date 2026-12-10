@@ -5,10 +5,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_PATH="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${WORKSPACE_PATH}"
 
-if [ ! -f ".env.evolution.local" ]; then
-  "${SCRIPT_DIR}/setup.sh"
-fi
-
 COMPOSE_ARGS=(compose --env-file .env.evolution.local -f compose.evolution.yaml -f compose.evolution.dev.yaml)
 
 if [ "${1:-}" = "--stop" ] || [ "${1:-}" = "stop" ]; then
@@ -18,7 +14,9 @@ elif [ "${1:-}" = "--down" ] || [ "${1:-}" = "down" ]; then
   docker "${COMPOSE_ARGS[@]}" down
   echo "Tore down all evolution services."
 else
-  # Ensure database are running first
+  "${SCRIPT_DIR}/setup.sh"
+
+  # Start PostgreSQL before running migrations.
   docker compose --env-file .env.evolution.local -f compose.evolution.yaml up -d database
 
   # Run migrations and seed/catalog bootstrap if needed

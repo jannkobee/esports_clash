@@ -86,6 +86,7 @@
 - **Judge a hold by what it guards, not only by its safety.** Holds ranked by danger alone were the spots that could not see the site, and T win went to 79%. Score coverage of the objective with the exposure.
 - **Never roll a Babylon camera through `rotation.z`.** Babylon copies the whole tilt into `upVector` and keeps it; every later view was rolled. Set `upVector` each frame (`setLiveViewRoll`).
 - **Land the body wherever the air let it pass.** The railing-vault rule lets an airborne body over any solid up to 0.92 m; a deep table could still be under it on landing. Collision allowances in the air need a matching support rule.
+- **End the jump at death.** A gunfire kill during takeoff left the live jump state set and carried upward launch speed into the ragdoll. Capture the impact pose, clear the actor's movement, and check the chest on the first falling frames. Blast knockback still has its own lift.
 - **Cache only what the key determines.** Position danger was keyed by 1 m cell but computed at the caller's exact point when the cell centre was off the floor, so the first caller set the cell for everyone and a seeded test failed only inside the full run.
 - **Key position-danger origins with their coordinates and floor.** Rounding an origin to 0.1 m aliased points on opposite sides of a nearest-node boundary. The distance field, point danger and hold survey must agree on origin identity.
 - **One owner per player's weapon.** Post-round combat chose the knife and the roaming code chose the gun in the same tick; the draw restarted every second and the gun was never out. When two steps can equip, only one may decide.
@@ -100,8 +101,11 @@
 - **Trace openings from the approved plan.** The first Fontessa art pass kept extra bridges and doors from the old map. Close retired openings in terrain, physics, scenery and radar, and trace each connector from its actual landing.
 - **Check that a playable bend looks open from the approach.** Fontessa's market-side lane led into B, but the balcony face made the turn look closed. Review the opening at standing eye height and align the doorway, paving and trim with the real path.
 - **Check the approach from both sides of a narrow opening.** A courtyard planter pinched the A exit short of its jambs. Measure from inside the courtyard to beyond the exit after installing the furniture.
+- **Trace the old lane before moving a building to close it.** Casa Dolce Vigna was first rotated near the fountain. Trace the exact open lane from the spawn side before moving the footprint, then verify the closed route, the remaining detour and a view from that same side.
 - **Measure the turn from the bridge deck.** Both aisles around the Customs booth were walkable on their own, while the bridge landing could reach the bakery only by a long detour. Trace the route from the bridge approach around each side of new cover.
 - **Connect a new doorway to the floor outside it.** Check both floor heights, build the connecting treads and cut any gallery rail at the same opening.
+- **Share rendered and collision doorway apertures.** Derive movement and trace cuts from the visible opening dimensions, then test passage through it and solid geometry beside it from both sides.
+- **Align the feature the reference points to.** Trace the named arch, pier, or door to its rendered mesh and compare it with the adjacent facade datum; a centered door does not prove its arch is aligned.
 - **Share the junction of authored navigation links.** The rear Heaven and Town Hall paths were individually clear, but their endpoints differed by 5 cm. Use the same coordinate at the junction and test the whole route in both directions.
 - **Clear wall-mounted scenery from new openings.** Fontessa's backsite door had full collision clearance while a noticeboard and plinth crossed its rendered opening. Check the doorway at standing eye height from both sides.
 - **Pin the Fontessa layout for official matches.** Superseded (Owner, 2026-12-07): legacy Fontessa v12 replay fallback has been removed; all matches and replays use the single unified 84×104 m Fontessa runtime.
@@ -111,6 +115,10 @@
 - **Keep utility-plan bookkeeping in a typed helper.** A filter can narrow `utilityPreparation` to undefined across a later `throwUtility()` call; record the new preparation through one helper instead of relying on the caller's stale narrowing.
 - **Price scavenging hazards continuously.** Use lawful fire observations, route arrival time, remaining burn and health in a finite cost; do not turn a fire penalty into a behavioral ban with negative infinity.
 - **Move render fixtures between floors completely.** Reset both `jumpY` and `groundY` when relocating an actor; a stale spawn floor can incorrectly keep its crouched body in an airborne pose.
+- **Keep pending execute flashes eligible through a short cooldown.** Bound the wait using thrower readiness and the execute clock. Use forecast exposure for dodge warnings and allow a called, covered entry to wait for the swing.
+- **Rebuild the checked-in worker after changing shared simulation geometry.** A stale worker bundle routed around a doorway the browser simulation could use.
+- **Anchor comms by side and tint by team.** Red can be CT after halftime and still needs the left feed and its dock clearance.
+- **Provision external Compose volumes during setup.** Keep the durable names and create missing volumes idempotently so first deployment and existing data both work.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
 
 ## Dead-IGL spectator comms, synchronized CT retake staging & HUD call/move reasons (2026-12-07)
@@ -129,8 +137,9 @@ Read [the record](docs/fps-performance-smoothness-20261207.md) before changing t
 
 ## Wall-occluded X-Ray, non-blocking broadcast HUD, pooled HE/Flash VFX & 3D audio proximity (2026-12-07)
 
-Read [the record](docs/fps-xray-audio-and-burst-vfx-20261207.md) before changing X-Ray stencil/LOS gating (`fpsLiveViewer.ts`), non-blocking broadcast markers/focused mood pills (`FpsLiveBroadcast.tsx`, `fps-live-broadcast.css`), pooled HE/Flash 3D burst shaders (`fpsFireRendering.ts`, `fpsLiveActorTypes.ts`, `fpsLiveSimulation.ts`), or 3D acoustic proximity / wall-occlusion / footsteps / HE & flash audio (`fpsBroadcastAudio.ts`).
+Read [the record](docs/fps-xray-audio-and-burst-vfx-20261207.md) before changing X-Ray stencil/LOS gating (`fpsLiveViewer.ts`), non-blocking broadcast markers/all-player overhead mood pills, comms dock clearance, top observer camera dropdown or toolbar minimize/maximize (`FpsLiveBroadcast.tsx`, `fps-live-broadcast.css`), pooled HE/Flash 3D burst shaders (`fpsFireRendering.ts`, `fpsLiveActorTypes.ts`, `fpsLiveSimulation.ts`), or 3D acoustic proximity / wall-occlusion / footsteps / HE & flash audio (`fpsBroadcastAudio.ts`).
 
+- **Show mood badges above every alive player's overhead nameplate, not in the bottom HUD.** Owner decided (2026-12-07) to display all alive players' moods stacked cleanly above their overhead nameplates (`WorldPlayerMarker` / `.broadcast-world-marker__stack`) and remove mood badges/glyphs from `BroadcastCenterFocusCard` and `BroadcastPlayerCard`; keep observer camera modes (`Auto`, `1P`, `3P`, `Film`, `Free`) in the top-right `Cam:` dropdown (+ `Options` panel), keep `.broadcast-stage-controls` collapsible via its minimize/maximize toggle, and lift `.broadcast-callout-feed--ct` / `.broadcast-right-bottom-stack` above `.broadcast-bottom-dock` when `.has-player-dock` is active.
 - **Gate X-Ray with camera LOS and operative stencil masking.** `Constants.GREATER` depth alone passes where a visible operative's vest, arms, or weapon overlap their body; mark visible operative materials with `stencil = 1`, require `stencil.func = NOTEQUAL` (`funcRef = 1`) on X-Ray materials, and disable X-Ray clones when `isLiveXrayOccludedByWalls` sees all 3 body points unobstructed.
 - **Render HE and Flash bursts from pre-allocated shader pools with zero scene lights.** Adding Babylon `PointLight`s pushes Spillway materials past GPU light limits and hides weapons, and creating sphere/torus meshes mid-match causes frame hitches; keep all burst effects inside pre-allocated `LiveGrenadeBurstEffects` slots.
 

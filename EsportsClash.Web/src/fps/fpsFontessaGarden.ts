@@ -1,8 +1,8 @@
-import { Curve3, Mesh, MeshBuilder, Vector3, type Scene } from '@babylonjs/core';
+import { Curve3, Mesh, MeshBuilder, Vector3, VertexData, type Scene } from '@babylonjs/core';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 import type { LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { buildFontessaCraft, craftNoise } from './fpsFontessaCraft.ts';
-import { FONTESSA_GARDEN_OLIVE } from './fpsFontessaExpansion.ts';
+import { FONTESSA_GARDEN_BOULDER, FONTESSA_GARDEN_OLIVE } from './fpsFontessaExpansion.ts';
 
 export const FONTESSA_GARDEN_PATHS = [
   { id: 'west', width: 1.85, points: [[-18, -30], [-27, -31.2], [-36.8, -32], [-37.65, -26], [-37.45, -19],
@@ -36,6 +36,25 @@ export function buildFontessaGarden(scene: Scene, b: VillageBuilder, surfaces?: 
       stone.rotation.y = Math.atan2(c.x - a.x, c.z - a.z);
     }
   }
+
+  const rock = FONTESSA_GARDEN_BOULDER;
+  const boulder = craft.surface(MeshBuilder.CreateSphere('garden-rounded-boulder', { diameter: 2, segments: 14 }, scene), 'concrete', '#8f897a');
+  const vertices = boulder.getVerticesData('position')!;
+  const indices = boulder.getIndices()!;
+  for (let i = 0; i < vertices.length; i += 3) {
+    const x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+    const roughness = 1 + .045 * Math.sin(x * 7 + z * 4) * Math.cos(y * 6 - z * 3);
+    vertices[i] = x * roughness;
+    vertices[i + 1] = y * roughness;
+    vertices[i + 2] = z * roughness;
+  }
+  const normals: number[] = [];
+  VertexData.ComputeNormals(vertices, indices, normals);
+  boulder.setVerticesData('position', vertices);
+  boulder.setVerticesData('normal', normals);
+  boulder.position.set(rock.x, rock.height * .45, rock.z);
+  boulder.scaling.set(rock.radius, rock.height * .55, rock.radius);
+  boulder.rotation.y = .36;
 
   // A gnarled, spreading olive with thousands of small silver-green leaves.
   const { x: tx, z: tz } = FONTESSA_GARDEN_OLIVE;

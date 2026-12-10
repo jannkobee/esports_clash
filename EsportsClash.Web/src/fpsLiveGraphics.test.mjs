@@ -6,9 +6,12 @@ import { buildLiveScenery, LIVE_FESTOON_SPANS, liveFestoonCablePoint } from './f
 import { FONTESSA_HEAVEN_REAR_DOOR } from './fps/fpsFontessaAHeaven.ts';
 import { buildFontessaMidScenery } from './fps/fpsFontessaMidScenery.ts';
 import { buildVillageArchitecture } from './fps/fpsVillageArchitecture.ts';
+import { FONTESSA_B_MARKET_GATE_COLUMN, FONTESSA_EXPANDED_SOLIDS, FONTESSA_OVEN_LANE_PORTAL } from './fps/fpsFontessaExpansion.ts';
+import { buildFontessaExpansionScenery } from './fps/fpsFontessaExpansionScenery.ts';
 import { MeshBuilder } from '@babylonjs/core';
 import { createTacticalOperativeMesh } from './fps/fpsLiveViewer.ts';
-import { LIVE_FPS_MAP } from './fps/fpsLiveMap.ts';
+import { getFontessaExhibitionRuntime, LIVE_FPS_MAP } from './fps/fpsLiveMap.ts';
+import { FONTESSA_MARKET_HOUSE, FONTESSA_MARKET_HOUSE_DOOR } from './fps/fpsFontessaExpansion.ts';
 
 // CPU canvas stand-in verifies texture data and scene structure; it does not claim GPU/visual acceptance.
 function fixture() {
@@ -18,7 +21,7 @@ function fixture() {
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
       putImageData(image) { this.pixels = image.data; },
       fillRect() {}, clearRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
-      closePath() {}, fill() {}, stroke() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {},
+      bezierCurveTo() {}, closePath() {}, fill() {}, stroke() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {},
       measureText: text => ({ width: text.length * 20 }),
       createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
     };
@@ -150,6 +153,100 @@ test('italian village architecture builds distinct landmarks without facade coll
         'The house footing must stop at the doorway');
     }
     assert.ok(f.scene.meshes.every(mesh => mesh.position.asArray().every(Number.isFinite) && mesh.rotation.asArray().every(Number.isFinite) && (!mesh.getVerticesData('position') || mesh.getVerticesData('position').every(Number.isFinite))));
+  } finally { f.dispose(); }
+});
+
+test('B-site screen entrance is centred on the current market-house facade', () => {
+  const f = fixture(), materials = new Map();
+  const material = hex => {
+    if (!materials.has(hex)) materials.set(hex, new StandardMaterial(hex, f.scene));
+    return materials.get(hex);
+  };
+  const detail = (mesh, color) => { mesh.material = material(color); mesh.isPickable = false; return mesh; };
+  const box = (name, x, y, z, w, h, d, color) => {
+    const mesh = detail(MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, f.scene), color);
+    mesh.position.set(x, y, z);
+    return mesh;
+  };
+  try {
+    buildVillageArchitecture(f.scene, { box, detail }, material, f.library, true, FONTESSA_EXPANDED_SOLIDS);
+    const wall = FONTESSA_EXPANDED_SOLIDS.find(solid => solid.id === 'b-screen');
+    assert.ok(wall, 'The market-house footprint is present');
+    const expected = (wall.minX + wall.maxX) / 2;
+    const { halfWidth, height } = FONTESSA_MARKET_HOUSE_DOOR;
+    for (const face of [-1, 1]) {
+      const prefix = `b-screen-${face}-door-`;
+      for (const side of [-1, 1]) {
+        const jamb = f.scene.getMeshByName(`${prefix}jamb-${side}`);
+        assert.ok(jamb, 'Each end of the passage has two jambs');
+        jamb.computeWorldMatrix(true);
+        const bounds = jamb.getBoundingInfo().boundingBox;
+        const innerEdge = side < 0 ? bounds.maximumWorld.x : bounds.minimumWorld.x;
+        assert.ok(Math.abs(innerEdge - (expected + side * halfWidth)) < .01);
+        assert.ok(!f.scene.getMeshByName(`${prefix}board-${side}`), 'No door leaf closes the passage');
+      }
+    }
+    const map = getFontessaExhibitionRuntime(), z = FONTESSA_MARKET_HOUSE;
+    assert.ok(map.movementSegmentClear({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }, .42),
+      'The collision passage runs through the rendered B entrance');
+    assert.ok(map.movementSegmentClear({ x: expected, z: z.maxZ + .8 }, { x: expected, z: z.minZ - .8 }, .42),
+      'The passage is traversable from the courtyard side too');
+    assert.ok(!map.movementSegmentClear({ x: expected + 1.3, z: z.minZ - .8 }, { x: expected + 1.3, z: z.maxZ + .8 }, .42),
+      'The wall beside the entrance remains solid');
+    assert.ok(map.sightline({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }),
+      'The rendered passage is also open to traces');
+    assert.ok(map.sightline({ x: expected, z: z.maxZ + .8 }, { x: expected, z: z.minZ - .8 }),
+      'The opening remains clear to traces in the return direction');
+    assert.ok(!map.sightline({ x: expected + 1.3, z: z.minZ - .8 }, { x: expected + 1.3, z: z.maxZ + .8 }),
+      'The wall beside the entrance still blocks traces');
+    for (const y of [height + .1, z.height - .1]) {
+      assert.ok(!map.sightline({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }, y, y),
+        'Masonry above the doorway still blocks traces');
+    }
+  } finally { f.dispose(); }
+});
+
+test('Exhibition oven-lane arch meets the B loggia column in render and collision', () => {
+  const f = fixture(), materials = new Map();
+  const material = hex => {
+    if (!materials.has(hex)) materials.set(hex, new StandardMaterial(hex, f.scene));
+    return materials.get(hex);
+  };
+  try {
+    const detail = (mesh, color) => { mesh.material = material(color); mesh.isPickable = false; return mesh; };
+    const box = (name, x, y, z, w, h, d, color) => {
+      const mesh = detail(MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, f.scene), color);
+      mesh.position.set(x, y, z);
+      return mesh;
+    };
+    buildFontessaExpansionScenery(f.scene, { box, detail }, f.library, FONTESSA_EXPANDED_SOLIDS);
+    box('b-apartments-column-plinth-14.9', FONTESSA_B_MARKET_GATE_COLUMN.x, 1.9,
+      FONTESSA_B_MARKET_GATE_COLUMN.z, FONTESSA_B_MARKET_GATE_COLUMN.width, .2,
+      FONTESSA_B_MARKET_GATE_COLUMN.depth, '#d7c8a9');
+    const renderedArch = f.scene.getMeshByName('oven-lane-market-portal');
+    const renderedColumn = f.scene.getMeshByName('b-apartments-column-plinth-14.9');
+    assert.ok(renderedArch && renderedColumn, 'The Exhibition arch and B loggia column are both rendered');
+    renderedArch.computeWorldMatrix(true);
+    renderedColumn.computeWorldMatrix(true);
+    const archBounds = renderedArch.getBoundingInfo().boundingBox;
+    const columnBounds = renderedColumn.getBoundingInfo().boundingBox;
+    assert.ok(Math.abs(archBounds.maximumWorld.x - columnBounds.minimumWorld.x) < .001,
+      `rendered arch edge ${archBounds.maximumWorld.x.toFixed(3)} should meet column face ${columnBounds.minimumWorld.x.toFixed(3)}`);
+    assert.ok(Math.abs(archBounds.maximumWorld.z - columnBounds.minimumWorld.z) < .001,
+      `rendered arch end ${archBounds.maximumWorld.z.toFixed(3)} should meet column side ${columnBounds.minimumWorld.z.toFixed(3)}`);
+    const fills = FONTESSA_EXPANDED_SOLIDS.filter(solid => solid.id.startsWith('oven-lane-arch-fill'));
+    assert.ok(fills.length, 'The portal has matching collision fill segments');
+    const fillBounds = {
+      minX: Math.min(...fills.map(fill => fill.minX)), maxX: Math.max(...fills.map(fill => fill.maxX)),
+      minZ: Math.min(...fills.map(fill => fill.minZ)), maxZ: Math.max(...fills.map(fill => fill.maxZ)),
+    };
+    assert.ok(Math.abs(fillBounds.minX - FONTESSA_OVEN_LANE_PORTAL.face) < .001);
+    assert.ok(Math.abs(fillBounds.maxX - (FONTESSA_OVEN_LANE_PORTAL.face + FONTESSA_OVEN_LANE_PORTAL.depth)) < .001);
+    assert.ok(Math.abs(fillBounds.maxZ - FONTESSA_OVEN_LANE_PORTAL.to) < .001);
+    assert.ok(Math.abs(fillBounds.maxX - columnBounds.minimumWorld.x) < .001,
+      `collision arch edge ${fillBounds.maxX.toFixed(3)} should meet column face ${columnBounds.minimumWorld.x.toFixed(3)}`);
+    assert.ok(Math.abs(fillBounds.maxZ - columnBounds.minimumWorld.z) < .001,
+      `collision arch end ${fillBounds.maxZ.toFixed(3)} should meet column side ${columnBounds.minimumWorld.z.toFixed(3)}`);
   } finally { f.dispose(); }
 });
 

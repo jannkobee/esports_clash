@@ -29,6 +29,7 @@ import {
   evaluateLiveDuelFootwork,
 } from './fps/fpsLiveMovement.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
+import { createLiveRagdoll, stepLiveRagdoll } from './fps/fpsLiveRagdoll.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { emptyLiveIntel } from './fps/fpsLiveIntel.ts';
@@ -106,6 +107,44 @@ function makeLiveSim(mapId = 'fontessa') {
   return sim;
 }
 
+test('a fatal shot ends takeoff at the death height and the corpse starts falling', () => {
+  const sim = makeLiveSim();
+  const victim = sim.actors[0];
+  const shooter = sim.actors.find(actor => actor.team !== victim.team);
+  victim.hp = 1;
+  victim.jump = true;
+  victim.jumpY += .28;
+  victim.jumpVy = 3.4;
+  victim.airLaunchVx = 3.6;
+  const deathHeight = victim.jumpY;
+  sim.damage(shooter, victim, 100, false, 'ak47');
+  const frame = sim.snapshot();
+  const dead = frame.players.find(player => player.id === victim.id);
+  const corpse = frame.corpses.find(body => body.playerId === victim.id);
+  assert.equal(dead.jump, false);
+  assert.equal(dead.jumpVy, 0);
+  assert.equal(dead.jumpY, deathHeight, 'the death camera starts at the last eye height');
+  assert.equal(corpse.y, deathHeight);
+  assert.equal(sim.tryStartJump(victim), false);
+  const rag = createLiveRagdoll(corpse, sim.map);
+  const start = rag.points.chest.y;
+  stepLiveRagdoll(rag, .08);
+  assert.ok(rag.points.chest.y < start, 'a killed player must not continue rising');
+});
+
+test('a corpse arriving during takeoff inherits no upward motion from a shot, while a blast can lift it', () => {
+  const sim = makeLiveSim();
+  const actor = sim.actors[0];
+  const corpse = { id: 1, playerId: actor.id, attacking: actor.attacking, at: sim.time,
+    x: actor.x, z: actor.z, y: actor.jumpY + .3, level: actor.level, yaw: actor.yaw,
+    vx: 1.5, vz: 0, vy: 3.4, crouch: false };
+  const impact = { point: { x: corpse.x, y: corpse.y + 1, z: corpse.z }, direction: { x: 1, y: .3, z: 0 }, strength: .9 };
+  const shot = createLiveRagdoll({ ...corpse, impact: { ...impact, region: 'torso' } }, sim.map);
+  const blast = createLiveRagdoll({ ...corpse, impact: { ...impact, region: 'blast' } }, sim.map);
+  assert.ok(shot.points.chest.y <= shot.points.chest.py);
+  assert.ok(blast.points.chest.y > blast.points.chest.py);
+});
+
 test('movement value weighs fresh information, aim and repetition before selecting an optional jump', () => {
   const situation = {gain:.8, urgency:.1, control:.7, preference:.6, noiseCost:.2, aimCost:.2, exposureCost:.3, taskCost:0, sinceJump:Infinity};
   assert.ok(scoreLiveBotJump(situation)>0, 'a worthwhile jump beats the grounded motion');
@@ -114,38 +153,59 @@ test('movement value weighs fresh information, aim and repetition before selecti
   assert.ok(scoreLiveBotJump({...situation,sinceJump:.2})<scoreLiveBotJump(situation), 'recent jumping has a cost');
 });
 
-test('jump spotting works without a route or HP gate and still requires a legal landing', () => {
-  const scene = unsafeLanding => {
-    const sim = makeLiveSim();
-    const player = sim.actors[0], floor = player.jumpY;
-    const tendency = sim.tVal.bind(sim);
-    sim.tVal = (actor,key) => key==='jumpPeek'?.95:tendency(actor,key);
-    for (const other of sim.actors.slice(1)) other.hp = 0;
-    sim.map = {...sim.map, walkable:()=>true, actorSolids:()=>[], sightline:(_from,_to,eye)=>eye>floor+1.9,
-      terrain:{...sim.map.terrain,groundHeight:()=>floor,riverWater:()=>unsafeLanding}};
-    Object.assign(player,{hp:24,bomb:true,contact:{x:player.x+4,z:player.z},contactAt:sim.time,path:[],lastShot:sim.time-.03});
-    return {sim,player};
+function escapeFixture({ runsIntoCover = false, flooded = false, exposedLanding = false } = {}) {
+  const sim = makeLiveSim();
+  const player = sim.actors[0], floor = player.jumpY;
+  const startX = player.x;
+  const retreat = { x: startX + 3.5, z: player.z, level: player.level };
+  const cover = { id: 'escape-corner' };
+  const coverStart = startX + (runsIntoCover ? .5 : 1.9);
+  for (const other of sim.actors.slice(1)) other.hp = 0;
+  sim.map = {
+    ...sim.map,
+    walkable: () => true,
+    actorSolids: () => [],
+    movementSegmentClear: () => true,
+    sightBlocker: (_from, to) => !exposedLanding && to.x >= coverStart ? cover : undefined,
+    terrain: { ...sim.map.terrain, groundHeight: () => floor, riverWater: () => flooded },
   };
-  const clear = scene(false);
-  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),true);
-  assert.equal(clear.player.action,'Jump peeking');
-  assert.equal(clear.player.lastBotJumpAt,clear.sim.time);
-  for(let i=0;i<135;i++){
-    clear.sim.time+=1/30;
-    clear.sim.advanceElevation(clear.player,1/30);
+  Object.assign(player, {
+    hp: 26, goal: retreat, path: [retreat], retreatUntil: sim.time + 1,
+    underFireFrom: { x: startX - 8, z: player.z + 7 },
+    underFireAt: sim.time - .03, underFireKind: 'near-miss', underFireGun: true, underFireCount: 4,
+    contactAt: sim.time - .2,
+  });
+  return { sim, player };
+}
+
+test('a bot can jump into cover during a sustained burst it heard without seeing the shooter', () => {
+  const { sim, player } = escapeFixture();
+  assert.equal(player.target, undefined);
+  assert.equal(sim.tryBotEvasiveJump(player, 1 / 30), true);
+  assert.equal(player.action, 'Jumping for cover');
+  assert.ok(player.jumpVy > 0 && player.airLaunchVx > 0);
+  assert.equal(player.lastBotJumpAt, sim.time);
+});
+
+test('the escape hop loses to running or holding when evidence is weak or the landing is exposed or unsafe', () => {
+  for (const options of [{ runsIntoCover: true }, { flooded: true }, { exposedLanding: true }]) {
+    const { sim, player } = escapeFixture(options);
+    assert.equal(sim.tryBotEvasiveJump(player, 1 / 30), false, JSON.stringify(options));
+    assert.equal(player.jump, false);
   }
-  assert.equal(clear.player.jump,false);
-  clear.player.contactAt=clear.sim.time;
-  clear.player.lastShot=clear.sim.time-.03;
-  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),false,'the same angle offers little new information');
-  clear.player.contact={x:clear.player.x,z:clear.player.z+20};
-  assert.equal(clear.sim.tryBotJumpSpot(clear.player,1/30,false),true,'fresh evidence in a different direction gives the jump a new purpose');
-  const water = scene(true);
-  assert.equal(water.sim.tryBotJumpSpot(water.player,1/30,false),false);
-  assert.equal(water.player.jump,false);
-  const channel = scene(false);
-  channel.player.channel=.5;
-  assert.equal(channel.sim.tryBotJumpSpot(channel.player,1/30,false),false);
+  const { sim, player } = escapeFixture();
+  for (const state of [
+    { underFireCount: 1 },
+    { underFireGun: false },
+    { underFireAt: sim.time - 2 },
+    { retreatUntil: sim.time },
+    { hp: 0 },
+  ]) {
+    const before = Object.fromEntries(Object.keys(state).map(key => [key, player[key]]));
+    Object.assign(player, state);
+    assert.equal(sim.tryBotEvasiveJump(player, 1 / 30), false, JSON.stringify(state));
+    Object.assign(player, before);
+  }
 });
 
 test('duel footwork gives an accurate opening shot and sustained crouch spray different values', () => {
@@ -155,6 +215,17 @@ test('duel footwork gives an accurate opening shot and sustained crouch spray di
   assert.ok(evaluateLiveDuelFootwork({...input,firstShotValue:1}).strafe<0);
   assert.ok(evaluateLiveDuelFootwork({...input,spray:.95}).crouch>0);
   assert.ok(evaluateLiveDuelFootwork({...input,spray:.95,fatigue:.8,swingCommitment:1}).crouch<0);
+});
+
+test('a learned hold remains a movement preference when combat pressure favors strafing', () => {
+  const input = {range:12,firstShotValue:0,firingCommitment:0,scopedAim:0,followupAim:0,danger:.7,
+    initiative:.8,control:.8,crouchPreference:.9,spray:0,fatigue:0,swingCommitment:0};
+  const moving = evaluateLiveDuelFootwork(input).strafe;
+  const held = evaluateLiveDuelFootwork({...input,movementBias:-.18}).strafe;
+  const opening = evaluateLiveDuelFootwork({...input,firstShotValue:1,movementBias:-.18}).strafe;
+  assert.ok(held < moving);
+  assert.ok(held > 0, 'a hold preference should not suppress a positive movement score');
+  assert.ok(opening < 0, 'first-shot readiness should still favor settling');
 });
 
 test('Movement Interaction Rule 0: LIVE_MOVEMENT_INTERACTION_RULES exports all 8 state-interaction specifications', () => {

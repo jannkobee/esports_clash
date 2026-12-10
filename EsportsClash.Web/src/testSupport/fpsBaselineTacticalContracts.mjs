@@ -18,7 +18,7 @@ function scenario(weapon,seed=1337){
     equipUntil:0,path:[],goal:undefined,x:-19,z:-10,yaw:0,pitch:0,jumpY:0,jump:false,speed:0,vx:0,vz:0,
     stillSince:0,scopeState:'hip',scopeLevel:0,holsteredPrimary:undefined,sidearmUntil:0,peek:undefined,
     recoil:0,recoilPitch:0,glockBurstRemaining:0,knownSmokes:[],suppression:undefined,intel:{contacts:[]},
-    objectiveUrgent:false,bombEscape:undefined,lookAwayUntil:0,lookAwayPoint:undefined,noticedEnemies:[]});
+    approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0},bombEscape:undefined,lookAwayUntil:0,lookAwayPoint:undefined,noticedEnemies:[]});
   const player=sim.actors[0],enemy=sim.actors.find(a=>a.team!==player.team),ally=sim.actors.find(a=>a!==player&&a.team===player.team);
   Object.assign(player,{hp:100,weapon,equipped:weapon,ammo:stats.magazine,reserve:stats.reserve,pitch:Math.atan2(1.25-1.6,8)});
   const contact={key:'baseline:last-observation',enemyId:'baseline-observed',observerId:player.id,source:'sight',
@@ -89,7 +89,7 @@ export const baselineTacticalContracts=[
   }},
   {name:'Objective, handling, blindness and full-ray teammate safety veto real smoke shots',run(){
     const vetoes={
-      objective:({player})=>{player.objectiveUrgent=true;},
+      objective:({player})=>{player.approachContext={expectedThreat:0,timePressure:1,uncheckedUncertainty:0};},
       escaping:({player})=>{player.bombEscape={point:{x:-31,z:-20}};},
       draw:({player})=>{player.weaponReady=.4;},
       reload:({player})=>{player.reload=.5;},

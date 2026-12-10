@@ -44,3 +44,35 @@
 | Root `npm run build` (`vite build`) | — | **Passed (5,511 modules)** |
 | `sync-fps-player-architecture.mjs --check` & `validate-design.js` | — | **Passed** |
 | `diagnose-visual-collision.mjs` (new architecture & interiors) | — | **0 phantom/shoot-through hits on new masonry/interiors** |
+
+## Flash awareness and duel movement (2026-12-07)
+
+- Teammates receive advance turn-away and swing windows only when the forecast pop is within the actual 3D flash radius and visible. The live-flight sight check still lets players react if the real grenade deviates into view.
+- Execute flash staging counts only currently selectable throwers within range and releases the execute after a failed current attempt instead of waiting out the 2.5-second flash window.
+- Supported trade duels no longer force a stationary brake after the initial overlap sidestep. Learned `hold` is a modest score penalty rather than an absolute stop; first-shot settling can still outweigh movement when its score is stronger.
+- **Seeded Fontessa diagnostic** (`seeds=101,202`, 4 rounds each; not a test):
+
+  | Metric | Before | After |
+  | --- | ---: | ---: |
+  | T / CT blocked-move samples | 9.0% / 8.1% | 8.0% / 6.3% |
+  | Long whiff duels | 8 | 3 |
+  | Stuck episodes | 0 | 0 |
+  | Flash achieved / enemies blinded per flash | 61.1% / 0.78 | 50.0% / 0.61 |
+  | Team flash / no-effect flash | 0% / 38.9% | 0% / 50.0% |
+
+  This small sample does not show better flash efficacy; it does show fewer long whiff duels and slightly fewer blocked-move samples. No team flashes occurred in either run. Tests were skipped at the owner's request. `npm run build`, the worker bundle build, and `node --check dist-worker/fps-engine.mjs` passed.
+
+## Utility sharing priorities and B-market entrance (2026-12-08)
+
+- **Baseline:** `fpsLiveUtilityDecisions.test.mjs` was 10/15 before the sharing-priority regression tests; after the change it is 12/17 with the same five unrelated failures. The base B facade's old hardcoded door point (`x=18.1`) was 1.1 m off the facade centre (`x=17`). After centering the render, the runtime still blocked a straight movement and trace through the exhibition doorway because `b-screen` remained one solid collision box.
+- Utility handoffs now score donor/recipient need, execute pressure, site distance, role and teammate traffic, and can be interrupted when urgency changes. The two focused tests pass; the full utility decision file retains its five baseline failures.
+- `b-screen` render and collision now share `FONTESSA_MARKET_HOUSE_DOOR`. The aperture is passable and trace-clear in both directions; the adjacent wall stays blocked. The focused graphics regression passes (1/1), and fails when the collision aperture is deliberately removed.
+- **Correction:** the earlier arch adjustment targeted a legacy Mercato gate that is not shown in the owner's Exhibition screen. The actual feature is `oven-lane-market-portal`. Its previous bounds were x=29.06–29.42 and z=12.56–14.62, leaving it separated from the B loggia column at x=30.4, z=14.9. The Exhibition portal now ends at the column's west/south faces (x=30.22, z=14.72); its visible arch, jambs, door leaf hinge and collision fill share `FONTESSA_OVEN_LANE_PORTAL`. A focused geometry regression checks rendered and collision bounds against the column.
+- The targeted geometry test passes and failed as intended after a deliberate 10 cm portal offset. `npm run build` passes (`tsc -b`, 5,509 Vite modules). The long game suite was skipped at the owner's request.
+
+## Approach context, Phase 1 (2026-12-08)
+
+- Replaced `LiveActor.objectiveUrgent` with optional `LiveApproachContext` (`expectedThreat`, `timePressure`, `uncheckedUncertainty`), reset it in `startRound()`, and compute it in `decide()` from route-local lawful intel, choke proximity, influence uncertainty, side-phase urgency and bomb-recovery pressure.
+- Corner clearing now follows expected threat and route uncertainty, while movement readiness and combat-cover scoring use continuous context values. Test fixtures now express approach pressure through the new context.
+- **Pre-change baseline:** `npx tsc -b` passed; focused opportunity/side-priority tests were 42/43 (the pinned knife-choice case failed); realism scorecard Fontessa was 71.2/100 (8-pillar 80.3); polish audit on seeds 101/202, eight rounds each: T wins 43.8%, plants 10/16, stuck episodes 0, step p50 2.31 ms / p99 40.55 ms.
+- **Phase 1 gate:** `npx tsc -b` passed; focused opportunity/side-priority tests are 43/43. The movement test now checks continuous score direction and the high-threat rifle-readiness invariant instead of a pinned knife decision.

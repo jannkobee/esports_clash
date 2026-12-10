@@ -15,6 +15,15 @@ test('a smoke-clearing grenade only gets credit for disturbing a live smoke',()=
   assert.equal(judgeFpsUtilityOutcome(intent,{landingError:4,enemyDamage:0,smokesDisturbed:1}).achieved,true);
 });
 
+test('teammates outside the forecast flash volume are not told to turn or swing',()=>{
+  const {sim,p}=game(),ally=sim.actors.find(actor=>actor.team===p.team&&actor!==p);
+  Object.assign(ally,{hp:100,x:p.x,z:p.z,jumpY:0,target:undefined});
+  const forecast={x:ally.x,y:40,z:ally.z,detonateAt:sim.time+1.4};
+  sim.prepareFlashTeam(p,forecast,{actorId:ally.id,threat:{x:ally.x,z:ally.z}});
+  assert.equal(ally.lookAwayPoint,undefined);
+  assert.equal(ally.flashWindow,undefined);
+});
+
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};
 const chemistry={trust:.6,communication:.6,understanding:.6,leadershipAcceptance:.6,roleCompetition:.3};
@@ -96,6 +105,41 @@ test('a support conserves a flash while the nearby entry is stationary and no fr
   const entry=sim.actors.find(a=>a.team===p.team&&a!==p);Object.assign(entry,{hp:100,role:'entry',x:19,z:6,speed:0,goal:undefined,bomb:false});
   const calls=recordThrows(sim);sim.useInformationUtility(p,[p,entry]);assert.deepEqual(calls,[]);
   entry.goal={x:20,z:16};sim.useInformationUtility(p,[p,entry]);assert.equal(calls[0]?.kind,'flash');
+});
+
+test('utility handoff priority gives an active site execute room and still rewards useful sharing',()=>{
+  for(const seed of [101,202,303]){
+    const {sim,p}=game(true,seed),entry=sim.actors.find(a=>a.team===p.team&&a!==p);
+    const site=sim.map.safePoint(sim.map.definition.sites.B);
+    Object.assign(p,{role:'support',x:site.x-1,z:site.z,hp:100,flash:2,goal:{...site},speed:2,yaw:0});
+    Object.assign(entry,{role:'entry',x:site.x,z:site.z,hp:100,flash:0,goal:{...site},speed:2,yaw:0});
+    sim.informationOrders[p.team]={mode:'execute',site:'B',executePhase:'breach',responders:[],until:sim.time+8,strength:.9,reason:'B execute'};
+    const executing=sim.utilityHandoffPriority(p,entry,'flash');
+    sim.informationOrders[p.team]={mode:'hold',responders:[],until:sim.time+8,strength:.5,reason:'Hold B'};
+    Object.assign(p,{speed:0,goal:undefined});Object.assign(entry,{speed:0,goal:undefined});
+    const unhurried=sim.utilityHandoffPriority(p,entry,'flash');
+    assert.ok(unhurried>executing,`seed ${seed}: a useful handoff should cost more during an active breach (${unhurried} <= ${executing})`);
+    assert.ok(unhurried>.1,`seed ${seed}: sharing remains available when the team is not advancing`);
+  }
+});
+
+test('active execute movement outranks a flash handoff, while a quiet site still permits it',()=>{
+  const {sim,p}=game(true,101),entry=sim.actors.find(a=>a.team===p.team&&a!==p);
+  const site=sim.map.safePoint(sim.map.definition.sites.B);
+  Object.assign(p,{role:'anchor',x:site.x-1,z:site.z,hp:100,flash:2,goal:{...site},speed:2,yaw:0});
+  Object.assign(entry,{role:'entry',x:site.x,z:site.z,hp:100,flash:0,goal:{...site},speed:2,yaw:0});
+  sim.informationOrders[p.team]={mode:'execute',site:'B',executePhase:'breach',responders:[],until:sim.time+8,strength:.9,reason:'B execute'};
+  sim.stepLiveDrops();
+  assert.equal(p.handoff,undefined,'the donor keeps moving while the entry is advancing through the breach');
+  sim.informationOrders[p.team]={mode:'hold',responders:[],until:sim.time+8,strength:.5,reason:'Hold B'};
+  Object.assign(p,{speed:0,goal:undefined});Object.assign(entry,{speed:0,goal:undefined});
+  sim.stepLiveDrops();
+  assert.equal(p.handoff?.item,'flash','the useful donation remains available when execute pressure clears');
+  Object.assign(p,{goal:{...site},speed:2});Object.assign(entry,{goal:{...site},speed:2});
+  sim.informationOrders[p.team]={mode:'execute',site:'B',executePhase:'breach',responders:[],until:sim.time+8,strength:.9,reason:'B execute'};
+  assert.equal(sim.stepHandoff(p,1/30),false,'a newly urgent breach cancels an in-progress handoff');
+  assert.equal(p.handoff,undefined);
+  assert.equal(p.equipped,p.weapon,'cancelling returns the donor to their weapon');
 });
 
 test('HE smoke clearance requires a ready teammate who can use the temporary gap',()=>{

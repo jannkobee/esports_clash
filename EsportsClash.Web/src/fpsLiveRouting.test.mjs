@@ -13,7 +13,7 @@ function game(exhibitionMap=false,seed=1337){
   Object.assign(sim,{phase:'live',time:20,roundLiveAt:0,liveElapsed:20,remaining:80});
   for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,vx:0,vz:0,speed:0,jump:false,jumpY:0,jumpVy:0,landRecoveryUntil:Infinity,nextPeek:Infinity,
     target:undefined,contact:undefined,contactAt:-100,damageAt:-100,freezeDelay:0,equipped:'knife',reload:0,stuckFor:0,utilityPreparation:undefined,smokeLineupId:undefined,clearUntil:0,
-    objectiveUrgent:false,trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0,brakeAt:undefined,knownSmokes:[],path:[],goal:undefined});
+    approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0},trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0,brakeAt:undefined,knownSmokes:[],path:[],goal:undefined});
   return sim;
 }
 function route(p,from,to){
@@ -65,7 +65,7 @@ test('opposing teammates clear the exhibition Mid stair doorway without collidin
     assert.ok(path.length,JSON.stringify({from,to}));
     Object.assign(p,{...from,hp:100,goal:to,path,vx:0,vz:0,speed:0,jump:false,jumpY:floor,groundY:floor,jumpVy:0,
       landRecoveryUntil:Infinity,crouch:false,target:undefined,peek:undefined,channel:0,freezeDelay:0,stuckFor:0,
-      objectiveUrgent:true,trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0});
+      approachContext:{expectedThreat:0,timePressure:1,uncheckedUncertainty:0},trafficChoice:undefined,trafficBlockedAt:undefined,routeRepairAt:0});
   };
   const outside={x:-3.1,z:15.8},landing={x:-3.1,z:22.3};
 
@@ -104,7 +104,7 @@ test('a displaced actor repairs a stale wall-crossing leg before following it',(
 });
 
 test('furnished window retains walking access through the T, CT and civic doors in both directions',()=>{
-  const sim=game(),p=sim.actors[0];p.objectiveUrgent=true;
+  const sim=game(),p=sim.actors[0];p.approachContext={expectedThreat:0,timePressure:1,uncheckedUncertainty:0};
   for(const entrance of [window.tApproach,window.rearApproach,window.sideApproach]){
     for(const [from,to] of [[entrance,window.hold],[window.hold,entrance]]){
       route(p,from,to);
@@ -165,6 +165,14 @@ test('Fontessa bots can hop the customs stair divider and walk the narrowed entr
   for(const [a,b] of [[outside,inside],[inside,outside],[civic,inside],[inside,civic]]){
     assert.deepEqual(travelFrom(game(true),a,b,false).landings,[]);
   }
+});
+
+test('B-site retake route from the Bakery market side stays local and walkable',()=>{
+  const sim=game(true),from={x:20,z:24},bomb={x:21,z:18};
+  const length=sim.map.pathLength(from,bomb);
+  assert.ok(length<20,JSON.stringify({from,bomb,length,path:sim.map.findPath(from,bomb)}));
+  const result=travelFrom(sim,from,bomb,false);
+  assert.deepEqual(result.landings,[]);
 });
 
 test('destination connections preserve directed terrain clearance in both routing APIs',async()=>{

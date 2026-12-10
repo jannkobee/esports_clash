@@ -121,6 +121,9 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const floodDrive=Math.max(0,Math.min(1,context.floodDrive??0));
   const scalingDrive=Math.max(0,Math.min(1,context.scalingDrive??0));
   const tacticalScores=context.tacticalScores;
+  const dangerAt=(candidate:LiveApproach)=>context.beliefs.reduce((sum,b)=>sum+(distance(b,candidate.point)<b.radius+5?b.certainty:0),0)
+    +(context.routeTo?.(candidate.point).exposure??0)*.06
+    +(context.heatAt?.(candidate.point)??0)*.9;
   if(tacticalScores){
     return selectLivePosition(candidates.flatMap(candidate=>{
       const base=tacticalScores.get(candidate.key);
@@ -135,11 +138,16 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       const satPen=multiLane&&sectorLoad>=2?-(sectorLoad-1)*(.45+splitDrive*.5):0;
       const pinchBonus=multiLane&&sectorLoad===0&&allySectors.size>0&&isCorridor?(.35+splitDrive*.65):0;
       const repeatPen=context.recentCorridors?.has(candidate.key)?-.42:0;
+      const onwardSeconds = (candidate.onwardMeters ?? 0) / LIVE_RUN_SPEED;
+      const approachSeconds = context.routeTo?.(candidate.point).seconds ?? distance(context.position, candidate.point) / LIVE_RUN_SPEED;
+      const openGateValue = candidate.onwardMeters !== undefined && multiLane && sectorLoad === 0
+        ? (.45 + splitDrive * .65) * Math.max(0, Math.min(1, (context.remaining - approachSeconds - onwardSeconds - 5) / 15))
+          / (1 + Math.max(0, dangerAt(candidate))) : 0;
       const unc=context.uncertaintyAt?.(candidate.point)??0;
       const nearMate=context.allies.some(a=>{const d=distance(a,candidate.point);return d>=3.2&&d<=10.5;});
       const scaleTerm=scalingDrive>0&&unc>=.35&&unc<=.85&&nearMate?scalingDrive*.55:0;
       const floodTerm=floodDrive>0&&candidate.purpose==='entry'?floodDrive*.75:0;
-      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm}];
+      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue}];
     }))?.candidate;
   }
   const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
@@ -153,9 +161,6 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const pool=feasible.length?feasible:context.phase==='retake'?[...choices].sort((a,b)=>(context.routeTo?.(a.point).seconds??distance(context.position,a.point))-(context.routeTo?.(b.point).seconds??distance(context.position,b.point))).slice(0,2):choices;
   if(!pool.length)return undefined;
   const retained=pool.find(c=>c.key===context.previous);
-  const dangerAt=(candidate:LiveApproach)=>context.beliefs.reduce((sum,b)=>sum+(distance(b,candidate.point)<b.radius+5?b.certainty:0),0)
-    +(context.routeTo?.(candidate.point).exposure??0)*.06
-    +(context.heatAt?.(candidate.point)??0)*.9;
   const dangerChanged=retained&&context.beliefs.some(b=>b.age<3&&b.certainty>=.55)
     &&pool.some(c=>dangerAt(c)+.5<dangerAt(retained));
   const retainBonus=retained&&context.committed&&!dangerChanged&&(previous?true:false)?1.35:0;

@@ -1,4 +1,4 @@
-import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES } from './fpsFontessaExpansion.ts';
+import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, withFontessaMarketHousePassage } from './fpsFontessaExpansion.ts';
 import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose} from './fpsLiveRagdoll.ts';
 import { Engine, Scene, FreeCamera,
   Constants, FresnelParameters, Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
@@ -2308,8 +2308,8 @@ export class FpsLiveViewer {
       }
       const flow=new DynamicTexture('river-flow-lines',{width:256,height:128},this.scene,false),flowContext=flow.getContext() as unknown as CanvasRenderingContext2D;flowContext.fillStyle='#3b756c';flowContext.fillRect(0,0,256,128);for(let i=0;i<22;i++){flowContext.strokeStyle=i%3?'#5a8d7d':'#83a493';flowContext.lineWidth=i%3?1:2;flowContext.beginPath();flowContext.moveTo((i*71)%256,(i*37)%128);flowContext.bezierCurveTo((i*71)%256+10,(i*37)%128+4,(i*71)%256+22,(i*37)%128-4,(i*71)%256+34,(i*37)%128);flowContext.stroke();}flow.update();flow.uScale=40;flow.vScale=1;riverMat.diffuseTexture=flow;
       this.waterFlows.push(flow);this.mapTextures.push(flow);
-      for(const wall of [...runtime.definition.solids,...runtime.terrain.terrainSolids]) {
-        if(wall.id==='garden-tree-trunk'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
+      for(const wall of withFontessaMarketHousePassage([...runtime.definition.solids,...runtime.terrain.terrainSolids])) {
+        if(wall.id==='garden-tree-trunk'||wall.id==='garden-boulder'||wall.id==='market-produce-table'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
           ||wall.id.startsWith('bakery-timber-leaf-')||wall.id.startsWith('mid-bridge-vault-')
           ||wall.id.startsWith('oven-lane-arch-fill-')||wall.id.startsWith('a-arcade-arch-fill-')||wall.id.startsWith('a-civic-arch-fill-')
           ||wall.id.startsWith('market-annex-arch-fill-')||wall.id.startsWith('bakery-entry-return-slice-')
@@ -2330,7 +2330,8 @@ export class FpsLiveViewer {
         else if(wall.id==='restaurant-teal-awning'){minZ=Math.max(minZ,-29.35);}
         else if(exhibition&&wall.id==='mid-window-interior-gallery-rail-1'){top-=FONTESSA_STAIR_RAIL.copingDepth;}
         const width=maxX-minX,depth=maxZ-minZ,height=top-base;
-        const design=wall.id.startsWith('village-terrace-stone-')?undefined:liveVillageAsset(wall.id);
+        const assetId=wall.id.startsWith('b-screen-door-')?'b-screen':wall.id;
+        const design=assetId.startsWith('village-terrace-stone-')?undefined:liveVillageAsset(assetId);
         const kind:LiveSurface=wall.id==='b-apartments-roof'?'clay':design?.surface??'stone';
         // Canal access treads share the towpath grey-green; dressed Istrian-style stone reads as steps.
         const color=/^canal-(market-north|west|apartment)-stair-|^canal-stair-side-/.test(wall.id)?'#b0a58b':wall.color;

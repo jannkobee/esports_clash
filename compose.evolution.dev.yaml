@@ -24,6 +24,9 @@ x-dev-api: &dev-api
     - ./EsportsClash.Api/tools:/app/tools:ro
 
 services:
+  init:
+    <<: *dev-api
+
   database:
     ports:
       - "127.0.0.1:5432:5432"

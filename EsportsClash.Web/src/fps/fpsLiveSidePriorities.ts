@@ -84,13 +84,14 @@ export function evaluateLiveContactPosition(ctx: {
   const coverAvail=ctx.coverAvailability!==undefined?clamp(ctx.coverAvailability,0,1):.5;
   const rangePenalty=Math.max(0,.82-rangeFit);
   const coverScale=.45+.55*coverAvail;
+  const injuryRisk=(1-health)**2*(.35+danger)*coverScale*(1.35-.75*initiative)*(1-.45*support);
   return {
     fight:.17+visibleContact*(.74*readiness+.22*support+.18*initiative)+.29*commitment-.26*danger
-      -rangePenalty*.68-dwellFade*.48-multiEnemy*.30,
-    peek:.1+.63*confidence*(1-visibleContact)+.28*readiness+.17*initiative+.24*support-.35*danger-.24*repeatCost-.25*taskCost
+      -rangePenalty*.68-dwellFade*.48-multiEnemy*.30-injuryRisk*.48,
+    peek:.1+.63*confidence*(1-visibleContact)+.28*readiness+.17*initiative+.24*support-.35*danger-.24*repeatCost-.25*taskCost-injuryRisk*.42
       -rangePenalty*.62-multiEnemy*.34,
     reset:.25+.39*danger+.35*(1-readiness)+.23*(1-health)+.19*returnMomentum-.26*commitment-.15*support
-      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale,
+      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale+injuryRisk*.65,
   };
 }
 
@@ -675,7 +676,7 @@ export function evaluateCombatCoverTradeoff(ctx: {
   pinnedUnderFire: boolean;
   recentDamageAge: number;
   directNearThreat: boolean;
-  objectiveUrgent: boolean;
+  timePressure: number;
   contestingDefuse: boolean;
   postPlantDefending: boolean;
   decision: string;
@@ -707,7 +708,7 @@ export function evaluateCombatCoverTradeoff(ctx: {
     0.88 +
     (ctx.duelOpen ? 0.65 : 0) +
     ctx.duelCommitScore * 1.15 +
-    (ctx.objectiveUrgent ? 1.45 : 0) +
+    ctx.timePressure * 1.45 +
     (ctx.postPlantDefending ? 0.35 : 0) +
     ctx.outnumberedRisk * 0.45;
 

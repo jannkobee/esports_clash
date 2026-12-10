@@ -100,7 +100,7 @@ test('travel time plus the full plant channel releases retreat and slow movement
   const {sim,p}=plantScenario('A',{x:0,z:-33});
   Object.assign(p,{hp:25,crouch:true,contact:{x:-19,z:10},contactAt:sim.time,goal:{x:0,z:-31},retreatUntil:sim.time+30});
   sim.remaining=20;sim.decide(p);
-  assert.equal(p.objectiveUrgent,true);assert.equal(p.retreatUntil,0);assert.equal(livePlantSite(p.goal),'A');
+  assert.ok((p.approachContext?.timePressure??0)>=.72);assert.equal(p.retreatUntil,0);assert.equal(livePlantSite(p.goal),'A');
   sim.move(p,1/30);assert.equal(p.crouch,false);assert.equal(p.stance,'run');
 });
 

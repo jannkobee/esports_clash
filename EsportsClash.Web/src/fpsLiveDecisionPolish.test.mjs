@@ -25,7 +25,7 @@ function game(){
     utilityPreparation:undefined,smokeLineupGoal:undefined,smokeLineupId:undefined,retreatUntil:0,
     nextSense:Infinity,nextThink:Infinity,nextPeek:Infinity,nextJump:Infinity,freezeDelay:0,
     vx:0,vz:0,speed:0,crouch:false,jump:false,jumpY:liveGroundHeight(p),jumpVy:0,path:[],goal:undefined,peek:undefined,
-    clearUntil:0,flashWindow:undefined,knownSmokes:[],objectiveUrgent:false,ammo:12,equipped:p.weapon,decision:'prepare'});
+    clearUntil:0,flashWindow:undefined,knownSmokes:[],approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0},ammo:12,equipped:p.weapon,decision:'prepare'});
   sim.informationOrders.blue={mode:'hold',responders:[],until:25,strength:0,reason:'No confirmed pressure — hold the setup'};
   sim.informationOrders.red={mode:'hold',responders:[],until:25,strength:0,reason:'Gather information'};
   return sim;

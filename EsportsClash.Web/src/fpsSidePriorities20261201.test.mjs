@@ -4,7 +4,7 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { evaluateLiveTacticalOpportunities } from './fps/fpsLiveOpportunities.ts';
 import { buildMapControlZones, createTeamTerritoryState, evaluateEmptySpaceExpansion } from './fps/fpsLiveTerritory.ts';
 import { planLivePostPlant } from './fps/fpsLivePlanning.ts';
-import { evaluateCarrierAdvanceDecision, evaluateSidePhaseBrief, evaluateActionSaveValue, evaluateCombatCoverTradeoff, evaluateLiveLanePosition, evaluateLiveContactPosition, selectBestUtilityCandidate } from './fps/fpsLiveSidePriorities.ts';
+import { evaluateCarrierAdvanceDecision, evaluateSidePhaseBrief, evaluateActionSaveValue, evaluateCombatCoverTradeoff, evaluateLiveLanePosition, evaluateLiveContactPosition, evaluateMovementUrgency, selectBestUtilityCandidate } from './fps/fpsLiveSidePriorities.ts';
 import { canInvestigateLiveContact } from './fps/fpsLiveBrain.ts';
 import { createProRoundTracker, evaluateProRound, recordProSideGoalOutcome } from './fps/fpsLiveProEvaluator.ts';
 import { FONTESSA_MAP_RUNTIME, distance } from './fps/fpsLiveMap.ts';
@@ -228,26 +228,20 @@ test('5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but
   );
 });
 
-test('6. Continuous movement urgency: urgent safe CT retake sprints with knife, while enemy-half flank keeps rifle ready', () => {
-  const sim = makeSim(6);
-  const ct = sim.actors.find(a => !a.attacking);
-  sim.bomb = { status: 'planted', x: -23, z: 21, remaining: 30, site: 'A' };
-  Object.assign(ct, {
-    hp: 100, x: 22, z: 22, weapon: 'm4a1_s', equipped: 'm4a1_s', weaponReady: 0, equipUntil: 0,
-    reload: 0, channel: 0, decision: 'pressure', intel: emptyLiveIntel(),
-    contactAt: -100, underFireAt: -100, damageAt: -100, lastShot: -100,
+test('6. Continuous movement urgency: clock pressure speeds safe travel while route threat keeps the rifle ready', () => {
+  const base = {
+    distanceToObjective: 36, onEnemyHalf: false, recentCombatAge: 20,
+    silentPreference: 0.45, knifeMobility: 0.8, weaponReadyTravel: 0.5,
+    uncertainty: 0, chokeProximity: 0, inOwnDeepHalf: true, longTravelLeg: true,
+  };
+  const relaxed = evaluateMovementUrgency({ ...base, objectiveUrgency: 0.1 });
+  const pressured = evaluateMovementUrgency({ ...base, objectiveUrgency: 0.9 });
+  const pressuredThroughUnknownChoke = evaluateMovementUrgency({
+    ...base, objectiveUrgency: 0.9, uncertainty: 1, chokeProximity: 1,
   });
-  ct.goal = { x: -23, z: 21 };
-  ct.path = [{ x: 10, z: 22 }, { x: -23, z: 21 }];
-
-  assert.equal(sim.shouldCreep(ct, ct.path[0], 3, true, false, false, false, false, false, false), false, 'high-urgency cross-map retake sprints without creeping');
-  sim.chooseEquipment(ct, undefined);
-  assert.equal(ct.equipped, 'knife', 'urgent clear CT-half rotation pulls knife to close distance');
-
-  // Freedom & threat awareness: on T half (higher threat risk) keep rifle ready.
-  Object.assign(ct, { x: 20, z: -22, equipped: 'm4a1_s', equipUntil: 0 });
-  sim.chooseEquipment(ct, undefined);
-  assert.equal(ct.equipped, 'm4a1_s', 'flanking through enemy half keeps primary weapon ready');
+  assert.ok(pressured.sprintScore > relaxed.sprintScore, 'clock pressure continuously raises the sprint preference');
+  assert.equal(pressured.preferKnife, true, 'a safe route can trade weapon readiness for urgent travel');
+  assert.equal(pressuredThroughUnknownChoke.preferKnife, false, 'high route threat and uncertainty keep the rifle ready despite clock pressure');
 });
 
 test('7. Pro evaluator records side-goal outcomes into round feedback without scripting behavior', () => {
@@ -288,17 +282,24 @@ test('8. Action save value, combat cover, contact investigation, and utility sco
   const reloadCover = evaluateCombatCoverTradeoff({
     hp: 80, ammo: 0, reloading: true, duelOpen: false, duelCommitScore: 0.2, seenCount: 1, knownNearby: 1,
     underFireFresh: true, pinnedUnderFire: false, recentDamageAge: 0.5, directNearThreat: true,
-    objectiveUrgent: false, contestingDefuse: false, postPlantDefending: false, decision: 'pressure',
+    timePressure: 0, contestingDefuse: false, postPlantDefending: false, decision: 'pressure',
     positioningSkill: 0.7, outnumberedRisk: 0.4, postShotReposition: 0.5, engagementShots: 3, lastShotAge: 0.4, acquiredAge: 1,
   });
   const committedFight = evaluateCombatCoverTradeoff({
     hp: 65, ammo: 20, reloading: false, duelOpen: true, duelCommitScore: 0.85, seenCount: 1, knownNearby: 1,
     underFireFresh: false, pinnedUnderFire: false, recentDamageAge: 5, directNearThreat: false,
-    objectiveUrgent: false, contestingDefuse: false, postPlantDefending: true, decision: 'pressure',
+    timePressure: 0, contestingDefuse: false, postPlantDefending: true, decision: 'pressure',
     positioningSkill: 0.7, outnumberedRisk: 0.8, postShotReposition: 0.3, engagementShots: 1, lastShotAge: 0.2, acquiredAge: 0.3,
   });
   assert.equal(reloadCover.takeCover, true, 'empty/reloading operative takes cover');
   assert.equal(committedFight.takeCover, false, 'healthy committed duelist stays in the fight');
+  const pressuredFight = evaluateCombatCoverTradeoff({
+    hp: 65, ammo: 20, reloading: false, duelOpen: true, duelCommitScore: 0.85, seenCount: 1, knownNearby: 1,
+    underFireFresh: false, pinnedUnderFire: false, recentDamageAge: 5, directNearThreat: false,
+    timePressure: 1, contestingDefuse: false, postPlantDefending: true, decision: 'pressure',
+    positioningSkill: 0.7, outnumberedRisk: 0.8, postShotReposition: 0.3, engagementShots: 1, lastShotAge: 0.2, acquiredAge: 0.3,
+  });
+  assert.ok(pressuredFight.fightScore > committedFight.fightScore, 'clock pressure continuously increases willingness to stay in the fight');
 
   // Contact investigation adapts to player initiative without fixed 12m wall.
   const midBelief = { x: 14, z: 0, age: 1.2, certainty: 0.85, radius: 1.5 };

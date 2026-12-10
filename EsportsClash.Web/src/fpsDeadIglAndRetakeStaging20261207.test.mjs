@@ -171,4 +171,47 @@ test('4. LiveTeamPlan exposes public IGL call metadata and Broadcast HUD surface
   assert.match(ui, /broadcast-focus-card__reason/, 'Focus card visibly renders bot move reason');
   assert.match(ui, /broadcast-callout-feed__phase/, 'Callout feed renders active execute/retake phase');
   assert.match(ui, /broadcast-callout-feed__spec/, 'Comms feed tags dead IGL/teammate spectator calls');
+  assert.match(ui, /broadcast-callout-feed--\$\{ctTeam\}/, 'CT comms dock follows the actual CT roster');
+  assert.match(ui, /broadcast-callout-feed--\$\{tTeam\}/, 'T comms dock follows the actual attacking roster');
+  assert.match(ui, /CT \/ \$\{ctTeam === 'blue' \? 'BLUE' : 'RED'\} COMMS/, 'Callout heading identifies the actual CT team');
+  assert.match(ui, /T \/ \$\{tTeam === 'blue' \? 'BLUE' : 'RED'\} COMMS/, 'Callout heading identifies the actual T team');
+});
+
+test('5. Retake regroup counts only walkable staging routes, not a nearby straight line', () => {
+  const sim = createSim(2030);
+  const ctTeam = sim.actors.find(a => !a.attacking).team;
+  const cts = sim.actors.filter(a => a.team === ctTeam);
+  const igl = cts.find(a => a.role === 'caller');
+  const aliveCts = cts.filter(a => a.hp > 0);
+  assert.ok(aliveCts.length >= 2);
+  for (const extra of aliveCts.slice(2)) {
+    extra.hp = 0;
+    sim.confirmedDeaths.add(extra.id);
+  }
+
+  const siteA = sim.map.definition.sites.A;
+  sim.bomb = { status: 'planted', x: siteA.x, z: siteA.z, remaining: 34, site: 'A' };
+  for (const a of aliveCts) {
+    a.bombClockEstimate = { estimatedRemaining: 34, updatedAt: sim.time, uncertaintyStd: 1, heardUrgentBeep: false, heardFinalBeep: false, sawBomb: false };
+    a.flash = 1;
+  }
+
+  const detour = sim.map.navNodes.find(node =>
+    Math.hypot(node.x - siteA.x, node.z - siteA.z) <= 23
+    && sim.map.pathLength(node, siteA) > 28
+  );
+  assert.ok(detour, 'fixture needs a nav point nearby in straight distance but far by walkable route');
+
+  Object.assign(aliveCts[0], { x: detour.x, z: detour.z, level: detour.level });
+  const close = sim.map.safePoint({ x: siteA.x + 5, z: siteA.z + 5 });
+  Object.assign(aliveCts[1], { x: close.x, z: close.z, level: close.level });
+
+  sim.informationOrders[ctTeam] = {
+    mode: 'execute', site: 'A', responders: aliveCts.map(a => a.id), until: sim.time + 12,
+    strength: 1, reason: 'Stage synchronized retake on A', opportunityId: 'retake:A',
+    retakePhase: 'regroup', phaseAt: sim.time, callerId: igl.id,
+  };
+  sim.updateRetake();
+  assert.equal(sim.informationOrders[ctTeam].retakePhase, 'regroup',
+    'a straight-line neighbor must not count as staged when its walkable route is long');
 });

@@ -183,7 +183,8 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
         :margin<0?'Travel and plant exceed the round clock':undefined;
       // Defender utility on an approach (a delaying molotov, a smoke on the choke) says the site is watched.
       const ctUtil=ctx.utilityPressure?.[s.site]??0,ctUtilThere=ctx.utilityPressure?.[otherSite]??0;
-      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses+expectedResistance+ctUtil*.45;
+      const supportedAdvance=Number(s.supported)*Math.min(1,s.near/3)*Math.exp(-s.carrierSeconds/10);
+      const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses*(1-supportedAdvance)+expectedResistance+ctUtil*.45;
       // Three or more sighted defenders are a stack: hitting it costs more than local numbers suggest, and
       // the other site is the anti-stack answer.
       const stackHere=evidence.confirmed>=3?1.2+(evidence.confirmed-3)*.5:0;
@@ -226,7 +227,7 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     const regrouping=ctx.current?.id===`regroup:${ctx.currentSite}`&&ctx.current.active&&ctx.current.age<8;
     const here=ctx.sites.find(s=>s.site===ctx.currentSite);
     const gathered=!!here&&here.supported&&here.near>=Math.min(3,ctx.alive);
-    const regroupCost=(ctx.remaining<22?2.4:0)+(gathered&&ctx.recentLosses===0?2.6:0)
+    const regroupCost=(ctx.remaining<22?2.4:0)+(gathered?2.6:0)
       +(ctx.recentLosses===0&&!unsupportedLead&&!regrouping?(2.6-identity.structure*.4)*(1-outnumbered):0)
       +(ctx.current?.id===`regroup:${ctx.currentSite}`&&ctx.current.age>=8?2.4:0);
     // A scattered, outnumbered team gathers before the next fight; a caller who lets players play alone less so.

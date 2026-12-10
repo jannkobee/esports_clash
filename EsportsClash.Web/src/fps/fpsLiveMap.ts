@@ -3,7 +3,7 @@ import {
   FONTESSA_HEAVEN_REAR_DOOR, FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_PORTA_CIVICA,
   FONTESSA_TOWN_HALL_MOUTH, FONTESSA_TOWN_HALL_OUTER, shiftFontessaCivicRect,
 } from './fpsFontessaAHeaven.ts';
-import { FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_WEST_LANE, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
+import { FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BOULDER, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_WEST_LANE, withFontessaMarketHousePassage, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
 import { FONTESSA_MID_BRIDGE } from './fpsFontessaMidBridge.ts';
 import { FONTESSA_FORNO_DESTRUCTIBLE, FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_NAV_RUNS, FONTESSA_SEWER_SHAFTS } from './fpsFontessaSewer.ts';
 import { hasFpsLineOfSight, segmentHitsWall, type FpsPoint, type FpsTerrainLevel, type FpsWall, type LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
@@ -1455,6 +1455,7 @@ const exhibitionNavRuns: FpsPoint[][] = [
   [{ x: 6, z: 22 }, { x: 6, z: officeMarketCentre }, { x: 9.6, z: officeMarketCentre }, { x: 12, z: officeMarketCentre },
     { x: officeMarket.face + officeMarket.depth / 2, z: officeMarketCentre },
     { x: 14, z: officeMarketCentre }, { x: 14, z: 22 }],
+  [{ x: 20, z: 24 }, ...Array.from({ length: 8 }, (_, i) => ({ x: 20.2, z: 23 - i }))],
   ...FONTESSA_SEWER_NAV_RUNS,
   [{ x: -12, z: 38 }, { x: -16, z: 38 }, { x: -21.5, z: 38.0 }, { x: -21.5, z: 41.8 }, { x: -26.5, z: 41.8 },
     { x: townHallX, z: 41.0 }, { x: townHallX, z: townHallMouth.maxZ + 1.05 },
@@ -1478,6 +1479,14 @@ const exhibitionNavRuns: FpsPoint[][] = [
       { x: Math.round(x / 2) * 2, z: -38 }];
   }),
 ];
+const gardenRock = FONTESSA_GARDEN_BOULDER;
+const gardenRockTrace = [
+  { minY: 0, maxY: .27, radius: .84 },
+  { minY: .27, maxY: 1.35, radius: 1 },
+  { minY: 1.35, maxY: 1.73, radius: .8 },
+  { minY: 1.73, maxY: gardenRock.height, radius: .49 },
+].map(band => ({ ...band, x: gardenRock.x, z: gardenRock.z, radius: band.radius * gardenRock.radius }));
+
 let exhibitionRuntime: LiveMapRuntime | undefined;
 export function getFontessaExhibitionRuntime(): LiveMapRuntime {
   if (exhibitionRuntime) return exhibitionRuntime;
@@ -1486,6 +1495,13 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
     .filter(w => !w.id.startsWith('visual-bridge-') && !w.id.startsWith('visual-jade-') && !w.id.startsWith('visual-trattoria-')
       && !w.id.startsWith('visual-b-canal-balcony-') && !w.id.startsWith('visual-b-passage-') && !w.id.startsWith('visual-mercato-')
       && !w.id.startsWith('visual-canal-'));
+  const exhibitionMovementSolids = withFontessaMarketHousePassage([
+    ...exhibitionSolids, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
+    ...exhibitionVisualColliders.filter(collider => collider.blocksMovement),
+  ]);
+  const exhibitionCollisionSolids = withFontessaMarketHousePassage([
+    ...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders,
+  ]);
   exhibitionRuntime = createLiveMapRuntime({
     ...FONTESSA_BASE_DEFINITION,
     runtimeId: FONTESSA_EXHIBITION_RUNTIME_ID,
@@ -1575,11 +1591,10 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
       ],
     },
     solids: exhibitionSolids,
-    movementSolids: [
-      ...exhibitionSolids, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
-      ...exhibitionVisualColliders.filter(collider => collider.blocksMovement),
-    ],
-    collisionSolids: [...exhibitionSolids, ...exhibitionTerrainSolids, ...exhibitionVisualColliders],
+    movementSolids: exhibitionMovementSolids,
+    collisionSolids: exhibitionCollisionSolids,
+    radialShapesById: { ...FONTESSA_BASE_DEFINITION.radialShapesById,
+      'garden-boulder': { maxHeight: gardenRock.height, shapes: gardenRockTrace } },
     destructibles: [FONTESSA_FORNO_DESTRUCTIBLE],
     terrainSpec: { ...FONTESSA_BASE_DEFINITION.terrainSpec, groundPatches: FONTESSA_EXHIBITION_TERRAIN.groundPatches },
     perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table|archive-shelves|vestibule-screen|rear-baffle|retake-crack|porta-civica|arco-palazzo|colonnade-pier|east-cheek/,

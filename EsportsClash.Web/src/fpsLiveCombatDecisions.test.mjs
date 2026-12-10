@@ -103,13 +103,13 @@ test('a teammate beyond an empty reported position also prevents speculative smo
 });
 
 test('a time-critical objective approach keeps priority over speculative fire',()=>{
-  const {sim,p}=smokeScenario();p.objectiveUrgent=true;
+  const {sim,p}=smokeScenario();p.approachContext={expectedThreat:0,timePressure:1,uncheckedUncertainty:0};
   assert.equal(sim.tryInformationFire(p),false);assert.equal(p.ammo,25);
 });
 
 test('live ticks can fire from remembered smoke evidence without acquiring the hidden opponent',()=>{
   const {sim,p,enemy}=smokeScenario();Object.assign(enemy,{hp:100,x:20,z:35});
-  Object.assign(p,{watchPoint:{x:-19,z:0},contactAt:19.8,objectiveUrgent:false});
+  Object.assign(p,{watchPoint:{x:-19,z:0},contactAt:19.8,approachContext:{expectedThreat:0,timePressure:0,uncheckedUncertainty:0}});
   sim.smokes=structuredClone(p.knownSmokes);sim.bomb={status:'carried',x:0,z:-32,remaining:40};
   for(let i=0;i<25;i++)sim.step();
   assert.ok(p.impact.shots>=2&&p.impact.shots<=6,`Actual live loop fired ${p.impact.shots} probe shots`);

@@ -45,3 +45,12 @@ Host: Intel i5-12400 (6C/12T), 16 GB RAM, Docker Desktop + WSL2 (`memory=10GB`).
 - `docker exec -e FPS_SIMULATION_VERSION=4 teamfight-evolution-api-1 php artisan test --filter=OnlineTest`: **24/24 pass** (236 assertions).
 - `npm run build`: passes (`tsc -b && vite build`, `9.76 s`).
 - Live endpoints: `http://localhost:8088/` (`200 OK`, `frontend-dev` healthy / `0` restarts) and `http://localhost:8089/up` (`200 OK`).
+
+## Hexafrags Compose project and retired service containers (2026-12-07)
+
+- The Compose project is named `hexafrags`. Existing database, evolution-artifact, and online-match volumes are explicitly reused by their current Docker names so a project rename cannot silently provision empty replacements. On first deployment, run `infrastructure/evolution/setup.ps1` or `infrastructure/evolution/setup.sh` with Docker running before bringing up Compose. Both scripts create missing volumes under those names and reuse existing volumes. The shell development launcher runs setup before starting services.
+- Removed stale containers for the retired Avatar, TRELLIS, and UniRig pipelines (`avatar-queue-worker`, `avatar-worker`, `avatar-redis`, `trellis-router`, `trellis-worker`, and `unirig-worker`). Their volumes and host-side artifacts are not removed.
+- The current `web` proxy and one-shot `init` service remain part of the stack; the active API, workers, scheduler, runner, match worker, database, rooms, and world-live services are retained.
+- Renaming a Compose project requires recreating its containers. The migration stops the old project without `-v`, then starts the `hexafrags` project with the existing named volumes and local images. No images are rebuilt.
+- Startup uses `online:ensure-catalog`: it initializes an empty database but preserves an already active catalog. Catalog/rules upgrades remain explicit and continue to honor the active-match guard.
+- `infrastructure/evolution/dev-doctor.sh` no longer probes the retired avatar Redis service.

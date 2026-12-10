@@ -27,6 +27,7 @@ export interface LivePlayerProReview {
   kastPct?: number;
   adr?: number;
   utilAdr?: number;
+  clutchOpponents?: number;
 }
 
 export interface LiveProRoundCs2Context {
@@ -34,6 +35,9 @@ export interface LiveProRoundCs2Context {
   roundKast: boolean;
   roundKills: number;
   roundClutchWon?: boolean;
+  clutchOpponents?: number;
+  setPieceWin?: boolean;
+  flashAssist?: boolean;
 }
 
 interface PlayerProAccumulator {
@@ -192,7 +196,6 @@ export function recordProSideGoalOutcome(
     acc.preservedGearSave = true;
     acc.sideGoalScore = Math.min(20, acc.sideGoalScore + 10);
   } else {
-    acc.objectivePlays++;
     acc.sideGoalScore = Math.min(20, acc.sideGoalScore + 8);
   }
 }
@@ -227,10 +230,14 @@ export function evaluateProRound(
         ? Math.max(0, (acc.utilitySuccess / acc.utilityThrows) * 100 - acc.teamFlashes * 22)
         : 65,
     );
+    const cs2Ctx = cs2StatsByPlayer?.[acc.playerId];
+    const setPieceContribution = cs2Ctx?.setPieceWin
+      ? Math.min(24, acc.objectivePlays * 12 + acc.refrags * 7 + acc.utilitySuccess * 4 + (cs2Ctx.flashAssist ? 7 : 0))
+      : 0;
     const playbookExecution = clamp100(
       teamFidelity * 75 +
         Math.min(25, acc.objectivePlays * 12 + (acc.team === wonTeam ? 10 : 0)) +
-        acc.sideGoalScore,
+        acc.sideGoalScore + setPieceContribution,
     );
 
     const metrics: LivePlayerProMetrics = {
@@ -250,14 +257,15 @@ export function evaluateProRound(
         utilityDiscipline * 0.12 +
         playbookExecution * 0.14,
     );
-    const cs2Ctx = cs2StatsByPlayer?.[acc.playerId];
+    const clutchOpponents = cs2Ctx?.roundClutchWon ? cs2Ctx.clutchOpponents ?? 1 : 0;
+    const clutchBonus = clutchOpponents > 0 ? 8 + 4 * Math.min(4, clutchOpponents - 1) : 0;
     const overall = cs2Ctx
       ? clamp100(
           craftOverall * 0.72 +
             (cs2Ctx.cs2.score100 * 0.55 +
               (cs2Ctx.roundKast ? 82 : 34) * 0.3 +
-              Math.min(100, cs2Ctx.roundKills * 35 + (cs2Ctx.roundClutchWon ? 40 : 0)) * 0.15) *
-              0.28,
+              Math.min(100, cs2Ctx.roundKills * 35) * 0.15) *
+              0.28 + clutchBonus + setPieceContribution * .18,
         )
       : craftOverall;
 
@@ -266,7 +274,8 @@ export function evaluateProRound(
 
     const strengths: string[] = [];
     const advice: string[] = [];
-    if (cs2Ctx?.roundClutchWon) strengths.push('Converted clutch under pressure');
+    if (clutchOpponents) strengths.push(`Won the 1v${clutchOpponents} clutch`);
+    if (setPieceContribution >= 8) strengths.push('Helped convert the team play');
     else if (cs2Ctx && cs2Ctx.roundKills >= 2) strengths.push(`Multi-kill round impact (${cs2Ctx.roundKills}K)`);
 
     if (crosshairPlacement >= 74) strengths.push('Crisp head-level crosshair pre-aim');
@@ -301,6 +310,7 @@ export function evaluateProRound(
       strengths: strengths.slice(0, 2),
       advice: advice.slice(0, 2),
       rewardDelta: Math.round(rewardDelta * 1000) / 1000,
+      ...(clutchOpponents ? { clutchOpponents } : {}),
       ...(cs2Ctx
         ? {
             cs2Rating: cs2Ctx.cs2.rating,

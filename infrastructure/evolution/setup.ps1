@@ -24,3 +24,14 @@ if (-not (Select-String -LiteralPath $settingsPath -Pattern '^ONLINE_WORKER_TOKE
     try { $workerGenerator.GetBytes($workerBytes) } finally { $workerGenerator.Dispose() }
     Add-Content -LiteralPath $settingsPath -Value ('ONLINE_WORKER_TOKEN=' + [Convert]::ToBase64String($workerBytes)) -Encoding ascii
 }
+
+$volumes = @(
+    'teamfight-evolution_evolution-database'
+    'teamfight-evolution_evolution-artifacts'
+    'teamfight-evolution_online-matches'
+)
+foreach ($volume in $volumes) {
+    & docker volume create $volume | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not provision Docker volume $volume." }
+}
+Write-Output 'Evolution Docker volumes are ready.'

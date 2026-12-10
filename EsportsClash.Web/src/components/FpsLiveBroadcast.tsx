@@ -147,6 +147,7 @@ type BroadcastPlayerCardProps = {
 
 /** Every field the card shows. Each snapshot is a new player object, so the default memo check would never match. */
 const BROADCAST_CARD_FIELDS = ['id','attacking','hp','name','role','cash','kills','deaths','assists','equipped','flash','smoke','incendiary','he','armor','kit','bomb'] as const satisfies readonly (keyof LivePlayer)[];
+
 const sameBroadcastCard = (a: BroadcastPlayerCardProps, b: BroadcastPlayerCardProps) =>
   a.slotLabel === b.slotLabel && a.followed === b.followed && a.onSelect === b.onSelect
   && BROADCAST_CARD_FIELDS.every(field => a.p[field] === b.p[field]);
@@ -163,10 +164,10 @@ const BroadcastPlayerCard = memo(function BroadcastPlayerCard({ p, slotLabel, fo
       className={`broadcast-player-card broadcast-player-card--${p.attacking?'red':'blue'} ${isObserved ? 'is-observed' : ''} ${isDead ? 'is-dead' : ''} ${lowHp ? 'is-low-hp' : ''}`}
       onClick={() => onSelect(p)}
       disabled={isDead}
-      aria-label={`${p.name} · ${p.hp} HP · ${p.role}`}
+      aria-label={`${p.name} · ${p.hp} HP`}
+      title={p.name}
     >
-      {isObserved && <span className="broadcast-player-card__pointer">▲</span>}
-      <span className="broadcast-player-card__slot">{slotLabel}</span>
+      <span className="broadcast-player-card__slot" aria-hidden="true">{slotLabel}</span>
       <TacticalAvatar attacking={p.attacking} isDead={isDead} />
       <div className="broadcast-player-card__hp-wrap">
         <span className={`broadcast-player-card__hp ${lowHp ? 'is-low' : ''}`}>{isDead ? '0' : Math.ceil(p.hp)}</span>
@@ -518,15 +519,11 @@ const CALL_RESPONSE_LABELS: Record<NonNullable<LivePlayer['callResponse']>, stri
 function BroadcastCenterFocusCard({
   observed,
   teamPlan,
-  mode,
   mapId,
-  onSelectCamera,
 }: {
   observed: LivePlayer;
   teamPlan?: LiveSnapshot['teams']['blue'];
-  mode: LiveCameraMode;
   mapId: LiveMapId;
-  onSelectCamera: (m: LiveCameraMode) => void;
 }) {
   const isCT = !observed.attacking;
   return (
@@ -536,7 +533,6 @@ function BroadcastCenterFocusCard({
           <span className="broadcast-focus-card__obs-tag">
             <span className="broadcast-rec-dot" />
             {isCT?'CT':'T'} / OBSERVING
-            {observed.mood && observed.hp > 0 && <span className="broadcast-focus-card__mood">{observed.mood}</span>}
           </span>
           <h3 className="broadcast-focus-card__name">{observed.name}</h3>
           <span className="broadcast-focus-card__role" title={[observed.position ? FPS_POSITION_LABELS[observed.position] : '', observed.dutyReason ? `This round: ${observed.dutyReason}` : '', observed.naturalIdentity, observed.iglIdentity ? `IGL: ${observed.iglIdentity.label}` : '', ...(observed.topTendencies ?? []).map(t => `${t.label} ${t.value}`)].filter(Boolean).join(' · ')}>
@@ -587,21 +583,6 @@ function BroadcastCenterFocusCard({
           )}
         </div>
       ) : null}
-      <div className="broadcast-focus-card__cams" role="group" aria-label="Spectator camera mode">
-        {cameraModes.map(cm => (
-          <button
-            type="button"
-            key={cm}
-            aria-label={cameraLabels[cm].label}
-            aria-pressed={mode === cm}
-            title={cameraLabels[cm].label}
-            className={`broadcast-cam-btn ${mode === cm ? 'is-active' : ''}`}
-            onClick={() => onSelectCamera(cm)}
-          >
-            {cameraLabels[cm].short}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -652,7 +633,7 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
       <div className={`broadcast-scoreboard__team broadcast-scoreboard__team--blue ${isBlueDefending ? 'is-ct' : 'is-t'}`}>
         <div className="broadcast-scoreboard__team-info">
           <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--full">{blueSideTitle}</span>
-          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">CT</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">{isBlueDefending ? 'CT' : 'T'}</span>
           <span className="broadcast-scoreboard__team-sub">BLUE · {blueSideRole}</span>
           <div className="broadcast-scoreboard__pips" aria-label="Blue alive operatives">
             {frame.players.filter(p => !p.attacking).map(p => (
@@ -715,7 +696,7 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
         </div>
         <div className="broadcast-scoreboard__team-info">
           <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--full">{redSideTitle}</span>
-          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">T</span>
+          <span className="broadcast-scoreboard__team-name broadcast-scoreboard__team-name--short">{isRedDefending ? 'CT' : 'T'}</span>
           <span className="broadcast-scoreboard__team-sub">RED · {redSideRole}</span>
           <div className="broadcast-scoreboard__pips broadcast-scoreboard__pips--red" aria-label="Red alive operatives">
             {frame.players.filter(p => p.attacking).map(p => (
@@ -730,11 +711,13 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
 
 const HEAD_CUE_LABELS:Record<NonNullable<LivePlayer['headCue']>['kind'],string>={kill:'Frag',headshot:'Headshot',trade:'Trading',barrel:'Barrel spotted',dodge_flash:'Turning flash',under_fire:'Under fire',low_hp:'Low HP',clutch:'Clutch',plant:'Planting',defuse:'Defusing',fake:'Fake',save:'Saving',cancel:'Cancelled'};
 const WorldPlayerMarker=memo(function WorldPlayerMarker({player:p,slotLabel,time,focused,nametags,bubbles}:{player:LivePlayer;slotLabel:string;time:number;focused:boolean;nametags:boolean;bubbles:boolean}){
-  const cue=focused&&p.headCue&&time>=p.headCue.at&&time-p.headCue.at<3?p.headCue:undefined;
-  const showMood=bubbles&&focused&&(!!p.mood||!!cue);
-  return <>
-    {showMood&&<div className="broadcast-world-marker__bubble">
-      <span className="broadcast-world-marker__cues">{p.mood&&<span>{p.mood}</span>}{cue&&<b>{HEAD_CUE_LABELS[cue.kind]}</b>}</span>
+  const alive=p.hp>0;
+  const cue=alive&&p.headCue&&time>=p.headCue.at&&time-p.headCue.at<3?p.headCue:undefined;
+  const mood=alive?p.mood:undefined;
+  const showMood=bubbles&&(!!mood||!!cue);
+  return <div className="broadcast-world-marker__stack">
+    {showMood&&<div className={`broadcast-world-marker__bubble${mood?` is-mood-${mood}`:''}${focused?' is-observed':''}`}>
+      <span className="broadcast-world-marker__cues">{mood&&<span>{mood}</span>}{cue&&<b>{HEAD_CUE_LABELS[cue.kind]}</b>}</span>
     </div>}
     {nametags&&<div className="broadcast-world-marker__tag">
       <div className="broadcast-world-marker__head">
@@ -744,7 +727,7 @@ const WorldPlayerMarker=memo(function WorldPlayerMarker({player:p,slotLabel,time
       <span className="broadcast-world-marker__item"><WeaponSilhouette weapon={p.equipped} attacking={p.attacking}/>{p.bomb&&<b>C4</b>}{p.kit&&<b>KIT</b>}{p.blinded>.2&&<b>BLIND</b>}{p.reload>0&&<b>RLD</b>}</span>
       <span className="broadcast-world-marker__health"><i style={{width:`${Math.max(0,p.hp)}%`}}/></span>
     </div>}
-  </>;
+  </div>;
 });
 
 interface BroadcastHudOptions {
@@ -770,8 +753,8 @@ const DEFAULT_HUD_OPTIONS: BroadcastHudOptions = {
   scoreboard: true,
   minimap: true,
   killfeed: true,
-  callouts: true,
-  smokeGrades: true,
+  callouts: false,
+  smokeGrades: false,
   playerDock: true,
   lineups: true,
   cutawayRoofs: false,
@@ -781,7 +764,7 @@ const DEFAULT_HUD_OPTIONS: BroadcastHudOptions = {
 
 function loadHudOptions(): BroadcastHudOptions {
   try {
-    const raw = window.localStorage.getItem('hexatrick:fps-hud-options');
+    const raw = window.localStorage.getItem('hexatrick:fps-hud-options-v2');
     if (!raw) return DEFAULT_HUD_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<BroadcastHudOptions>;
     return { ...DEFAULT_HUD_OPTIONS, ...parsed };
@@ -875,7 +858,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const worldMarkerNodes=useRef<(HTMLDivElement|null)[]>(Array(10).fill(null));
   const [hudOptions, setHudOptions] = useState<BroadcastHudOptions>(loadHudOptions);
   const [hudMenuOpen, setHudMenuOpen] = useState(false);
+  const [camMenuOpen, setCamMenuOpen] = useState(false);
+  const [toolbarMinimized, setToolbarMinimized] = useState(false);
   const [buyMenuOpen, setBuyMenuOpen] = useState(false);
+  const stageControlsRef = useRef<HTMLDivElement>(null);
   const [buySideFilter, setBuySideFilter] = useState<ArmorySideFilter>('auto');
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try { return typeof window === 'undefined' || window.localStorage.getItem('hexatrick:fps-sound') !== 'off'; }
@@ -910,7 +896,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const toggleHudOption = useCallback((key: keyof BroadcastHudOptions) => {
     setHudOptions(prev => {
       const next = { ...prev, [key]: !prev[key] };
-      try { window.localStorage.setItem('hexatrick:fps-hud-options', JSON.stringify(next)); } catch { /* Optional storage. */ }
+      try { window.localStorage.setItem('hexatrick:fps-hud-options-v2', JSON.stringify(next)); } catch { /* Optional storage. */ }
       return next;
     });
   }, []);
@@ -1408,8 +1394,8 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       const target=event.target as HTMLElement|null;
       if(target?.isContentEditable||target?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"]'))return;
       const key=event.key.toLowerCase(),state=controls.current;
-      if(event.key==='Escape'){setBuyMenuOpen(false);setHudMenuOpen(false);return;}
-      if(key==='b'){event.preventDefault();setBuyMenuOpen(value=>{const next=!value;if(next)setHudMenuOpen(false);return next;});return;}
+      if(event.key==='Escape'){setBuyMenuOpen(false);setHudMenuOpen(false);setCamMenuOpen(false);return;}
+      if(key==='b'){event.preventDefault();setBuyMenuOpen(value=>{const next=!value;if(next){setHudMenuOpen(false);setCamMenuOpen(false);}return next;});return;}
       if(key==='f'){event.preventDefault();toggleFullscreen();return;}
       if(!state.ready||state.error)return;
       if(event.code==='Space'){event.preventDefault();togglePause();return;}
@@ -1455,23 +1441,24 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const forceScore={blue:frame.score[ctTeam],red:frame.score[tTeam]};
   const recent = frame.events.filter(e => e.kind==='kill'&&frame.time-e.time<9).slice(-5);
   const roundOver = frame.phase === 'post' || frame.phase === 'finished';
-  const aliveBlue = frame.players.filter(p => !p.attacking && p.hp > 0).length;
-  const aliveRed = frame.players.filter(p => p.attacking && p.hp > 0).length;
+  const aliveBlue = frame.players.filter(p => p.team === 'blue' && p.hp > 0).length;
+  const aliveRed = frame.players.filter(p => p.team === 'red' && p.hp > 0).length;
   const clutchLabel = (aliveBlue === 1 && aliveRed >= 1) ? `1v${aliveRed} CLUTCH` : (aliveRed === 1 && aliveBlue >= 1) ? `1v${aliveBlue} CLUTCH` : `${aliveBlue} v ${aliveRed}`;
-  const isBlueDefending = true;
-  const isRedDefending = false;
+  const isBlueDefending = ctTeam === 'blue';
+  const isRedDefending = ctTeam === 'red';
   const blueSideTitle = isBlueDefending ? 'CT FORCE' : 'T FORCE';
   const blueSideRole = isBlueDefending ? 'DEFEND' : 'ATTACK';
   const redSideTitle = isRedDefending ? 'CT FORCE' : 'T FORCE';
   const redSideRole = isRedDefending ? 'DEFEND' : 'ATTACK';
 
   // Dynamic AI Win Prediction Calculation (producer presentation)
-  const blueAlive = frame.players.filter(p => !p.attacking && p.hp > 0);
-  const redAlive = frame.players.filter(p => p.attacking && p.hp > 0);
+  const blueAlive = frame.players.filter(p => p.team === 'blue' && p.hp > 0);
+  const redAlive = frame.players.filter(p => p.team === 'red' && p.hp > 0);
   let bluePower = blueAlive.reduce((sum, p) => sum + p.hp * (p.equipped === 'sniper' ? 1.35 : p.equipped === 'rifle' ? 1.2 : 0.85), 0);
   let redPower = redAlive.reduce((sum, p) => sum + p.hp * (p.equipped === 'sniper' ? 1.35 : p.equipped === 'rifle' ? 1.2 : 0.85), 0);
   if (frame.bomb.status === 'planted') {
-    redPower *= 1.75;
+    if (tTeam === 'blue') bluePower *= 1.75;
+    else redPower *= 1.75;
   }
   if (roundOver) {
     bluePower = frame.roundWinner === ctTeam ? 100 : 0;
@@ -1481,8 +1468,8 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const bluePct = Math.max(5, Math.min(95, Math.round((bluePower / totalPower) * 100)));
   const redPct = 100 - bluePct;
 
-  const blueReports = (frame.teamReports ?? []).filter(r => r.team === ctTeam && frame.time - r.at < 20).slice(-5).reverse();
-  const redReports = (frame.teamReports ?? []).filter(r => r.team === tTeam && frame.time - r.at < 20).slice(-5).reverse();
+  const ctReports = (frame.teamReports ?? []).filter(r => r.team === ctTeam && frame.time - r.at < 20).slice(-5).reverse();
+  const tReports = (frame.teamReports ?? []).filter(r => r.team === tTeam && frame.time - r.at < 20).slice(-5).reverse();
 
   const radarStaticLayers = useMemo(() => {
     const vb = mapRuntime.definition.broadcast.radarViewBox;
@@ -1629,14 +1616,70 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     );
   }, [activeMapId, mapRuntime, hudOptions.cutawayRoofs]);
 
+  useEffect(() => {
+    if (!camMenuOpen) return;
+    const doc = stageEl.current?.ownerDocument ?? document;
+    const onPointerDown = (event: PointerEvent) => {
+      if (stageControlsRef.current && !stageControlsRef.current.contains(event.target as Node)) {
+        setCamMenuOpen(false);
+      }
+    };
+    doc.addEventListener('pointerdown', onPointerDown);
+    return () => doc.removeEventListener('pointerdown', onPointerDown);
+  }, [camMenuOpen]);
+
+  const selectCameraMode = useCallback((cm: LiveCameraMode) => {
+    setOverviewCam(false);
+    setMode(cm);
+    setCamMenuOpen(false);
+  }, []);
+
+  const toggleToolbarMinimized = useCallback(() => {
+    setToolbarMinimized(prev => {
+      const next = !prev;
+      if (next) {
+        setCamMenuOpen(false);
+        setHudMenuOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
   const finished = frame.phase === 'finished';
   const toolbarButtons = useMemo(() => (
         <>
-          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error} onClick={()=>setOverviewCam(value=>!value)} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
+          <div className="broadcast-cam-dropdown">
+            <button
+              type="button"
+              className={`broadcast-cam-dropdown__trigger${camMenuOpen || (!overviewCam && mode !== 'director') ? ' is-active' : ''}`}
+              disabled={!ready || !!error}
+              aria-haspopup="menu"
+              aria-expanded={camMenuOpen}
+              onClick={() => { setCamMenuOpen(v => !v); setHudMenuOpen(false); setBuyMenuOpen(false); }}
+              title={`Observer camera: ${cameraLabels[mode].label} (C to cycle)`}
+            >
+              Cam: {cameraLabels[mode].short} <span className="broadcast-cam-dropdown__caret" aria-hidden="true">{camMenuOpen ? '▴' : '▾'}</span>
+            </button>
+            {camMenuOpen && (
+              <div className="broadcast-cam-dropdown__menu" role="menu" aria-label="Observer camera modes">
+                {cameraModes.map(cm => (
+                  <button
+                    key={cm}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={!overviewCam && mode === cm}
+                    className={`broadcast-cam-dropdown__option${!overviewCam && mode === cm ? ' is-active' : ''}`}
+                    onClick={() => selectCameraMode(cm)}
+                  >
+                    <span className="broadcast-cam-dropdown__short">{cameraLabels[cm].short}</span>
+                    <span className="broadcast-cam-dropdown__desc">{cameraLabels[cm].label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button type="button" className={overviewCam ? 'is-active' : undefined} disabled={!ready||!!error} onClick={()=>{setCamMenuOpen(false);setOverviewCam(value=>!value);}} title="Toggle Full-Map Overview Camera (O)" aria-pressed={overviewCam}>
             Overview
-          </button>
-          <button type="button" className={mode==='free' ? 'is-active' : undefined} disabled={!ready||!!error} onClick={()=>{setOverviewCam(false);setMode(value=>value==='free'?'director':'free');}} title="Toggle Free Camera">
-            {mode === 'free' ? 'Auto cam' : 'Free cam'}
           </button>
           <button type="button" className={hudOptions.xray?'is-active':undefined} disabled={!ready||!!error||hudOptions.cleanEnvironment} onClick={()=>toggleHudOption('xray')} aria-pressed={hudOptions.xray&&!hudOptions.cleanEnvironment} title="Occluded player silhouettes (X)">X-Ray <kbd className="broadcast-toolbar-kbd">X</kbd></button>
           <button type="button" className={paused ? 'is-paused' : undefined} disabled={!ready || !!error || finished} onClick={togglePause} title="Pause or resume (Space)" aria-pressed={paused}>
@@ -1646,12 +1689,12 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             type="button"
             className={buyMenuOpen ? 'is-active' : undefined}
             aria-expanded={buyMenuOpen}
-            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); }}
+            onClick={() => { setBuyMenuOpen(v => !v); setHudMenuOpen(false); setCamMenuOpen(false); }}
             title="Show purchasable weapons & items (B)"
           >
             Buy List <kbd className="broadcast-toolbar-kbd">B</kbd>
           </button>
-          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); }} title="Show or hide HUD elements and match options">
+          <button type="button" className={hudMenuOpen ? 'is-active' : undefined} aria-expanded={hudMenuOpen} onClick={() => { setHudMenuOpen(v => !v); setBuyMenuOpen(false); setCamMenuOpen(false); }} title="Show or hide HUD elements and match options">
             Options
           </button>
           <button type="button" className={fullscreen ? 'is-active' : undefined} onClick={toggleFullscreen} title="Toggle Fullscreen (F)">
@@ -1661,7 +1704,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             Exit
           </button>
         </>
-  ), [ready, error, finished, overviewCam, mode, paused, togglePause, buyMenuOpen, hudMenuOpen, fullscreen, toggleFullscreen, onExit, hudOptions.xray, hudOptions.cleanEnvironment, toggleHudOption]);
+  ), [ready, error, finished, overviewCam, mode, camMenuOpen, selectCameraMode, paused, togglePause, buyMenuOpen, hudMenuOpen, fullscreen, toggleFullscreen, onExit, hudOptions.xray, hudOptions.cleanEnvironment, toggleHudOption]);
 
   // Closed, it never changes; open, its rows follow the match.
   const impactTable = useMemo(() => (
@@ -1824,7 +1867,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           </div>
         )}
         <div ref={stageMount} className="live-fps__stage-mount">
-          <div ref={stageEl} className="live-fps__stage" data-presentation={presentation.layout} data-organizer={presentation.id} style={presentationStyle} onPointerDownCapture={() => audioRef.current?.activate()}>
+          <div ref={stageEl} className={`live-fps__stage${hudOptions.playerDock && !(popoutKind === 'document' && !popoutHudVisible) ? ' has-player-dock' : ''}`} data-presentation={presentation.layout} data-organizer={presentation.id} style={presentationStyle} onPointerDownCapture={() => audioRef.current?.activate()}>
             <div className="live-fps__camera-view">
             <canvas ref={canvas} className="live-fps__canvas" aria-label="Live 3D match." />
             {popoutKind === 'document' && <div className="live-fps__pip-controls">
@@ -1847,23 +1890,51 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         </div>
 
         {/* In-Game Top-Right Broadcast Options & Controls */}
-        <div className="broadcast-stage-controls" role="toolbar" aria-label="In-game broadcast options">
-          {toolbarButtons}
-          {hudMenuOpen && (
+        <div ref={stageControlsRef} className={`broadcast-stage-controls${toolbarMinimized ? ' is-minimized' : ''}`} role="toolbar" aria-label="In-game broadcast options">
+          {!toolbarMinimized && toolbarButtons}
+          <button
+            type="button"
+            className="broadcast-stage-controls__toggle"
+            onClick={toggleToolbarMinimized}
+            aria-expanded={!toolbarMinimized}
+            aria-label={toolbarMinimized ? 'Expand broadcast controls' : 'Minimize broadcast controls'}
+            title={toolbarMinimized ? 'Show broadcast controls' : 'Hide broadcast controls'}
+          >
+            {toolbarMinimized ? '◂ Controls' : 'Hide ▸'}
+          </button>
+          {!toolbarMinimized && hudMenuOpen && (
             <div className="broadcast-hud-menu" role="dialog" aria-label="HUD display and broadcast options">
               <div className="broadcast-hud-menu__header">
                 <strong>HUD &amp; Broadcast</strong>
                 <button type="button" className="broadcast-hud-menu__close" onClick={() => setHudMenuOpen(false)} aria-label="Close options">×</button>
               </div>
+              <div className="broadcast-hud-menu__cam-row" role="group" aria-label="Observer camera mode">
+                <span className="broadcast-hud-menu__section-label">Observer Camera</span>
+                <div className="broadcast-hud-menu__cam-btns">
+                  {cameraModes.map(cm => (
+                    <button
+                      key={cm}
+                      type="button"
+                      className={`broadcast-cam-btn${!overviewCam && mode === cm ? ' is-active' : ''}`}
+                      aria-pressed={!overviewCam && mode === cm}
+                      title={cameraLabels[cm].label}
+                      disabled={!ready || !!error}
+                      onClick={() => selectCameraMode(cm)}
+                    >
+                      {cameraLabels[cm].short}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="broadcast-hud-menu__toggles">
                 <label><input type="checkbox" checked={hudOptions.xray} onChange={()=>toggleHudOption('xray')}/> X-Ray Silhouettes (X)</label>
                 <label><input type="checkbox" checked={hudOptions.nametags} onChange={()=>toggleHudOption('nametags')}/> Overhead Nametags &amp; Items</label>
-                <label><input type="checkbox" checked={hudOptions.headBubbles} onChange={()=>toggleHudOption('headBubbles')}/> Focused Bot Mood Badge</label>
+                <label><input type="checkbox" checked={hudOptions.headBubbles} onChange={()=>toggleHudOption('headBubbles')}/> Overhead Mood Badges</label>
                 <label><input type="checkbox" checked={hudOptions.scoreboard} onChange={() => toggleHudOption('scoreboard')} /> Scoreboard &amp; Advantage</label>
                 <label><input type="checkbox" checked={hudOptions.minimap} onChange={() => toggleHudOption('minimap')} /> Minimap Radar</label>
                 <label><input type="checkbox" checked={hudOptions.killfeed} onChange={() => toggleHudOption('killfeed')} /> Killfeed</label>
                 <label><input type="checkbox" checked={hudOptions.callouts} onChange={() => toggleHudOption('callouts')} /> Team Callouts (CT / T)</label>
-                <label><input type="checkbox" checked={hudOptions.smokeGrades} onChange={() => toggleHudOption('smokeGrades')} /> Live Smoke Grades</label>
+                <label><input type="checkbox" checked={hudOptions.smokeGrades} onChange={() => toggleHudOption('smokeGrades')} /> Live Utility Grades</label>
                 <label><input type="checkbox" checked={hudOptions.playerDock} onChange={() => toggleHudOption('playerDock')} /> Player Dock &amp; Focus</label>
                 <label><input type="checkbox" checked={hudOptions.lineups} onChange={() => toggleHudOption('lineups')} /> Grenade Lineup Lines</label>
                 <label><input type="checkbox" checked={hudOptions.cutawayRoofs} onChange={() => toggleHudOption('cutawayRoofs')} /> Cutaway Roofs &amp; Overpasses</label>
@@ -1894,13 +1965,13 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         </div>
 
         {(frame.phase==='post'&&frame.remaining>4.5||frame.phase==='finished')&&<div key={`${producer}:${frame.round}:${frame.phase}`} className={`broadcast-stinger broadcast-stinger--${frame.phase}`} role="status">
-          <span>{presentation.name} / {presentation.package}</span>
           <strong>{frame.phase==='finished'?'MATCH COMPLETE':frame.phase==='post'?presentation.round:presentation.intro}</strong>
-          <small>{roundOver?`${frame.roundWinner===ctTeam?'CT FORCE':'T FORCE'} · ${frame.roundReason}`:`ROUND ${frame.round} · BLUE ${frame.score.blue} — ${frame.score.red} RED`}</small>
+          <small>{roundOver?`${frame.roundWinner===ctTeam?'CT FORCE':'T FORCE'} · ${frame.roundReason}`:`Round ${frame.round}`}</small>
+          {frame.phase==='finished'&&<button type="button" className="broadcast-finish-exit" onClick={onExit}>Back to match setup</button>}
         </div>}
 
         {overviewCam && mode !== 'free' && <div className="broadcast-coverage-label">OVERVIEW · {mapRuntime.definition.broadcast.displayName.toUpperCase()}</div>}
-        {mode==='free'&&<div className={`broadcast-coverage-label${paused?' is-below-pause':''}`} style={{pointerEvents:'none'}}>FREE CAM · Click map · WASD move · Q/E down/up · Drag to look · Shift faster · Space pause</div>}
+        {mode==='free'&&hudMenuOpen&&<div className={`broadcast-coverage-label${paused?' is-below-pause':''}`} style={{pointerEvents:'none'}}>Free camera · WASD move · Q/E height · Drag to look</div>}
         {paused && ready && !error && frame.phase !== 'finished' && (
           <div className="broadcast-pause-banner" role="status" aria-live="polite">
             <span className="broadcast-pause-banner__dot">⏸</span>
@@ -1999,7 +2070,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
         {/* In-Game Left Team Callouts (CT / BLUE) */}
         {hudOptions.smokeGrades && (() => {
-          const roundUtils = (frame.utilityGrades ?? []).filter(u => u.round === frame.round).slice(-4).reverse();
+          const roundUtils = (frame.utilityGrades ?? []).filter(u => u.round === frame.round).slice(-2).reverse();
           if (!roundUtils.length) return null;
           return (
             <aside className="broadcast-smoke-feed" aria-label="Round utility throw grades">
@@ -2028,10 +2099,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         })()}
 
         {hudOptions.callouts && (
-          <aside className="broadcast-callout-feed broadcast-callout-feed--blue" aria-label="CT Force in-game callouts">
-            <CalloutHead title="CT / BLUE COMMS" plan={frame.teams[ctTeam].information} teamPlan={frame.teams[ctTeam]} mapId={activeMapId} />
+          <aside className="broadcast-callout-feed broadcast-callout-feed--ct" data-team={ctTeam} aria-label={`${ctTeam === 'blue' ? 'Blue' : 'Red'} CT Force in-game callouts`}>
+            <CalloutHead title={`CT / ${ctTeam === 'blue' ? 'BLUE' : 'RED'} COMMS`} plan={frame.teams[ctTeam].information} teamPlan={frame.teams[ctTeam]} mapId={activeMapId} />
             <div className="broadcast-callout-feed__list">
-              {blueReports.map(r => <CalloutItem key={r.id} team="blue" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
+              {ctReports.map(r => <CalloutItem key={r.id} team={ctTeam} name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
             </div>
           </aside>
         )}
@@ -2147,10 +2218,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           )}
 
           {hudOptions.callouts && (
-            <aside className="broadcast-callout-feed broadcast-callout-feed--red" aria-label="T Force in-game callouts">
-              <CalloutHead title="T / RED COMMS" plan={frame.teams[tTeam].information} teamPlan={frame.teams[tTeam]} mapId={activeMapId} />
+            <aside className="broadcast-callout-feed broadcast-callout-feed--t" data-team={tTeam} aria-label={`${tTeam === 'blue' ? 'Blue' : 'Red'} T Force in-game callouts`}>
+              <CalloutHead title={`T / ${tTeam === 'blue' ? 'BLUE' : 'RED'} COMMS`} plan={frame.teams[tTeam].information} teamPlan={frame.teams[tTeam]} mapId={activeMapId} />
               <div className="broadcast-callout-feed__list">
-                {redReports.map(r => <CalloutItem key={r.id} team="red" name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
+                {tReports.map(r => <CalloutItem key={r.id} team={tTeam} name={r.name} reply={r.replyToName} message={r.message} age={Math.max(0, Math.floor(frame.time - r.at))} spectating={r.spectating} mapId={activeMapId} />)}
               </div>
             </aside>
           )}
@@ -2165,7 +2236,6 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
           />
         )}
 
-        {frame.phase==='finished'&&<button type="button" className="broadcast-finish-exit" onClick={onExit}>Back to match setup</button>}
 
         {/* Loading / Error Display */}
         {(!ready || error) && (
@@ -2186,14 +2256,12 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             ))}
           </div>
 
-          {/* Center: Spectator Cam & Active Player Detail */}
+          {/* Center: Active Player Detail */}
           {observed && (
             <BroadcastCenterFocusCard
               observed={observed}
               teamPlan={frame.teams[observed.team]}
-              mode={mode}
               mapId={activeMapId}
-              onSelectCamera={cm => { setOverviewCam(false); setMode(cm); }}
             />
           )}
 

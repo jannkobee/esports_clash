@@ -120,6 +120,40 @@ class OnlineTest extends TestCase
         $this->assertFalse(OnlineCatalog::findOrFail($oldId)->active);
     }
 
+    public function test_startup_catalog_check_preserves_existing_rules_during_active_matches(): void
+    {
+        $catalog = OnlineCatalog::where('active', true)->firstOrFail();
+        $manifest = $catalog->manifest;
+        $manifest['policy_version'] = 'pinned-existing-rules';
+        $catalog->update(['manifest' => $manifest]);
+
+        $user = User::factory()->create();
+        $match = OnlineMatch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'blue_user_id' => $user->id,
+            'red_user_id' => $user->id,
+            'status' => 'allocated',
+            'plan_hash' => str_repeat('a', 64),
+            'plan' => [],
+        ]);
+
+        $this->artisan('online:ensure-catalog')
+            ->expectsOutput('Existing active catalog preserved; upgrades remain explicit.')
+            ->assertSuccessful();
+
+        $this->assertSame($manifest, $catalog->fresh()->manifest);
+        $this->assertSame('allocated', $match->fresh()->status);
+    }
+
+    public function test_startup_catalog_check_installs_catalog_when_none_is_active(): void
+    {
+        OnlineCatalog::where('active', true)->update(['active' => false]);
+
+        $this->artisan('online:ensure-catalog')->assertSuccessful();
+
+        $this->assertSame(1, OnlineCatalog::where('active', true)->count());
+    }
+
     public function test_allocation_freezes_content_catalog_even_after_backoffice_edits():void {
         $match=$this->allocated();$snapshot=$match->plan['content_catalog'];
         $this->assertCount(284,$snapshot['records']);

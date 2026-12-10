@@ -63,12 +63,13 @@ test('1. X-Ray stays disabled on visible unblocked bots and masks visible limbs 
   engine.dispose();
 });
 
-test('2. Overhead bubbles omit radio reports, render mood only on the focused bot, and keep HUD translucent', () => {
+test('2. Overhead bubbles omit radio reports, render mood on every alive player above nametags, and keep HUD translucent', () => {
   const tsx = readFileSync(resolve('src/components/FpsLiveBroadcast.tsx'), 'utf8');
   const css = readFileSync(resolve('src/components/fps-live-broadcast.css'), 'utf8');
   const markerFn = tsx.slice(tsx.indexOf('const WorldPlayerMarker='), tsx.indexOf('interface BroadcastHudOptions'));
   assert.ok(!markerFn.includes('radioMessage'), 'Overhead WorldPlayerMarker must not render radio report text');
-  assert.ok(markerFn.includes('bubbles&&focused'), 'Overhead mood pill must be restricted to the focused bot');
+  assert.ok(!markerFn.includes('bubbles&&focused'), 'Overhead mood pill must render for all alive players, not only the focused bot');
+  assert.ok(markerFn.includes('const alive=p.hp>0') && markerFn.includes('bubbles&&(!!mood||!!cue)'), 'Overhead mood pill must gate on alive + bubbles');
   assert.ok(tsx.includes('focused={p.id===followed}'), 'WorldPlayerMarker must receive focused={p.id===followed}');
   assert.match(css, /\.broadcast-callout-feed__item[\s\S]*?background:\s*rgba\(6,\s*13,\s*23,\s*0\.3/, 'Callout report items must use translucent backdrop');
   assert.match(css, /\.broadcast-world-marker__tag[\s\S]*?background:\s*rgba\(8,\s*17,\s*30,\s*\.4/, 'Overhead nametags must use translucent backdrop');

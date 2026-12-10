@@ -29,3 +29,10 @@ fi
 
 echo "Local settings ready in .env.evolution.local. Existing secrets were preserved."
 
+for volume in \
+  teamfight-evolution_evolution-database \
+  teamfight-evolution_evolution-artifacts \
+  teamfight-evolution_online-matches; do
+  docker volume create "$volume" >/dev/null
+done
+echo "Evolution Docker volumes are ready."

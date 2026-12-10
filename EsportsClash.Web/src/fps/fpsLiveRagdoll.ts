@@ -22,6 +22,7 @@ export function createLiveRagdoll(c:LiveCorpse,runtime:LiveMapRuntime=FONTESSA_M
  const horizontal=Math.hypot(impact?.direction.x??0,impact?.direction.z??0);
  const dirX=horizontal>.01?impact!.direction.x/horizontal:Math.sin(c.yaw),dirZ=horizontal>.01?impact!.direction.z/horizontal:Math.cos(c.yaw);
  const dirY=Math.max(-.65,Math.min(.65,impact?.direction.y??0));
+ const verticalMotion=region==='blast'?c.vy??0:Math.min(0,c.vy??0);
  const inverseMass:Record<RagJoint,number>={pelvis:.55,chest:.65,head:1.05,ls:1,le:1.3,lh:1.5,rs:1,re:1.3,rh:1.5,lhp:.7,lk:1,lf:1.25,rhp:.7,rk:1,rf:1.25};
  for(const key of Object.keys(positions) as RagJoint[]){
   const [x,y,z]=positions[key],wx=c.x+x*Math.cos(c.yaw)+z*Math.sin(c.yaw),wz=c.z-x*Math.sin(c.yaw)+z*Math.cos(c.yaw),wy=c.y+y*(c.crouch?.76:1);
@@ -51,7 +52,8 @@ export function createLiveRagdoll(c:LiveCorpse,runtime:LiveMapRuntime=FONTESSA_M
   const buckle=region==='blast'?0:key==='lk'||key==='rk'?.55:0;
   const vx=c.vx+dirX*(kick+local)*strength+lateralX*local*.3+facingX*buckle;
   const vz=c.vz+dirZ*(kick+local)*strength+lateralZ*local*.3+facingZ*buckle;
-  const vy=(c.vy??0)+(dirY*kick+lift-drop)*strength;
+  const impactY=(dirY*kick+lift-drop)*strength;
+  const vy=verticalMotion+(region==='blast'?impactY:Math.min(0,impactY));
   points[key]={x:wx,y:wy,z:wz,px:wx-vx/60,py:wy-vy/60,pz:wz-vz/60};
  }
  const pairs:[RagJoint,RagJoint][]=[['pelvis','chest'],['chest','head'],['chest','ls'],['chest','rs'],['ls','rs'],['ls','le'],['le','lh'],['rs','re'],['re','rh'],['pelvis','lhp'],['pelvis','rhp'],['lhp','rhp'],['lhp','lk'],['lk','lf'],['rhp','rk'],['rk','rf'],['ls','pelvis'],['rs','pelvis']];
@@ -65,10 +67,10 @@ export function stepLiveRagdoll(r:LiveRagdoll,dt:number):void {
    for(const link of r.links){const a=r.points[link.a],b=r.points[link.b],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.hypot(dx,dy,dz)||1,k=(d-link.length)/d,wa=r.inverseMass[link.a],wb=r.inverseMass[link.b],sum=wa+wb;a.x+=dx*k*wa/sum;a.y+=dy*k*wa/sum;a.z+=dz*k*wa/sum;b.x-=dx*k*wb/sum;b.y-=dy*k*wb/sum;b.z-=dz*k*wb/sum;}
    for(const [joint,p] of Object.entries(r.points)){
     const radius=joint==='head'?.12:joint==='chest'||joint==='pelvis'?.17:.075;
-    const floor=(r.floorAt?r.floorAt(p,p.y):FONTESSA_MAP_RUNTIME.terrain.floorAt({x:p.x,z:p.z,level:r.level},p.y))+radius;if(p.y<floor){p.y=floor;p.px=p.x-(p.x-p.px)*.55;p.pz=p.z-(p.z-p.pz)*.55;}
+    const floor=(r.floorAt?r.floorAt(p,p.y):FONTESSA_MAP_RUNTIME.terrain.floorAt({x:p.x,z:p.z,level:r.level},p.y))+radius;if(p.y<floor){p.y=floor;p.py=floor;p.px=p.x-(p.x-p.px)*.55;p.pz=p.z-(p.z-p.pz)*.55;}
     for(const w of r.solids){if(p.y<(w.baseY??0)-.07||p.y>w.height+.07||p.x<w.minX-.07||p.x>w.maxX+.07||p.z<w.minZ-.07||p.z>w.maxZ+.07)continue;
      const sides=[Math.abs(p.x-(w.minX-.07)),Math.abs(p.x-(w.maxX+.07)),Math.abs(p.z-(w.minZ-.07)),Math.abs(p.z-(w.maxZ+.07)),Math.abs(p.y-(w.height+.07))],side=sides.indexOf(Math.min(...sides));
-     if(side===0)p.x=w.minX-.07;else if(side===1)p.x=w.maxX+.07;else if(side===2)p.z=w.minZ-.07;else if(side===3)p.z=w.maxZ+.07;else p.y=w.height+.07;
+     if(side===0)p.x=w.minX-.07;else if(side===1)p.x=w.maxX+.07;else if(side===2)p.z=w.minZ-.07;else if(side===3)p.z=w.maxZ+.07;else {p.y=w.height+.07;p.py=Math.max(p.py,p.y);}
     }
    }
   }
