@@ -188,7 +188,8 @@ test('Gameplay Polish 6: anticipateLiveContact and liveC4Damage respect Spillway
   assert.ok(Math.hypot(ant.x - aEntry.x, ant.z - aEntry.z) < 12, 'Anticipated gate must come from Spillway A entries, not Fontessa');
 });
 
-test('Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on pistol) and retake defuser stages with rotating team', () => {
+// Owner, 2026-12-10: the opening-pusher cap is a scored cost, not a count; this checks direction, not a cap.
+test('Gameplay Polish 7: CT opening map control sends pushers, fewer on pistol rounds, and retake defuser stages with rotating team', () => {
   for (const mapId of ['fontessa', 'spillway']) {
     const rt = getLiveMapRuntime(mapId);
     const zones = buildMapControlZones(rt);
@@ -202,14 +203,14 @@ test('Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on pist
       enemyRead: createEnemyEconomyTracker(5).read, callerTendencies: { mapControlCalling: 90, informationDemand: 90, riskCalling: 90 },
       isPistol: false, liveElapsed: 0, now: 15, roundSeed: 42,
     });
-    assert.ok(rifleTasks.length >= 1 && rifleTasks.length <= 2, `${mapId} rifle opening must assign 1–2 pushers (got ${rifleTasks.length})`);
+    assert.ok(rifleTasks.length >= 1 && rifleTasks.length < allies.length, `${mapId} rifle opening must send some, not all, CTs forward (got ${rifleTasks.length})`);
 
     const pistolTasks = composeFreeDefenseTerritory({
       zones, state: createTeamTerritoryState(0), allies, defensePlay: LIVE_SEED_DEFENSE_PLAYS.standard,
       enemyRead: createEnemyEconomyTracker(5).read, callerTendencies: { mapControlCalling: 90, informationDemand: 90, riskCalling: 90 },
       isPistol: true, liveElapsed: 0, now: 15, roundSeed: 42,
     });
-    assert.ok(pistolTasks.length <= 1, `${mapId} standard pistol opening must cap pushers at <=1 (got ${pistolTasks.length})`);
+    assert.ok(pistolTasks.length <= rifleTasks.length, `${mapId} a pistol opening must not send more pushers than a rifle one (${pistolTasks.length} vs ${rifleTasks.length})`);
   }
 
   // Retake defuser staging test: when bomb has 35s left, T is alive, and teammate is rotating from 22m away, defuser stages briefly.
@@ -222,7 +223,7 @@ test('Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on pist
   const defuser = sim.actors.find(a => !a.attacking);
   const rotator = sim.actors.find(a => !a.attacking && a !== defuser);
   const attacker = sim.actors.find(a => a.attacking);
-  Object.assign(defuser, { hp: 100, kit: true, x: bombPt.x + 11, z: bombPt.z + 8, retakeWaitUntil: undefined });
+  Object.assign(defuser, { hp: 100, kit: true, x: bombPt.x + 11, z: bombPt.z + 8 });
   Object.assign(rotator, { hp: 100, kit: false, x: bombPt.x + 24, z: bombPt.z + 10 });
   Object.assign(attacker, { hp: 100, x: bombPt.x - 4, z: bombPt.z - 4 });
   const landedTradeCall = {

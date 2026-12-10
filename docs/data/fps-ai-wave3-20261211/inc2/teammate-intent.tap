@@ -1,0 +1,11 @@
+✔ 1. one reader: no method other than knownGoal reads another actor's goal; scorers get told mates (source) (11.453232ms)
+✔ 2. a destination change reaches teammates only after the speaker's comms delay (strict, 3 seeds) (5056.333567ms)
+✔ 3. twins that differ only in a teammate's uncalled goal make the same choice (lawfulness, 3 seeds x 4 viewers) (4855.967712ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12024.242914

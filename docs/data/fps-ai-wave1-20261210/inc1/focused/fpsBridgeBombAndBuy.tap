@@ -1,0 +1,248 @@
+TAP version 13
+# Subtest: central bridge is lower and the removed right branch leaves no deck, rail or support behind
+ok 1 - central bridge is lower and the removed right branch leaves no deck, rail or support behind
+  ---
+  duration_ms: 2.172681
+  type: 'test'
+  ...
+# Subtest: five-metre urban canal and landscape cut continue beyond both arena bounds
+ok 2 - five-metre urban canal and landscape cut continue beyond both arena bounds
+  ---
+  duration_ms: 0.831002
+  type: 'test'
+  ...
+# Subtest: lower bridge arch passes a real head-height sightline but stops a ray through its deck
+not ok 3 - lower bridge arch passes a real head-height sightline but stops a ray through its deck
+  ---
+  duration_ms: 1.300228
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:50:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:51:9)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: a real actor walks both gentle central stair flights without jumping
+not ok 4 - a real actor walks both gentle central stair flights without jumping
+  ---
+  duration_ms: 1924.051221
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:66:1'
+  failureType: 'testCodeFailure'
+  error: '{"p":{"x":-0.0218998001528709,"z":11.999935893350184,"y":0},"to":{"x":0,"z":10.4},"path":[]}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    walk (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:62:9)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:67:15)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: lower walkway routes around stair landings, under the bridge and into the apartment stairs
+not ok 5 - lower walkway routes around stair landings, under the bridge and into the apartment stairs
+  ---
+  duration_ms: 18.781873
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:71:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(p.path.length)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: 0
+  operator: '=='
+  stack: |-
+    walk (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:59:9)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:72:15)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: the bakery service lane and southern landing do not become isolated navigation islands
+ok 6 - the bakery service lane and southern landing do not become isolated navigation islands
+  ---
+  duration_ms: 0.560735
+  type: 'test'
+  ...
+# Subtest: both sites provide reachable escape routes beyond the lethal radius
+ok 7 - both sites provide reachable escape routes beyond the lethal radius
+  ---
+  duration_ms: 30.048265
+  type: 'test'
+  ...
+# Subtest: attackers evacuate both sites and survive an actual bomb detonation
+ok 8 - attackers evacuate both sites and survive an actual bomb detonation
+  ---
+  duration_ms: 1345.013513
+  type: 'test'
+  ...
+# Subtest: attackers keep defending during a healthy bomb timer rather than abandoning the site immediately
+ok 9 - attackers keep defending during a healthy bomb timer rather than abandoning the site immediately
+  ---
+  duration_ms: 12.923387
+  type: 'test'
+  ...
+# Subtest: a reachable kit defuse is completed rather than replaced by an evacuation
+ok 10 - a reachable kit defuse is completed rather than replaced by an evacuation
+  ---
+  duration_ms: 78.317469
+  type: 'test'
+  ...
+# Subtest: a defender saves when there is time to escape but not to complete a defuse
+ok 11 - a defender saves when there is time to escape but not to complete a defuse
+  ---
+  duration_ms: 332.279214
+  type: 'test'
+  ...
+# Subtest: the bomb remains lethal to both forces and uses actual cover/elevation
+ok 12 - the bomb remains lethal to both forces and uses actual cover/elevation
+  ---
+  duration_ms: 10.158219
+  type: 'test'
+  ...
+# Subtest: freeze permits full-yaw teammate looks for CT and T without moving feet or firing
+ok 13 - freeze permits full-yaw teammate looks for CT and T without moving feet or firing
+  ---
+  duration_ms: 225.986456
+  type: 'test'
+  ...
+# Subtest: both forces turn for a paid weapon pass and collect it only after flight
+not ok 14 - both forces turn for a paid weapon pass and collect it only after flight
+  ---
+  duration_ms: 90.353254
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:130:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(pass.fromY>1)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:139:44)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: a paid utility reserve can be passed to a teammate without early collection or carry overflow
+ok 15 - a paid utility reserve can be passed to a teammate without early collection or carry overflow
+  ---
+  duration_ms: 49.02537
+  type: 'test'
+  ...
+# Subtest: head, torso and leg hits lead with their corresponding joints and preserve finite constrained bodies
+ok 16 - head, torso and leg hits lead with their corresponding joints and preserve finite constrained bodies
+  ---
+  duration_ms: 89.076721
+  type: 'test'
+  ...
+# Subtest: descending beside a quay wall lands on its top instead of entering the wall and freezing
+not ok 17 - descending beside a quay wall lands on its top instead of entering the wall and freezing
+  ---
+  duration_ms: 11.490129
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:163:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(Math.abs(p.jumpY-liveGroundHeight(p))<1e-6)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:170:28)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: concurrent utility passes reserve carry capacity and leave surplus stock on the floor
+ok 18 - concurrent utility passes reserve carry capacity and leave surplus stock on the floor
+  ---
+  duration_ms: 21.456053
+  type: 'test'
+  ...
+# Subtest: respawn and side-swap pistol resets cannot retain an old primary magazine during staggered buys
+ok 19 - respawn and side-swap pistol resets cannot retain an old primary magazine during staggered buys
+  ---
+  duration_ms: 606.281629
+  type: 'test'
+  ...
+# Subtest: jumping beneath the lower bridge hits the vault instead of passing through its ceiling
+not ok 20 - jumping beneath the lower bridge hits the vault instead of passing through its ceiling
+  ---
+  duration_ms: 14.13889
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:191:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(peak<-.8)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBridgeBombAndBuy.test.mjs:194:9)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 14
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7218.10444

@@ -1,0 +1,10 @@
+[{"id":"mid-window-furniture-desk","site":"B","dSite":19.7,"h":0.78,"walkable":false,"snap":1.05,"codeDanger":0.375,"codeRaw":0.375,"codeAngles":2,"topRaw":0.375,"topAngles":2},
+{"id":"a-crate-town-hall-low","site":"A","dSite":2.8,"h":0.78,"walkable":false,"snap":1.71,"codeDanger":2.175,"codeRaw":1.275,"codeAngles":4,"topRaw":1.185,"topAngles":4},
+{"id":"crate-stepped-a-tripla-step","site":"A","dSite":4,"h":0.78,"walkable":false,"snap":1.62,"codeDanger":1.275,"codeRaw":1.275,"codeAngles":3,"topRaw":0.375,"topAngles":3},
+{"id":"crate-stepped-a-firebox-step","site":"A","dSite":7,"h":0.78,"walkable":false,"snap":1.37,"codeDanger":0.915,"codeRaw":0.915,"codeAngles":4,"topRaw":0.375,"topAngles":3},
+{"id":"crate-stepped-arcade-tripla-step","site":"A","dSite":17.7,"h":0.78,"walkable":false,"snap":1.4,"codeDanger":1.275,"codeRaw":1.275,"codeAngles":5,"topRaw":0.825,"topAngles":3},
+{"id":"crate-stepped-mid-north-tripla-step","site":"A","dSite":22.4,"h":0.78,"walkable":false,"snap":1.4,"codeDanger":0.163,"codeRaw":0.25,"codeAngles":1,"topRaw":0.25,"topAngles":1},
+{"id":"crate-stepped-mid-south-tripla-step","site":"A","dSite":49.2,"h":0.78,"walkable":false,"snap":1.47,"codeDanger":3.795,"codeRaw":3.795,"codeAngles":7,"topRaw":2.175,"topAngles":5},
+{"id":"crate-stepped-b-firebox-step","site":"B","dSite":5.4,"h":0.78,"walkable":false,"snap":1.22,"codeDanger":2.805,"codeRaw":2.805,"codeAngles":7,"topRaw":3.795,"topAngles":8}]
+perches 8; non-walkable top 8; within 21 m of a site 6
+within 21 m: topRaw > codeRaw + .08 in 1, < codeRaw - .08 in 4

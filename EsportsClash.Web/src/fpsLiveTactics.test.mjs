@@ -478,7 +478,7 @@ test('entry fragger methodically checks and clears close danger corners',()=>{
   for(const a of sim.actors)Object.assign(a,{hp:0,nextSense:Infinity,nextThink:Infinity});
   sim.phase='live';sim.time=20;sim.site='B';
   const entry=sim.actors[0];
-  Object.assign(entry,{hp:100,role:'entry',attacking:true,x:21,z:-6,yaw:0,target:undefined,bomb:false,cleared:new Set(),nextPeek:0});
+  Object.assign(entry,{hp:100,role:'entry',attacking:true,x:21,z:-6,yaw:0,target:undefined,bomb:false,cleared:new Map(),nextPeek:0});
   sim.decide(entry);
   assert.ok(entry.cleared.size>0,'Entry fragger must clear close angles on site approach');
   assert.equal(entry.action,'Clearing an angle');

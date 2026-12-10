@@ -1,0 +1,10 @@
+✔ 1. a visible AWP is recovered less often the further away it is, and sometimes beyond the old 12.5 m gate (direction, 3 seeds x 8 headings) (3966.723801ms)
+✔ 2. no distance or post-plant gate remains in recovery (source) (5.285556ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6052.346307

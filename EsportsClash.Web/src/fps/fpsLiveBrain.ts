@@ -30,7 +30,7 @@ export interface LiveApproach {key:string;point:FpsPoint;purpose:'entry'|'contro
 export function selectLivePosition<T extends {score:number}>(candidates:readonly T[]):T|undefined {
   return candidates.reduce<T|undefined>((best,candidate)=>!best||candidate.score>best.score?candidate:best,undefined);
 }
-export interface LiveApproachContext {
+export interface LiveApproachPlanInput {
   behavior?:import('./fpsPlayerArchitecture.ts').FpsBehaviorPreferences;decision?:string;
   /** Held Gumbel seed of the caller's decision episode: the weighted choice stays put until the episode reopens. */
   episodeSeed?:number;
@@ -105,7 +105,7 @@ export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapR
 }
 
 /** A bounded local planner. No world opponents, secret orders or future outcomes are inputs. */
-export function chooseLiveApproach(candidates:readonly LiveApproach[],context:LiveApproachContext,random:()=>number):LiveApproach|undefined {
+export function chooseLiveApproach(candidates:readonly LiveApproach[],context:LiveApproachPlanInput,random:()=>number):LiveApproach|undefined {
   const sectorOf=(pt:FpsPoint)=>{
     if(!context.objective)return -1;
     const b=Math.atan2(pt.x-context.objective.x,pt.z-context.objective.z);

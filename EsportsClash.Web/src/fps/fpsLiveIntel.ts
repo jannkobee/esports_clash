@@ -41,7 +41,8 @@ export interface LiveIntelContact extends FpsPoint {
 }
 export interface LiveIntelMemory {contacts:LiveIntelContact[]}
 export interface LiveIntelBelief extends LiveIntelContact {certainty:number;radius:number;age:number}
-export interface LiveAreaEvidence {strength:number;identified:number;confirmed:number;corroborated:boolean;point?:FpsPoint}
+/** `confirmed` is a count (HUD and comms); `sightMass` is the same evidence as a continuous value: identified sight certainty, fading over about 3 s. */
+export interface LiveAreaEvidence {strength:number;identified:number;confirmed:number;sightMass?:number;corroborated:boolean;point?:FpsPoint}
 export type LiveIntelAssessment=Record<LiveIntelArea,LiveAreaEvidence>;
 
 const distance=(a:FpsPoint,b:FpsPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -85,12 +86,13 @@ export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContac
 }
 
 export function assessLiveIntel(memory:LiveIntelMemory,now:number,classifier?:(p:FpsPoint)=>LiveIntelArea):LiveIntelAssessment {
-  const areas:LiveIntelAssessment={A:{strength:0,identified:0,confirmed:0,corroborated:false},B:{strength:0,identified:0,confirmed:0,corroborated:false},Mid:{strength:0,identified:0,confirmed:0,corroborated:false}};
+  const areas:LiveIntelAssessment={A:{strength:0,identified:0,confirmed:0,sightMass:0,corroborated:false},B:{strength:0,identified:0,confirmed:0,sightMass:0,corroborated:false},Mid:{strength:0,identified:0,confirmed:0,sightMass:0,corroborated:false}};
   // Anonymous noises can suggest pressure, but footsteps never become an exact enemy count.
   const anonymous:Record<LiveIntelArea,Partial<Record<LiveIntelSource,number>>>={A:{},B:{},Mid:{}};
   const best:Partial<Record<LiveIntelArea,number>>={};
   for(const belief of liveIntelBeliefs(memory,now)){
     const area=liveIntelArea(belief,classifier),entry=areas[area],value=belief.certainty*weights[belief.source];
+    if(belief.enemyId&&belief.source==='sight')entry.sightMass=(entry.sightMass??0)+belief.certainty*Math.exp(-belief.age/3);
     if(belief.enemyId&&belief.certainty>=.35){entry.identified++;if(belief.source==='sight'&&belief.age<3&&belief.certainty>=.6)entry.confirmed++;entry.strength+=value;}
     else if(belief.age<4&&belief.certainty>=.25)anonymous[area][belief.source]=Math.max(anonymous[area][belief.source]??0,value);
     if(value>(best[area]??0)){best[area]=value;entry.point={x:belief.x,z:belief.z,level:belief.level};}

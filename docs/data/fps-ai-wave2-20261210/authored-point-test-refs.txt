@@ -1,0 +1,174 @@
+fpsBotDecisions20261205.test.mjs:143   [5. a detonation becomes team information only for the side that heard ] for (const centre of [A, B, map.definition.tactical.mid.control]) for (let i = 0; i < 10; i++) {
+fpsBridgeBombAndBuy.test.mjs:72   [lower walkway routes around stair landings, under the bridge and into ] const result=walk({x:-19,z:5,level:'canal'},LIVE_B_APARTMENTS.hold);
+fpsCanalLayout.test.mjs:3   [(module)] import {LIVE_FPS_MAP,LIVE_TACTICAL,LIVE_CHOKES,findLivePath,liveWalkable,liveSightline,liveWallIntersections} from './fps/fpsLiveMap.ts';
+fpsCanalLayout.test.mjs:27 A [customs port is behind the dry CT spawn, with clear departures and no ] for(const site of ['A','B'])assert.ok(findLivePath(from,LIVE_TACTICAL[site].holds[0]).length);
+fpsCanalLayout.test.mjs:33 A [B has a low covered entry and tight masonry sides while A keeps an ope] assert.ok(LIVE_CHOKES.find(c=>c.name==='B main').width<LIVE_CHOKES.find(c=>c.name==='A main').width);
+fpsCanalLayout.test.mjs:42   [B has a low covered entry and tight masonry sides while A keeps an ope] for(const site of ['A','B'])for(const point of [...LIVE_TACTICAL[site].entries,...LIVE_TACTICAL[site].holds,...LIVE_TACTICAL[site].postPlant]){
+fpsDecisiveTraffic20261202.test.mjs:30   [an active route remains evaluated when cheap destination scores fall b] const point=map.safePoint(map.definition.tactical.mid.control);
+fpsDecisiveTraffic20261202.test.mjs:59   [a physically blocked follower chooses space and moves away from a stat] const origin=sim.map.safePoint(sim.map.definition.tactical.mid.control);
+fpsEngineUpgrades20261119.test.mjs:9   [(module)] import { buildMapControlZones, composeFreeDefenseTerritory, createTeamTerritoryState, evaluateEmptySpaceExpansion, refreshTeamTerritoryZones } from '.
+fpsEngineUpgrades20261119.test.mjs:258   [Track 7: buildMapControlZones spans T half on both maps, zones never f] test('Track 7: buildMapControlZones spans T half on both maps, zones never fake-clear at round start, and expansion never duplicates a lane', () => {
+fpsEngineUpgrades20261119.test.mjs:261   [Track 7: buildMapControlZones spans T half on both maps, zones never f] const zones = buildMapControlZones(rt);
+fpsEngineUpgrades20261119.test.mjs:279   [Track 7: buildMapControlZones spans T half on both maps, zones never f] const tasks = composeFreeDefenseTerritory({
+fpsFightQualityUtilAndSens20261202.test.mjs:180   [2. Quiet angle loses value when actually checked while an unchecked la] const hold = sim.map.definition.tactical.A.holds[0];
+fpsFightQualityUtilAndSens20261202.test.mjs:181   [2. Quiet angle loses value when actually checked while an unchecked la] const entry = sim.map.definition.tactical.A.entries[0];
+fpsFightQualityUtilAndSens20261202.test.mjs:207   [3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly,] const aEntry = simSmoke.map.definition.tactical.A.entries[0];
+fpsFightQualityUtilAndSens20261202.test.mjs:237   [3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly,] const hold = simMolly.map.definition.tactical.A.holds[0];
+fpsFightQualityUtilAndSens20261202.test.mjs:499   [7. Real CS spray recoil eliminates mid-spray crosshair tracking and re] const aEntry = sim.map.definition.tactical.A.entries[0];
+fpsFightQualityUtilAndSens20261202.test.mjs:553   [8. Non-proximity utility & trades: solo pop-flash works behind cover, ] const threat = sim.map.definition.tactical.A.holds[0];
+fpsFontessaAndTacticsUpgrade20261207.test.mjs:14   [(module)] import { chooseLiveApproach, liveAssaultApproaches } from './fps/fpsLiveBrain.ts';
+fpsFontessaAndTacticsUpgrade20261207.test.mjs:232   [6. 5-factor Flash, HE, and Incendiary grading plus execute creativity,] const approaches = liveAssaultApproaches('A', from, map, true);
+fpsFontessaSewerAndRoutes20261206.test.mjs:11   [(module)] import { chooseLiveApproach, liveAssaultApproaches, liveRetakeApproaches } from './fps/fpsLiveBrain.ts';
+fpsFontessaSewerAndRoutes20261206.test.mjs:129   [5. Saturated direct lane steers additional executing attackers and ret] const atkCands = liveAssaultApproaches('B', fromAtk, map);
+fpsFontessaSewerAndRoutes20261206.test.mjs:169   [5. Saturated direct lane steers additional executing attackers and ret] const retakeCands = liveRetakeApproaches('B', bomb, map, fromCt);
+fpsGunplayAimGameplayPolish20261120.test.mjs:18   [(module)] import { buildMapControlZones, composeFreeDefenseTerritory, createTeamTerritoryState } from './fps/fpsLiveTerritory.ts';
+fpsGunplayAimGameplayPolish20261120.test.mjs:171   [Gameplay Polish 6: anticipateLiveContact and liveC4Damage respect Spil] const aEntry = spillway.definition.tactical.A.entries[0];
+fpsGunplayAimGameplayPolish20261120.test.mjs:172   [Gameplay Polish 6: anticipateLiveContact and liveC4Damage respect Spil] const observer = spillway.definition.tactical.A.holds.find(h => spillway.sightline(h, aEntry)) ?? spillway.definition.sites.A;
+fpsGunplayAimGameplayPolish20261120.test.mjs:194   [Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on ] const zones = buildMapControlZones(rt);
+fpsGunplayAimGameplayPolish20261120.test.mjs:200   [Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on ] const rifleTasks = composeFreeDefenseTerritory({
+fpsGunplayAimGameplayPolish20261120.test.mjs:207   [Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on ] const pistolTasks = composeFreeDefenseTerritory({
+fpsHoldAngleQuality20261202.test.mjs:29   [1. preAim immediately leaves stale route focus when holding while rene] const holdPos = map.safePoint(map.definition.tactical.A.holds[0]);
+fpsHoldAngleQuality20261202.test.mjs:30   [1. preAim immediately leaves stale route focus when holding while rene] const aEntry = map.definition.tactical.A.entries[0];
+fpsHoldAngleQuality20261202.test.mjs:206   [4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep] const tac = map.definition.tactical;
+fpsHoldAngleQuality20261202.test.mjs:209   [4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep] ...tac.A.retakeEntrances, ...tac.B.retakeEntrances,
+fpsHumanAiDecisions20261122.test.mjs:8   [(module)] import {selectSmartDefenseHold} from './fps/fpsSpatialAwareness.ts';
+fpsHumanAiDecisions20261122.test.mjs:9   [(module)] import {planLivePostPlant} from './fps/fpsLivePlanning.ts';
+fpsHumanAiDecisions20261122.test.mjs:72   [T entry + paired trader keep tight ready-weapon spacing and snap/swing] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanAiDecisions20261122.test.mjs:105   [CT site partner trades contested site death while opposite site anchor] const bHold0 = rt.definition.tactical.B.holds[0];
+fpsHumanAiDecisions20261122.test.mjs:106   [CT site partner trades contested site death while opposite site anchor] const bHold1 = rt.definition.tactical.B.holds[1] ?? {x: bHold0.x + 6, z: bHold0.z - 4};
+fpsHumanAiDecisions20261122.test.mjs:107   [CT site partner trades contested site death while opposite site anchor] const aHold = rt.definition.tactical.A.holds[0];
+fpsHumanAiDecisions20261122.test.mjs:108   [CT site partner trades contested site death while opposite site anchor] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanAiDecisions20261122.test.mjs:142   [lawful HE discipline rejects blind/noisy throws and spends HEs on lit ] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanAiDecisions20261122.test.mjs:200   [pop-flash discipline blocks CT self-site waste, noisy retreat flashes,] const bHold = rt.definition.tactical.B.holds[0];
+fpsHumanAiDecisions20261122.test.mjs:207   [pop-flash discipline blocks CT self-site waste, noisy retreat flashes,] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanAiDecisions20261122.test.mjs:236   [low-HP players recover dropped bomb without cover-looping and play hum] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanAiDecisions20261122.test.mjs:237   [low-HP players recover dropped bomb without cover-looping and play hum] const bHold = rt.definition.tactical.B.holds[0];
+fpsHumanAiDecisions20261122.test.mjs:276   [post-plant clock discipline plays time under 10s without defuse sound,] const bPost = rt.definition.tactical.B.postPlant[0];
+fpsHumanAiDecisions20261122.test.mjs:277   [post-plant clock discipline plays time under 10s without defuse sound,] const bRetake = rt.definition.tactical.B.retakeStaging[0];
+fpsHumanAiDecisions20261122.test.mjs:293   [post-plant clock discipline plays time under 10s without defuse sound,] const bHolds = rt.definition.tactical.B.holds;
+fpsHumanAiDecisions20261122.test.mjs:294   [post-plant clock discipline plays time under 10s without defuse sound,] const bEntries = rt.definition.tactical.B.entries;
+fpsHumanAiDecisions20261122.test.mjs:295   [post-plant clock discipline plays time under 10s without defuse sound,] const baseHold = selectSmartDefenseHold({
+fpsHumanAiDecisions20261122.test.mjs:301   [post-plant clock discipline plays time under 10s without defuse sound,] const adaptedHold = selectSmartDefenseHold({
+fpsHumanAiDecisions20261122.test.mjs:310   [post-plant clock discipline plays time under 10s without defuse sound,] const basePost = planLivePostPlant(safePlant, 'B', safePlant, 0, [], [], .7, false, rt, undefined, []);
+fpsHumanAiDecisions20261122.test.mjs:311   [post-plant clock discipline plays time under 10s without defuse sound,] const adaptedPost = planLivePostPlant(safePlant, 'B', safePlant, 0, [], [], .7, false, rt, undefined, [{x: basePost.point.x, z: basePost.point.z}]);
+fpsHumanMovementAndDecisions20261129.test.mjs:100   [selectClutchIsolationPoint picks a reachable 1v1 position isolated fro] const holds = rt.definition.tactical.B.holds;
+fpsHumanMovementAndDecisions20261129.test.mjs:101   [selectClutchIsolationPoint picks a reachable 1v1 position isolated fro] const entries = rt.definition.tactical.B.entries;
+fpsHumanMovementAndDecisions20261129.test.mjs:119   [Contact double-swing triggers synchronously while paired entry teammat] const bEntry = rt.definition.tactical.B.entries[0];
+fpsHumanMovementAndDecisions20261129.test.mjs:120   [Contact double-swing triggers synchronously while paired entry teammat] const bHold = rt.definition.tactical.B.holds[0];
+fpsHumanMovementAndDecisions20261129.test.mjs:141   [Bait-and-switch crossfire arms partner swing when bait player takes co] const bHolds = rt.definition.tactical.B.holds;
+fpsHumanMovementAndDecisions20261129.test.mjs:142   [Bait-and-switch crossfire arms partner swing when bait player takes co] const bEntries = rt.definition.tactical.B.entries;
+fpsHumanMovementAndDecisions20261129.test.mjs:198   [Save decision clears stale trade context (preventing Trading|save) and] const bEnt = rtFont.definition.tactical.B.entries[0];
+fpsLiveAutonomy.test.mjs:10   [(module)] import {chooseLiveApproach,liveAssaultApproaches,liveRetakeApproaches} from './fps/fpsLiveBrain.ts';
+fpsLiveAutonomy.test.mjs:11   [(module)] import {LIVE_MARKET_PASSAGE,findLivePath,distance,liveWalkable} from './fps/fpsLiveMap.ts';
+fpsLiveAutonomy.test.mjs:32 A [the B produce-stall passage connects both mouths without a detour thro] for(const p of Object.values(LIVE_MARKET_PASSAGE))assert.ok(liveWalkable(p));
+fpsLiveAutonomy.test.mjs:87 A [a B execute uses the market gap instead of a fixed order lane and adva] assert.deepEqual(sim.executeGoal(p,[p]),LIVE_MARKET_PASSAGE.center);
+fpsLiveAutonomy.test.mjs:88   [a B execute uses the market gap instead of a fixed order lane and adva] const next=liveAssaultApproaches('B',{x:20,z:10});
+fpsLiveAutonomy.test.mjs:102 A [retake cover follows reachable evidence-led choices rather than player] assert.ok(liveRetakeApproaches('B',sim.bomb).some(c=>distance(c.point,p.goal)<.1));
+fpsLiveAutonomy.test.mjs:134 A [the lurker can take an off-site route and keep it through the execute ] assert.ok(sim.map.definition.tactical.lurkPoints.B.some(pt=>distance(pt,destination)<.1));
+fpsLiveAutonomy.test.mjs:155   [a grouped rush and a prepared B take use different utility on ${mapId}] const point=sim.map.definition.tactical.B.entries[0];
+fpsLiveAutonomy.test.mjs:160   [a grouped rush and a prepared B take use different utility on ${mapId}] const knownHold=sim.map.definition.tactical.B.holds[0];
+fpsLiveAutonomy.test.mjs:181   [a Mid runner keeps the split until reaching the entrance@180] const sim=game(),p=sim.actors.find(a=>a.attacking),split=sim.map.definition.tactical.mid.splits.B;
+fpsLiveAutonomy.test.mjs:182   [a Mid runner keeps the split until reaching the entrance@180] Object.assign(p,{hp:100,...sim.map.definition.tactical.mid.control});
+fpsLiveAutonomy.test.mjs:196   [a CT already covering a teammate on the device holds and watches away ] const near=sim.map.definition.tactical.B.postPlant.find(pt=>distance(pt,site)>3&&distance(pt,site)<16&&sim.map.sightline(pt,site,1.6,.6));
+fpsLiveCombatDecisions.test.mjs:5   [(module)] import {LIVE_MID,liveSightline} from './fps/fpsLiveMap.ts';
+fpsLiveCombatDecisions.test.mjs:131   [smoke probes evaluate an elevated lookout firing line at its real heig] Object.assign(p,{x:LIVE_MID.window.hold.x,z:LIVE_MID.window.hold.z,jumpY:liveGroundHeight(LIVE_MID.window.hold)});
+fpsLiveDecisionPolish.test.mjs:6   [(module)] import {LIVE_TACTICAL,LIVE_MID,liveWalkable,liveSightline} from './fps/fpsLiveMap.ts';
+fpsLiveDecisionPolish.test.mjs:47 A [a quiet opening can favor the planned CT window and gallery angles@34] assert.deepEqual(window.goal,{...LIVE_MID.window.hold,level:undefined},'The early Mid lookout still has value under uncertainty');
+fpsLiveDecisionPolish.test.mjs:49 A [a quiet opening can favor the planned CT window and gallery angles@34] assert.ok(LIVE_TACTICAL.B.holds.some(h=>h.x===gallery.goal?.x&&h.z===gallery.goal?.z),'A planned B crossfire still has value under uncertainty');
+fpsLiveElevation.test.mjs:25   [apartment routes climb the staircase instead of its sheer side and can] const start={x:30,z:18},goal=LIVE_B_APARTMENTS.hold;
+fpsLiveElevation.test.mjs:63   [gallery sight, actor hit regions, parapets and solid floors share worl] const below={x:23,z:16},above=LIVE_B_APARTMENTS.hold;
+fpsLiveElevation.test.mjs:77   [crouched utility releases and grenade bounces respect the raised floor] const spot=LIVE_B_APARTMENTS.hold;
+fpsLiveExecuteOpportunity.test.mjs:80   [a supported front group can stage a take while the remaining player jo] for(const p of allies)Object.assign(p,sim.map.definition.tactical[site].entries[0],{hp:0,bomb:false,
+fpsLiveFlankOpportunity.test.mjs:65   [a three-player team can exploit an already occupied Mid route on ${map] Object.assign(p,sim.map.definition.tactical.mid.control,{hp:100,ammo:25});
+fpsLiveFlankOpportunity.test.mjs:66   [a three-player team can exploit an already occupied Mid route on ${map] for(const mate of [carrier,cover])Object.assign(mate,sim.map.definition.tactical.A.entries[0],{hp:100,ammo:25});
+fpsLiveFlashAndPush20261117.test.mjs:63   [execute flash threats: fresh belief first, smoked holds skipped@61] const holds=sim.map.definition.tactical.A.holds,entry=sim.map.definition.tactical.A.entries[0];
+fpsLiveGrenadeIndex.test.mjs:3   [(module)] import {LIVE_COLLISION_SOLIDS,LIVE_TACTICAL,LIVE_MID} from './fps/fpsLiveMap.ts';
+fpsLiveGrenadeIndex.test.mjs:52   [indexed grenade candidates preserve full-scan physics across seeded au] const points=[...LIVE_TACTICAL.A.staging,...LIVE_TACTICAL.A.entries,...LIVE_TACTICAL.B.staging,...LIVE_TACTICAL.B.entries,
+fpsLiveGrenadeIndex.test.mjs:53   [indexed grenade candidates preserve full-scan physics across seeded au] ...LIVE_TACTICAL.B.holds,LIVE_MID.window.hold,LIVE_MID.window.rearApproach,LIVE_MID.control,LIVE_MID.approach,
+fpsLiveInfluenceBlackboardBt.test.mjs:6   [(module)] import { findLivePath, findLiveCover, liveWalkable, LIVE_MID, LIVE_TACTICAL } from './fps/fpsLiveMap.ts';
+fpsLiveInfluenceBlackboardBt.test.mjs:7   [(module)] import { chooseLiveApproach, liveAssaultApproaches } from './fps/fpsLiveBrain.ts';
+fpsLiveInfluenceBlackboardBt.test.mjs:68 A [influence grid decays danger over time and tracks FOV clearing vs 20s ] assert.equal(sampleInfluenceUncertainty(grid, LIVE_MID.control, 5), 0);
+fpsLiveInfluenceBlackboardBt.test.mjs:159   [audible grenade pin-pull emits utility cue after draw completes and be] const bEntry = LIVE_TACTICAL.B.entries[0];
+fpsLiveInfluenceBlackboardBt.test.mjs:163   [audible grenade pin-pull emits utility cue after draw completes and be] const started = sim.throwUtility(thrower, 'flash', { x: LIVE_TACTICAL.B.flash.x, z: LIVE_TACTICAL.B.flash.z });
+fpsLiveInfluenceBlackboardBt.test.mjs:233   [stale uncleared space triggers a cautious recon flash after ~20s uncle] const bApproach = liveAssaultApproaches('B', ct)[0];
+fpsLiveOpportunityDefense.test.mjs:49   [every remaining attacker seen on A collapses the defense even with onl] const hold=sim.map.definition.tactical.A.holds[0];
+fpsLiveOpportunityDefense.test.mjs:68   [a reinforce call moves a player from the other site, never the defende] const entry=sim.map.definition.tactical.B.entries[0];
+fpsLiveOpportunityIntegration.test.mjs:38   [a positioned 4v3 group converts Mid into an improvised split on ${mapI] const tactical=sim.map.definition.tactical;
+fpsLiveOpportunityIntegration.test.mjs:39   [a positioned 4v3 group converts Mid into an improvised split on ${mapI] const main=[...tactical.A.entries].sort((a,b)=>distance(b,tactical.mid.splits.A)-distance(a,tactical.mid.splits.A))[0];
+fpsLiveOpportunityIntegration.test.mjs:59   [utility noise on A preserves B coverage instead of forcing a full CT r] ...sim.map.definition.tactical.A.entries[0],
+fpsLivePlanting.test.mjs:8   [(module)] import {livePlantSite,planLivePlant,LIVE_PLANT_RULES} from './fps/fpsLivePlanning.ts';
+fpsLivePlanting.test.mjs:50   [plant planning finds reachable ground around the B fountain and retain] const chosen=planLivePlant(from,site);
+fpsLivePlanting.test.mjs:53   [plant planning finds reachable ground around the B fountain and retain] const retained=planLivePlant({x:from.x,z:from.z+.2},site,[],chosen.point);
+fpsLiveRouting.test.mjs:6   [(module)] import {LIVE_FPS_MAP,LIVE_MARKET_PASSAGE,findLivePath,distance,liveWalkable,liveMovementSegmentClear,liveWallIntersections} from './fps/fpsLiveMap.ts'
+fpsLiveRouting.test.mjs:55   [opposing teammates can pass the one-person B market gap without collis] const south={x:18,z:16},north=LIVE_MARKET_PASSAGE.north;
+fpsLiveTacticalMind20261202.test.mjs:11   [(module)] liveTacticalPlays,
+fpsLiveTacticalMind20261202.test.mjs:100   [the 3v1 rotation can stop a live cross-map plant attempt@96] const plant = map.definition.tactical.B.plantChoices.find(point => map.walkable(point) && point.style === 'for main');
+fpsLiveTacticalMind20261202.test.mjs:129   [three non-trading defenders on a quiet site reserve distinct arrival p] const hold = sim.map.safePoint(sim.map.definition.tactical.A.holds[0]);
+fpsLiveTacticalMind20261202.test.mjs:130   [three non-trading defenders on a quiet site reserve distinct arrival p] const lane = sim.map.definition.tactical.A.entries[0];
+fpsLiveTacticalMind20261202.test.mjs:152   [a five-player squad has reachable choices across the sites and connect] const stations = [sites.A, sites.B, tactical.mid.control, tactical.mid.window.hold, tactical.B.retakeStaging[0]];
+fpsLiveTacticalMind20261202.test.mjs:154   [a five-player squad has reachable choices across the sites and connect] const pool = liveTacticalPlays(sim.map, sim.map.safePoint(tactical.mid.control), belief);
+fpsLiveTactics.test.mjs:5   [(module)] import {LIVE_FPS_MAP,liveActorSolids,LIVE_TACTICAL,LIVE_MID,LIVE_CHOKES,livePathLength,findLivePath,liveWalkable,liveSightline,liveWallIntersections,l
+fpsLiveTactics.test.mjs:268   [three lanes, smoke-sized gates and measured rotation/setup routes are ] for(const side of Object.values(LIVE_TACTICAL))for(const p of [...side.staging,...side.rally,...side.entries,...side.holds,...side.postPlant]){
+fpsLiveTactics.test.mjs:271 A [three lanes, smoke-sized gates and measured rotation/setup routes are ] assert.ok(liveSightline({x:0,z:-17},LIVE_MID.control),'Mid corridor must be continuous');
+fpsLiveTactics.test.mjs:273 A [three lanes, smoke-sized gates and measured rotation/setup routes are ] for(const site of ['A','B'])assert.ok(findLivePath(LIVE_MID.control,LIVE_MID.splits[site]).length);
+fpsLiveTactics.test.mjs:276   [three lanes, smoke-sized gates and measured rotation/setup routes are ] for(const gate of LIVE_CHOKES){
+fpsLiveTactics.test.mjs:281   [three lanes, smoke-sized gates and measured rotation/setup routes are ] const gate=LIVE_CHOKES.find(g=>g.name===`${site} main`);
+fpsLiveTactics.test.mjs:305 A [attackers probe a site approach without waiting for a scripted entry p] assert.ok(LIVE_TACTICAL.A.entries.some(point=>Math.hypot(p.goal.x-point.x,p.goal.z-point.z)<.01));
+fpsLiveTactics.test.mjs:312   [trade actors choose a useful distance behind a teammate taking space@3] const site=LIVE_FPS_MAP.sites.A,front=LIVE_TACTICAL.A.entries[0],dx=front.x-site.x,dz=front.z-site.z,length=Math.hypot(dx,dz);
+fpsMidWindow.test.mjs:5   [(module)] import {LIVE_FPS_MAP,LIVE_MID,LIVE_TACTICAL,findLivePath,liveWalkable,liveSightline,liveWallIntersections,distance,livePathLength} from './fps/fpsLive
+fpsMidWindow.test.mjs:26 A [enlarged lookout has reachable civic access while its firing window re] assert.deepEqual(LIVE_MID.window.hold,w.hold);assert.ok(path.length>1);
+fpsMidWindow.test.mjs:53   [a real actor enters the house and returns to ground without jumping@51] for(const goal of [LIVE_MID_WINDOW.hold,{x:-6,z:28}]){
+fpsMidWindow.test.mjs:65   [both site approaches and tactical holds stay reachable around the look] for(const site of ['A','B'])for(const goal of [...LIVE_TACTICAL[site].entries,...LIVE_TACTICAL[site].holds,...LIVE_TACTICAL[site].postPlant]){
+fpsMidWindow.test.mjs:113   [street doors have level thresholds and CT stairs are fully inside the ] for(const goal of [LIVE_MID_WINDOW.hold,{x:2.8,z:27.5}]){
+fpsPathSearch.test.mjs:49   [the planter leaves the device for a post-plant hold on every site@48] const {planLivePostPlant,LIVE_POST_PLANT_OFF_DEVICE}=await import('./fps/fpsLivePlanning.ts');
+fpsPathSearch.test.mjs:53   [the planter leaves the device for a post-plant hold on every site@48] const plan=planLivePostPlant(bomb,site,bomb,slot,[],[],.7,false,runtime);
+fpsProDemoCalibration20261129.test.mjs:80   [Track 1: nearby attacker without explicit tradeFor wakes for refrag on] const bMain = sim.map.definition.tactical.B.entries[0];
+fpsProTacticsRegression.test.mjs:6   [(module)] import { LIVE_FPS_MAP, LIVE_TACTICAL, LIVE_JUMPABLE_PERCHES, distance, findLivePath, liveWalkable, livePathLength } from './fps/fpsLiveMap.ts';
+fpsProTacticsRegression.test.mjs:65   [Pro Regression 1: Sniper refuses to scope into close walls and Vitalit] x: LIVE_TACTICAL.A.holds[0].x, z: LIVE_TACTICAL.A.holds[0].z, yaw: Math.PI,
+fpsProTacticsRegression.test.mjs:69   [Pro Regression 1: Sniper refuses to scope into close walls and Vitalit] const blockedWatch = sniper.watchPoint ?? LIVE_TACTICAL.A.entries[0];
+fpsProTacticsRegression.test.mjs:916   [Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round ] const bombPt = LIVE_TACTICAL.A.entries[0];
+fpsProTacticsRegression.test.mjs:932   [Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round ] x: LIVE_TACTICAL.A.holds[0].x, z: LIVE_TACTICAL.A.holds[0].z, crouch: true,
+fpsProTacticsRegression.test.mjs:935   [Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round ] Object.assign(lastEnemy, { hp: 50, attacking: true, x: LIVE_TACTICAL.A.holds[1].x, z: LIVE_TACTICAL.A.holds[1].z });
+fpsRealismPolish20261202.test.mjs:145   [3. Lawful motion-led utility targeting leads moving contacts and prepa] const origin = map.safePoint(map.definition.tactical.mid.control);
+fpsRealismPolish20261202.test.mjs:227   [4. Trade-ring geometry, death-call refrags, and retake staging cohesio] stagingPoints: map.definition.tactical.A.retakeStaging,
+fpsRealismPolish20261202.test.mjs:240   [5. Defense commitment retains active plays cleanly and follow-vs-sprea] const hold = map.safePoint(map.definition.tactical.A.holds[0]);
+fpsRealismPolish20261202.test.mjs:246   [5. Defense commitment retains active plays cleanly and follow-vs-sprea] const keys = map.definition.tactical.A.holds.map((_, i) => `hold:A:${i}`).filter(k => k !== free);
+fpsRealismPolish20261202.test.mjs:249   [5. Defense commitment retains active plays cleanly and follow-vs-sprea] Object.assign(p, hold, { stuckFor, tacticalChoice: { key, phase: 'defense', point: map.safePoint(map.definition.tactical.A.holds[i]), until: sim.time 
+fpsRealismPolish20261202.test.mjs:270   [6. Proactive bot traffic resolution glides around a stationary teammat] const origin = map.safePoint(map.definition.tactical.mid.control);
+fpsRotationHesitation20261117.test.mjs:22   [a lane is contested by an identified attacker, two separate sounds or ] const sim=game(),tactical=sim.map.definition.tactical,entry=tactical.B.entries[0],site=sim.map.definition.sites.B;
+fpsRotationHesitation20261117.test.mjs:27   [a lane is contested by an identified attacker, two separate sounds or ] const far=[...tactical.B.entries,tactical.mid.splits.B].find(q=>Math.hypot(q.x-site.x,q.z-site.z)>22);
+fpsRotationHesitation20261117.test.mjs:33   [a contested home lane holds a responder on a non-firm call, never on a] const sim=game(),p=defender(sim),entry=sim.map.definition.tactical.B.entries[0];
+fpsRotationHesitation20261117.test.mjs:61   [a caller does not strip a site whose lane is still contested on a non-] const siteA=sim.map.definition.sites.A,entryB=sim.map.definition.tactical.B.entries[0];
+fpsRotationHesitation20261117.test.mjs:87   [re-issuing an unchanged call keeps the call time; the static ablation ] const ablation=game({diagnostics:{staticRoles:true}}),p=defender(ablation),entry=ablation.map.definition.tactical.B.entries[0];
+fpsRotationHoldVisionCamera20261205.test.mjs:102 A [3. generated site holds watch an approach and most of the plant area f] assert.equal(map.definition.tactical.intelClassify(hold.point), site);
+fpsRoundResponsibilities.test.mjs:194 A [an outnumbered anchor falls back to play the retake, but never while h] assert.ok(sim.map.definition.tactical[home].retakeStaging.some(p=>p.x===fallback.point.x&&p.z===fallback.point.z));
+fpsSidePriorities20261201.test.mjs:5   [(module)] import { buildMapControlZones, createTeamTerritoryState, evaluateEmptySpaceExpansion } from './fps/fpsLiveTerritory.ts';
+fpsSidePriorities20261201.test.mjs:6   [(module)] import { planLivePostPlant } from './fps/fpsLivePlanning.ts';
+fpsSidePriorities20261201.test.mjs:60   [a defender changes position from received evidence without using oppon] const sites=sim.map.definition.sites,hold=sim.map.definition.tactical.A.holds[0];
+fpsSidePriorities20261201.test.mjs:161   [3. planLivePostPlant brings far off-site Ts within bomb defense range ] test('3. planLivePostPlant brings far off-site Ts within bomb defense range (<24m) and side phase brief shifts smoothly with clock', () => {
+fpsSidePriorities20261201.test.mjs:164   [3. planLivePostPlant brings far off-site Ts within bomb defense range ] const res = planLivePostPlant(farT, 'A', bomb, 2, [], [{ x: -18, z: 16 }], 0.8, false, FONTESSA_MAP_RUNTIME);
+fpsSidePriorities20261201.test.mjs:176   [4. CT site coverage uses risk-vs-gain tradeoff: disciplined sole guard] const zones = buildMapControlZones(FONTESSA_MAP_RUNTIME);
+fpsSmokeGradingAndAttackSync20261206.test.mjs:117   [2. planned smokes across Fontessa, Exhibition and Spillway are physica] const aEntries = ex.definition.tactical.A.entries;
+fpsSmokeGradingAndAttackSync20261206.test.mjs:202   [5. FpsLiveSimulation emits LiveSmokeGradeRecord into snapshot, player ] const hold = sim.map.definition.tactical.A.holds[0];
+fpsSpatialAwareness.test.mjs:5   [(module)] selectSmartDefenseHold,
+fpsSpatialAwareness.test.mjs:90   [selectSmartDefenseHold forms crossfires, respects weapon range, avoids] test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids crowding, and adapts to recent deaths', () => {
+fpsSpatialAwareness.test.mjs:99   [selectSmartDefenseHold forms crossfires, respects weapon range, avoids] const pickedWithPartner = selectSmartDefenseHold(
+fpsSpatialAwareness.test.mjs:114   [selectSmartDefenseHold forms crossfires, respects weapon range, avoids] const sniperChoice = selectSmartDefenseHold(
+fpsSpatialAwareness.test.mjs:127   [selectSmartDefenseHold forms crossfires, respects weapon range, avoids] const shotgunChoice = selectSmartDefenseHold(
+fpsSpatialAwareness.test.mjs:145   [selectSmartDefenseHold forms crossfires, respects weapon range, avoids] const afterDeath = selectSmartDefenseHold(
+fpsSpatialAwareness.test.mjs:245   [evaluateRetakeCohesion stages disciplined CTs for rotating teammates w] const stagingPoints = FONTESSA_MAP_RUNTIME.definition.tactical.A.retakeStaging;
+fpsTacticalEmergence.test.mjs:8   [(module)] import { planLivePlant, planLivePostPlant } from './fps/fpsLivePlanning.ts';
+fpsTacticalEmergence.test.mjs:9   [(module)] import { LIVE_TACTICAL, distance } from './fps/fpsLiveMap.ts';
+fpsTacticalEmergence.test.mjs:181   [Emergence 5: Planning primitives reflect gameplan, threat pressure, cr] // planLivePostPlant encourages separated crossfires rather than stacking an occupied mate
+fpsTacticalEmergence.test.mjs:182   [Emergence 5: Planning primitives reflect gameplan, threat pressure, cr] const occupied = [LIVE_TACTICAL.A.postPlant[0]];
+fpsTacticalEmergence.test.mjs:183   [Emergence 5: Planning primitives reflect gameplan, threat pressure, cr] const second = planLivePostPlant({ x: -23, z: 20 }, 'A', { x: -23, z: 20 }, 1, [], occupied, 0.9, false);
+fpsTacticalEmergence.test.mjs:185 A [Emergence 5: Planning primitives reflect gameplan, threat pressure, cr] assert.ok(planLivePlant({ x: -23, z: 20 }, 'A', [], undefined, [{ x: -24, z: 22 }, { x: -20, z: 18 }]), 'Open/covered plant plan succeeds');
+fpsUtilityAccuracyAndLayering20261129.test.mjs:105   [3. CT early choke delay smoke uses 0.56 strength threshold and CT coun] const bEntry = sim.map.definition.tactical.B.entries[0];
+fpsUtilityUnderstanding20261206.test.mjs:13   [(module)] import { buildMapControlZones, composeFreeDefenseTerritory, createTeamTerritoryState } from './fps/fpsLiveTerritory.ts';
+fpsUtilityUnderstanding20261206.test.mjs:160   [6. early CT territory pushes scale across seeds with aggression vs pos] const zones = buildMapControlZones(FONTESSA_MAP_RUNTIME);
+fpsUtilityUnderstanding20261206.test.mjs:170   [6. early CT territory pushes scale across seeds with aggression vs pos] const aTasks = composeFreeDefenseTerritory({
+fpsUtilityUnderstanding20261206.test.mjs:176   [6. early CT territory pushes scale across seeds with aggression vs pos] const pTasks = composeFreeDefenseTerritory({
+testSupport/fpsBaselineObjectiveContracts.mjs:2   [(module)] import {assignLiveObjective,planLivePlant} from '../fps/fpsLivePlanning.ts';
+testSupport/fpsBaselineObjectiveContracts.mjs:3   [(module)] import {LIVE_MID,LIVE_TACTICAL,liveWalkable} from '../fps/fpsLiveMap.ts';
+testSupport/fpsBaselineObjectiveContracts.mjs:12   [(module)] const plan=planLivePlant(LIVE_TACTICAL[site].entries[0],site);
+testSupport/fpsBaselineObjectiveContracts.mjs:16   [(module)] const starts=[...LIVE_TACTICAL[site].entries.slice(0,2),LIVE_MID.window.hold,target];

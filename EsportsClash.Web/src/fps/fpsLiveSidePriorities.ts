@@ -734,7 +734,8 @@ export function evaluateCombatCoverTradeoff(ctx: {
  */
 export function evaluateEntryWaitTradeoff(ctx: {
   remaining: number;
-  partnerDistance: number;
+  /** Forecast seconds until the trading partner can reach this player (route time plus time held up). */
+  partnerSeconds: number;
   entryWaited: number;
   synchronizedPeek: number;
   playDiscipline: number;
@@ -746,7 +747,8 @@ export function evaluateEntryWaitTradeoff(ctx: {
   earlyAggression?: number;
 }): { shouldWait: boolean; waitScore: number; goScore: number; waitingForSmoke: boolean } {
   const clockUrgency = clamp((38 - ctx.remaining) / 22, 0, 1.5);
-  const separation = clamp((ctx.partnerDistance - 6) / 12, 0, 1.2);
+  // 1.5 s and 3 s are the old 6 m and 12 m at run speed.
+  const separation = clamp((ctx.partnerSeconds - 1.5) / 3, 0, 1.2);
   const patience = ctx.synchronizedPeek * 0.5 + ctx.playDiscipline * 0.3 + (1 - ctx.sacrificialEntry) * 0.2;
   const traderWait = separation * (0.55 + patience * 0.95) - ctx.entryWaited * 0.22;
   const smokeIncoming = ctx.smokeIncomingSec !== undefined && Number.isFinite(ctx.smokeIncomingSec)

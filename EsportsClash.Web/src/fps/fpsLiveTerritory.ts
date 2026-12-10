@@ -361,31 +361,32 @@ export function composeFreeDefenseTerritory(ctx: {
   // Scale early forward contest appetite continuously with the squad's aggression/openingPick vs
   // Positioning/Utility/exposureMinimization — methodical high-Utility CTs prefer smoking & crossfiring
   // over dry opening crunches, while aggressive/openingPick CTs still contest forward lanes.
-  const maxAssigned = isPistol && !defensePlay.aggressivePair ? 1 : 2;
+  // Each opening pusher beyond the first costs more (the sites thin out), and more on a pistol round unless the play
+  // calls a forward pair: a scored cost in place of the old cap of 2 (1 on pistol rounds). Owner, 2026-12-10.
+  const pistolCost = isPistol && !defensePlay.aggressivePair ? 0.35 : 0;
+  const crowdCost = (pushers: number) => Math.max(0, pushers - 2) * 0.6 + Math.max(0, pushers - 1) * pistolCost * 2;
   const meanEarlyDrive = allies.reduce((s, a) => s + ((a.earlyAggression ?? a.aggression) * 0.55 + (a.openingPick ?? a.aggression) * 0.45), 0) / Math.max(1, allies.length);
   const meanMethodicalCaution = allies.reduce((s, a) => s + ((a.exposureMinimization ?? 0.5) * 0.45 + (a.positioningSkill ?? 0.5) * 0.30 + (a.utilitySkill ?? 0.5) * 0.25), 0) / Math.max(1, allies.length);
   const dryPushLean = (meanEarlyDrive - 0.5) * 0.50 - (meanMethodicalCaution - 0.58) * 0.44;
   const wantsPairPush =
-    maxAssigned >= 2 &&
     (defensePlay.aggressivePair ||
       defensePlay.midPushPair ||
-      (primary.score + dryPushLean >= 1.0 && (mapCtrl + risk + dryPushLean + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0)) >= 1.04));
+      (primary.score + dryPushLean - crowdCost(2) + crowdCost(1) >= 1.0 && (mapCtrl + risk + dryPushLean + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0)) >= 1.04));
 
   const used = new Set<string>();
-  const siteGuardA = allies.filter(a => a.home === 'A').sort((a, b) => Number(b.duty === 'anchor') - Number(a.duty === 'anchor') || a.slot - b.slot)[0];
-  const siteGuardB = allies.filter(a => a.home === 'B').sort((a, b) => Number(b.duty === 'anchor') - Number(a.duty === 'anchor') || a.slot - b.slot)[0];
-  if (siteGuardA && defensePlay.stack !== 'B') used.add(siteGuardA.id);
-  if (siteGuardB && defensePlay.stack !== 'A') used.add(siteGuardB.id);
-
+  // No reserved site guard (owner, 2026-12-10): leaving a site costs a player value, most when they are its only
+  // defender and the play does not stack the other site; an anchor's job weighs too.
+  const homeCount = (site: string) => allies.filter(a => a.home === site).length;
+  const leaveCost = (a: typeof allies[number]) => {
+    const stackedAway = (a.home === 'A' && defensePlay.stack === 'B') || (a.home === 'B' && defensePlay.stack === 'A');
+    const sole = (a.home === 'A' || a.home === 'B') && homeCount(a.home) <= 1;
+    return stackedAway ? 0 : (sole ? 1.6 : 0) + (a.duty === 'anchor' ? 0.55 : 0);
+  };
+  const drive = (a: typeof allies[number]) => a.forward + a.aggression + ((a.earlyAggression ?? 0.5) - (a.exposureMinimization ?? 0.5)) * 0.45
+    + (a.hasSmoke ? 0.12 : 0) + (a.home === primary.area ? 0.35 : 0) - leaveCost(a);
   const mobilePool = allies
-    .filter(a => !used.has(a.id) && a.hp >= 60)
-    .sort((a, b) => {
-      const aHomeMatch = a.home === primary.area ? 0.35 : 0;
-      const bHomeMatch = b.home === primary.area ? 0.35 : 0;
-      const aDrive = a.forward + a.aggression + ((a.earlyAggression ?? 0.5) - (a.exposureMinimization ?? 0.5)) * 0.45 + (a.hasSmoke ? 0.12 : 0) + aHomeMatch;
-      const bDrive = b.forward + b.aggression + ((b.earlyAggression ?? 0.5) - (b.exposureMinimization ?? 0.5)) * 0.45 + (b.hasSmoke ? 0.12 : 0) + bHomeMatch;
-      return bDrive - aDrive || a.slot - b.slot;
-    });
+    .filter(a => a.hp >= 60)
+    .sort((a, b) => drive(b) - drive(a) || a.slot - b.slot);
 
   const result: LiveTerritoryAssignment[] = [];
   const primaryZone = zones[primary.zoneId];
@@ -452,11 +453,10 @@ export function composeFreeDefenseTerritory(ctx: {
   }
 
   // Secondary quiet info-creep only if we haven't already committed 2 CTs to an opening crunch.
-  const spare =
-    result.length < maxAssigned
-      ? allies.find(a => !used.has(a.id) && a.hp >= 65 && (a.position === 'CT_FLEX' || a.position === 'CT_ROTATOR' || a.forward > 0.58))
-      : undefined;
-  if (spare && secondary.score + dryPushLean * 0.6 >= 0.92 && !awpThreat) {
+  const spare = allies.filter(a => !used.has(a.id) && a.hp >= 65 && (a.position === 'CT_FLEX' || a.position === 'CT_ROTATOR' || a.forward > 0.58))
+    .sort((a, b) => leaveCost(a) - leaveCost(b) || a.slot - b.slot)[0];
+  // Another pusher pays the crowding cost of one more forward player and its own cost of leaving a site.
+  if (spare && secondary.score + dryPushLean * 0.6 - (crowdCost(result.length + 1) - crowdCost(result.length)) * 0.6 - leaveCost(spare) * 0.5 >= 0.92 && !awpThreat) {
     const secZone = zones[secondary.zoneId];
     const secTask: LiveTerritoryAssignment = {
       actorId: spare.id,

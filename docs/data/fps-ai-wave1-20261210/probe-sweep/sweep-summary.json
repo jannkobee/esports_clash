@@ -1,0 +1,152 @@
+[
+ {
+  "scale": "0.5",
+  "seeds": 3,
+  "rounds": 48,
+  "tWins": 29,
+  "T": {
+   "decidesPerActorMin": 218,
+   "labelFlipsPerActorMin": 31.45,
+   "choiceChangesPerActorMin": 2.33,
+   "goalChangesPerActorMin": 20.53,
+   "quietReversalsPerActorMin": 2.796
+  },
+  "CT": {
+   "decidesPerActorMin": 225.2,
+   "labelFlipsPerActorMin": 42.15,
+   "choiceChangesPerActorMin": 12.2,
+   "goalChangesPerActorMin": 15.99,
+   "quietReversalsPerActorMin": 2.53
+  },
+  "tWinPct": 60.4,
+  "productiveWaitShare": {
+   "T": 0.766,
+   "CT": 0.735
+  },
+  "topEnds": {
+   "CT defense: replaced-unrecorded (rev-moved)": 1775,
+   "T approach: replaced": 1537,
+   "CT defense: replaced-unrecorded (rev-same)": 800,
+   "T follow: cleared": 626,
+   "T regroup: order": 333,
+   "CT defense: order": 212,
+   "T regroup: replaced-unrecorded (rev-moved)": 199,
+   "T approach: arrived": 148,
+   "T regroup: replaced-unrecorded (rev-same)": 141,
+   "CT defense: death": 132,
+   "T approach: cleared": 125,
+   "T breach: order": 121
+  },
+  "passes": {
+   "T cadence": 2730,
+   "CT cadence": 2877,
+   "T bypass": 243,
+   "CT bypass": 408,
+   "T pause-start": 136,
+   "T pause-end": 132,
+   "CT poked": 28,
+   "CT fallen-site": 35,
+   "T poked": 31
+  }
+ },
+ {
+  "scale": "1",
+  "seeds": 3,
+  "rounds": 48,
+  "tWins": 33,
+  "T": {
+   "decidesPerActorMin": 118.3,
+   "labelFlipsPerActorMin": 23.45,
+   "choiceChangesPerActorMin": 1.57,
+   "goalChangesPerActorMin": 17.7,
+   "quietReversalsPerActorMin": 2.327
+  },
+  "CT": {
+   "decidesPerActorMin": 118.4,
+   "labelFlipsPerActorMin": 27.56,
+   "choiceChangesPerActorMin": 9.51,
+   "goalChangesPerActorMin": 13.23,
+   "quietReversalsPerActorMin": 1.605
+  },
+  "tWinPct": 68.8,
+  "productiveWaitShare": {
+   "T": 0.75,
+   "CT": 0.771
+  },
+  "topEnds": {
+   "CT defense: replaced-unrecorded (rev-moved)": 1353,
+   "T approach: replaced": 1211,
+   "CT defense: replaced-unrecorded (rev-same)": 549,
+   "T follow: cleared": 498,
+   "T regroup: order": 235,
+   "CT defense: order": 179,
+   "T approach: arrived": 133,
+   "CT defense: death": 133,
+   "T regroup: replaced-unrecorded (rev-moved)": 123,
+   "T breach: order": 113,
+   "T approach: cleared": 92,
+   "T regroup: replaced-unrecorded (rev-same)": 90
+  },
+  "passes": {
+   "T cadence": 2340,
+   "CT cadence": 2488,
+   "T bypass": 220,
+   "CT bypass": 336,
+   "T pause-start": 109,
+   "T pause-end": 107,
+   "CT fallen-site": 24,
+   "CT poked": 30,
+   "T poked": 27
+  }
+ },
+ {
+  "scale": "2",
+  "seeds": 3,
+  "rounds": 48,
+  "tWins": 27,
+  "T": {
+   "decidesPerActorMin": 69.9,
+   "labelFlipsPerActorMin": 20.63,
+   "choiceChangesPerActorMin": 1.34,
+   "goalChangesPerActorMin": 15.33,
+   "quietReversalsPerActorMin": 1.571
+  },
+  "CT": {
+   "decidesPerActorMin": 76.8,
+   "labelFlipsPerActorMin": 25.82,
+   "choiceChangesPerActorMin": 7.66,
+   "goalChangesPerActorMin": 10.75,
+   "quietReversalsPerActorMin": 1.014
+  },
+  "tWinPct": 56.3,
+  "productiveWaitShare": {
+   "T": 0.745,
+   "CT": 0.814
+  },
+  "topEnds": {
+   "CT defense: replaced-unrecorded (rev-moved)": 1249,
+   "T approach: replaced": 962,
+   "T follow: cleared": 395,
+   "CT defense: replaced-unrecorded (rev-same)": 332,
+   "T regroup: order": 239,
+   "CT defense: order": 195,
+   "T approach: timer": 172,
+   "CT defense: death": 128,
+   "T approach: cleared": 104,
+   "T breach: order": 98,
+   "T approach: death": 87,
+   "T breach: replaced-unrecorded (rev-moved)": 82
+  },
+  "passes": {
+   "T cadence": 2216,
+   "CT cadence": 2362,
+   "T bypass": 184,
+   "CT bypass": 295,
+   "T pause-start": 114,
+   "T pause-end": 112,
+   "CT poked": 24,
+   "CT fallen-site": 27,
+   "T poked": 18
+  }
+ }
+]

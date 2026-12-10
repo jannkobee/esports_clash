@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: 1. a public kill answers before the cadence; nothing new waits for it
+ok 1 - 1. a public kill answers before the cadence; nothing new waits for it
+  ---
+  duration_ms: 50576.514235
+  type: 'test'
+  ...
+# Subtest: 1b. a re-sighting at the same place answers; a duplicate report does not
+ok 2 - 1b. a re-sighting at the same place answers; a duplicate report does not
+  ---
+  duration_ms: 16672.648645
+  type: 'test'
+  ...
+# Subtest: 2. the evaluator's own order never counts as evidence
+ok 3 - 2. the evaluator's own order never counts as evidence
+  ---
+  duration_ms: 10429.758453
+  type: 'test'
+  ...
+# Subtest: 3. evidence that arrives during a reassessment pause still answers once the pause ends
+ok 4 - 3. evidence that arrives during a reassessment pause still answers once the pause ends
+  ---
+  duration_ms: 16350.983871
+  type: 'test'
+  ...
+# Subtest: 4. defenders' team evidence reads what they know, not the device or opponents they have not seen (twins)
+ok 5 - 4. defenders' team evidence reads what they know, not the device or opponents they have not seen (twins)
+  ---
+  duration_ms: 32735.884308
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 131324.635255

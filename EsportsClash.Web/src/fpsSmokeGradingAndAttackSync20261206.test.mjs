@@ -128,7 +128,7 @@ test('2. planned smokes across Fontessa, Exhibition and Spillway are physically 
 
 test('3. evaluateEntryWaitTradeoff continuously synchronizes disciplined entries with incoming site smokes while letting aggressive or low-clock entries push', () => {
   const disciplinedWait = evaluateEntryWaitTradeoff({
-    remaining: 75, partnerDistance: 3, entryWaited: 0,
+    remaining: 75, partnerSeconds: .75, entryWaited: 0,
     synchronizedPeek: 0.78, playDiscipline: 0.82, sacrificialEntry: 0.2,
     executing: true, smokeIncomingSec: 1.5, earlyAggression: 0.28,
   });
@@ -136,7 +136,7 @@ test('3. evaluateEntryWaitTradeoff continuously synchronizes disciplined entries
   assert.equal(disciplinedWait.waitingForSmoke, true);
 
   const aggressivePush = evaluateEntryWaitTradeoff({
-    remaining: 75, partnerDistance: 3, entryWaited: 0,
+    remaining: 75, partnerSeconds: .75, entryWaited: 0,
     synchronizedPeek: 0.2, playDiscipline: 0.2, sacrificialEntry: 0.9,
     executing: true, smokeIncomingSec: 4.5, earlyAggression: 0.92,
   });
@@ -144,14 +144,14 @@ test('3. evaluateEntryWaitTradeoff continuously synchronizes disciplined entries
   assert.equal(aggressivePush.shouldWait, false, 'hyper-aggressive sacrificial entry can still dry-swing');
 
   const lowClockPush = evaluateEntryWaitTradeoff({
-    remaining: 15, partnerDistance: 3, entryWaited: 0,
+    remaining: 15, partnerSeconds: .75, entryWaited: 0,
     synchronizedPeek: 0.78, playDiscipline: 0.82, sacrificialEntry: 0.2,
     executing: true, smokeIncomingSec: 1.5, earlyAggression: 0.28,
   });
   assert.equal(lowClockPush.shouldWait, false, 'urgent low round clock must override smoke wait');
 
   const waitedLong = evaluateEntryWaitTradeoff({
-    remaining: 75, partnerDistance: 3, entryWaited: 5.0,
+    remaining: 75, partnerSeconds: .75, entryWaited: 5.0,
     synchronizedPeek: 0.78, playDiscipline: 0.82, sacrificialEntry: 0.2,
     executing: true, smokeIncomingSec: 1.5, earlyAggression: 0.28,
   });

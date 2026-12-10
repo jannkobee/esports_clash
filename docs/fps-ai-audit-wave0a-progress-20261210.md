@@ -1,6 +1,6 @@
 # FPS AI architecture audit — Wave 0A (2026-12-10)
 
-Status: **Wave 0A audit complete. Wave 0B increment 1 (the first plan, §14) is implemented and measured in §17. Increment 2 (P19 ownership, P22 evidence wakes) is implemented and light-checked in §18, increment 3 (P18) in §19, increment 4 (P23) in §20.** The status of every proposal is in [the master index](fps-ai-proposal-index.md). §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
+Status: **Wave 0A audit complete. Wave 0B increment 1 (the first plan, §14) is implemented and measured in §17. Increment 2 (P19 ownership, P22 evidence wakes) is implemented and light-checked in §18, increment 3 (P18) in §19, increment 4 (P23) in §20. Wave 1 increment 1 (P1) is in §21.** The status of every proposal is in [the master index](fps-ai-proposal-index.md). §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
 
 Assignment: `prompts/CLAUDE_PROMPT.md` (P1–P24, Waves 0A–5; deliverables §12) with backlog `prompts/CHECK.md`. P25–P45 are recorded as prerequisites only (§13). The gunplay-stage leads (P36–P45) are recorded, not fixed.
 
@@ -1061,3 +1061,299 @@ Probe, increment 3 → increment 4 (seeds differ in every draw, so these are new
 Open for P23:
 - Team-wide synchronous wakes remain by design; step cost still scales with decides per tick.
 - Timing under a quiet machine is for the reviewers (CHECK §24 B).
+## 21. Wave 1 increment 1: one lawful approach context (P1) (2026-12-10)
+
+Owner workflow: implemented without per-plan approval, light check only. Staged on local `main`, not committed (owner commits). Full verification, timing and balance are left to the reviewers (CHECK §24 stages B, D, F). Gap and plan: [Wave 1 gap check §2](fps-ai-wave1-gapcheck-20261210.md).
+
+### 21.1 Gap
+
+- **Three readings of route uncertainty.** `decide` sampled the influence grid at `path[0]`; `chooseEquipment` zeroed the own deep half for 6 s and scaled a "retake knife zone" by 0.40; `shouldCreep` added 0.45 for a never-cleared cell (`gap_danger`) and zeroed a cell when enough enemies were confirmed on the other site. Each then took `max(local, shared)`, so one point could read safe to one subsystem and dangerous to another in the same tick.
+- **Three objective briefs.** `decide`, `chooseEquipment` and `shouldCreep` each rebuilt `evaluateSidePhaseBrief` for urgency; `chooseEquipment` also capped a retake clock term.
+- **A second writer.** `updateBombEscape` wrote `approachContext` outside `decide()`.
+- **Two interfaces named `LiveApproachContext`** (actor state and planner input).
+
+### 21.2 What changed
+
+- `routeUncertaintyAt(p, point)` holds the one set of lawful terms: the team influence sample, +0.45 for a cell never cleared this round or a timing gap (`gap_danger`), 0 for a fresh cell when enough enemies are confirmed elsewhere (the player's own `assessLiveIntel`), and 0 in the own deep half during the first 6 s. `decide` (at `path[0]`), `chooseEquipment` and `shouldCreep` (at the next step) call it; their local copies and `max(local, shared)` are deleted. Queries stay per point because the consumers ask about different points.
+- `objectiveTimePressure(p)` is the one time-pressure read: the context's `timePressure`, or 1 while escaping a planted device. `decide()` folds the escape into the context it writes; `updateBombEscape` no longer writes it. All six other time-pressure readers use the helper. `chooseEquipment` keeps only its own extra (+0.55 in the own deep half early, and the knife-zone ×0.40, which is an equipment choice, not a reading of the route); `shouldCreep` keeps its paired catch-up and carrier terms.
+- The planner input is renamed `LiveApproachPlanInput` (`fpsLiveBrain.ts`).
+- Not unified (gap check step 5): friendly support and information freshness. The four support reads measure different things (area strength within 12 m, teammate motion, spacing in play scoring, spacing in the planner), and the age cuts (1.25 s, 6 s, 8 s) belong to different decisions. Each was kept; none was re-measured.
+
+### 21.3 Tests (`src/fpsApproachContext20261210.test.mjs`)
+
+Every break was made in place and the file hash checked after each revert.
+
+| Test | Break | Result |
+|---|---|---|
+| 1. `decide`, `chooseEquipment` and `shouldCreep` read route uncertainty only through `routeUncertaintyAt` (source scan: no local `sampleInfluenceUncertainty` or `gap_danger`; no rebuilt brief outside `decide`) | restore `shouldCreep`'s local sample | fail |
+| 2. Strict components: a never-cleared cell reads `sample + 0.45`; a cell cleared now reads the bare sample, or 0 when confirmed elsewhere | drop the gap term | fail |
+| 3. Lawfulness: twins differing only in hidden enemy positions read identical uncertainty | add an engine-truth term (a hidden enemy near the point) | fail |
+| 4. One writer: no `approachContext =` outside `decide()` and the round reset; time pressure is 1 during an escape with the context unchanged | restore a write in `updateBombEscape` | fail |
+
+The gap check proposed a multi-seed direction test (uncleared twin draws the gun earlier). It did not catch the "no gap term" break: the influence sample alone moves the same way, and `zoneTimingGapCaution` also reports `gap_danger` for old cells. Test 2 checks the components strictly instead.
+
+### 21.4 Light check
+
+| Check | Result |
+|---|---|
+| `tsc -b`, worker build, `node --check` | pass |
+| Focused suites (`fpsApproachContext20261210` 4/4, `fpsDecisionStream20261210` 3/3 (rerun on the final source: 3/3), `fpsEvidenceOwnership20261210` 8/8, `fpsCommitment20261210` 2/2, `fpsDecisionEpisodes20261210` 6/6, `fpsUtilityUnderstanding20261206` 7/7, `fpsSidePriorities20261201` 12/12, `fpsLiveCallerDecisions` 7/7, `fpsLiveOpportunityIntegration` 6/6, `fpsFightQualityUtilAndSens20261202`, `fpsRealismPolish20261202`, `fpsLiveIntel`, `fpsBridgeBombAndBuy`) | every failure is a baseline name (`check-tests-failures.tsv`): `fpsFightQualityUtilAndSens20261202` 1, `fpsRealismPolish20261202` 1, `fpsLiveIntel` 5, `fpsBridgeBombAndBuy` 6 |
+| Probe `--ownership --commitment --check-determinism`, seeds 101/202, 8 rounds each | probed = plain (`0978fd4f7527abd5`, `778d12fbd04825d2`) on source `726c1d798570`; external `decision` writes 0 |
+
+Probe, increment 4 → W1-1 (same seeds; every per-tick creep, knife and gun choice can change, so these are new samples, not a qualified comparison): T / CT quiet goal changes per actor-minute 10.7 / 5.7 → 10.9 / 6.2; carrier mode changes per carrier-minute 8.8 → 9.7; plants 9 → 11; T wins 11 → 10 of 16.
+
+Not checked: `fpsLiveRouting` (geometry, not touched), full suites, scorecards, timing, balance, and the gun-ready share before an uncleared choke that the gap check proposed as a probe metric.
+
+## 22. Wave 1 increment 2: evidence-driven reassessment (P2) (2026-12-10)
+
+Owner workflow, latest: minimal check only (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap and plan: [Wave 1 gap check §3](fps-ai-wave1-gapcheck-20261210.md).
+
+**Gap.** The evaluator skipped its 1.25 s cadence only when an area's identified count rose, a defender first saw the device, or opponent utility rose with pressure ≥ 0.6. A public kill, corroboration at the same place, a contact moving, a T teammate's death, the device dropping (for Ts), a heard defuse and a teammate's request all waited for the cadence. The stored evidence was overwritten during the reassessment pause.
+
+**What changed (`reassessTacticalOpportunity`, `teamEvidenceSignature`).**
+- A team evidence signature from what the caller lawfully holds, as observations, not decaying values: per area the belief keys held and the opponents confirmed by fresh sight; the device as the team knows it (attackers: its status; defenders: a public plant or a device they saw); living allies and the public enemy count; opponent utility signals; a heard defuse; pending teammate requests. Any change answers before the cadence.
+- Strength and utility pressure were left out on purpose: they decay with age, so a bucketed value would cross a bucket and trigger a pass with nothing new observed. The gap check's plan had proposed them.
+- The signature never reads the evaluator's own order, so a call cannot trigger itself.
+- The signature is stored only when a pass runs, so evidence that arrives during the pause still counts afterwards. The 1.25 s cadence stays as the fallback; `fallenAnswered`, call extension and the pause are unchanged.
+
+**Test** (`src/fpsEvidenceReassessment20261210.test.mjs`, 5/5, one run): a public kill answers before the cadence and a quiet call does not; a fresh re-sighting at the same place answers and a duplicate report does not; the signature reads no order (source scan) and six repeated calls make no pass; evidence during the pause answers after it; defenders' signature is unchanged by an unseen device drop or unseen attacker moves (twins).
+
+**Not checked (owner: minimal checks):** break tests, regression suites (call loop `fpsBotDecisions20261205`, `fpsLiveCallerDecisions`, `fpsLiveOpportunityIntegration`, dead-IGL fixtures), the probe and determinism check, pass counts per caller-minute, observation → order and order → response latency, repeated radio lines. Passes can now be more frequent while contacts move between areas; that cost and the order churn are for the reviewers (CHECK §24 B).
+
+## 23. Wave 1 increment 3: held approaches and recorded follow ends (P10) (2026-12-10)
+
+Owner workflow, latest: minimal check only (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap and plan: [Wave 1 gap check §4](fps-ai-wave1-gapcheck-20261210.md).
+
+**Gap.** The T approach held its momentum only while a timer (`approachUntil`, up to 10 s, renewed +1.5 s on re-selection) ran, and ended on that timer, not on evidence. Its candidates depend on where the actor stands, so a held key could leave the shortlist only because the player moved. Follow ended on an 8 s timer with no reason recorded.
+
+**What changed.**
+- The T approach is a `tacticalChoice` with phase `approach` (key, point, revision, start time). It ends through `endTacticalChoice` on arrival, a seen enemy, new beliefs near its point since it started (`evidence`), a stall, a team redirect or the plant (`order` / `evidence`), being outscored by another approach, or a bounded age (the old timer formula) as a backstop. `approachUntil` is deleted.
+- The selector's momentum term is unchanged and counted once; `committed` now means "this key is the held approach".
+- The held play is kept on the shortlist when the position-dependent candidates no longer generate it (`approachPlays`).
+- Follow: held while the lead keeps moving (`teammateActivity ≥ 0.5` renews the 8 s backstop); every end is recorded (`target-lost`, `overdue`, `stall`, `outscored`, `order`), on every exit of `decide()` through a `try/finally`, and on a team site redirect.
+- Two reasons added to `LiveCommitmentEndReason`: `outscored`, `target-lost`.
+
+**Test** (`src/fpsApproachCommitment20261210.test.mjs`, 2/2, one run): no `approachUntil` remains and the retention push exists (source); every end of a T approach or follow commitment in live play records a reason (seeds 101/202, first round). Ends in that run: approach outscored 30, order 28, enemy 17, overdue 1, evidence 1; follow outscored 22.
+
+**Found.** `commitmentEnd` holds one entry: when two commitments end in the same tick, the second replaces the first. The test allows that; a probe that counts ends from this field undercounts by those.
+
+**Open.** "Outscored" is the largest approach end: the selector still re-ranks against inputs that move every tick, so RC6 (think-rate dependence) is probably reduced only in part. CT holds still reopen on any evidence change (P10 step 5's per-kind relevance was applied to the approach only). Not checked (owner: minimal checks): break tests, regression suites (`fpsLiveRouting`, `fpsAdaptationAndChoice20261203`, `fpsSidePriorities20261201`), the probe and determinism check, the think-scale sweep after the change, plants and objective timing.
+
+## 24. Wave 2 increment 0: delete unused authored map entries (2026-12-10)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`). Staged, not committed. Plan: [conversion map](fps-ai-wave2-3-conversion-map-20261210.md) §2 and §4 (W2-0). Owner rule (Wave 2): unused authored points are deleted.
+
+**Deleted** (each verified unread with `git grep` over `EsportsClash.Web` without `dist-worker`, `scripts` and `infrastructure`): the per-site `smoke` point (type, both maps); `lurkPoints.stealthBounds`; `spawnDirection.attackForwardSign` and `spawnSpreadAxis` (`defendForwardSign` stays); `runtime.openingLineups` and `runtime.smokeLineups`; `LIVE_OPENING_LINEUPS` and `LIVE_SMOKE_LINEUPS`; the unreachable `plantChoices` fallback in `fpsLivePlanning.ts` and its two unused imports.
+
+**Kept for now.** The Mid window approach points in the tactical profile (`fpsLiveGrenadeIndex.test.mjs` reads `LIVE_MID.window.rearApproach`); the fixture move to `testSupport/` (about 30 test files, no behaviour change) is deferred to the final deletion (W3-5).
+
+**Not checked:** a probe-hash comparison proving no behaviour change. No reader existed, and the deleted fallback was unreachable because both maps define `plantChoices`.
+
+## 25. Wave 2 increment 1: information lifecycle in the consumers (P11, steps 1 and 3) (2026-12-10)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap and plan: [Wave 2 gap check §5](fps-ai-wave2-gapcheck-20261210.md).
+
+**Gap.** The store already models confirmed, communicated, last-known, suspected, cleared, unknown and habit information. Two consumers did not: a cleared angle stayed checked for the rest of the round (`p.cleared` was a round-long `Set`), and area evidence stepped at thresholds (`confirmed`: sight, age < 3 s, certainty ≥ 0.6) in decisions that weigh it.
+
+**What changed.**
+- `p.cleared` maps angle id → clear time. `angleChecked(p, id, point)` keeps an angle checked until an enemy the player could not account for could have reached it: the nearest edge of a believed position (`distance − radius`) at running speed, floored at 2 s and at most 20 s with no belief. Lapsed clears are dropped, so the 14-angle work bound counts live clears only.
+- `LiveAreaEvidence.sightMass`: identified sight certainty fading over about 3 s, a continuous value next to the `confirmed` count. The T territory `contactRisk` and the opportunities evaluator's anti-stack term (which stepped at three seen defenders) read it; the stack term now ramps between two and three. Fixtures that build evidence by hand fall back to `confirmed`. HUD, comms and the other count readers keep `confirmed`.
+
+**Test** (`src/fpsInformationLifecycle20261210.test.mjs`, 3/3, one run): an angle reopens sooner near a believed enemy and after 20 s with no evidence; an unseen enemy moved next to the angle does not reopen it; sight mass changes by under 0.02 where the count steps by one.
+
+**Open (P11).** Step 2 (reach-aware grid uncertainty; the 8 s / 20 s ramp stays), step 4 (zone status from continuous evidence), step 5 (lifecycle view in the probe), and the remaining `confirmed` readers. Not checked (owner: minimal checks): break tests, regression suites (`fpsLiveTactics`, `fpsLiveIntel`, `fpsLiveOpportunityIntegration`), the probe, re-checks per actor-minute late in rounds, goal churn.
+
+## 26. Wave 2 increment 2: weighted threat origins (P4, steps 1–3 and batch (a) in part) (2026-12-10)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap and plan: [Wave 2 gap check §3](fps-ai-wave2-gapcheck-20261210.md).
+
+**Gap.** Every danger caller measured against one fixed origin (the attackers' spawn, or the device after the plant). The team's lawful forecast (`buildLiveTacticalBelief` pockets) was computed but never reached danger.
+
+**What changed (`fpsLivePositionDanger.ts`).**
+- `sectorExposure`: per 0.25 m cell, level and stance, the most of a body each of the 12 bearing sectors' approach nodes (4–32 m) can see. Geometry only, cached at the cell centre (the AGENTS cache rule), with the cover-step result cached per watched sector.
+- `liveThreatWeights(pockets, spot)`: per-sector weight from the forecast pockets' likelihood, plus a 0.25 prior on every sector so unaccounted enemies stay a threat, normalised to a strongest sector of 1 (the legacy scale).
+- `livePositionDangerWeighted`: `Σ wᵢ · exposureᵢ`, reduced as before (watched ±40° cone, exposure outside it weighs most, a step to cover softens).
+- Migrated: the CT selector's play danger (`chooseDefensePosition`) and `selectSmartDefenseHold`, both with the CT team belief. The legacy single-origin `livePositionDanger` stays for the other callers (perches, post-plant hide and crouch holds, cover routes, utility, scavenging, smoke planner, micro-shift) and for hold generation (`liveSiteHolds`, prewarmed in freeze time).
+
+**Test** (`src/fpsWeightedThreat20261210.test.mjs`, 3/3, one run): a pocket down a lane that sees the spot raises its exposure, one in a blind sector does not (both sites); weights normalise to 1 with a prior in every sector; results are order-independent in fresh processes.
+
+**Open (P4).** Migration batch (b) and the rest of batch (a) (perch filter, post-plant holds, after P8.1's height fix); the step 5 budget (cache counts in the probe); the sector cache is not prewarmed, so the first CT decide of a map computes it (a cost spike for reviewers to time). Owner band risk: CT hold choice changes; T win 42–56% is for the reviewers to measure. Not checked: break tests, regression suites (`fpsRotationHoldVisionCamera20261205`, `fpsLiveHoldCornerAndCrouch`, `fpsSpatialAwareness`, `fpsHumanAiDecisions20261122`), the probe, timing.
+
+## 27. Wave 2 increment 4: perch danger at the stand height, scored perch choice (P8.1, steps 1–2) (2026-12-11)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap and plan: [Wave 2 gap check §4](fps-ai-wave2-gapcheck-20261210.md); defect measured in [the band baselines](data/fps-ai-wave1-20261210/bands/README.md).
+
+**Gap (confirmed by measurement).** `livePositionDanger` snapped a non-walkable point to the nearest nav node at floor height. All 8 Fontessa perch tops sit inside their crate, so perch danger was measured 1.05–1.71 m away on the floor, while the sightline check used the crate top. B's site centre is not walkable either, so the perch filter's `watchDanger` there was measured at a snapped node and let every perch through. The pick among valid perches was `(round + slot) mod n`, a rotation, not a choice.
+
+**What changed.**
+- `livePositionDanger(..., standY)` scores a body standing at that height on the point itself, with no snap; the stand height is in the cache key. Walkable floor points with their floor height give identical results.
+- `selectPerchForHold` measures the perch at `perch.height` and the watch point at its own floor height.
+- The perch is the argmax of: minus its danger at the top, weapon range fit to the watched point (`liveWeaponRangeFit`), minus the walk to its approach, and the player's `forwardPositioning` tendency.
+
+**Test** (`src/fpsPerchDanger20261210.test.mjs`, 3/3, one run): floor height on walkable points changes nothing; at least half the crate-top perches score differently on the top than at the snapped node; the perch choice has no `(round + slot)` rotation and measures at the perch height (source).
+
+**Open (P8.1).** Steps 3–5 (vertical aim cost and utility exposure, floor-aware uncertainty, upper-floor holds); weighted (P4) danger at stand height. Not checked: break tests, regression suites, the probe, perch-selection rates in matches.
+
+## 28. Wave 2: scored site guards and opening-pusher cost (P3, owner decisions) (2026-12-11)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Owner decision (2026-12-10): CT site guards are not forced; the per-site reservation, "the other site keeps a guard" and `soleSiteGuard` become scored values, and so does the cap on opening pushers. Gap: [Wave 2 gap check §2](fps-ai-wave2-gapcheck-20261210.md).
+
+**What changed.**
+- `composeFreeDefenseTerritory` (`fpsLiveTerritory.ts`): no site guard is reserved. Every healthy CT is in the pusher pool; leaving a site costs drive (1.6 when the player is the site's only defender and the play does not stack the other site, 0.55 for an anchor job). The cap of 2 pushers (1 on pistol) is a crowding cost: the second pusher is free on rifle rounds, each further one costs 0.6, and pistol rounds add 0.7 per pusher after the first unless the play calls a forward pair. A further pusher pays that marginal cost and its own leave cost.
+- The responder pool's "other site keeps a guard" and the fallen-site call's `keepGuard`: a keep value `(not located on the called site ? 0.55 : 0) + 1.2 × other-site evidence strength + 0.15 × (team − 2)` against 0.45, in place of count and strength thresholds. It matches the old rule at the old breakpoints and trades strength off continuously between them. Two or more living defenders remain a physical condition (one to keep, one to send). The information-pair guards on a probe call are unchanged.
+- `soleSiteGuard`: no longer in the source (already satisfied).
+- `fpsGunplayAimGameplayPolish20261120` "Gameplay Polish 7" pinned the cap; its pusher part is now a property (rifle sends some, not all; pistol sends no more than rifle). The test still fails on its retake-defuser part, as in the baseline.
+
+**Test** (`src/fpsScoredSiteGuards20261211.test.mjs`, 3/3, one run): over 40 rounds a site's only defender pushes far less than teammates who share a site; pistol rounds send fewer pushers than rifle rounds; no count cap or reserved guard remains (source).
+
+**Open (P3).** Steps 2–5: territory tasks as scored candidates in the selector (the +1.15 override), the `contactRisk > pushDrive` deletion, forced pairs, marginal team coverage, slot rotations for the deep anchor and responder staging. Balance risk (owner band T win 42–56%, the 79% lesson): for the reviewers. Not checked: break tests, regression suites, the probe.
+
+## 29. Wave 3 increment 1: the retake reads the perceived fuse; replaced holds record why (P8.2 step 2, P18) (2026-12-11)
+
+Owner workflow, latest: minimal check (`tsc -b`, worker build with `node --check`, one run of the new test). Staged, not committed. Gap: [Wave 3 gap check §2 step 2](fps-ai-wave3-gapcheck-20261210.md); fork (a)'s probe sweep for P18.
+
+**Gap.**
+- `evaluateRetakeCohesion` received `bomb:{...this.bomb,site}`. That is the engine's true fuse, which a defender cannot know.
+- The defuser waited for teammates on a fixed rule: a 4.5 s timer (`retakeWaitUntil`) that started inside a 5–22 m band.
+- Fork (a)'s `--commit-ends` probe (W1-1 snapshot, 3 seeds × 16 rounds) found that the CT defense hold was the most common commitment end, and it never recorded a reason. At think scale 1 there were 1,353 such ends with the evidence revision moved and 549 with it unchanged, against 179 for `order`. `chooseDefensePosition`'s result overwrote `p.tacticalChoice` with a new key without going through `endTacticalChoice`. The retake and execute choice in `selectTacticalApproach`, the bomb guard and the carrier advance had the same overwrite.
+
+**What changed.**
+- The cohesion call passes `this.perceivedBombRemaining(p).remaining`.
+- The defuser's wait is a continuous value, the same form as `evaluateRetakeCohesion`: `exp(−catch-up/4) × clamp((perceived slack − own ETA − catch-up − 2)/8, 0, 1)`. Catch-up is the nearest teammate's extra travel time. The player waits while that value exceeds `0.55 − 0.3 × playDiscipline`. `retakeWaitUntil` and the distance band are deleted (field, writers, round reset and a test fixture's assignment).
+- New `replaceTacticalChoice(p, next)`. When it replaces a held choice with a different key or phase, it ends the old one through `endTacticalChoice`. The reason is `overdue` if the window had passed, `evidence` if the evidence revision moved since it was chosen, and `outscored` otherwise. All four overwriting writers use it. The approach writer already ended with `outscored` and is unchanged.
+
+**Test** (`src/fpsRetakeLawfulClock20261211.test.mjs`, 3/3, one run):
+- Twins that differ only in the true fuse (38 s against 16 s, the same perceived 30 s) make identical defuser choices on 4 seeds × 2 teammate spacings.
+- A source check confirms that no wait timer or staging band remains and that cohesion gets the perceived fuse.
+- In live play on 2 seeds (first round), every replaced held choice records an end in that tick.
+
+**Open (P8.2).**
+- Step 1, the retake as one team decision under the owner's bands.
+- Approach combinations.
+- The bands themselves. Fork (b) measured post-plant T win at 85% and CT post-plant saves at 80% on W1-1, against owner bands of 50–60% and 5–10%. This increment was not measured against them.
+
+**Not checked:** break tests, regression suites, the probe, and balance against the owner's bands.
+
+## 30. Wave 3 increment 2: teammates' destinations are known only from comms (P14 steps 2–3 in part) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. Owner decision (2026-12-10): a teammate's goal is known only through comms or the blackboard with their delay; positions stay known. Gap: [Wave 3 gap check §5](fps-ai-wave3-gapcheck-20261210.md).
+
+**Gap.**
+- The gap check counted fourteen sites that read another actor's raw `goal` with no delay. Writing the source test found two more: the execute caller's grouping check and the utility-handoff priority.
+- Two module scorers read `mate.goal` from the actor objects they were passed: `scoreLiveTeamCoverage`, and the route congestion in `rankLiveTacticalPlays`.
+
+**What changed.**
+- `announceGoal(p)` runs at the end of every `decide()`. A destination change of 3 m or more, a new floor, or a cleared goal is "called". It is logged in `p.intentLog` with `heardAt = now + teamCallDelay(p)`; at most 4 calls are kept, and the log is reset each round. The 3 m figure models what a player bothers to call; it does not gate a choice.
+- `teamCallDelay(p)` is the existing contact-report delay (speaker skill and team communication), extracted so that reports and intents share it. Its minimum is 0.12 s, so a call made this tick is never heard this tick. That keeps reads independent of think order.
+- `knownGoal(viewer, mate)` returns the latest call the viewer has heard, or the viewer's own goal. It is the only reader of another actor's goal. `toldNear(...)` is a small distance helper.
+- `toldMates(viewer, mates)` passes the told destinations to the three scorer calls: the CT and T `rankLiveTacticalPlays` calls and `selectSmartDefenseHold`. Positions, facing, `watchPoint` and `tradeFor` stay visible.
+- All 16 raw reads are routed through `knownGoal`:
+  - crowding inputs;
+  - CT guard intent;
+  - pocket coverage;
+  - crossing and choke-advance checks;
+  - entry advancing;
+  - weapon pickup;
+  - retake staging;
+  - trade cover lead;
+  - support and carrier gaps;
+  - hold keep and choice;
+  - execute grouping;
+  - handoff advancing.
+
+**Test** (`src/fpsTeammateIntent20261211.test.mjs`, 3/3, one run):
+- *Source.* `knownGoal` is the only place that reads another actor's goal, and every scorer gets told mates. The first run of this test found the two extra reads.
+- *Delay, strict, 3 seeds.* A destination change reaches a teammate exactly at the speaker's delay, not before.
+- *Lawfulness twins, 3 seeds × 4 viewers.* Twins that differ only in a teammate's uncalled goal make identical choices.
+
+**Open (P14).**
+- `forecastTeammate`: ETA, readiness, utility in hand, blocking responsibilities and confidence.
+- Its timing consumers: trade, entry flash, `evaluateEntryWaitTradeoff`, P9 windows and P8.2 synchronisation.
+- Blackboard claims are still visible at once. Exclusive claims (smoke lineups) are coordination locks, and delaying them needs a conflict rule.
+- The step-1 probe metrics.
+
+**Not checked:** break tests, regression suites, the probe, step cost, or the effect on trades and spacing.
+
+## 31. Wave 3 increment 3: `forecastTeammate` and the entry wait reads it (P14 steps 2 and 4 in part) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+**What changed.**
+- `forecastTeammate(viewer, mate, point)` returns `{destination, held, eta}`.
+  - The destination is the told one (`knownGoal`, §30).
+  - `held` is the longest of the visible hold-ups: reload, draw (`weaponReady`), flash, plant or defuse channel, and a grenade being prepared (time to ready + 0.3 s). A committed duel adds 1.5 s; that figure is an estimate.
+  - `eta` = `held` + walkable route time (`pathLength / LIVE_RUN_SPEED`).
+- `evaluateEntryWaitTradeoff` takes `partnerSeconds` (the trader's forecast ETA to the entry) in place of `partnerDistance`. Its ramp is the old 6–12 m at run speed (1.5–4.5 s). A trader who is reloading or flashed now counts as further away.
+- The four `partnerDistance: 3` fixtures in `fpsSmokeGradingAndAttackSync20261206` became `partnerSeconds: .75`, the same separation (0). That suite was not run.
+
+**Test** (`src/fpsTeammateIntent20261211.test.mjs` tests 4–5, 2/2, one run):
+- On 3 seeds, the ETA equals route time and a 2.5 s reload adds exactly 2.5 s.
+- The entry's wait value rises as the trader's ETA grows.
+- The call reads the forecast (source check).
+
+**Open (P14).** Other timing consumers: trade swings, the entry flash window, P9's flash and molotov windows, and P8.2 synchronisation. Forecast confidence. Caching per teammate and commitment, if step cost requires it.
+
+**Not checked:** break tests, regression suites (including the edited smoke-sync suite), the probe, and step cost.
+
+## 32. Wave 3 increment 4: scored CT duty coverage and route-time duty travel (P12 steps 2–3) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+The owner decided (2026-12-10) that the duty allocator's CT home-borrow rule becomes scored, and that authored entries used as job lanes are generated from the map. Gap: [Wave 3 gap check §4](fps-ai-wave3-gapcheck-20261210.md), items 1 and 2.
+
+**What changed.**
+- **The home-borrow block is deleted** from `assignFpsRoundDuties`. It used to move a defender to an empty site whenever the other site had two or more, and it never left a site with nobody.
+- **Anchor slots.** A site with a home defender keeps its anchor slot. An uncovered site offers an optional anchor slot when three or more defenders live, and the slot falls back to trade.
+- **Who can anchor a site that isn't their home.** Anyone, at a move cost of `0.9 − 0.6 × rotationProactivity − 0.2 × positioning + 0.6 × anchor prior + 0.2` for an AWP. This uses the same terms as the old chooser.
+- **What an uncovered site's slot is worth.** It adds `1 + 1.2 × (evidence at that site − evidence at the player's home)`. The evidence is `FpsDutyContext.siteThreat`, the acting caller's lawful intel strength per site (`assessLiveIntel`).
+- **Leaving a site empty** is priced by the structure: the site's own required slot must then be filled by another mover.
+- The result carries the new `home`. The reason reads "Covers X — site left empty" for an optional slot and "Covers X" for a swap.
+- **Duty travel** is now the walkable route time in seconds: `pathLength / LIVE_RUN_SPEED`.
+  - Ts measure it to the target site's generated `entry` corridors (`discoverSiteCorridors`, or all corridors if none is an entry). This replaces the authored `tactical[site].entries`.
+  - CTs measure it to their home site.
+  - The spawn term's 11 m ramp becomes 2.7 s.
+  - The recorded 2D engine passes no travel and is unaffected.
+
+**Test** (`src/fpsScoredDutyCoverage20261211.test.mjs`, 3/3, one run):
+- Coverage of an empty site rises with lawful evidence there, across 11 rotation tendencies.
+- With every attacker seen at the home site, some players leave the empty site uncovered. With no evidence, most still cover it.
+- The source check finds no borrow block and no authored entries or straight-line travel in duties.
+
+**Open (P12).**
+- Step 4: recovery as a scored option, removing the 5.5 m, 7.5–12.5 m and planted gates.
+- Step 5: a duty loss enters P2's signature.
+- The step-1 measurements.
+- CT travel to generated holds (P3 step 5).
+- Not run: `fpsRoundResponsibilities.test.mjs`, whose CT-coverage case expects a borrow under neutral evidence and whose fixture travels are in metres. They still clamp the same way, but the suite was not run.
+
+**Not checked:** break tests, regression suites, the probe, step cost, and T win against the owner's 42–56% band.
+
+## 33. Wave 3 increment 5: weapon recovery is scored (P12 steps 4–5) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+**What changed.**
+- **Candidates.** Recovery considers every dropped weapon the player can see that is an upgrade (or a pistol backup). The old distance gates are gone: 12 m for a reserved weapon, 5.5 m when executing, and 7.5 m + 5 m × `weaponScavenge` otherwise. The post-plant `canScavengePlanted` gate is gone as well.
+- **Choice.** The pick is the highest positive `scavengeValue(w, value)`. `scavengeValue` already charged route, danger, fire and recent damage.
+- **Value.**
+  - The tier gain (pistol backup 1, otherwise `2 + 0.8 × tier gain`).
+  - `2 × (weaponScavenge − 0.5)`.
+  - +2 for a weapon reserved for this player.
+  - +0.8 for an AWP when no teammate has one.
+- **Costs.**
+  - When executing, route × 0.3 (at most 6).
+  - After a plant, an attacker pays 0.25 per metre the weapon lies beyond 8 m from the device.
+  - A defender with attackers alive pays 3 (1 if a pistol is the only gun) + route × 0.3.
+- **Danger** in `scavengeValue` is P4's weighted danger from the player's belief pockets, in place of the fixed enemy-spawn origin.
+- **Step 5 (loss as evidence) was already satisfied as a trigger.** Any ally's death changes the living-ally count in P2's team evidence signature, so the evaluator reassesses at once. What the evaluator does with the specific lost duty (an uncovered flank) is not yet scored.
+
+**Test** (`src/fpsScoredRecovery20261211.test.mjs`, 2/2, one run):
+- A visible AWP at 3–32 m along clear lines (3 seeds × 8 headings) is recovered no more often as distance grows. It is recovered at 3 m, and sometimes beyond the old 12.5 m gate.
+- The source check finds no distance or post-plant gate.
+
+**Not checked:**
+- break tests;
+- regression suites;
+- the probe;
+- AWP recovery rates in matches;
+- the effect on the owner's bands.

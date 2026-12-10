@@ -34,7 +34,7 @@ export interface FpsDutyCandidate {
   hp: number; weapon: FpsDutyWeapon; bomb: boolean;
   /** Carried grenades. */
   smoke: number; flash: number; incendiary: number; he: number;
-  /** Metres to this side's current objective lane (T: target-site entries, CT: own home site). Undefined when unknown. */
+  /** Walkable route seconds to this side's objective lane (T: the target site's generated corridors, CT: own home site). Undefined when unknown. */
   travel?: number;
   /** CT home site. Anchors are elected per home site. */
   home?: 'A' | 'B';
@@ -58,6 +58,8 @@ export interface FpsDutyContext {
   structure: number;
   /** Gameplan / coach freedom, 0..1: how much a player's own preferences count. */
   freedom: number;
+  /** CT: the acting caller's lawful evidence of attackers at each site (intel strength, 0 when none). */
+  siteThreat?: { A: number; B: number };
 }
 export interface FpsDutyAssignment {
   id: string; duty: FpsRoundDuty; score: number;
@@ -133,7 +135,8 @@ export function scoreFpsDuty(c: FpsDutyCandidate, duty: FpsRoundDuty, team: read
   const travels = team.map(t => t.travel).filter((v): v is number => v !== undefined && Number.isFinite(v));
   if (c.travel !== undefined && Number.isFinite(c.travel) && travels.length > 1 && (duty === 'entry' || duty === 'anchor')) {
     const behind = c.travel - Math.min(...travels);
-    spawn = -Math.min(1.6, behind / 11) * (.45 + (context.leader ? lead('spawnExploitation') * .8 : .3)) * wSituation;
+    // 2.7 s is the old 11 m at run speed.
+    spawn = -Math.min(1.6, behind / 2.7) * (.45 + (context.leader ? lead('spawnExploitation') * .8 : .3)) * wSituation;
   }
   // Physical feasibility: health, weapon, grenades and the device.
   let state = 0;
@@ -181,9 +184,10 @@ export function scoreFpsDuty(c: FpsDutyCandidate, duty: FpsRoundDuty, team: read
 }
 
 /** The set of round jobs this team needs right now (one slot per living player). */
-function dutySlots(team: readonly FpsDutyCandidate[], context: FpsDutyContext): { duty: FpsRoundDuty; site?: 'A' | 'B'; optional?: boolean }[] {
+type DutySlot = { duty: FpsRoundDuty; site?: 'A' | 'B'; optional?: boolean };
+function dutySlots(team: readonly FpsDutyCandidate[], context: FpsDutyContext): DutySlot[] {
   const n = team.length, snipers = Math.min(team.filter(c => c.weapon === 'sniper').length, Math.max(0, n - 1), 2);
-  const slots: { duty: FpsRoundDuty; site?: 'A' | 'B'; optional?: boolean }[] = [];
+  const slots: DutySlot[] = [];
   if (context.side === 't') {
     const lurkerAlive = team.some(c => c.position === 'T_LURKER');
     const lurk = context.phase !== 'execute' || lurkerAlive;
@@ -192,7 +196,12 @@ function dutySlots(team: readonly FpsDutyCandidate[], context: FpsDutyContext): 
     if (lurk && (n >= 4 || (n === 3 && lurkerAlive && (context.leader?.('lurkTrust') ?? .5) > .55)) || context.phase === 'post-plant' && n >= 3 && lurkerAlive)
       slots.push({ duty: 'lurker', optional: true });
   } else if (context.phase !== 'retake') {
-    for (const site of ['A', 'B'] as const) if (team.some(c => c.home === site) && slots.length < n) slots.push({ duty: 'anchor', site });
+    // A site with a home defender keeps an anchor slot; an uncovered site offers an optional one (scored, Wave 3 P12).
+    for (const site of ['A', 'B'] as const) {
+      if (slots.length >= n) break;
+      if (team.some(c => c.home === site)) slots.push({ duty: 'anchor', site });
+      else if (n >= 3) slots.push({ duty: 'anchor', site, optional: true });
+    }
   } else if (n >= 3 && team.some(c => fpsDutyUtilityValue(c) >= 1.5)) slots.push({ duty: 'support' });
   for (let i = 0; i < snipers && slots.length < n; i++) slots.push({ duty: 'sniper' });
   while (slots.length < n) slots.push({ duty: 'trade' });
@@ -230,29 +239,21 @@ function reasonFor(duty: FpsRoundDuty, terms: DutyTerms, c: FpsDutyCandidate, te
 export function assignFpsRoundDuties(team: readonly FpsDutyCandidate[], context: FpsDutyContext): FpsDutyAssignment[] {
   if (!team.length) return [];
   const ordered = [...team].sort((a, b) => a.slot - b.slot);
-  // CT coverage: a site with no living home defender borrows the best-suited flexible defender
-  // from a site that still has two or more (it never strips a site down to nobody).
-  const homes = new Map(ordered.map(c => [c.id, c.home]));
-  if (context.side === 'ct' && context.phase !== 'retake' && ordered.length >= 3) {
-    for (const site of ['A', 'B'] as const) {
-      if (ordered.some(c => homes.get(c.id) === site)) continue;
-      const other = site === 'A' ? 'B' : 'A';
-      const pool = ordered.filter(c => homes.get(c.id) === other);
-      if (pool.length < 2) continue;
-      const chosen = [...pool].sort((a, b) => {
-        const s = (c: FpsDutyCandidate) => (POSITION_PRIOR[c.position].anchor ?? 0) * -.6 + c.tendency('rotationProactivity') * .6
-          + c.attributes.positioning * .2 - (c.current === 'anchor' ? 1 : 0) - (c.weapon === 'sniper' ? .2 : 0);
-        return s(b) - s(a) || a.slot - b.slot;
-      })[0];
-      homes.set(chosen.id, site);
-    }
-  }
-  const view = ordered.map(c => ({ ...c, home: homes.get(c.id) }));
+  // CT coverage is scored, not forced (owner, 2026-12-10): anyone may anchor a site other than their home, paying a
+  // move cost, and an uncovered site's slot is worth the coverage it adds given the caller's lawful evidence.
+  const view = ordered;
   const slots = dutySlots(view, context);
+  const threat = context.siteThreat ?? { A: 0, B: 0 };
   const terms = view.map(c => slots.map(slot => {
     const t = scoreFpsDuty(c, slot.duty, view, context);
     if (!t) return undefined;
-    if (slot.duty === 'anchor' && c.home !== slot.site) return undefined;
+    if (slot.duty === 'anchor' && slot.site && c.home !== slot.site) {
+      // Leaving a site with no one else is priced by the structure: its own anchor slot must then be filled by a mover.
+      const move = .9 - c.tendency('rotationProactivity') * .6 - c.attributes.positioning * .2 + (POSITION_PRIOR[c.position].anchor ?? 0) * .6
+        + (c.weapon === 'sniper' ? .2 : 0);
+      const cover = slot.optional ? 1 + 1.2 * (threat[slot.site] - (c.home ? threat[c.home] : 0)) : 0;
+      return { ...t, state: t.state - move + cover };
+    }
     return t;
   }));
   const tradeTerms = view.map(c => scoreFpsDuty(c, 'trade', view, context)!);
@@ -284,7 +285,8 @@ export function assignFpsRoundDuties(team: readonly FpsDutyCandidate[], context:
     let duty = slots[slot]?.duty ?? 'trade';
     let t = terms[player][slot] ?? tradeTerms[player];
     if (slots[slot]?.optional && sumTerms(tradeTerms[player]) - .05 >= sumTerms(t)) { duty = 'trade'; t = tradeTerms[player]; }
-    const moved = c.home !== team.find(o => o.id === c.id)?.home;
-    return { id: c.id, duty, score: sumTerms(t), reason: moved ? `Covers ${c.home} — site left empty` : reasonFor(duty, t, c, view, context), ...(moved ? { home: c.home } : {}) };
+    const moved = duty === 'anchor' && !!slots[slot]?.site && slots[slot].site !== c.home;
+    if (moved) return { id: c.id, duty, score: sumTerms(t), reason: `Covers ${slots[slot].site}${slots[slot].optional ? ' — site left empty' : ''}`, home: slots[slot].site };
+    return { id: c.id, duty, score: sumTerms(t), reason: reasonFor(duty, t, c, view, context) };
   });
 }

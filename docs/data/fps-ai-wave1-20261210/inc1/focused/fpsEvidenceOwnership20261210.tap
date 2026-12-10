@@ -1,0 +1,59 @@
+TAP version 13
+# pressure with a call 45/112 vs without 22/112
+# Subtest: 1. memory reports whether a contact changed it: duplicates and older reports do not
+ok 1 - 1. memory reports whether a contact changed it: duplicates and older reports do not
+  ---
+  duration_ms: 1.206444
+  type: 'test'
+  ...
+# Subtest: 2. a repeated report neither counts as new evidence nor wakes teammates; a newer one does both
+ok 2 - 2. a repeated report neither counts as new evidence nor wakes teammates; a newer one does both
+  ---
+  duration_ms: 6713.479087
+  type: 'test'
+  ...
+# Subtest: 3. the carrier's death wakes the carrier's team at once and only opponents who can see the body
+ok 3 - 3. the carrier's death wakes the carrier's team at once and only opponents who can see the body
+  ---
+  duration_ms: 928.325397
+  type: 'test'
+  ...
+# Subtest: 4. entering a fight wakes no teammate who cannot see the player who turned to fight
+ok 4 - 4. entering a fight wakes no teammate who cannot see the player who turned to fight
+  ---
+  duration_ms: 31763.993771
+  type: 'test'
+  ...
+# Subtest: 5. during live play only the player's own decide() writes the tactical label
+ok 5 - 5. during live play only the player's own decide() writes the tactical label
+  ---
+  duration_ms: 85427.751415
+  type: 'test'
+  ...
+# Subtest: 6. a teammate's pressure call makes pressure more likely at the next think
+ok 6 - 6. a teammate's pressure call makes pressure more likely at the next think
+  ---
+  duration_ms: 55536.13829
+  type: 'test'
+  ...
+# Subtest: 7. no method but decide() and the round reset assigns the tactical label (any quoting or spacing)
+ok 7 - 7. no method but decide() and the round reset assigns the tactical label (any quoting or spacing)
+  ---
+  duration_ms: 9.540497
+  type: 'test'
+  ...
+# Subtest: 8. a heard defuse asks the attacker to pressure through a request, and leaves the label to decide()
+ok 8 - 8. a heard defuse asks the attacker to pressure through a request, and leaves the label to decide()
+  ---
+  duration_ms: 5763.062238
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 188166.184201

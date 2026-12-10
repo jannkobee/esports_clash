@@ -1,0 +1,30 @@
+TAP version 13
+# shared stream callers {"evaluateMidRoundComms":4,"evaluateCallResponse":25,"damage":15,"completePlant":10,"perceivedBombRemaining":234,"chooseLiveTactic":2,"startRound":2,"chooseLiveDefenseSetup":2,"stepPostRound":9}; decision stream callers {"decide":2377,"nextThinkInterval":2685,"chooseLiveApproach":339}
+# report wakes 898 by tick offset [188,186,175,172,177]; mean 0.1487 s; multi-listener reports 262, first listener by slot [71,30,50,52,59]
+# Subtest: 1. decision draws come only from the decision stream, and only decisions draw from it
+ok 1 - 1. decision draws come only from the decision stream, and only decisions draw from it
+  ---
+  duration_ms: 41361.661071
+  type: 'test'
+  ...
+# Subtest: 2. a report wakes its listeners on separate ticks, rotating order, mean delay unchanged
+ok 2 - 2. a report wakes its listeners on separate ticks, rotating order, mean delay unchanged
+  ---
+  duration_ms: 46060.92082
+  type: 'test'
+  ...
+# Subtest: 3. a match plays the same whether or not another match ran before it in the process
+ok 3 - 3. a match plays the same whether or not another match ran before it in the process
+  ---
+  duration_ms: 90027.01846
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 179599.407969

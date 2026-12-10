@@ -1,0 +1,13 @@
+fpsApproachContext20261210 pass=4 fail=0 
+fpsDecisionStream20261210 pass=3 fail=0 
+fpsEvidenceOwnership20261210 pass=8 fail=0 
+fpsCommitment20261210 pass=2 fail=0 
+fpsDecisionEpisodes20261210 pass=6 fail=0 
+fpsFightQualityUtilAndSens20261202 pass=8 fail=1 3. Non-hardcoded movement smoke (gun disadvantage);
+fpsUtilityUnderstanding20261206 pass=7 fail=0 
+fpsSidePriorities20261201 pass=12 fail=0 
+fpsLiveCallerDecisions pass=7 fail=0 
+fpsLiveOpportunityIntegration pass=6 fail=0 
+fpsRealismPolish20261202 pass=5 fail=1 4. Trade-ring geometry, death-call refrags, and re;
+fpsLiveIntel pass=10 fail=5 hearing and unseen damage provide uncertain anonym;smoke blocks negative evidence as well as positive;reported pressure spends real delay utility withou;confirmed death removes the known threat and late ;confirmed objective information supersedes earlier;
+fpsBridgeBombAndBuy pass=14 fail=6 lower bridge arch passes a real head-height sightl;a real actor walks both gentle central stair fligh;lower walkway routes around stair landings, under ;both forces turn for a paid weapon pass and collec;descending beside a quay wall lands on its top ins;jumping beneath the lower bridge hits the vault in;

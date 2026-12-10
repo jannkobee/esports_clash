@@ -1,0 +1,10 @@
+✔ 4. the forecast ETA adds what holds a teammate up and follows the walkable route (strict, 3 seeds) (5220.311811ms)
+✔ 5. an entry waits more for a trader who is further away in time (direction), and the call reads the forecast (source) (4.136571ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7402.022891

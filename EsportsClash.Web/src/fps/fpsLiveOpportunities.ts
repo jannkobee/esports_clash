@@ -187,8 +187,9 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const resistance=evidence.strength*.65+Math.max(0,evidence.confirmed-s.near)*.65+ctx.recentLosses*(1-supportedAdvance)+expectedResistance+ctUtil*.45;
       // Three or more sighted defenders are a stack: hitting it costs more than local numbers suggest, and
       // the other site is the anti-stack answer.
-      const stackHere=evidence.confirmed>=3?1.2+(evidence.confirmed-3)*.5:0;
-      const stackThere=opposite.confirmed>=3?1.2+(opposite.confirmed-3)*.5:0;
+      // Continuous in the sighted mass: ramps in between two and three seen defenders instead of stepping at three.
+      const stack=(e:typeof evidence)=>{const m=e.sightMass??e.confirmed;return 1.2*Math.max(0,Math.min(1,m-2))+Math.max(0,m-3)*.5;};
+      const stackHere=stack(evidence),stackThere=stack(opposite);
       const local=s.near*.65+Number(s.supported)*.75;
       const conversion=ctx.exploitSite===s.site?1.3:0;
       const readyConvert=ctx.bombCarried&&s.near>=2&&s.supported&&s.carrierSeconds<7.5&&!s.delayed&&evidence.confirmed<3;

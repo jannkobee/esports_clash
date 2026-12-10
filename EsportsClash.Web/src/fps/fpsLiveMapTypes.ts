@@ -79,7 +79,6 @@ export interface LiveSiteTactics {
   rally: readonly FpsPoint[];
   entries: readonly FpsPoint[];
   flash: FpsPoint;
-  smoke: FpsPoint;
   holds: readonly FpsPoint[];
   postPlant: readonly FpsPoint[];
   retakeEntrances: readonly FpsPoint[];
@@ -117,8 +116,8 @@ export interface LiveTacticalProfile {
   intelClassify: (point: FpsPoint) => 'A' | 'B' | 'Mid';
   assaultExtras: (site: 'A' | 'B', from: FpsPoint) => LiveApproachTemplate[];
   anchorPoints: { A: readonly FpsPoint[]; B: readonly FpsPoint[] };
-  lurkPoints: { A: readonly FpsPoint[]; B: readonly FpsPoint[]; stealthBounds?: readonly { minX: number; maxX: number; minZ: number; maxZ: number }[] };
-  spawnDirection: { attackForwardSign: 1 | -1; defendForwardSign: 1 | -1; spawnSpreadAxis: 'x' | 'z' };
+  lurkPoints: { A: readonly FpsPoint[]; B: readonly FpsPoint[] };
+  spawnDirection: { defendForwardSign: 1 | -1 };
   surfaceRegions?: readonly {
     id: string;
     minX: number;
@@ -240,8 +239,6 @@ export interface LiveMapRuntime {
   readonly neighbors: readonly (readonly number[])[];
   readonly jumpablePerches: readonly LiveJumpablePerch[];
   readonly authoredSmokeLineups: readonly LiveSmokeLineup[];
-  readonly openingLineups: readonly LiveSmokeLineup[];
-  readonly smokeLineups: readonly LiveSmokeLineup[];
   readonly walkable: (point: FpsPoint) => boolean;
   readonly movementSegmentClear: (a: FpsPoint, b: FpsPoint) => boolean;
   readonly safePoint: (point: FpsPoint) => FpsPoint;

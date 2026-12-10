@@ -3,7 +3,7 @@ import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
-import { distance, FONTESSA_MAP_RUNTIME, LIVE_FPS_MAP, LIVE_TACTICAL } from './fpsLiveMap.ts';
+import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime, LiveRouteExposure } from './fpsLiveMapTypes.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 
@@ -18,13 +18,9 @@ export function livePlantSite(point:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP
 }
 
 export interface LivePlantPlan {site:LivePlantSite;point:FpsPoint;route:LiveRoutePlan;seconds:number;style:string}
-const plantChoices={
- A:[{x:-23,z:18.1,style:'for main'},{x:-20.1,z:21,style:'for middle'},{x:-23,z:23.9,style:'for guard street'},{x:-24.8,z:20,style:'safe civic cover'}],
- B:[{x:23,z:18.1,style:'for main'},{x:20.1,z:21,style:'for catwalk'},{x:23,z:23.9,style:'for guard street'},{x:25.9,z:21,style:'for gallery'}]
-};
 /** Choose an actual open plant and its defensible direction using only personal evidence. */
 export function planLivePlant(from:FpsPoint,site:LivePlantSite,beliefs:readonly LiveIntelBelief[]=[],previous?:FpsPoint,coverage:readonly FpsPoint[]=[],runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,routePlanner?:(point:FpsPoint)=>LiveRoutePlan,openStyleBias=0):LivePlantPlan|undefined {
- const siteChoices=runtime.definition.tactical[site].plantChoices.length?runtime.definition.tactical[site].plantChoices:plantChoices[site];
+ const siteChoices=runtime.definition.tactical[site].plantChoices;
  const routeTo=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime),valid=(p:FpsPoint)=>livePlantSite(p,runtime)===site&&runtime.walkable(p);
  const saved=previous&&valid(previous)?siteChoices.find(p=>distance(p,previous)<.2):undefined;
  const choices=saved?[saved]:siteChoices.filter(valid);

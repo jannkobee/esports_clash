@@ -1,0 +1,66 @@
+TAP version 13
+# Subtest: 1. Upgraded 8-pillar CS2 reality scorecard keeps 7-pillar compatibility and flags traffic/spacing/utility gaps
+ok 1 - 1. Upgraded 8-pillar CS2 reality scorecard keeps 7-pillar compatibility and flags traffic/spacing/utility gaps
+  ---
+  duration_ms: 10.282592
+  type: 'test'
+  ...
+# Subtest: 2. Authentic CS2 HE armored damage, unmitigated fire DPS, and balanced full-buy HE/incendiary access
+ok 2 - 2. Authentic CS2 HE armored damage, unmitigated fire DPS, and balanced full-buy HE/incendiary access
+  ---
+  duration_ms: 1483.16148
+  type: 'test'
+  ...
+# Subtest: 3. Lawful motion-led utility targeting leads moving contacts and prepareFlashTeam turns teammates away cleanly
+ok 3 - 3. Lawful motion-led utility targeting leads moving contacts and prepareFlashTeam turns teammates away cleanly
+  ---
+  duration_ms: 16.446855
+  type: 'test'
+  ...
+# Subtest: 4. Trade-ring geometry, death-call refrags, and retake staging cohesion favor supported pairs over solo trickling
+not ok 4 - 4. Trade-ring geometry, death-call refrags, and retake staging cohesion favor supported pairs over solo trickling
+  ---
+  duration_ms: 3.809987
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsRealismPolish20261202.test.mjs:175:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    solo CT with ample bomb slack should stage for rotating teammates
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsRealismPolish20261202.test.mjs:230:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 5. Defense commitment retains active plays cleanly and follow-vs-spread continuity reduces flip-flopping
+ok 5 - 5. Defense commitment retains active plays cleanly and follow-vs-spread continuity reduces flip-flopping
+  ---
+  duration_ms: 38.789258
+  type: 'test'
+  ...
+# Subtest: 6. Proactive bot traffic resolution glides around a stationary teammate ahead without freezing
+ok 6 - 6. Proactive bot traffic resolution glides around a stationary teammate ahead without freezing
+  ---
+  duration_ms: 20.984833
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3865.07364

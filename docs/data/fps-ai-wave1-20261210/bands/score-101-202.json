@@ -1,0 +1,429 @@
+{
+  "combinedOverall": 62.9,
+  "combinedEightOverall": 68.7,
+  "combinedLegacyOverall": 62.7,
+  "results": [
+    {
+      "mapId": "fontessa",
+      "exhibitionMap": false,
+      "rounds": 32,
+      "overall": 62.9,
+      "legacyOverall": 62.7,
+      "eightPillarOverall": 68.7,
+      "fidelityPlayers": 0,
+      "headshotKillsByRifling": [
+        {
+          "band": "low",
+          "min": 1,
+          "maxExclusive": 4,
+          "kills": 18,
+          "headshotKills": 9,
+          "pct": 50
+        },
+        {
+          "band": "mid",
+          "min": 4,
+          "maxExclusive": 7,
+          "kills": 55,
+          "headshotKills": 27,
+          "pct": 49.09090909090909
+        },
+        {
+          "band": "high",
+          "min": 7,
+          "maxExclusive": 11,
+          "kills": 123,
+          "headshotKills": 80,
+          "pct": 65.04065040650406
+        }
+      ],
+      "grade": "C",
+      "avgPlayerRating": 0.92,
+      "pillars": [
+        {
+          "id": "balance",
+          "label": "Side & Round Balance",
+          "score": 63.7,
+          "weight": 0.12
+        },
+        {
+          "id": "objectives",
+          "label": "Post-Plant & Objectives",
+          "score": 55.6,
+          "weight": 0.12
+        },
+        {
+          "id": "cohesion",
+          "label": "Trading, KAST & Cohesion",
+          "score": 61.4,
+          "weight": 0.13
+        },
+        {
+          "id": "economy",
+          "label": "Economy & Retake/Save EV",
+          "score": 55.3,
+          "weight": 0.11
+        },
+        {
+          "id": "gunplay",
+          "label": "Gunplay & Engagements",
+          "score": 87.2,
+          "weight": 0.07
+        },
+        {
+          "id": "utility",
+          "label": "Utility Usage, Impact & Safety",
+          "score": 65.7,
+          "weight": 0.13
+        },
+        {
+          "id": "stability",
+          "label": "Movement, Traffic & Stability",
+          "score": 62.6,
+          "weight": 0.17
+        },
+        {
+          "id": "tactical",
+          "label": "Tactical Thinking, Spacing & Macro",
+          "score": 94.8,
+          "weight": 0.13
+        },
+        {
+          "id": "adaptation",
+          "label": "Adaptation & Map Awareness",
+          "score": 67.2,
+          "weight": 0.13
+        },
+        {
+          "id": "execution",
+          "label": "Team Execution & Set Pieces",
+          "score": 35.8,
+          "weight": 0.18
+        }
+      ],
+      "weakestMetrics": [
+        {
+          "key": "ctPostPlantSavePct",
+          "value": 85.7,
+          "score": 0,
+          "ideal": [
+            14,
+            35
+          ],
+          "proRef": "29.4% demo (5/17)"
+        },
+        {
+          "key": "earlyContestedSpaceHoldPct",
+          "value": 0,
+          "score": 0,
+          "ideal": [
+            50,
+            100
+          ],
+          "proRef": "Contested opening zones are secured and held (design target)"
+        },
+        {
+          "key": "earlyTProtectedSmokePct",
+          "value": 0,
+          "score": 0,
+          "ideal": [
+            35,
+            100
+          ],
+          "proRef": "Attacker opening smokes protect observed advances (design target)"
+        },
+        {
+          "key": "incendiaryAchievedPct",
+          "value": 23,
+          "score": 0,
+          "ideal": [
+            80,
+            100
+          ],
+          "proRef": "High area denial"
+        },
+        {
+          "key": "manDownIsolatedDeathPct",
+          "value": 100,
+          "score": 0,
+          "ideal": [
+            0,
+            40
+          ],
+          "proRef": "Man-down Ts group for trades instead of dying alone"
+        },
+        {
+          "key": "postPlantTWinPct",
+          "value": 90.5,
+          "score": 0,
+          "ideal": [
+            54,
+            68
+          ],
+          "proRef": "64.7% demo / 55–65% LAN"
+        },
+        {
+          "key": "postRoundKills",
+          "value": 7,
+          "score": 0,
+          "ideal": [
+            0,
+            1
+          ],
+          "proRef": "0"
+        },
+        {
+          "key": "retakeCoordinationPct",
+          "value": 0,
+          "score": 0,
+          "ideal": [
+            45,
+            100
+          ],
+          "proRef": "Supported, synchronized site retakes (design target)"
+        }
+      ],
+      "topStares": [
+        [
+          "Engaging|pressure",
+          133
+        ],
+        [
+          "Responding to contact|pressure",
+          132
+        ],
+        [
+          "Disengaging|pressure",
+          106
+        ],
+        [
+          "Disengaging|react",
+          91
+        ],
+        [
+          "Responding to contact|react",
+          75
+        ],
+        [
+          "Responding to contact|prepare",
+          60
+        ]
+      ],
+      "balanceCounts": {
+        "tWins": 23,
+        "plants": 21,
+        "postPlantTWins": 19,
+        "prePlantTWins": 4
+      },
+      "utilityCounts": {
+        "smoke": {
+          "ok": 49,
+          "n": 143
+        },
+        "incendiary": {
+          "ok": 14,
+          "n": 61
+        },
+        "flash": {
+          "ok": 33,
+          "n": 72,
+          "teamFlashes": 6
+        },
+        "he": {
+          "ok": 36,
+          "n": 79
+        }
+      },
+      "adaptationCounts": {
+        "farAtCommit": 41,
+        "farResponded": 16,
+        "commitSamples": 613,
+        "lockedSamples": 18,
+        "earlyCtSeconds": 11186,
+        "earlyCtForward": 988,
+        "manDownDeaths": 3,
+        "manDownIsolated": 3,
+        "manDownLostRounds": 6,
+        "manDownLostSaved": 2
+      },
+      "executionCounts": {
+        "rounds": 27,
+        "utilRounds": 9,
+        "plantRounds": 21,
+        "spreads": 6,
+        "flashEntries": 5,
+        "retakes": 19,
+        "retakeUtil": 4
+      },
+      "setPieces": {
+        "takes": [
+          {
+            "site": "A",
+            "attempts": 1,
+            "coordinated": 0,
+            "converted": 1,
+            "routed": 1,
+            "multiEligible": 1,
+            "multiEntrance": 0,
+            "routePairs": 0,
+            "differentRoutePairs": 0,
+            "patterns": {
+              "A Heaven (1/street)": 1
+            }
+          },
+          {
+            "site": "B",
+            "attempts": 22,
+            "coordinated": 0,
+            "converted": 19,
+            "routed": 0,
+            "multiEligible": 0,
+            "multiEntrance": 0,
+            "routePairs": 0,
+            "differentRoutePairs": 0,
+            "patterns": {}
+          }
+        ],
+        "retakes": [
+          {
+            "site": "A",
+            "attempts": 0,
+            "coordinated": 0,
+            "converted": 0,
+            "routed": 0,
+            "multiEligible": 0,
+            "multiEntrance": 0,
+            "routePairs": 0,
+            "differentRoutePairs": 0,
+            "patterns": {}
+          },
+          {
+            "site": "B",
+            "attempts": 9,
+            "coordinated": 0,
+            "converted": 2,
+            "routed": 3,
+            "multiEligible": 3,
+            "multiEntrance": 0,
+            "routePairs": 3,
+            "differentRoutePairs": 2,
+            "patterns": {
+              "Flower seller (3/street)": 2,
+              "B market court (2/street)": 1
+            }
+          }
+        ],
+        "opening": {
+          "T": {
+            "throws": 91,
+            "effective": 12,
+            "smokes": 55,
+            "protectedCrossings": 0,
+            "delayingSmokes": 0,
+            "contestedZones": 1,
+            "securedZones": 0,
+            "smokesGraded": 55,
+            "smokeGradeSum": 3407
+          },
+          "CT": {
+            "throws": 85,
+            "effective": 15,
+            "smokes": 60,
+            "protectedCrossings": 0,
+            "delayingSmokes": 3,
+            "contestedZones": 1,
+            "securedZones": 0,
+            "smokesGraded": 60,
+            "smokeGradeSum": 3784
+          }
+        },
+        "metrics": {
+          "takeCoordinationPct": 0,
+          "retakeCoordinationPct": 0,
+          "takeMultiEntryPct": 0,
+          "retakeMultiEntryPct": 0,
+          "retakeRouteVarietyPct": 66.66666666666667,
+          "takeCreativityScore": 14.9,
+          "retakeCreativityScore": 18.9,
+          "executeCreativityScore": 16.9,
+          "earlyUtilityImpactPct": 15.340909090909092,
+          "earlyTProtectedSmokePct": 0,
+          "earlyCtDelaySmokePct": 5,
+          "earlyContestedSpaceHoldPct": 0,
+          "earlyTSmokeGradeAvg": 61.945454545454545,
+          "earlyCtSmokeGradeAvg": 63.06666666666667
+        }
+      },
+      "metrics": {
+        "tWinPct": 71.875,
+        "plantRatePct": 65.625,
+        "avgRoundSeconds": 90.57604166661828,
+        "postPlantTWinPct": 90.47619047619048,
+        "detonationShareOfPlantsPct": 80.95238095238095,
+        "manDownCtDefusePct": 0,
+        "carrierMedAllyDistM": 7.018890201794479,
+        "carrierIsolatedDeathRatePct": 33.33333333333333,
+        "tTradedPct": 11.494252873563218,
+        "ctTradedPct": 11.926605504587156,
+        "avgPlayerKastPct": 64.0625,
+        "ctEmpty4PlusOnPlantPct": 0,
+        "ctRetakeTrickleRatePct": 65.38461538461539,
+        "ctPostPlantSavePct": 85.71428571428571,
+        "evenOrUpCtSavePct": 28.57142857142857,
+        "avgPlayerAdr": 73.150165663075,
+        "killsPerRound": 6.125,
+        "staresPer100Engagements": 3.0947775628626695,
+        "timeToFirstDamageP50Ms": 466.66666666624224,
+        "whiffRatePct": 0.6769825918762089,
+        "hsKillPct": 59.183673469387756,
+        "counterStrafePct": 85.365625,
+        "smokeAchievedPct": 34.26573426573427,
+        "incendiaryAchievedPct": 22.950819672131146,
+        "flashAchievedPct": 45.83333333333333,
+        "teamFlashPct": 8.333333333333332,
+        "heAchievedPct": 45.56962025316456,
+        "utilAdrPerPlayer": 6.301497966696628,
+        "ctFarRetakeSprintPct": 92.93680297397769,
+        "ctFarRetakeKnifePct": 4.83271375464684,
+        "stuckEpisodes": 0,
+        "teamKills": 1,
+        "postRoundKills": 7,
+        "stepMsP50": 5.597904999973252,
+        "utilityThrownPerRound": 11.125,
+        "blockedMovePct": 1.8650756365686367,
+        "goalReversalsPerRound": 35.46875,
+        "sameLaneClusteringPct": 7.418963425203675,
+        "quietTripleRatePct": 0.22534234702721442,
+        "meanMapSpreadZones": 2.828566475992373,
+        "tacticalOptionDiversity": 56,
+        "forecastAnticipationPct": 44.81460095900384,
+        "macroVarietyCount": 10,
+        "ctRotationResponsePct": 39.02439024390244,
+        "ctStaleCallLockPct": 2.936378466557912,
+        "ctEarlyMapPresencePct": 8.832469157875916,
+        "manDownIsolatedDeathPct": 100,
+        "manDownLostRoundSavePct": 33.33333333333333,
+        "executeUtilityPct": 33.33333333333333,
+        "flashToEntryMs": 933.3333333324845,
+        "entrySpreadSec": 7.766666666659603,
+        "executeToPlantPct": 77.77777777777779,
+        "playbookFidelityPct": 73.171875,
+        "ctRetakeUtilityPct": 21.052631578947366,
+        "takeCoordinationPct": 0,
+        "retakeCoordinationPct": 0,
+        "takeMultiEntryPct": 0,
+        "retakeMultiEntryPct": 0,
+        "retakeRouteVarietyPct": 66.66666666666667,
+        "takeCreativityScore": 14.9,
+        "retakeCreativityScore": 18.9,
+        "executeCreativityScore": 16.9,
+        "earlyUtilityImpactPct": 15.340909090909092,
+        "earlyTProtectedSmokePct": 0,
+        "earlyCtDelaySmokePct": 5,
+        "earlyContestedSpaceHoldPct": 0,
+        "earlyTSmokeGradeAvg": 61.945454545454545,
+        "earlyCtSmokeGradeAvg": 63.06666666666667
+      }
+    }
+  ]
+}

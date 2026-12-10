@@ -22,10 +22,22 @@
 //                     whether the think carried new evidence (probe signature, and the engine revision where present)
 //   --commitment      (Wave 0B increment 3, P18) carrier-mode changes per carrier-minute (and advance<->trail flips),
 //                     and why commitments ended (the engine's p.commitmentEnd, where present)
+//   --reassessment    (Wave 1, P2) per side: IGL opportunity passes split into cadence / evidence bypass / poked
+//                     (an outside write pulled the cadence forward) / fallen-site / pause-start; observation->order
+//                     latency (a new enemy contact delivered to the evaluating caller, until the team order key changes);
+//                     order->first physical response (first responder whose goal moves > 3 m toward the order target,
+//                     or who closes 2 m on it; responders already within 6 m are skipped)
+//   --waits           (Wave 1, P10) every actor-second at speed < 0.2 outside fights, classed productive
+//                     (objective, utility, scored hold, coordinated wait, peek) or unproductive (blocked, stalled path,
+//                     unexplained hold, other), by side
+//   --commit-ends     (Wave 1, P10/P18) lifecycle of tactical choices (by phase), T approach goals (probeGoal) and
+//                     follow links: how each ended (the engine's recorded reason, or expired / replaced / cleared when
+//                     nothing was recorded) and how long it lasted
 //
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
-//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--ownership] [--json=FILE] [--check-determinism]
+//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--ownership] [--commitment]
+//        [--reassessment] [--waits] [--commit-ends] [--json=FILE] [--check-determinism]
 import { performance } from 'node:perf_hooks';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -44,6 +56,9 @@ const stickyRoll = flag('sticky-roll');
 const goalAttribution = flag('goal-attribution');
 const ownership = flag('ownership');
 const commitment = flag('commitment');
+const reassess = flag('reassessment');
+const waits = flag('waits');
+const commitEnds = flag('commit-ends');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -79,6 +94,7 @@ function plainRun(seed) {
 function probedRun(seed, out) {
   const rounds = [];
   const sim = makeSim(seed, r => rounds.push(r));
+  probeSim = sim;
   const h = createHash('sha256');
   const ctx = [];
   const top = () => ctx[ctx.length - 1] ?? 'stepJobs';
@@ -169,8 +185,14 @@ function probedRun(seed, out) {
   // ---- evidence signature (material evidence only; unchanged repeated visibility is not new) ----
   const deliveredTo = new Map();
   const origObserve = sim.observeIntel;
+  const callerOf = {}, callerSeen = new Map(), pendingEvidence = {}, lastPassSet = {}, lastPassKind = {};
   sim.observeIntel = function (p, contact, ...rest) {
     if (contact?.via || (contact?.source && contact.source !== 'sight')) deliveredTo.set(p.id, (deliveredTo.get(p.id) ?? 0) + 1);
+    if (reassess && live() && contact?.enemyId && callerOf[p.team] === p.id && !sim.confirmedDeaths?.has?.(contact.enemyId)) {
+      const key = `${p.team}:${contact.enemyId}`, last = callerSeen.get(key);
+      callerSeen.set(key, now());
+      if ((last === undefined || now() - last > 5) && pendingEvidence[p.team] === undefined) pendingEvidence[p.team] = { at: now(), source: contact.via ? 'report' : contact.source ?? '?' };
+    }
     return origObserve.call(this, p, contact, ...rest);
   };
   const orderKey = team => { const o = sim.informationOrders[team]; return `${o.mode}:${o.site ?? ''}:${o.opportunityId ?? ''}`; };
@@ -261,11 +283,30 @@ function probedRun(seed, out) {
     const before = sim.nextOpportunityAt[p.team];
     const r = origReassess.call(this, p, ...rest);
     if (live()) { const s = out[p.attacking ? 'T' : 'CT']; s.iglCalls++; if (sim.nextOpportunityAt[p.team] !== before) s.iglPasses++; }
+    if (reassess) {
+      callerOf[p.team] = p.id;
+      const after = sim.nextOpportunityAt[p.team], sideKey = p.attacking ? 'T' : 'CT';
+      if (fallenAnswered) { if (live()) inc(out.reassessPasses, `${sideKey} fallen-site`); lastPassKind[p.team] = 'fallen-site'; }
+      else if (after !== before) {
+        const pause = p.planAssessmentAt !== undefined && after === p.planAssessmentAt;
+        const poked = lastPassSet[p.team] !== undefined && before < lastPassSet[p.team] - 1e-9;
+        const kind = pause ? 'pause-start' : now() < before - 1e-9 ? 'bypass' : lastPassKind[p.team] === 'pause-start' ? 'pause-end' : poked ? 'poked' : 'cadence';
+        if (live()) inc(out.reassessPasses, `${sideKey} ${kind}`);
+        lastPassKind[p.team] = kind;
+      }
+      lastPassSet[p.team] = after; fallenAnswered = false;
+    }
     return r;
   };
+  let fallenAnswered = false;
+  if (reassess) {
+    const origFallen = sim.callFallenSiteRotation;
+    sim.callFallenSiteRotation = function (...args) { const r = origFallen.apply(this, args); if (r) fallenAnswered = true; return r; };
+  }
 
   // ---- per-tick sampling ----
   const equipped = new Map(), trail = new Map(), lastOrderKey = {}, orderSince = {}, seenReports = new Map(), lastEnd = new Map(), lastMode = new Map();
+  const responseTrackers = [], choiceState = new Map(), approachState = new Map(), followState = new Map();
   let lastRound = -1;
   for (let step = 0; step < 600000 && sim.phase !== 'finished' && rounds.length < roundsPerSeed; step++) {
     const before = new Set(sim.reports);
@@ -275,7 +316,9 @@ function probedRun(seed, out) {
     const stepMs = performance.now() - t0;
     sim.drainAudioCues?.();
     if (step % 15 === 0) for (const p of sim.actors) h.update(`${p.x.toFixed(4)},${p.z.toFixed(4)},${p.hp},${p.decision};`);
-    if (sim.round !== lastRound) { lastRound = sim.round; trail.clear(); lastDecide.clear(); decisionSince.clear(); pendingDelivery.clear(); lastSig.clear(); for (const k of Object.keys(lastOrderKey)) delete lastOrderKey[k]; }
+    if (sim.round !== lastRound) { lastRound = sim.round; trail.clear(); lastDecide.clear(); decisionSince.clear(); pendingDelivery.clear(); lastSig.clear(); for (const k of Object.keys(lastOrderKey)) delete lastOrderKey[k];
+      for (const k of Object.keys(pendingEvidence)) delete pendingEvidence[k]; for (const k of Object.keys(lastPassSet)) delete lastPassSet[k]; for (const k of Object.keys(lastPassKind)) delete lastPassKind[k];
+      callerSeen.clear(); responseTrackers.length = 0; choiceState.clear(); approachState.clear(); followState.clear(); }
     if (!live()) { out.stepMsOther.push(stepMs); continue; }
     out.stepMsLive.push(stepMs);
     // report deliveries (removed from the queue during this step)
@@ -286,9 +329,71 @@ function probedRun(seed, out) {
     }
     for (const team of ['blue', 'red']) {
       const key = orderKey(team), side = team === sim.attackTeam ? 'T' : 'CT';
-      if (lastOrderKey[team] !== undefined && lastOrderKey[team] !== key) { out[side].orderChanges++; out[side].orderDurations.push(now() - orderSince[team]); orderSince[team] = now(); }
+      if (lastOrderKey[team] !== undefined && lastOrderKey[team] !== key) {
+        out[side].orderChanges++; out[side].orderDurations.push(now() - orderSince[team]); orderSince[team] = now();
+        if (reassess) {
+          const ev = pendingEvidence[team];
+          if (ev) { (out.obsToOrder[side] ??= []).push(now() - ev.at); inc(out.obsToOrderSource, `${side} ${ev.source}`); delete pendingEvidence[team]; }
+          for (const tr of responseTrackers) if (tr.team === team && !tr.done) { tr.done = true; inc(out.responseOutcome, `${side} ${tr.mode} superseded`); }
+          const o = sim.informationOrders[team];
+          const target = o.point ?? (o.site ? sim.map.definition.sites[o.site] : undefined);
+          const members = sim.actors.filter(a => a.team === team && a.hp > 0 && (o.responders ?? []).includes(a.id))
+            .filter(a => !target || Math.hypot(a.x - target.x, a.z - target.z) > 6)
+            .map(a => ({ id: a.id, goal: a.goal ? { x: a.goal.x, z: a.goal.z } : undefined, dist: target ? Math.hypot(a.x - target.x, a.z - target.z) : 0 }));
+          if (members.length) responseTrackers.push({ team, side, mode: o.mode, at: now(), target, members, done: false });
+          else inc(out.responseOutcome, `${side} ${o.mode} no-eligible-responder`);
+        }
+      }
       if (lastOrderKey[team] === undefined) orderSince[team] = now();
       lastOrderKey[team] = key;
+      if (reassess && pendingEvidence[team] && now() - pendingEvidence[team].at > 15) { inc(out.obsToOrderSource, `${side} unanswered-15s`); delete pendingEvidence[team]; }
+    }
+    if (reassess) for (const tr of responseTrackers) {
+      if (tr.done) continue;
+      if (now() - tr.at > 12) { tr.done = true; inc(out.responseOutcome, `${tr.side} ${tr.mode} none-12s`); continue; }
+      for (const m of tr.members) {
+        const a = sim.actors.find(x => x.id === m.id);
+        if (!a || a.hp <= 0) continue;
+        let responded = false;
+        if (a.goal && m.goal && Math.hypot(a.goal.x - m.goal.x, a.goal.z - m.goal.z) > 3)
+          responded = !tr.target || Math.hypot(a.goal.x - tr.target.x, a.goal.z - tr.target.z) < Math.hypot(m.goal.x - tr.target.x, m.goal.z - tr.target.z) - 1;
+        if (!responded && tr.target && m.dist - Math.hypot(a.x - tr.target.x, a.z - tr.target.z) >= 2) responded = true;
+        if (responded) { tr.done = true; (out.orderToResponse[`${tr.side} ${tr.mode}`] ??= []).push(now() - tr.at); inc(out.responseOutcome, `${tr.side} ${tr.mode} responded`); break; }
+      }
+    }
+    if (reassess) for (let i = responseTrackers.length - 1; i >= 0; i--) if (responseTrackers[i].done) responseTrackers.splice(i, 1);
+    if (commitEnds) for (const p of sim.actors) {
+      const sideKey = p.attacking ? 'T' : 'CT';
+      const endOf = (map, kind, reason) => { const st = map.get(p.id); inc(out.commitEnds, `${sideKey} ${kind}: ${reason}`); (out.commitDurations[`${sideKey} ${kind}`] ??= []).push(now() - st.start); map.delete(p.id); };
+      if (p.hp <= 0) {
+        const c = choiceState.get(p.id); if (c) endOf(choiceState, c.phase, 'death');
+        if (approachState.has(p.id)) endOf(approachState, 'approach', 'death');
+        if (followState.has(p.id)) endOf(followState, 'follow', 'death');
+        continue;
+      }
+      // tactical choice (by phase)
+      const tc = p.tacticalChoice, cur = tc ? `${tc.phase}|${tc.key}` : undefined, prev = choiceState.get(p.id);
+      if (prev && prev.key !== cur) {
+        const ce = p.commitmentEnd;
+        const recorded = ce && ce.at >= prev.start - 1e-9 && ce.at !== prev.endAtStart && ce.kind === prev.phase;
+        const rev = (p.evidenceRevision ?? 0) !== prev.rev ? 'rev-moved' : 'rev-same';
+        endOf(choiceState, prev.phase, recorded ? ce.reason : now() >= prev.until - 1e-9 ? 'expired' : `${tc ? 'replaced' : 'cleared'}-unrecorded (${rev})`);
+      }
+      if (tc && !choiceState.has(p.id)) choiceState.set(p.id, { key: cur, phase: tc.phase, start: now(), until: tc.until, endAtStart: p.commitmentEnd?.at, rev: p.evidenceRevision ?? 0 });
+      else if (tc) choiceState.get(p.id).until = tc.until;
+      // T approach goal
+      const ap = approachState.get(p.id);
+      if (ap && ap.key !== p.probeGoal) endOf(approachState, 'approach', p.probeVisited?.has?.(ap.key) ? 'arrived' : now() >= ap.until - 1e-9 ? 'timer' : p.probeGoal === undefined ? 'cleared' : 'replaced');
+      if (p.probeGoal !== undefined && !approachState.has(p.id)) approachState.set(p.id, { key: p.probeGoal, start: now(), until: p.approachUntil ?? 0 });
+      else if (p.probeGoal !== undefined) approachState.get(p.id).until = p.approachUntil ?? 0;
+      // follow link
+      const fl = followState.get(p.id), fid = p.follow?.id;
+      if (fl && fl.key !== fid) {
+        const lead = sim.actors.find(a => a.id === fl.key);
+        endOf(followState, 'follow', lead && lead.hp <= 0 ? 'leader-dead' : now() >= fl.until - 1e-9 ? 'timer' : fid === undefined ? 'cleared' : 'switched');
+      }
+      if (fid !== undefined && !followState.has(p.id)) followState.set(p.id, { key: fid, start: now(), until: p.follow.until });
+      else if (fid !== undefined) followState.get(p.id).until = p.follow.until;
     }
     if (commitment) for (const p of sim.actors) {
       if (p.hp <= 0) continue;
@@ -311,7 +416,7 @@ function probedRun(seed, out) {
       equipped.set(p.id, p.equipped);
       if (fighting) continue;
       s.quietSeconds += DT;
-      if (p.speed < .2) { s.stillSeconds += DT; inc(out.stillActions, `${p.attacking ? 'T' : 'CT'} ${p.action ?? '?'}`, DT); }
+      if (p.speed < .2) { s.stillSeconds += DT; inc(out.stillActions, `${p.attacking ? 'T' : 'CT'} ${p.action ?? '?'}`, DT); if (waits) inc(out.waitClass, `${p.attacking ? 'T' : 'CT'} ${classifyWait(p)}`, DT); }
       // oscillation: path length vs net displacement over a 4 s window, sampled every 0.5 s
       let tr = trail.get(p.id); if (!tr) { tr = []; trail.set(p.id, tr); }
       if (step % 15 === 0) {
@@ -341,8 +446,28 @@ const side = () => ({ actorSeconds: 0, quietSeconds: 0, stillSeconds: 0, oscilla
   thinkGaps: [], decisionDurations: [], reportToDecide: [], orderDurations: [] });
 const out = { T: side(), CT: side(), rng: {}, plants: 0, carrierSeconds: 0, carrierModeChanges: 0, carrierTransitions: {}, commitmentEnds: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
-  score: [], rounds: 0, tWins: 0, missingHooks: new Set() };
+  score: [], rounds: 0, tWins: 0, missingHooks: new Set(),
+  reassessPasses: {}, obsToOrder: {}, obsToOrderSource: {}, orderToResponse: {}, responseOutcome: {}, waitClass: {}, commitEnds: {}, commitDurations: {} };
 
+/** Why a quiet, still actor is still (waits flag). Read-only. */
+function classifyWait(p) {
+  const action = p.action ?? '';
+  const order = probeSim?.informationOrders?.[p.team];
+  const goalDist = p.goal ? Math.hypot(p.goal.x - p.x, p.goal.z - p.z) : 0;
+  const t = probeSim?.time ?? 0;
+  if (p.channel > 0 || /Plant|Defus|Preparing C4/.test(action)) return 'productive:objective';
+  if (p.utilityPreparation || /Equipping (smoke|flash|he|incendiary|molotov)|lineup|lane utility|smoke edge|Dropping|Throwing|Pin/.test(action)) return 'productive:utility';
+  if (/Blocked|traffic|Stuck|Unstick/i.test(action)) return 'unproductive:blocked';
+  if (/Jiggle|peek/i.test(action)) return 'productive:peek';
+  if (/flank timing|Readying departure|Waiting|Holding for|Staging|Regroup/i.test(action) || (p.retakeWaitUntil ?? -1) > t || (order?.readyAt ?? -1) > t) return 'productive:coordinated-wait';
+  if (/Holding|holding|Watching|Anchoring|Guarding/.test(action)) {
+    const planned = !!(p.tacticalChoice || p.perchGoal || p.territoryTask || (order && ['hold', 'recheck'].includes(order.mode) && (order.responders ?? []).includes(p.id)));
+    return planned && goalDist < 2.5 ? 'productive:scored-hold' : planned ? 'unproductive:hold-short-of-goal' : 'unproductive:unexplained-hold';
+  }
+  if ((p.path?.length ?? 0) > 0 && goalDist > 2.5) return 'unproductive:stalled-path';
+  return `unproductive:other(${action.replace(/Operative \d+/g, 'X').slice(0, 40)})`;
+}
+let probeSim;
 const determinism = [];
 for (const seed of seeds) {
   const probed = probedRun(seed, out);
@@ -372,7 +497,7 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, node: process.version },
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, reassess, waits, commitEnds, node: process.version },
   rounds: out.rounds, tWins: out.tWins, plants: out.plants, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
@@ -391,6 +516,17 @@ const report = {
   ...(ownership ? { externalDecisionWrites: top(out.externalWrites, 40), externalDecisionOutcome: top(out.externalOutcome, 60),
     externalDecisionOutcomeShort: top(out.externalOutcomeShort, 40), externalWriteToNextDecideSeconds: summary(out.externalToDecide),
     wakesByEvidence: top(out.wakeEvidence, 80) } : {}),
+  ...(reassess ? { reassessmentPasses: out.reassessPasses, observationToOrderSeconds: Object.fromEntries(Object.entries(out.obsToOrder).map(([k, v]) => [k, summary(v)])),
+    observationToOrderSource: out.obsToOrderSource, orderToFirstResponseSeconds: Object.fromEntries(Object.entries(out.orderToResponse).map(([k, v]) => [k, summary(v)])),
+    orderResponseOutcome: out.responseOutcome } : {}),
+  ...(waits ? (() => {
+    const bySide = {};
+    for (const [k, v] of Object.entries(out.waitClass)) { const [sd, cls] = [k.slice(0, k.indexOf(' ')), k.slice(k.indexOf(' ') + 1)]; (bySide[sd] ??= {})[cls] = v; }
+    const shares = Object.fromEntries(Object.entries(bySide).map(([sd, m]) => { const tot = Object.values(m).reduce((a, b) => a + b, 0); const prod = Object.entries(m).filter(([c]) => c.startsWith('productive')).reduce((a, [, v]) => a + v, 0);
+      return [sd, { stillSeconds: +tot.toFixed(1), productiveShare: +(prod / Math.max(1e-9, tot)).toFixed(3), classes: Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]).map(([c, v]) => [c, +(v / tot).toFixed(3)])) }]; }));
+    return { waits: shares };
+  })() : {}),
+  ...(commitEnds ? { commitEnds: top(out.commitEnds, 80), commitDurationSeconds: Object.fromEntries(Object.entries(out.commitDurations).map(([k, v]) => [k, summary(v)])) } : {}),
 };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(report, null, 1));

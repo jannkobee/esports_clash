@@ -1,0 +1,11 @@
+✔ 1. twins that differ only in the true fuse make the same retake choice (lawfulness, 4 seeds x 2 spacings) (1426.819007ms)
+✔ 2. no fixed wait timer or staging band remains; cohesion gets the perceived fuse (source) (5.419303ms)
+✔ 3. every replaced held choice records an end reason in a seeded round (P18, 2 seeds) (38039.421012ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 41453.087572

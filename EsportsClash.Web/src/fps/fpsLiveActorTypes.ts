@@ -31,7 +31,7 @@ import type { FpsThrowPlan, FpsUtilityLearningOptions, FpsUtilityLearningStats }
 import type { FpsSmokeGrade, FpsUtilityIntent } from './fpsUtilityPurpose.ts';
 
 /** Why a commitment ended (P18): arrival, an enemy in view, new evidence, a team call, a physical stall, leaving range, or overrunning its expected time. */
-export type LiveCommitmentEndReason = 'arrived' | 'enemy' | 'evidence' | 'order' | 'stall' | 'range' | 'overdue';
+export type LiveCommitmentEndReason = 'arrived' | 'enemy' | 'evidence' | 'order' | 'stall' | 'range' | 'overdue' | 'outscored' | 'target-lost';
 export interface LivePlayer extends FpsPoint {
   id: string; name: string; team: FpsTeamId; attacking: boolean; role: FpsPrimaryRole; yaw: number; pitch?: number;
   hp: number; armor: number; cash: number; weapon: LiveWeapon; ammo: number; reserve: number; reload: number; reloadDuration: number; reloadSilent: boolean;
@@ -78,7 +78,8 @@ export interface LiveActor extends LivePlayer {
   engagementShots: number; engagementDamaged: boolean; openingAttempted: boolean;
   vx: number; vz: number; nextFootstep: number; nextAudioFootstep: number; stillSince: number; wasCrouched: boolean; nextPeek: number; peek?: { home: FpsPoint; out: FpsPoint; back: boolean; until: number; pause: number; style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake'; pumps: number; prefired: number };
   jump: boolean; jumpY: number; jumpVy: number; lastBotJumpAt?: number; jumpConfidence?: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
-  cleared: Set<string>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
+  /** Angle id → when it was cleared; it reopens by reach (`angleChecked`). */
+  cleared: Map<string, number>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
   holdCrouch?: boolean; holdAnchor?: { origin: FpsPoint; point: FpsPoint; watch: FpsPoint };
   crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
@@ -91,10 +92,12 @@ export interface LiveActor extends LivePlayer {
   pendingCues: { at: number; contact: LiveIntelContact }[]; recoil: number; recoilPitch: number; brakeAt?: number; preparedError: number; panicUntil?: number; flickOvershoot?: number;
   previousSight?: FpsPoint & { at: number; id: string }; trackingPoint?: FpsPoint; planAssessmentAt?: number;
   motionSamples: Map<string, LiveMotionObservation>; anticipation?: LiveAnticipation; prefireAt?: number;
-  visualCueAt?: number; shotCommitUntil?: number; targetCommitUntil?: number; sidearmUntil?: number; retakeWaitUntil?: number;
+  visualCueAt?: number; shotCommitUntil?: number; targetCommitUntil?: number; sidearmUntil?: number;
   probeGoal?: string; probeVisited: Set<string>; holdingSince?: number;
   /** `revision` is the actor's evidence revision when the choice was last confirmed; CT holds keep it while unchanged. */
-  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number };
+  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number; at?: number };
+  /** Destinations this player has called on comms, with when teammates hear each call (P14). */
+  intentLog?: { point?: FpsPoint; heardAt: number }[];
   /** Why the actor's last commitment ended (P18): which commitment, the reason and when. */
   commitmentEnd?: { kind: string; reason: LiveCommitmentEndReason; at: number };
   /** Counts material lawful evidence: it advances when what the actor knows changes, not when it merely thinks again. */
@@ -119,7 +122,7 @@ export interface LiveActor extends LivePlayer {
     from:FpsPoint;forward:FpsPoint;blockerId:string;otherFrom:FpsPoint;otherForward:FpsPoint};
   suppression?: { smokeId: number; key: string; startedAt: number; shots: number; burstShots: number; nextBurstAt: number };
   freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number; knifeStalk?: {targetId: string; until: number};
-  approachUntil?: number; radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
+  radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
   knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number; swing?: FpsPoint };
   reloadRounds: number;
   routeEvidence?: string; routeUpdatedAt?: number;

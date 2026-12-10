@@ -119,8 +119,8 @@ function distanceField(map: LiveMapRuntime, from: FpsPoint): DistanceField {
   return field;
 }
 
-function bodyShareSeen(map: LiveMapRuntime, threat: FpsPoint, eyeY: number, spot: FpsPoint, crouch: boolean): number {
-  const floor = map.terrain.groundHeight(spot);
+function bodyShareSeen(map: LiveMapRuntime, threat: FpsPoint, eyeY: number, spot: FpsPoint, crouch: boolean, standY?: number): number {
+  const floor = standY ?? map.terrain.groundHeight(spot);
   const points = liveBodyVisionPoints({ x: spot.x, z: spot.z, crouch, jumpY: floor, yaw: Math.atan2(threat.x - spot.x, threat.z - spot.z) });
   const head = points[0];
   const blocker = map.sightBlocker(threat, { x: head.x, z: head.z, level: spot.level }, eyeY, head.y);
@@ -136,11 +136,12 @@ function bodyShareSeen(map: LiveMapRuntime, threat: FpsPoint, eyeY: number, spot
 
 /**
  * Danger of standing at `point` against opponents coming from `threatOrigin` (their spawn). `crouch` scores a
- * crouched holder. Pure and deterministic; cached per map, origin and 1 m cell.
+ * crouched holder. `standY` scores a body standing at that height on the point itself (a crate top, a perch), with no
+ * snap to the nearest walkable floor (P8.1). Pure and deterministic; cached per map, origin, cell and stand height.
  */
-export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatOrigin: FpsPoint, crouch = false): LivePositionDanger {
+export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatOrigin: FpsPoint, crouch = false, standY?: number): LivePositionDanger {
   const cx = Math.round(point.x / DANGER_CELL), cz = Math.round(point.z / DANGER_CELL), level = point.level ?? 'street';
-  const key = `${originKey(threatOrigin)}|${cx},${cz},${level}|${crouch ? 1 : 0}`;
+  const key = `${originKey(threatOrigin)}|${cx},${cz},${level}|${crouch ? 1 : 0}|${standY === undefined ? '' : standY.toFixed(2)}`;
   let cache = caches.get(map);
   if (!cache) caches.set(map, cache = new Map());
   const hit = cache.get(key);
@@ -148,7 +149,7 @@ export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatO
   // Computed from the cell alone, never from the caller's exact point: the result is cached for the whole cell, so a
   // point-dependent value would make every later answer depend on which caller asked first.
   const centre: FpsPoint = { x: cx * DANGER_CELL, z: cz * DANGER_CELL, level };
-  const spot: FpsPoint = map.walkable(centre) ? centre : map.safePoint(centre);
+  const spot: FpsPoint = standY !== undefined || map.walkable(centre) ? centre : map.safePoint(centre);
   const field = distanceField(map, threatOrigin);
   const here = nearestNode(map, spot);
   const ownDistance = here >= 0 ? field.distance[here] : Infinity;
@@ -174,7 +175,7 @@ export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatO
     let best = 0, bestNode: FpsPoint | undefined;
     for (const item of picks) {
       const n = nodes[item.i];
-      const share = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch);
+      const share = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch, standY);
       // Equal shares go to the farther source: the watch looks down the lane, not at the nearest tile.
       if (share > 0 && share >= best) { best = share; bestNode = n; }
     }
@@ -212,6 +213,98 @@ export function livePositionDanger(map: LiveMapRuntime, point: FpsPoint, threatO
   if (cache.size > 20000) cache.clear();
   cache.set(key, result);
   return result;
+}
+
+/** Per-sector exposure of a 0.25 m cell, independent of who is coming: the most of a body each bearing sector's
+ *  approach nodes (4–32 m) can see. Geometry only; threat weights are applied per call (P4). */
+interface SectorExposure { spot: FpsPoint; share: number[]; node: (FpsPoint | undefined)[]; cover: Map<number, boolean> }
+const sectorCaches = new WeakMap<LiveMapRuntime, Map<string, SectorExposure>>();
+const sectorOf = (dx: number, dz: number) => Math.min(SECTORS - 1, Math.floor(((Math.atan2(dx, dz) + Math.PI) / (2 * Math.PI)) * SECTORS));
+
+function sectorExposure(map: LiveMapRuntime, point: FpsPoint, crouch: boolean): SectorExposure {
+  const cx = Math.round(point.x / DANGER_CELL), cz = Math.round(point.z / DANGER_CELL), level = point.level ?? 'street';
+  const key = `${cx},${cz},${level}|${crouch ? 1 : 0}`;
+  let cache = sectorCaches.get(map);
+  if (!cache) sectorCaches.set(map, cache = new Map());
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const centre: FpsPoint = { x: cx * DANGER_CELL, z: cz * DANGER_CELL, level };
+  const spot: FpsPoint = map.walkable(centre) ? centre : map.safePoint(centre);
+  const nearSq = NEAR * NEAR, farSq = FAR * FAR, nodes = map.navNodes;
+  const lists: { i: number; d2: number }[][] = Array.from({ length: SECTORS }, () => []);
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i], dx = n.x - spot.x, dz = n.z - spot.z, d2 = dx * dx + dz * dz;
+    if (d2 < nearSq || d2 > farSq) continue;
+    lists[sectorOf(dx, dz)].push({ i, d2 });
+  }
+  const share: number[] = [], node: (FpsPoint | undefined)[] = [];
+  for (const list of lists) {
+    list.sort((a, b) => a.d2 - b.d2);
+    const picks = list.length <= TESTS_PER_SECTOR ? list : [list[0], list[Math.floor(list.length / 2)]];
+    let best = 0, bestNode: FpsPoint | undefined;
+    for (const item of picks) {
+      const n = nodes[item.i];
+      const seen = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch);
+      if (seen > 0 && seen >= best) { best = seen; bestNode = n; }
+    }
+    share.push(best); node.push(bestNode);
+  }
+  const result = { spot, share, node, cover: new Map<number, boolean>() };
+  if (cache.size > 20000) cache.clear();
+  cache.set(key, result);
+  return result;
+}
+
+/** Threat weight per bearing sector around `spot`, from the team's lawful forecast pockets (likelihood), with a
+ *  background prior on every sector so enemies nobody accounted for stay a threat. Normalised to a strongest sector of 1. */
+export function liveThreatWeights(pockets: readonly { point: FpsPoint; likelihood: number }[], spot: FpsPoint, prior = .25): number[] {
+  const w = new Array<number>(SECTORS).fill(prior);
+  for (const pocket of pockets) {
+    if (planar(pocket.point, spot) < .5) continue;
+    w[sectorOf(pocket.point.x - spot.x, pocket.point.z - spot.z)] += Math.max(0, pocket.likelihood);
+  }
+  const top = Math.max(...w);
+  return top > 0 ? w.map(v => v / top) : w;
+}
+
+/** Danger of standing at `point` against threats weighted per bearing sector: `Σ wᵢ · exposureᵢ`, reduced as in
+ *  `livePositionDanger` (watched ±40° cone, exposure outside it, a step to cover). Weights come from `liveThreatWeights`. */
+export function livePositionDangerWeighted(map: LiveMapRuntime, point: FpsPoint, weights: readonly number[], crouch = false): LivePositionDanger {
+  const sec = sectorExposure(map, point, crouch), spot = sec.spot;
+  const seen: { k: number; bearing: number; value: number }[] = [];
+  let angles = 0, exposure = 0;
+  for (let k = 0; k < SECTORS; k++) {
+    const n = sec.node[k], value = sec.share[k] * (weights[k] ?? 0);
+    if (!n || value <= 0) continue;
+    angles++; exposure += value;
+    seen.push({ k, bearing: Math.atan2(n.x - spot.x, n.z - spot.z), value });
+  }
+  const within = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) <= WATCH_CONE;
+  let watched = 0, centre: typeof seen[number] | undefined;
+  for (const c of seen) {
+    const inCone = seen.reduce((sum, s) => sum + (within(s.bearing, c.bearing) ? s.value : 0), 0);
+    if (inCone > watched + 1e-9) { watched = inCone; centre = c; }
+  }
+  let coverStep = !seen.length;
+  if (centre) {
+    const cached = sec.cover.get(centre.k);
+    if (cached !== undefined) coverStep = cached;
+    else {
+      const threats = seen.filter(s => within(s.bearing, centre!.bearing)).map(s => sec.node[s.k]!);
+      const eyeHeight = crouch ? 1.08 : 1.6;
+      for (const retreat of COVER_RETREATS) for (let k = 0; k < COVER_DIRECTIONS && !coverStep; k++) {
+        const a = k * Math.PI * 2 / COVER_DIRECTIONS;
+        const step = { x: spot.x + Math.sin(a) * retreat, z: spot.z + Math.cos(a) * retreat, level: spot.level };
+        if (!map.walkable(step) || !map.movementSegmentClear(spot, step)) continue;
+        const stepEyeY = map.terrain.groundHeight(step) + eyeHeight;
+        coverStep = threats.every(n => !map.sightline(n, step, map.terrain.groundHeight(n) + THREAT_EYE, stepEyeY));
+      }
+      sec.cover.set(centre.k, coverStep);
+    }
+  }
+  const raw = .25 * Math.min(1.5, watched) + .9 * Math.max(0, exposure - watched);
+  const watch = centre ? sec.node[centre.k] : undefined;
+  return { angles, exposure, watched, coverStep, danger: raw * (coverStep ? .65 : 1), ...(watch ? { watch: { ...watch } } : {}) };
 }
 
 /** A generated site hold: a nav node that watches an approach and the plant area while few other directions can see it. */

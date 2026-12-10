@@ -916,8 +916,6 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     neighbors,
     jumpablePerches,
     authoredSmokeLineups: definition.authoredSmokeLineups,
-    openingLineups: definition.authoredSmokeLineups.filter(l => l.phase === 'opening'),
-    smokeLineups: definition.authoredSmokeLineups.filter(l => l.phase === 'execute'),
     walkable,
     movementSegmentClear,
     safePoint,
@@ -1105,7 +1103,6 @@ export const LIVE_TACTICAL = {
     rally: [{ x: -19, z: -7 }, { x: -31, z: -7 }],
     entries: [{ x: -18, z: 9 }, { x: -30, z: 7 }],
     flash: { x: -21, z: 14 },
-    smoke: { x: -21, z: 31 },
     holds: [{ x: -19.6, z: 26.8 }, { x: -29.7, z: 24.5 }, { x: -17.3, z: 20.0 }],
     postPlant: [{ x: -20, z: 15 }, { x: -30, z: 14 }, { x: -26, z: 24 }, { x: -13, z: 24 }, { x: -19, z: 9 }],
   },
@@ -1114,14 +1111,11 @@ export const LIVE_TACTICAL = {
     rally: [{ x: 19, z: -7 }, { x: 31, z: -7 }],
     entries: [{ x: 20, z: 10 }, { x: 31, z: 9 }],
     flash: { x: 21, z: 15 },
-    smoke: { x: 24, z: 31 },
     holds: [{ x: 23, z: 29 }, { x: 32, z: 26 }, { x: 18, z: 24 }, LIVE_B_APARTMENTS.hold],
     postPlant: [{ x: 20, z: 14 }, LIVE_B_APARTMENTS.hold, { x: 23, z: 28 }, { x: 19, z: 26 }, { x: 19, z: 8 }],
   },
 };
 
-export const LIVE_OPENING_LINEUPS = LIVE_AUTHORED_SMOKE_LINEUPS.filter(l => l.phase === 'opening');
-export const LIVE_SMOKE_LINEUPS = LIVE_AUTHORED_SMOKE_LINEUPS.filter(l => l.phase === 'execute');
 export const LIVE_MID = {
   approach: { x: 0, z: -21 },
   control: { x: 0, z: 1 },
@@ -1301,7 +1295,7 @@ const FONTESSA_BASE_DEFINITION: LiveMapDefinition = {
       A: [{ x: -12.5, z: -4 }, { x: -18, z: 8 }],
       B: [{ x: 14, z: -11 }, { x: 20, z: 10 }],
     },
-    spawnDirection: { attackForwardSign: 1, defendForwardSign: -1, spawnSpreadAxis: 'x' },
+    spawnDirection: { defendForwardSign: -1 },
   },
   authoredSmokeLineups: LIVE_AUTHORED_SMOKE_LINEUPS,
   nav: {

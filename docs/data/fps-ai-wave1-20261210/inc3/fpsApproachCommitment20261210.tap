@@ -1,0 +1,23 @@
+TAP version 13
+# \# commitment ends {"approach":{"outscored":30,"enemy":17,"overdue":1,"order":28,"evidence":1},"follow":{"outscored":22}}
+# Subtest: 1. the approach timer is gone and a held approach stays on the shortlist (source)
+ok 1 - 1. the approach timer is gone and a held approach stays on the shortlist (source)
+  ---
+  duration_ms: 7.055635
+  type: 'test'
+  ...
+# Subtest: 2. every end of a T approach or follow commitment in live play records a reason (2 seeds, first round)
+ok 2 - 2. every end of a T approach or follow commitment in live play records a reason (2 seeds, first round)
+  ---
+  duration_ms: 67877.746933
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 71141.161207
