@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: exhibitions preserve supplied manager roles and never fill a partially assigned roster
+ok 1 - exhibitions preserve supplied manager roles and never fill a partially assigned roster
+  ---
+  duration_ms: 5.802391
+  type: 'test'
+  ...
+# Subtest: 54 composable personalities, 18 profiles and all 540 position identities round-trip and run
+ok 2 - 54 composable personalities, 18 profiles and all 540 position identities round-trip and run
+  ---
+  duration_ms: 16376.245498
+  type: 'test'
+  ...
+# Subtest: Fragging IGL identity and intention do not depend on rifle skill or results
+ok 3 - Fragging IGL identity and intention do not depend on rifle skill or results
+  ---
+  duration_ms: 1.008022
+  type: 'test'
+  ...
+# Subtest: personality has statistically observable seeded consequences without changing execution
+ok 4 - personality has statistically observable seeded consequences without changing execution
+  ---
+  duration_ms: 71.841033
+  type: 'test'
+  ...
+# Subtest: all decision styles react to lawful evidence; temperament changes pressure decisions without aim bonuses
+ok 5 - all decision styles react to lawful evidence; temperament changes pressure decisions without aim bonuses
+  ---
+  duration_ms: 1.927591
+  type: 'test'
+  ...
+# Subtest: lineups lock both complete sides, reject duplicate slots and permit different responsibilities
+ok 6 - lineups lock both complete sides, reject duplicate slots and permit different responsibilities
+  ---
+  duration_ms: 24.700521
+  type: 'test'
+  ...
+# Subtest: observed identity requires sustained opportunity-normalized decisions, not K/D
+ok 7 - observed identity requires sustained opportunity-normalized decisions, not K/D
+  ---
+  duration_ms: 0.80212
+  type: 'test'
+  ...
+# Subtest: recorded matches pin v4 identities and positions, preserve inputs and reproduce events
+ok 8 - recorded matches pin v4 identities and positions, preserve inputs and reproduce events
+  ---
+  duration_ms: 247.679107
+  type: 'test'
+  ...
+# Subtest: live decisions change actual intention distributions across multiple seeds
+ok 9 - live decisions change actual intention distributions across multiple seeds
+  ---
+  duration_ms: 5203.139084
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 27636.619693

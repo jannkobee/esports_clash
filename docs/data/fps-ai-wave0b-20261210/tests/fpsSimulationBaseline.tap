@@ -1,0 +1,116 @@
+TAP version 13
+# Subtest: STRICT BASELINE / economy / catalog-wide purchases conserve wallets, gifts and inventory
+ok 1 - STRICT BASELINE / economy / catalog-wide purchases conserve wallets, gifts and inventory
+  ---
+  duration_ms: 488.524535
+  type: 'test'
+  ...
+# {"cases":1134,"gifts":162,"weapons":21,"modes":["eco","force","full","half","pistol"]}
+# Subtest: STRICT BASELINE / public state / corruption is rejected and fixtures remain isolated
+not ok 2 - STRICT BASELINE / public state / corruption is rejected and fixtures remain isolated
+  ---
+  duration_ms: 4312.718629
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:133:33'
+  failureType: 'testCodeFailure'
+  error: 'round 1 at 0/baseline-5.z: -47 outside -43..43'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    within (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/testSupport/fpsBaselineFixtures.mjs:47:44)
+    auditBaselineSnapshot (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/testSupport/fpsBaselineFixtures.mjs:86:34)
+    Object.run (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:62:18)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:134:33)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: STRICT BASELINE / snapshots / nested copies cannot mutate authoritative gameplay
+ok 3 - STRICT BASELINE / snapshots / nested copies cannot mutate authoritative gameplay
+  ---
+  duration_ms: 116.568498
+  type: 'test'
+  ...
+# {"nestedDomains":12}
+# Subtest: STRICT BASELINE / replay / every tick is audited and independent of observers or display cadence
+not ok 4 - STRICT BASELINE / replay / every tick is audited and independent of observers or display cadence
+  ---
+  duration_ms: 95.098299
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:133:33'
+  failureType: 'testCodeFailure'
+  error: 'seed 17 tick 0/baseline-5.z: -47 outside -43..43'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    within (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/testSupport/fpsBaselineFixtures.mjs:47:44)
+    auditBaselineSnapshot (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/testSupport/fpsBaselineFixtures.mjs:86:34)
+    Object.run (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:103:22)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSimulationBaseline.test.mjs:134:33)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: STRICT BASELINE / Every weapon obeys bounded smoke-fire ammunition and world-shot accounting
+ok 5 - STRICT BASELINE / Every weapon obeys bounded smoke-fire ammunition and world-shot accounting
+  ---
+  duration_ms: 1205.512523
+  type: 'test'
+  ...
+# {"cases":42,"categories":6,"actualShots":186}
+# Subtest: STRICT BASELINE / Unseen opponent movement and conflicting pointers cannot steer evidence-led world rays
+ok 6 - STRICT BASELINE / Unseen opponent movement and conflicting pointers cannot steer evidence-led world rays
+  ---
+  duration_ms: 1660.21254
+  type: 'test'
+  ...
+# {"cases":38,"actualShots":76}
+# Subtest: STRICT BASELINE / Objective, handling, blindness and full-ray teammate safety veto real smoke shots
+ok 7 - STRICT BASELINE / Objective, handling, blindness and full-ray teammate safety veto real smoke shots
+  ---
+  duration_ms: 5372.501007
+  type: 'test'
+  ...
+# {"cases":228,"positiveControls":19}
+# Subtest: STRICT BASELINE / Absent or degraded evidence stays silent, while a real body can intercept an unchanged speculative ray
+ok 8 - STRICT BASELINE / Absent or degraded evidence stays silent, while a real body can intercept an unchanged speculative ray
+  ---
+  duration_ms: 4180.202065
+  type: 'test'
+  ...
+# {"cases":190,"actualHits":2}
+# Subtest: STRICT BASELINE / objective feasibility is monotonic across legal routes, kits, channel progress and clock budgets
+ok 9 - STRICT BASELINE / objective feasibility is monotonic across legal routes, kits, channel progress and clock budgets
+  ---
+  duration_ms: 71.011782
+  type: 'test'
+  ...
+# {"sites":2,"origins":8,"candidateStates":48,"budgetChecks":144,"tieChecks":16}
+# Subtest: STRICT BASELINE / every primary and sidearm pair conserves reload reservations, ammunition and independent cooldowns
+ok 10 - STRICT BASELINE / every primary and sidearm pair conserves reload reservations, ammunition and independent cooldowns
+  ---
+  duration_ms: 32.261199
+  type: 'test'
+  ...
+# {"primaries":13,"sidearms":8,"pairs":104,"reloadReservations":208,"roundTrips":208}
+1..10
+# tests 10
+# suites 0
+# pass 8
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24304.632584

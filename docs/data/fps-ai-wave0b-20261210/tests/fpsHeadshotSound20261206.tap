@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: 1. a hit records who fired and who was hit
+ok 1 - 1. a hit records who fired and who was hit
+  ---
+  duration_ms: 2680.661863
+  type: 'test'
+  ...
+# Subtest: 2. the gunner hears it at full volume from any distance, from the victim's side
+ok 2 - 2. the gunner hears it at full volume from any distance, from the victim's side
+  ---
+  duration_ms: 2.107991
+  type: 'test'
+  ...
+# Subtest: 3. the player hit hears it at full volume, centred
+ok 3 - 3. the player hit hears it at full volume, centred
+  ---
+  duration_ms: 0.445541
+  type: 'test'
+  ...
+# Subtest: 4. anyone else hears it fade with distance from the victim, and not beyond 26 m
+ok 4 - 4. anyone else hears it fade with distance from the victim, and not beyond 26 m
+  ---
+  duration_ms: 0.639299
+  type: 'test'
+  ...
+# Subtest: 5. a survived headshot is a short dry crack; a killing headshot is a longer deadly gush; both snap first
+ok 5 - 5. a survived headshot is a short dry crack; a killing headshot is a longer deadly gush; both snap first
+  ---
+  duration_ms: 0.805244
+  type: 'test'
+  ...
+# Subtest: 6. the headshot needs no file: it plays at once on a fresh engine, and none is fetched
+ok 6 - 6. the headshot needs no file: it plays at once on a fresh engine, and none is fetched
+  ---
+  duration_ms: 1.276535
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6834.635198

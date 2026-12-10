@@ -1,0 +1,74 @@
+TAP version 13
+# BJS - [13:51:38]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:38]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:38]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:38]: Babylon.js v9.32.0 - Null engine
+# Subtest: nobody leaves the ground during the buy phase
+ok 1 - nobody leaves the ground during the buy phase
+  ---
+  duration_ms: 3214.436565
+  type: 'test'
+  ...
+# Subtest: a defuse needs the defuser to look down at the device, and looking away loses it
+ok 2 - a defuse needs the defuser to look down at the device, and looking away loses it
+  ---
+  duration_ms: 60.910117
+  type: 'test'
+  ...
+# Subtest: every item has a draw time and a third-person draw that ends exactly when it can be used
+ok 3 - every item has a draw time and a third-person draw that ends exactly when it can be used
+  ---
+  duration_ms: 1.02311
+  type: 'test'
+  ...
+# Subtest: a handed-over gun is drawn first and leaves the hand only once it is in use
+ok 4 - a handed-over gun is drawn first and leaves the hand only once it is in use
+  ---
+  duration_ms: 23.16151
+  type: 'test'
+  ...
+# Subtest: the utility trail shows only the last second of flight and wears away from its tail
+ok 5 - the utility trail shows only the last second of flight and wears away from its tail
+  ---
+  duration_ms: 88.997538
+  type: 'test'
+  ...
+# Subtest: shots are shown on the display clock and the trigger breaks as the bullet leaves
+ok 6 - shots are shown on the display clock and the trigger breaks as the bullet leaves
+  ---
+  duration_ms: 212.70875
+  type: 'test'
+  ...
+# Subtest: the two sides carry different knives: a flat-spined tanto and a clip-point bowie
+ok 7 - the two sides carry different knives: a flat-spined tanto and a clip-point bowie
+  ---
+  duration_ms: 22.139552
+  type: 'test'
+  ...
+# Subtest: every gun has its own report, and headshots crack or gush, unlike any body hit
+ok 8 - every gun has its own report, and headshots crack or gush, unlike any body hit
+  ---
+  duration_ms: 2.892795
+  type: 'test'
+  ...
+# Subtest: crouching out of a fast strafe keeps the boots under the body, and a stop sets a lifted foot down promptly
+ok 9 - crouching out of a fast strafe keeps the boots under the body, and a stop sets a lifted foot down promptly
+  ---
+  duration_ms: 10.653878
+  type: 'test'
+  ...
+# Subtest: a shouldered gun stays out of the drawn chest
+ok 10 - a shouldered gun stays out of the drawn chest
+  ---
+  duration_ms: 4018.060216
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12396.109939

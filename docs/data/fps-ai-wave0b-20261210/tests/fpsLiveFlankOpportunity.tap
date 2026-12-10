@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: a separated player in a supported 3v3 may flank without a lurker duty
+ok 1 - a separated player in a supported 3v3 may flank without a lurker duty
+  ---
+  duration_ms: 3.025005
+  type: 'test'
+  ...
+# Subtest: carrier support and an active entry trade pair override a flank opportunity
+ok 2 - carrier support and an active entry trade pair override a flank opportunity
+  ---
+  duration_ms: 0.964315
+  type: 'test'
+  ...
+# Subtest: an urgent or unreachable flank cannot outrank the objective
+ok 3 - an urgent or unreachable flank cannot outrank the objective
+  ---
+  duration_ms: 0.492563
+  type: 'test'
+  ...
+# Subtest: a grouped rush stays paired while existing separated responsibilities retain value
+ok 4 - a grouped rush stays paired while existing separated responsibilities retain value
+  ---
+  duration_ms: 0.463807
+  type: 'test'
+  ...
+# Subtest: personal route exposure can make an otherwise available flank unattractive
+ok 5 - personal route exposure can make an otherwise available flank unattractive
+  ---
+  duration_ms: 0.407537
+  type: 'test'
+  ...
+# Subtest: a three-player team can exploit an already occupied Mid route on fontessa
+ok 6 - a three-player team can exploit an already occupied Mid route on fontessa
+  ---
+  duration_ms: 2818.720353
+  type: 'test'
+  ...
+# Subtest: a three-player team can exploit an already occupied Mid route on spillway
+ok 7 - a three-player team can exploit an already occupied Mid route on spillway
+  ---
+  duration_ms: 1435.566729
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8404.104283

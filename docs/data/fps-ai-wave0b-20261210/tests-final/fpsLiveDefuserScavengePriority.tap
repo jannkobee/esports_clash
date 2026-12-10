@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: uncontested elected defuser keeps bomb destination despite visible optional utility
+ok 1 - uncontested elected defuser keeps bomb destination despite visible optional utility
+  ---
+  duration_ms: 4813.377084
+  type: 'test'
+  ...
+# Subtest: uncontested elected defuser also ignores optional weapon upgrades
+ok 2 - uncontested elected defuser also ignores optional weapon upgrades
+  ---
+  duration_ms: 59.394454
+  type: 'test'
+  ...
+# Subtest: non-defuser can still collect optional utility while teammate defuses
+not ok 3 - non-defuser can still collect optional utility while teammate defuses
+  ---
+  duration_ms: 74.544892
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDefuserScavengePriority.test.mjs:42:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(distance(p.goal,sim.droppedUtility[0])<.1)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDefuserScavengePriority.test.mjs:46:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: defuser may still detour for a nearby dropped kit
+ok 4 - defuser may still detour for a nearby dropped kit
+  ---
+  duration_ms: 30.285919
+  type: 'test'
+  ...
+# Subtest: unconfirmed hidden deaths do not suppress pickups using omniscient state
+not ok 5 - unconfirmed hidden deaths do not suppress pickups using omniscient state
+  ---
+  duration_ms: 34.087916
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDefuserScavengePriority.test.mjs:55:1'
+  failureType: 'testCodeFailure'
+  error: 'existing contested behavior uses public deaths, not hidden hp'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDefuserScavengePriority.test.mjs:58:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 3
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12305.065221

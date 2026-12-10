@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: lays out every FPS map from its zone graph
+ok 1 - lays out every FPS map from its zone graph
+  ---
+  duration_ms: 17.229847
+  type: 'test'
+  ...
+# Subtest: initializes round one at its reported attacker and defender spawn snapshots
+ok 2 - initializes round one at its reported attacker and defender spawn snapshots
+  ---
+  duration_ms: 2.807441
+  type: 'test'
+  ...
+# Subtest: replays only recorded events for position, utility, bomb, and score state
+ok 3 - replays only recorded events for position, utility, bomb, and score state
+  ---
+  duration_ms: 1.146903
+  type: 'test'
+  ...
+# Subtest: formats only recorded event-clock values
+ok 4 - formats only recorded event-clock values
+  ---
+  duration_ms: 0.321869
+  type: 'test'
+  ...
+# Subtest: replays the planted-device detonation countdown from recorded event time
+ok 5 - replays the planted-device detonation countdown from recorded event time
+  ---
+  duration_ms: 0.448437
+  type: 'test'
+  ...
+# Subtest: simulation reports preserve per-round starting loadouts and event locations
+ok 6 - simulation reports preserve per-round starting loadouts and event locations
+  ---
+  duration_ms: 863.28168
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1705.578469

@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: CT setups follow assigned positions, not the order the roster was listed in
+ok 1 - CT setups follow assigned positions, not the order the roster was listed in
+  ---
+  duration_ms: 4933.24341
+  type: 'test'
+  ...
+# Subtest: the rotator answers a rotation first; proactive rotators before reluctant ones
+ok 2 - the rotator answers a rotation first; proactive rotators before reluctant ones
+  ---
+  duration_ms: 1259.218115
+  type: 'test'
+  ...
+# Subtest: one lost anchor gets a measured response; two losses commit the team
+ok 3 - one lost anchor gets a measured response; two losses commit the team
+  ---
+  duration_ms: 281.045833
+  type: 'test'
+  ...
+# Subtest: a responder with fresh own contact holds instead of abandoning his site; firm calls are followed
+ok 4 - a responder with fresh own contact holds instead of abandoning his site; firm calls are followed
+  ---
+  duration_ms: 258.043528
+  type: 'test'
+  ...
+# Subtest: the paired trader has first claim on a trade and swings the called position without sight
+ok 5 - the paired trader has first claim on a trade and swings the called position without sight
+  ---
+  duration_ms: 427.183468
+  type: 'test'
+  ...
+# Subtest: the round job tilts action scoring, and the ablation keeps it neutral
+ok 6 - the round job tilts action scoring, and the ablation keeps it neutral
+  ---
+  duration_ms: 414.135504
+  type: 'test'
+  ...
+# Subtest: a vault that times out inside the window frame finishes the drop instead of wedging the player
+ok 7 - a vault that times out inside the window frame finishes the drop instead of wedging the player
+  ---
+  duration_ms: 225.24534
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14109.867804

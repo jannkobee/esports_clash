@@ -1,0 +1,169 @@
+TAP version 13
+# BJS - [16:44:58]: Babylon.js v9.32.0 - Null engine
+# Subtest: Framing 1: a long gun runs from the bottom right corner up to just right of and below the crosshair
+ok 1 - Framing 1: a long gun runs from the bottom right corner up to just right of and below the crosshair
+  ---
+  duration_ms: 2010.96314
+  type: 'test'
+  ...
+# Subtest: Framing 2: the stock of a shouldered gun is off the corner, not across the screen
+ok 2 - Framing 2: the stock of a shouldered gun is off the corner, not across the screen
+  ---
+  duration_ms: 48.594905
+  type: 'test'
+  ...
+# Subtest: Framing 3: a handgun is held out in two hands, and every weapon keeps clear of the crosshair
+ok 3 - Framing 3: a handgun is held out in two hands, and every weapon keeps clear of the crosshair
+  ---
+  duration_ms: 1246.337012
+  type: 'test'
+  ...
+# Subtest: Framing 4: the hold is fixed to the rendered camera, whatever its aspect
+ok 4 - Framing 4: the hold is fixed to the rendered camera, whatever its aspect
+  ---
+  duration_ms: 103.091099
+  type: 'test'
+  ...
+# Subtest: Switch 1: every item starts a draw and ends a put-away out of sight, and is held exactly once ready
+ok 5 - Switch 1: every item starts a draw and ends a put-away out of sight, and is held exactly once ready
+  ---
+  duration_ms: 450.669349
+  type: 'test'
+  ...
+# Subtest: Switch 2: from anything to anything, the old item is put away and the new one is ready the frame it can be used
+ok 6 - Switch 2: from anything to anything, the old item is put away and the new one is ready the frame it can be used
+  ---
+  duration_ms: 503.209501
+  type: 'test'
+  ...
+# Subtest: Switch 3: the put-away never takes longer than a third of the draw, so every draw has time to play
+ok 7 - Switch 3: the put-away never takes longer than a third of the draw, so every draw has time to play
+  ---
+  duration_ms: 1.296001
+  type: 'test'
+  ...
+# Subtest: Switch 4: interrupted switches never jump, and a model is only ever swapped out of sight
+ok 8 - Switch 4: interrupted switches never jump, and a model is only ever swapped out of sight
+  ---
+  duration_ms: 990.6746
+  type: 'test'
+  ...
+# Subtest: Switch 5: a cut, another player, a rewind or a gap joins what is happening and puts nothing away
+ok 9 - Switch 5: a cut, another player, a rewind or a gap joins what is happening and puts nothing away
+  ---
+  duration_ms: 1.930421
+  type: 'test'
+  ...
+# Subtest: Switch 6: only what is still carried is put away
+ok 10 - Switch 6: only what is still carried is put away
+  ---
+  duration_ms: 2.420528
+  type: 'test'
+  ...
+# Subtest: Switch 7: a new round is simply shown, a throw is not a draw, and a second grenade is drawn again
+ok 11 - Switch 7: a new round is simply shown, a throw is not a draw, and a second grenade is drawn again
+  ---
+  duration_ms: 2.706187
+  type: 'test'
+  ...
+# Subtest: Switch 10: a clock that stands still does not leave a weapon half drawn
+ok 12 - Switch 10: a clock that stands still does not leave a weapon half drawn
+  ---
+  duration_ms: 4.319167
+  type: 'test'
+  ...
+# Subtest: Draws 1: each has its own movement, and no two kinds of item share one
+ok 13 - Draws 1: each has its own movement, and no two kinds of item share one
+  ---
+  duration_ms: 7.287505
+  type: 'test'
+  ...
+# Subtest: Draws 2: the hand is on the action while it is worked, and the action moves with it
+ok 14 - Draws 2: the hand is on the action while it is worked, and the action moves with it
+  ---
+  duration_ms: 68.496161
+  type: 'test'
+  ...
+# Subtest: Draws 3: the knife is flipped, grenades are turned in the hand, and free hands arrive
+ok 15 - Draws 3: the knife is flipped, grenades are turned in the hand, and free hands arrive
+  ---
+  duration_ms: 8.750293
+  type: 'test'
+  ...
+# Subtest: Draws 4: a carried weapon keeps its action in one mesh, exactly where it was
+ok 16 - Draws 4: a carried weapon keeps its action in one mesh, exactly where it was
+  ---
+  duration_ms: 471.182753
+  type: 'test'
+  ...
+# Subtest: Reload 3: the magazine leaves the screen, a hand is always where it should be, and nothing pops at the ends
+ok 17 - Reload 3: the magazine leaves the screen, a hand is always where it should be, and nothing pops at the ends
+  ---
+  duration_ms: 1175.014498
+  type: 'test'
+  ...
+# Subtest: Throw 1: the pin is out and stays out, and the grenade never jumps between held, armed and thrown
+ok 18 - Throw 1: the pin is out and stays out, and the grenade never jumps between held, armed and thrown
+  ---
+  duration_ms: 26.513602
+  type: 'test'
+  ...
+# Subtest: Switch 8: a throw does not bend the weapon that comes up after it
+ok 19 - Switch 8: a throw does not bend the weapon that comes up after it
+  ---
+  duration_ms: 1.192981
+  type: 'test'
+  ...
+# Subtest: crouched first-person holds ease through a distinct rifle and pistol pose
+ok 20 - crouched first-person holds ease through a distinct rifle and pistol pose
+  ---
+  duration_ms: 2.730123
+  type: 'test'
+  ...
+# Subtest: first-person grenade is held until the rendered projectile release and stays hidden during follow-through
+ok 21 - first-person grenade is held until the rendered projectile release and stays hidden during follow-through
+  ---
+  duration_ms: 2.116645
+  type: 'test'
+  ...
+# Subtest: the first-person grenade braces before a sideways tug and the pin travels with the free hand
+ok 22 - the first-person grenade braces before a sideways tug and the pin travels with the free hand
+  ---
+  duration_ms: 154.333487
+  type: 'test'
+  ...
+# Subtest: the first-person overhand throw winds back, drives past the shoulder and follows through
+ok 23 - the first-person overhand throw winds back, drives past the shoulder and follows through
+  ---
+  duration_ms: 4.856277
+  type: 'test'
+  ...
+# 0.08s lead, 0.286 m drive and 0.149 m across the body
+# 0.12s lead, 0.286 m drive and 0.153 m across the body
+# Subtest: Switch 9: an earlier weapon's shot does not work the bolt, pump or recoil of the one being drawn
+ok 24 - Switch 9: an earlier weapon's shot does not work the bolt, pump or recoil of the one being drawn
+  ---
+  duration_ms: 3.526729
+  type: 'test'
+  ...
+# Subtest: Match: through real matches, live and at replay rate, what is drawn always agrees with the simulation
+ok 25 - Match: through real matches, live and at replay rate, what is drawn always agrees with the simulation
+  ---
+  duration_ms: 72017.666859
+  type: 'test'
+  ...
+# Subtest: Viewer: it draws what the switch shows, and only the optic while scoped
+ok 26 - Viewer: it draws what the switch shows, and only the optic while scoped
+  ---
+  duration_ms: 1.222469
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 87623.06939

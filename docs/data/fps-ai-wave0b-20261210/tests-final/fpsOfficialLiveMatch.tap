@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: structural deltas round-trip arbitrary public state
+ok 1 - structural deltas round-trip arbitrary public state
+  ---
+  duration_ms: 6.723345
+  type: 'test'
+  ...
+# Subtest: a recorded broadcast decodes frame for frame, in whole chunks, with no private state
+ok 2 - a recorded broadcast decodes frame for frame, in whole chunks, with no private state
+  ---
+  duration_ms: 40230.608065
+  type: 'test'
+  ...
+# Subtest: the replay source plays at 30 Hz, interpolates bodies, buffers and follows a growing live header
+ok 3 - the replay source plays at 30 Hz, interpolates bodies, buffers and follows a growing live header
+  ---
+  duration_ms: 17695.050663
+  type: 'test'
+  ...
+# Subtest: an expired replay (HTTP 410) stops the source instead of retrying, other failures retry
+ok 4 - an expired replay (HTTP 410) stops the source instead of retrying, other failures retry
+  ---
+  duration_ms: 2942.921162
+  type: 'test'
+  ...
+# Subtest: the official map comes from the seed and only live maps are accepted
+ok 5 - the official map comes from the seed and only live maps are accepted
+  ---
+  duration_ms: 2.815143
+  type: 'test'
+  ...
+# Subtest: an official live match settles as a valid MR15 report with lawful, aggregated behaviour
+ok 6 - an official live match settles as a valid MR15 report with lawful, aggregated behaviour
+  ---
+  duration_ms: 1041969.736869
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1109603.608244

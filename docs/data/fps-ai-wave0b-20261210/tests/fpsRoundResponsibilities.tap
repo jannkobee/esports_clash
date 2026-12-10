@@ -1,0 +1,118 @@
+TAP version 13
+# Subtest: a neutral roster keeps its manager-assigned jobs, one holder per job
+ok 1 - a neutral roster keeps its manager-assigned jobs, one holder per job
+  ---
+  duration_ms: 12.417621
+  type: 'test'
+  ...
+# Subtest: job uniqueness holds for every team size, phase and inventory (no duplicated or abandoned entry)
+ok 2 - job uniqueness holds for every team size, phase and inventory (no duplicated or abandoned entry)
+  ---
+  duration_ms: 130.772369
+  type: 'test'
+  ...
+# Subtest: first contact goes to the better-placed rifler, not automatically to the entry position
+ok 3 - first contact goes to the better-placed rifler, not automatically to the entry position
+  ---
+  duration_ms: 5.519897
+  type: 'test'
+  ...
+# Subtest: a hurt entry hands first contact over and plays behind; an AWP holder takes the AWP job
+ok 4 - a hurt entry hands first contact over and plays behind; an AWP holder takes the AWP job
+  ---
+  duration_ms: 4.984311
+  type: 'test'
+  ...
+# Subtest: utility support follows the grenades: an aggressive rifler carrying them still supports
+ok 5 - utility support follows the grenades: an aggressive rifler carrying them still supports
+  ---
+  duration_ms: 2.367521
+  type: 'test'
+  ...
+# Subtest: IGL identities lead the same roster differently
+ok 6 - IGL identities lead the same roster differently
+  ---
+  duration_ms: 6.280485
+  type: 'test'
+  ...
+# Subtest: identical attributes with different personalities take different jobs; attributes never gate a job
+ok 7 - identical attributes with different personalities take different jobs; attributes never gate a job
+  ---
+  duration_ms: 3.699457
+  type: 'test'
+  ...
+# Subtest: coaching shifts how firmly positions hold without erasing a creative player
+ok 8 - coaching shifts how firmly positions hold without erasing a creative player
+  ---
+  duration_ms: 2.477537
+  type: 'test'
+  ...
+# Subtest: CT anchors are re-elected per site and an emptied site borrows a defender
+ok 9 - CT anchors are re-elected per site and an emptied site borrows a defender
+  ---
+  duration_ms: 6.310183
+  type: 'test'
+  ...
+# Subtest: live rounds start with one job per player, a protected carrier, and the jobs are broadcast
+ok 10 - live rounds start with one job per player, a protected carrier, and the jobs are broadcast
+  ---
+  duration_ms: 5884.659837
+  type: 'test'
+  ...
+# Subtest: an eliminated entry is replaced through a communicated handover, not instantly
+ok 11 - an eliminated entry is replaced through a communicated handover, not instantly
+  ---
+  duration_ms: 2645.528906
+  type: 'test'
+  ...
+# Subtest: any well-placed teammate with a flash supports the entry when the support player cannot
+ok 12 - any well-placed teammate with a flash supports the entry when the support player cannot
+  ---
+  duration_ms: 352.842167
+  type: 'test'
+  ...
+# Subtest: an outnumbered anchor falls back to play the retake, but never while he sees an enemy
+ok 13 - an outnumbered anchor falls back to play the retake, but never while he sees an enemy
+  ---
+  duration_ms: 128.780676
+  type: 'test'
+  ...
+# Subtest: the recorded engine elects the same kind of round jobs from the shared allocator
+ok 14 - the recorded engine elects the same kind of round jobs from the shared allocator
+  ---
+  duration_ms: 14.20637
+  type: 'test'
+  ...
+# Subtest: the static-role ablation keeps the roster role as the round job
+ok 15 - the static-role ablation keeps the roster role as the round job
+  ---
+  duration_ms: 134.20153
+  type: 'test'
+  ...
+# Subtest: an isolated bomb carrier gets one escort from his traders
+ok 16 - an isolated bomb carrier gets one escort from his traders
+  ---
+  duration_ms: 139.076977
+  type: 'test'
+  ...
+# Subtest: a round after a planted round still elects an entry and keeps the device off him
+ok 17 - a round after a planted round still elects an entry and keeps the device off him
+  ---
+  duration_ms: 881.19893
+  type: 'test'
+  ...
+# Subtest: jobs dissolved by the plant or the retake say so in their reason
+ok 18 - jobs dissolved by the plant or the retake say so in their reason
+  ---
+  duration_ms: 2.595818
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18807.421622

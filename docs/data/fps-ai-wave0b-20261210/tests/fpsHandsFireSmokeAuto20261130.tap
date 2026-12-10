@@ -1,0 +1,187 @@
+TAP version 13
+# BJS - [13:51:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:27]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:27]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:28]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:28]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:29]: Babylon.js v9.32.0 - Null engine
+# Subtest: Arms 1: no wrist bends further than a wrist can, in any hold or on any weapon
+ok 1 - Arms 1: no wrist bends further than a wrist can, in any hold or on any weapon
+  ---
+  duration_ms: 6.306398
+  type: 'test'
+  ...
+# Subtest: Arms 2: every forearm is straight from the wrist to its end
+ok 2 - Arms 2: every forearm is straight from the wrist to its end
+  ---
+  duration_ms: 1697.283406
+  type: 'test'
+  ...
+# Subtest: Arms 3: nobody wears a watch
+ok 3 - Arms 3: nobody wears a watch
+  ---
+  duration_ms: 535.019233
+  type: 'test'
+  ...
+# Subtest: Arms 4: the trigger finger is on the trigger of every firearm
+ok 4 - Arms 4: the trigger finger is on the trigger of every firearm
+  ---
+  duration_ms: 1.377613
+  type: 'test'
+  ...
+# Subtest: Arms 5: the trigger of every handgun is on screen and in plain sight
+ok 5 - Arms 5: the trigger of every handgun is on screen and in plain sight
+  ---
+  duration_ms: 399.872743
+  type: 'test'
+  ...
+# Subtest: first-person weapon cant and muzzle position stay consistent with the rendered camera
+ok 6 - first-person weapon cant and muzzle position stay consistent with the rendered camera
+  ---
+  duration_ms: 561.807424
+  type: 'test'
+  ...
+# Subtest: Reload 1: a magazine is its own piece, and compaction leaves it free to leave the gun
+ok 7 - Reload 1: a magazine is its own piece, and compaction leaves it free to leave the gun
+  ---
+  duration_ms: 799.710451
+  type: 'test'
+  ...
+# Subtest: Reload 2: in third person the gun is empty while its magazine is in the hand
+ok 8 - Reload 2: in third person the gun is empty while its magazine is in the hand
+  ---
+  duration_ms: 19.767334
+  type: 'test'
+  ...
+# Subtest: Fire 1: a fire costs two draws, writes no depth and adds no light
+ok 9 - Fire 1: a fire costs two draws, writes no depth and adds no light
+  ---
+  duration_ms: 46.75376
+  type: 'test'
+  ...
+# Subtest: Fire 2: it leaves a scorch for the round, dies when put out, and rewinds
+ok 10 - Fire 2: it leaves a scorch for the round, dies when put out, and rewinds
+  ---
+  duration_ms: 54.385471
+  type: 'test'
+  ...
+# Subtest: Fire 3: flames stand on the floor they burn, and nowhere fire cannot lie
+ok 11 - Fire 3: flames stand on the floor they burn, and nowhere fire cannot lie
+  ---
+  duration_ms: 30.228755
+  type: 'test'
+  ...
+# Subtest: Fire 4: a rag burns upright at its own anchor, and goes out when nobody lists it
+ok 12 - Fire 4: a rag burns upright at its own anchor, and goes out when nobody lists it
+  ---
+  duration_ms: 39.946102
+  type: 'test'
+  ...
+# Subtest: Fire 5: players burn while the fire burns them and a moment after
+ok 13 - Fire 5: players burn while the fire burns them and a moment after
+  ---
+  duration_ms: 29.798945
+  type: 'test'
+  ...
+# Subtest: Smoke 1: each camera draws the cloud from its own eye, whichever drew before it
+ok 14 - Smoke 1: each camera draws the cloud from its own eye, whichever drew before it
+  ---
+  duration_ms: 7.086003
+  type: 'test'
+  ...
+# Subtest: Smoke 2: what lies on the map draws first, and the dense core hides effects behind it
+ok 15 - Smoke 2: what lies on the map draws first, and the dense core hides effects behind it
+  ---
+  duration_ms: 1.891508
+  type: 'test'
+  ...
+# Subtest: Smoke 3: a trailing camera sees its player; no other camera sees any deeper
+ok 16 - Smoke 3: a trailing camera sees its player; no other camera sees any deeper
+  ---
+  duration_ms: 2.656504
+  type: 'test'
+  ...
+# Subtest: Smoke 4: the depth pass is one unseen mesh, without see-through or hidden pieces
+ok 17 - Smoke 4: the depth pass is one unseen mesh, without see-through or hidden pieces
+  ---
+  duration_ms: 10.542971
+  type: 'test'
+  ...
+# Subtest: AUTO 1: quiet play is third person even though the broadcast always has a look-ahead
+not ok 18 - AUTO 1: quiet play is third person even though the broadcast always has a look-ahead
+  ---
+  duration_ms: 63.406395
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHandsFireSmokeAuto20261130.test.mjs:432:1'
+  failureType: 'testCodeFailure'
+  error: 'quiet play is third person 1% of the time'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHandsFireSmokeAuto20261130.test.mjs:437:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: AUTO 2: it goes to first person before the shot, and for scopes, throws and enemies in view
+not ok 19 - AUTO 2: it goes to first person before the shot, and for scopes, throws and enemies in view
+  ---
+  duration_ms: 9.958749
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHandsFireSmokeAuto20261130.test.mjs:440:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'first' !== 'third'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'third'
+  actual: 'first'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHandsFireSmokeAuto20261130.test.mjs:443:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: AUTO 3: the view does not flicker, and waits for quiet before it pulls back
+ok 20 - AUTO 3: the view does not flicker, and waits for quiet before it pulls back
+  ---
+  duration_ms: 19.032518
+  type: 'test'
+  ...
+# Subtest: AUTO 4: it never settles on a chase camera with no room behind the player
+ok 21 - AUTO 4: it never settles on a chase camera with no room behind the player
+  ---
+  duration_ms: 22.903815
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 19
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8901.86925

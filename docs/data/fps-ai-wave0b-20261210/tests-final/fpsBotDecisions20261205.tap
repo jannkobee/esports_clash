@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: 1. a fallen site is an event: the rotation it starts does not re-fire it; a new death does
+ok 1 - 1. a fallen site is an event: the rotation it starts does not re-fire it; a new death does
+  ---
+  duration_ms: 3850.183464
+  type: 'test'
+  ...
+# Subtest: 1b. a fallen-site call replaced before anyone arrives is not called again for the same losses
+ok 2 - 1b. a fallen-site call replaced before anyone arrives is not called again for the same losses
+  ---
+  duration_ms: 39.681371
+  type: 'test'
+  ...
+# Subtest: 2. losses on a site make the full rotation, not a partial reinforcement, the better answer there
+ok 3 - 2. losses on a site make the full rotation, not a partial reinforcement, the better answer there
+  ---
+  duration_ms: 4.781645
+  type: 'test'
+  ...
+# Subtest: 3. utility read: fresh, seen, mixed utility is more pressure than old, heard or repeated utility
+ok 4 - 3. utility read: fresh, seen, mixed utility is more pressure than old, heard or repeated utility
+  ---
+  duration_ms: 1.573568
+  type: 'test'
+  ...
+# Subtest: 4. defenders answer attacker utility on a site; attackers read defender utility as a watched site
+ok 5 - 4. defenders answer attacker utility on a site; attackers read defender utility as a watched site
+  ---
+  duration_ms: 2.067014
+  type: 'test'
+  ...
+# Subtest: 5. a detonation becomes team information only for the side that heard or saw it
+ok 6 - 5. a detonation becomes team information only for the side that heard or saw it
+  ---
+  duration_ms: 29.512577
+  type: 'test'
+  ...
+# Subtest: 6. calm, the first throw type that works is thrown; under pressure the least exposed one is
+ok 7 - 6. calm, the first throw type that works is thrown; under pressure the least exposed one is
+  ---
+  duration_ms: 412.905448
+  type: 'test'
+  ...
+# Subtest: 7. exposure grows with looking up, flight time and body effort
+ok 8 - 7. exposure grows with looking up, flight time and body effort
+  ---
+  duration_ms: 0.630613
+  type: 'test'
+  ...
+# Subtest: 8. a thrower looks below the launch by the same lift a thrown grenade gets (strict)
+ok 9 - 8. a thrower looks below the launch by the same lift a thrown grenade gets (strict)
+  ---
+  duration_ms: 27.575778
+  type: 'test'
+  ...
+# Subtest: 9. punishing: turning around, distance, silence and an empty gun move the choice in the right direction
+ok 10 - 9. punishing: turning around, distance, silence and an empty gun move the choice in the right direction
+  ---
+  duration_ms: 2.642319
+  type: 'test'
+  ...
+# Subtest: 10. looking away costs reaction time, the more the further off the crosshair (physics of finding a target)
+ok 11 - 10. looking away costs reaction time, the more the further off the crosshair (physics of finding a target)
+  ---
+  duration_ms: 0.663909
+  type: 'test'
+  ...
+# Subtest: 11. buying for teammates: one item at a time, handed over, then the buyer's own loadout
+ok 12 - 11. buying for teammates: one item at a time, handed over, then the buyer's own loadout
+  ---
+  duration_ms: 797.092563
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9915.759267

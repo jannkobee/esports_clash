@@ -1,0 +1,67 @@
+TAP version 13
+# Subtest: livePeekMovementProfile gives running jiggle speeds, crisp edge pauses, and exposure-reactive return
+ok 1 - livePeekMovementProfile gives running jiggle speeds, crisp edge pauses, and exposure-reactive return
+  ---
+  duration_ms: 2.413973
+  type: 'test'
+  ...
+# Subtest: liveCornerTurnSpeed keeps full speed on gentle/moderate corridor curves and brakes smoothly on hairpins
+ok 2 - liveCornerTurnSpeed keeps full speed on gentle/moderate corridor curves and brakes smoothly on hairpins
+  ---
+  duration_ms: 0.568713
+  type: 'test'
+  ...
+# Subtest: pickClearSidestepDirection avoids blocked wall and chooses open lateral clearance
+ok 3 - pickClearSidestepDirection avoids blocked wall and chooses open lateral clearance
+  ---
+  duration_ms: 0.883749
+  type: 'test'
+  ...
+# Subtest: selectClutchIsolationPoint picks a reachable 1v1 position isolated from secondary threat
+ok 4 - selectClutchIsolationPoint picks a reachable 1v1 position isolated from secondary threat
+  ---
+  duration_ms: 60.61951
+  type: 'test'
+  ...
+# Subtest: Contact double-swing triggers synchronously while paired entry teammate is fighting
+not ok 5 - Contact double-swing triggers synchronously while paired entry teammate is fighting
+  ---
+  duration_ms: 4868.422032
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHumanMovementAndDecisions20261129.test.mjs:115:1'
+  failureType: 'testCodeFailure'
+  error: 'paired teammate must arm tradeContext for a contact double-swing before entry dies'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHumanMovementAndDecisions20261129.test.mjs:132:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Bait-and-switch crossfire arms partner swing when bait player takes contact and tucks into cover
+ok 6 - Bait-and-switch crossfire arms partner swing when bait player takes contact and tucks into cover
+  ---
+  duration_ms: 2513.438093
+  type: 'test'
+  ...
+# Subtest: Save decision clears stale trade context (preventing Trading|save) and dynamic angle clearing uses map geometry
+ok 7 - Save decision clears stale trade context (preventing Trading|save) and dynamic angle clearing uses map geometry
+  ---
+  duration_ms: 898.504456
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 6
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13739.000873

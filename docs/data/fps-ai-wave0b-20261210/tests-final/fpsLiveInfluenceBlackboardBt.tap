@@ -1,0 +1,121 @@
+TAP version 13
+# Subtest: influence grid decays danger over time and tracks FOV clearing vs 20s staleness uncertainty
+ok 1 - influence grid decays danger over time and tracks FOV clearing vs 20s staleness uncertainty
+  ---
+  duration_ms: 5.240502
+  type: 'test'
+  ...
+# Subtest: influence heat avoids static cache pollution and steers paths + approach selection without leaking hidden enemies
+not ok 2 - influence heat avoids static cache pollution and steers paths + approach selection without leaking hidden enemies
+  ---
+  duration_ms: 28.358038
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:90:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(baseline.length >= 2)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:94:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: EQS cover prefers open-escape low-heat cover while preserving q=0 nearest distance
+ok 3 - EQS cover prefers open-escape low-heat cover while preserving q=0 nearest distance
+  ---
+  duration_ms: 39.66418
+  type: 'test'
+  ...
+# Subtest: tactical blackboard enforces exclusive claims, expiry, role switching and death cleanup
+ok 4 - tactical blackboard enforces exclusive claims, expiry, role switching and death cleanup
+  ---
+  duration_ms: 1.638964
+  type: 'test'
+  ...
+# Subtest: audible grenade pin-pull emits utility cue after draw completes and before release
+ok 5 - audible grenade pin-pull emits utility cue after draw completes and before release
+  ---
+  duration_ms: 5028.577873
+  type: 'test'
+  ...
+# Subtest: rear-surprise panic adds reaction/panic spread while preAim stays monotonic and combat flick can overshoot cleanly
+not ok 6 - rear-surprise panic adds reaction/panic spread while preAim stays monotonic and combat flick can overshoot cleanly
+  ---
+  duration_ms: 89.477201
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:188:1'
+  failureType: 'testCodeFailure'
+  error: 'preAim must stay monotonic: 0.6386968422907455 -> 0.7983710528634319 (target 0.7853981633974483)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:209:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: stale uncleared space triggers a cautious recon flash after ~20s uncleared
+not ok 7 - stale uncleared space triggers a cautious recon flash after ~20s uncleared
+  ---
+  duration_ms: 730.682018
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:227:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'Throw a recon flash into stale uncleared space'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Throw a recon flash into stale uncleared space'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveInfluenceBlackboardBt.test.mjs:242:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: modular behavior trees coordinate prep abort/release and duel priority ordering cleanly
+ok 8 - modular behavior trees coordinate prep abort/release and duel priority ordering cleanly
+  ---
+  duration_ms: 2.053071
+  type: 'test'
+  ...
+# Subtest: snapshot remains deterministic and never exposes private influence or blackboard state
+ok 9 - snapshot remains deterministic and never exposes private influence or blackboard state
+  ---
+  duration_ms: 361.345674
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 6
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13176.839195

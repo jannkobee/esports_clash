@@ -238,12 +238,21 @@ test('5. Defense commitment retains active plays cleanly and follow-vs-spread co
   sim.actors.find((a) => a.attacking).hp = 100;
   const p = defenders[0];
   const hold = map.safePoint(map.definition.tactical.A.holds[0]);
-  Object.assign(p, hold, { tacticalChoice: { key: 'hold:A:1', phase: 'defense', point: map.safePoint(map.definition.tactical.A.holds[1]), until: sim.time + 3 } });
-  const kept = sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A');
-  assert.equal(kept?.key, 'hold:A:1', 'active non-stalled defense play should be retained by single selector commitment');
-  p.stuckFor = 6;
-  const released = sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A');
-  assert.ok(released && released.key !== 'hold:A:1', 'prolonged physical stall should decay commitment and release the play');
+  Object.assign(p, hold, { tacticalChoice: undefined });
+  const free = sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A')?.key;
+  assert.ok(free, 'a defender on site always has a play');
+  // Property, not a pinned hold: commitment can only pull the choice toward the retained play; it keeps at least one
+  // other play over the unretained best (a near-tie), and a prolonged physical stall releases every retained play.
+  const keys = map.definition.tactical.A.holds.map((_, i) => `hold:A:${i}`).filter(k => k !== free);
+  const choose = (key, stuckFor) => {
+    const i = Number(key.split(':')[2]);
+    Object.assign(p, hold, { stuckFor, tacticalChoice: { key, phase: 'defense', point: map.safePoint(map.definition.tactical.A.holds[i]), until: sim.time + 3 } });
+    return sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A')?.key;
+  };
+  const kept = keys.map(k => [k, choose(k, 0)]);
+  for (const [k, chosen] of kept) assert.ok([free, k].includes(chosen), `retaining ${k} moved the choice to unrelated ${chosen}`);
+  assert.ok(kept.some(([k, chosen]) => chosen === k), `no retained play survived against ${free}: ${JSON.stringify(kept)}`);
+  for (const k of keys) assert.equal(choose(k, 6), free, `a 6 s stall should release ${k}`);
 
   const baseCtx = {
     isPairedEntry: false, isTradeDuty: true, frontActive: true, sameLaneAlignment: 0.85,

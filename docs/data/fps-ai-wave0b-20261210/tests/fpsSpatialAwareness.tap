@@ -1,0 +1,114 @@
+TAP version 13
+# Subtest: canPeripherallyNotice detects salient peripheral targets and respects awareness, attentionDebt, walls, and smoke
+not ok 1 - canPeripherallyNotice detects salient peripheral targets and respects awareness, attentionDebt, walls, and smoke
+  ---
+  duration_ms: 6.955897
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:25:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: selectSmartDefenseHold forms crossfires, respects weapon range, avoids crowding, and adapts to recent deaths
+ok 2 - selectSmartDefenseHold forms crossfires, respects weapon range, avoids crowding, and adapts to recent deaths
+  ---
+  duration_ms: 9.320452
+  type: 'test'
+  ...
+# Subtest: selectComplementaryWatchPoint avoids staring into walls and covers the complementary entrance alongside a partner
+not ok 3 - selectComplementaryWatchPoint avoids staring into walls and covers the complementary entrance alongside a partner
+  ---
+  duration_ms: 4.056345
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:161:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   x: -4,
+    +   z: 0
+    -   x: 5,
+    -   z: -1
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    x: 5
+    z: -1
+  actual:
+    x: -4
+    z: 0
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:192:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: evaluateTeammateCombatOrientation turns idle nearby teammates toward an active friendly firefight
+ok 4 - evaluateTeammateCombatOrientation turns idle nearby teammates toward an active friendly firefight
+  ---
+  duration_ms: 1.228503
+  type: 'test'
+  ...
+# Subtest: evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately
+not ok 5 - evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately
+  ---
+  duration_ms: 27.589822
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:243:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSpatialAwareness.test.mjs:267:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: chooseLiveApproach keeps rotating retake CTs moving when travel exceeds remaining and paces support behind entry
+ok 6 - chooseLiveApproach keeps rotating retake CTs moving when travel exceeds remaining and paces support behind entry
+  ---
+  duration_ms: 3.731689
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 3
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5246.955165

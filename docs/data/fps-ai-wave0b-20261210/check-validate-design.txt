@@ -1,0 +1,12 @@
+================================================================
+🛡️  ESPORTS CLASH - DESIGN & ANTI-REGRESSION CHECK
+================================================================
+✅ Cleanup Integrity: MOBA simulation, viewer, and rules removed
+✅ Visual Integrity: 0 confetti calls found in live broadcast and app views
+✅ FPS Broadcast Director: kill priority and bomb-plant PIP tracking verified
+✅ Parody Alias Integrity: Cardrel parody alias verified
+✅ Room Server Stub: serves static dist and cleanly rejects removed MOBA /api/ endpoints
+================================================================
+🎉 ALL HEXATRICK & FPS DESIGN CHECKS PASSED!
+================================================================
+

@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: tendency catalog contains all 48 IGL and 178 individual channels with unique keys
+ok 1 - tendency catalog contains all 48 IGL and 178 individual channels with unique keys
+  ---
+  duration_ms: 2.686444
+  type: 'test'
+  ...
+# Subtest: natural tendencies are deterministic, bounded 0-100, and independent of attributes
+ok 2 - natural tendencies are deterministic, bounded 0-100, and independent of attributes
+  ---
+  duration_ms: 13.297751
+  type: 'test'
+  ...
+# Subtest: effectiveTendency modulates expression without mutating natural tendencies
+ok 3 - effectiveTendency modulates expression without mutating natural tendencies
+  ---
+  duration_ms: 3.406643
+  type: 'test'
+  ...
+# Subtest: contextual call acceptance responds to discipline, freedom, opportunity and immediate danger
+ok 4 - contextual call acceptance responds to discipline, freedom, opportunity and immediate danger
+  ---
+  duration_ms: 0.801568
+  type: 'test'
+  ...
+# Subtest: IGL leadership identities, three-way team comparison and coaching diagnostics emerge cleanly
+ok 5 - IGL leadership identities, three-way team comparison and coaching diagnostics emerge cleanly
+  ---
+  duration_ms: 6.133988
+  type: 'test'
+  ...
+# Subtest: lawful opponent tendency scouting tracks observed sniper and elevated habits without hidden reads
+ok 6 - lawful opponent tendency scouting tracks observed sniper and elevated habits without hidden reads
+  ---
+  duration_ms: 1.264523
+  type: 'test'
+  ...
+# Subtest: tendency overrides integrate cleanly in both live 3D and 2D recorded simulations
+ok 7 - tendency overrides integrate cleanly in both live 3D and 2D recorded simulations
+  ---
+  duration_ms: 5594.169594
+  type: 'test'
+  ...
+# Subtest: lawful opponent habit exploits and 9-category observed team tendencies compute cleanly
+ok 8 - lawful opponent habit exploits and 9-category observed team tendencies compute cleanly
+  ---
+  duration_ms: 1.554281
+  type: 'test'
+  ...
+# Subtest: server scouting derivation matches the shared TypeScript vectors
+ok 9 - server scouting derivation matches the shared TypeScript vectors
+  ---
+  duration_ms: 47.426116
+  type: 'test'
+  ...
+# Subtest: shared tendency formula table is current and reproduces every client tendency exactly
+ok 10 - shared tendency formula table is current and reproduces every client tendency exactly
+  ---
+  duration_ms: 170.895266
+  type: 'test'
+  ...
+# Subtest: consistency is a bounded hidden trait derived from stability, volatility, discipline and temperament
+ok 11 - consistency is a bounded hidden trait derived from stability, volatility, discipline and temperament
+  ---
+  duration_ms: 2.144615
+  type: 'test'
+  ...
+# Subtest: pressure shifts impulsive and composed expression within a bounded range without mutation
+ok 12 - pressure shifts impulsive and composed expression within a bounded range without mutation
+  ---
+  duration_ms: 1.596222
+  type: 'test'
+  ...
+# Subtest: the four IGL presets produce distinct identities and different call freedom
+ok 13 - the four IGL presets produce distinct identities and different call freedom
+  ---
+  duration_ms: 4.163233
+  type: 'test'
+  ...
+# Subtest: entry-support diagnostics separate timing friction from synchronized pairs
+ok 14 - entry-support diagnostics separate timing friction from synchronized pairs
+  ---
+  duration_ms: 2.769938
+  type: 'test'
+  ...
+# Subtest: opponent exploits need two observed rounds inside the rolling six-round window
+ok 15 - opponent exploits need two observed rounds inside the rolling six-round window
+  ---
+  duration_ms: 0.507062
+  type: 'test'
+  ...
+# Subtest: a dead IGL is replaced once, and a combat-locked IGL can hand calls to a trusted secondary voice
+ok 16 - a dead IGL is replaced once, and a combat-locked IGL can hand calls to a trusted secondary voice
+  ---
+  duration_ms: 3101.992452
+  type: 'test'
+  ...
+# Subtest: 2D recorded lab runs honor tendency overrides through contextual call acceptance
+ok 17 - 2D recorded lab runs honor tendency overrides through contextual call acceptance
+  ---
+  duration_ms: 259.451736
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14084.979564

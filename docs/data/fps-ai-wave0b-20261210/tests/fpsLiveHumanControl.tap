@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: internal puppet motion helpers preserve speed, wish normalization, and spray climb
+ok 1 - internal puppet motion helpers preserve speed, wish normalization, and spray climb
+  ---
+  duration_ms: 3.096665
+  type: 'test'
+  ...
+# Subtest: a played player is not driven by its bot, moves along the look, and is marked in the broadcast
+ok 2 - a played player is not driven by its bot, moves along the look, and is marked in the broadcast
+  ---
+  duration_ms: 4273.327837
+  type: 'test'
+  ...
+# Subtest: a person shoots along the view with real ballistics and damage
+ok 3 - a person shoots along the view with real ballistics and damage
+  ---
+  duration_ms: 160.889557
+  type: 'test'
+  ...
+# Subtest: the team never throws, assigns or funnels a person's grenades, and only elects them defuser while defusing
+ok 4 - the team never throws, assigns or funnels a person's grenades, and only elects them defuser while defusing
+  ---
+  duration_ms: 113.083597
+  type: 'test'
+  ...
+# Subtest: a person throws a grenade along the view and the hand returns to the gun
+ok 5 - a person throws a grenade along the view and the hand returns to the gun
+  ---
+  duration_ms: 575.336786
+  type: 'test'
+  ...
+# Subtest: holding use on a site plants the device; letting go cancels
+ok 6 - holding use on a site plants the device; letting go cancels
+  ---
+  duration_ms: 1184.66243
+  type: 'test'
+  ...
+# Subtest: handing back gives the player to its bot at once, and control lasts through death into the next round
+ok 7 - handing back gives the player to its bot at once, and control lasts through death into the next round
+  ---
+  duration_ms: 31321.025786
+  type: 'test'
+  ...
+# Subtest: only one player is played at a time; taking another hands the first back
+ok 8 - only one player is played at a time; taking another hands the first back
+  ---
+  duration_ms: 115.275965
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 41880.860682

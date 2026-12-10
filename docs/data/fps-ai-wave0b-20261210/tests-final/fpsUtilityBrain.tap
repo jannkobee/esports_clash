@@ -1,0 +1,240 @@
+TAP version 13
+# Subtest: throw type follows distance: underhand close, normal mid-range, jump throws long
+ok 1 - throw type follows distance: underhand close, normal mid-range, jump throws long
+  ---
+  duration_ms: 4.025482
+  type: 'test'
+  ...
+# Subtest: bots calculate throws from distance and blockers, and arc over buildings in the way
+not ok 2 - bots calculate throws from distance and blockers, and arc over buildings in the way
+  ---
+  duration_ms: 59.810624
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:28:1'
+  failureType: 'testCodeFailure'
+  error: 'fontessa: 5 calculated'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:40:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: calculated smokes aim for the final rest point on flat ground and off a deck
+ok 3 - calculated smokes aim for the final rest point on flat ground and off a deck
+  ---
+  duration_ms: 11.099296
+  type: 'test'
+  ...
+# Subtest: a missed smoke teaches a correction, and the next throw from that spot uses it
+ok 4 - a missed smoke teaches a correction, and the next throw from that spot uses it
+  ---
+  duration_ms: 7.029588
+  type: 'test'
+  ...
+# Subtest: practice discovers working throws without any pre-solved lineup data
+ok 5 - practice discovers working throws without any pre-solved lineup data
+  ---
+  duration_ms: 50.037738
+  type: 'test'
+  ...
+# Subtest: stored brains are validated and the committed seed brain loads
+ok 6 - stored brains are validated and the committed seed brain loads
+  ---
+  duration_ms: 22.956361
+  type: 'test'
+  ...
+# Subtest: frozen mode plans from memory but never changes it
+ok 7 - frozen mode plans from memory but never changes it
+  ---
+  duration_ms: 5.167221
+  type: 'test'
+  ...
+# Subtest: live matches throw calculated smokes and learn from where they land
+ok 8 - live matches throw calculated smokes and learn from where they land
+  ---
+  duration_ms: 50114.775091
+  type: 'test'
+  ...
+# Subtest: flashes are calculated to pop at the spot as the fuse ends, and learned from where they pop
+ok 9 - flashes are calculated to pop at the spot as the fuse ends, and learned from where they pop
+  ---
+  duration_ms: 12.027842
+  type: 'test'
+  ...
+# Subtest: flash pops are scored in the air near the spot and only with sight of it
+ok 10 - flash pops are scored in the air near the spot and only with sight of it
+  ---
+  duration_ms: 1.72556
+  type: 'test'
+  ...
+# Subtest: fire and HE are scored on floor contact near the target, and a miss teaches a correction
+ok 11 - fire and HE are scored on floor contact near the target, and a miss teaches a correction
+  ---
+  duration_ms: 5.932607
+  type: 'test'
+  ...
+# Subtest: fire takes a direct path to an open floor even with a stale high throw in memory
+ok 12 - fire takes a direct path to an open floor even with a stale high throw in memory
+  ---
+  duration_ms: 3.56887
+  type: 'test'
+  ...
+# Subtest: fire declines a blocked B approach when every usable arc outlasts the fire fuse
+ok 13 - fire declines a blocked B approach when every usable arc outlasts the fire fuse
+  ---
+  duration_ms: 2.208003
+  type: 'test'
+  ...
+# Subtest: practice masters fire and HE drills with the game physics as feedback
+ok 14 - practice masters fire and HE drills with the game physics as feedback
+  ---
+  duration_ms: 2240.743979
+  type: 'test'
+  ...
+# Subtest: the hard smoke targets are learned from an empty brain without pre-solved throws
+not ok 15 - the hard smoke targets are learned from an empty brain without pre-solved throws
+  ---
+  duration_ms: 140.552086
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:204:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fontessa guard-market learned in 24 practice throws
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:212:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: the smokes bots plan for Mid control are learned from an empty brain
+not ok 16 - the smokes bots plan for Mid control are learned from an empty brain
+  ---
+  duration_ms: 196.902876
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:217:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fontessa calc:t:control:Mid:0,8
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:221:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: pop-flash teammate safety: a busy teammate facing the expected pop refuses the flash
+not ok 17 - pop-flash teammate safety: a busy teammate facing the expected pop refuses the flash
+  ---
+  duration_ms: 2.420848
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:225:1'
+  failureType: 'testCodeFailure'
+  error: 'the thrower expects an air pop near the spot'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:231:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: live throws never call the throw solvers or simulate a grenade ahead of release
+ok 18 - live throws never call the throw solvers or simulate a grenade ahead of release
+  ---
+  duration_ms: 18.699382
+  type: 'test'
+  ...
+# Subtest: live matches calculate and score flashes, fire and HE as well as smokes
+ok 19 - live matches calculate and score flashes, fire and HE as well as smokes
+  ---
+  duration_ms: 117937.234828
+  type: 'test'
+  ...
+# Subtest: scoreFpsPopFlashCandidate rewards corner-occluded pop-flash flights over telegraphed open flights and protects busy allies
+not ok 20 - scoreFpsPopFlashCandidate rewards corner-occluded pop-flash flights over telegraphed open flights and protects busy allies
+  ---
+  duration_ms: 1.573133
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:265:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    open corridor flight is visible the whole way
+    
+    3 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityBrain.test.mjs:273:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: judgeFpsUtilityOutcome credits flashes that force enemies to turn away and HE grenades that displace or deal >= 12 damage
+ok 21 - judgeFpsUtilityOutcome credits flashes that force enemies to turn away and HE grenades that displace or deal >= 12 damage
+  ---
+  duration_ms: 0.718744
+  type: 'test'
+  ...
+# Subtest: closed-loop tacticalAchieved feedback in learnFpsThrowOutcome nudges stale telegraphed flashes and locks in working ones
+ok 22 - closed-loop tacticalAchieved feedback in learnFpsThrowOutcome nudges stale telegraphed flashes and locks in working ones
+  ---
+  duration_ms: 3.405323
+  type: 'test'
+  ...
+# Subtest: calls include set-piece utility packages, A Long approaches throw smoke/utility before dry-peeking, and executes pair smoke + molly + flash
+ok 23 - calls include set-piece utility packages, A Long approaches throw smoke/utility before dry-peeking, and executes pair smoke + molly + flash
+  ---
+  duration_ms: 104.923565
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 18
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 178569.48761

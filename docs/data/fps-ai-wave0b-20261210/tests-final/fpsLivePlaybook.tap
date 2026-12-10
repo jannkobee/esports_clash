@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: a new playbook holds exactly the seed plays and survives a strict round trip
+ok 1 - a new playbook holds exactly the seed plays and survives a strict round trip
+  ---
+  duration_ms: 9.567621
+  type: 'test'
+  ...
+# Subtest: innovation is bounded, deterministic, and never deletes a play
+ok 2 - innovation is bounded, deterministic, and never deletes a play
+  ---
+  duration_ms: 153.199611
+  type: 'test'
+  ...
+# Subtest: results against a specific opponent drive counter-plays for that opponent only
+ok 3 - results against a specific opponent drive counter-plays for that opponent only
+  ---
+  duration_ms: 106.491513
+  type: 'test'
+  ...
+# Subtest: the opponent model holds only lawful observations and biases decisions only after evidence
+ok 4 - the opponent model holds only lawful observations and biases decisions only after evidence
+  ---
+  duration_ms: 1.353308
+  type: 'test'
+  ...
+# Subtest: a learning team calls plays from its own book, records results and emits only lawful observations
+ok 5 - a learning team calls plays from its own book, records results and emits only lawful observations
+  ---
+  duration_ms: 223193.76313
+  type: 'test'
+  ...
+# Subtest: a frozen book never changes during a match
+ok 6 - a frozen book never changes during a match
+  ---
+  duration_ms: 144314.963254
+  type: 'test'
+  ...
+# Subtest: a book that missed a learned variant adopts it from the round record instead of failing
+ok 7 - a book that missed a learned variant adopts it from the round record instead of failing
+  ---
+  duration_ms: 3.993297
+  type: 'test'
+  ...
+# Subtest: fpsCounterPrior adapts defense and attack priors to opponent rush, slow default, utility, and site aggression habits
+ok 8 - fpsCounterPrior adapts defense and attack priors to opponent rush, slow default, utility, and site aggression habits
+  ---
+  duration_ms: 0.745416
+  type: 'test'
+  ...
+# Subtest: knownFpsDangerSpots scores observed enemy spots by frequency, lethality, sniper, and elevation over a 6-round window
+ok 9 - knownFpsDangerSpots scores observed enemy spots by frequency, lethality, sniper, and elevation over a 6-round window
+  ---
+  duration_ms: 1.033949
+  type: 'test'
+  ...
+# Subtest: liveTacticWeights and liveDefenseWeights incorporate sniperPriority, informationDemand, tempoControl, and teamProtection
+ok 10 - liveTacticWeights and liveDefenseWeights incorporate sniperPriority, informationDemand, tempoControl, and teamProtection
+  ---
+  duration_ms: 1.386066
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 373164.405525

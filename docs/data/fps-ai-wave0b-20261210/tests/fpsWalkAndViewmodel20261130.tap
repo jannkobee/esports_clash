@@ -1,0 +1,109 @@
+TAP version 13
+# BJS - [14:01:18]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:23]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:23]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:30]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:30]: Babylon.js v9.32.0 - Null engine
+# Subtest: Walk 1: planted feet hold the ground in every direction and at 30, 60 and 144 Hz
+ok 1 - Walk 1: planted feet hold the ground in every direction and at 30, 60 and 144 Hz
+  ---
+  duration_ms: 4660.248317
+  type: 'test'
+  ...
+# Subtest: Walk 2: starts, stops, reversals and turns never snap a foot, and a stop ends squared up
+ok 2 - Walk 2: starts, stops, reversals and turns never snap a foot, and a stop ends squared up
+  ---
+  duration_ms: 8.189281
+  type: 'test'
+  ...
+# Subtest: crouch strafes keep skinned boots on their own side through a direction reversal
+ok 3 - crouch strafes keep skinned boots on their own side through a direction reversal
+  ---
+  duration_ms: 449.48425
+  type: 'test'
+  ...
+# flat narrowest boot separation 121.3 mm
+# stair landing narrowest boot separation 166.8 mm
+# Subtest: rigged walk, run and crouch negotiate real stair risers in both directions
+ok 4 - rigged walk, run and crouch negotiate real stair risers in both directions
+  ---
+  duration_ms: 1392.780886
+  type: 'test'
+  ...
+# Fontessa walk up: peak body step 64.4 mm, 2 low sole samples, 185/300 soles in contact
+# Fontessa walk down: peak body step 64.4 mm, 0 low sole samples, 190/300 soles in contact
+# Fontessa run up: peak body step 70.4 mm, 0 low sole samples, 48/126 soles in contact
+# Fontessa run down: peak body step 70.4 mm, 0 low sole samples, 52/126 soles in contact
+# Fontessa crouch up: peak body step 64.4 mm, 0 low sole samples, 230/332 soles in contact
+# Fontessa crouch down: peak body step 64.4 mm, 0 low sole samples, 230/330 soles in contact
+# Spillway walk up: peak body step 65.5 mm, 0 low sole samples, 330/526 soles in contact
+# Spillway walk down: peak body step 65.5 mm, 0 low sole samples, 318/526 soles in contact
+# Spillway run up: peak body step 89.2 mm, 12 low sole samples, 85/222 soles in contact
+# Spillway run down: peak body step 89.2 mm, 0 low sole samples, 84/220 soles in contact
+# Spillway crouch up: peak body step 65.0 mm, 0 low sole samples, 397/580 soles in contact
+# Spillway crouch down: peak body step 65.0 mm, 0 low sole samples, 387/580 soles in contact
+# Subtest: Walk 3: feet land on the stair they are over, ignore ledges, and re-plant after a respawn
+ok 5 - Walk 3: feet land on the stair they are over, ignore ledges, and re-plant after a respawn
+  ---
+  duration_ms: 3.372268
+  type: 'test'
+  ...
+# Subtest: Walk 4: step length and time on the ground follow speed, and running leaves the ground
+ok 6 - Walk 4: step length and time on the ground follow speed, and running leaves the ground
+  ---
+  duration_ms: 0.416475
+  type: 'test'
+  ...
+# Subtest: Viewmodel 1: the bob is gentle, grows with speed, and steadies for scopes and shots
+ok 7 - Viewmodel 1: the bob is gentle, grows with speed, and steadies for scopes and shots
+  ---
+  duration_ms: 21.208512
+  type: 'test'
+  ...
+# Subtest: Viewmodel 2: it lags a turn, leans with a strafe, dips on landing and always comes back
+ok 8 - Viewmodel 2: it lags a turn, leans with a strafe, dips on landing and always comes back
+  ---
+  duration_ms: 3.065577
+  type: 'test'
+  ...
+# Subtest: Viewmodel 3: the dip lands with the operative's own footfall
+ok 9 - Viewmodel 3: the dip lands with the operative's own footfall
+  ---
+  duration_ms: 7.025555
+  type: 'test'
+  ...
+# Subtest: Viewmodel 4: sculpted pieces are closed and face outward
+ok 10 - Viewmodel 4: sculpted pieces are closed and face outward
+  ---
+  duration_ms: 20.812989
+  type: 'test'
+  ...
+# Subtest: Viewmodel 5: every weapon is held by connected arms with real hands, within budget
+ok 11 - Viewmodel 5: every weapon is held by connected arms with real hands, within budget
+  ---
+  duration_ms: 5329.055325
+  type: 'test'
+  ...
+# Subtest: Viewmodel 6: loading operatives on a many-lamp map leaves weapon materials compilable
+ok 12 - Viewmodel 6: loading operatives on a many-lamp map leaves weapon materials compilable
+  ---
+  duration_ms: 67.539485
+  type: 'test'
+  ...
+# Subtest: Weapons: modelled detail costs the carried gun no extra draw calls
+ok 13 - Weapons: modelled detail costs the carried gun no extra draw calls
+  ---
+  duration_ms: 777.209198
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18060.369174

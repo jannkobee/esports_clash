@@ -1,0 +1,36 @@
+TAP version 13
+# Subtest: paid opening smoke lineups route, settle, prepare and physically land for both forces and sites
+not ok 1 - paid opening smoke lineups route, settle, prepare and physically land for both forces and sites
+  ---
+  duration_ms: 10374.790304
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSmokeLineupIntegration.test.mjs:37:1'
+  failureType: 'testCodeFailure'
+  error: '{"lineup":"restaurant-market","origin":{"x":2.2,"z":-48.4},"p":{"x":7.917602309068357,"z":-28.129291341279806,"action":"Holding","intent":"Set up the authored opening smoke","goal":{"x":8,"z":-28},"smoke":1,"lineup":"restaurant-market"},"time":43.00000000000012,"liveElapsed":28.00000000000055}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSmokeLineupIntegration.test.mjs:56:45)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: danger during smoke preparation cancels without spending the item or reporting a completed lineup
+ok 2 - danger during smoke preparation cancels without spending the item or reporting a completed lineup
+  ---
+  duration_ms: 615.189411
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18821.210346

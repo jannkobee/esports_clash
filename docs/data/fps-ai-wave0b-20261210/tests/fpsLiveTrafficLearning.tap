@@ -1,0 +1,102 @@
+TAP version 13
+# Subtest: measured teammate progress changes the contact policy; untrained ties have no fixed priority
+ok 1 - measured teammate progress changes the contact policy; untrained ties have no fixed priority
+  ---
+  duration_ms: 3.020347
+  type: 'test'
+  ...
+# Subtest: old movement checkpoints keep duel/peek knowledge; contact experience persists and deduplicates
+ok 2 - old movement checkpoints keep duel/peek knowledge; contact experience persists and deduplicates
+  ---
+  duration_ms: 4.962746
+  type: 'test'
+  ...
+# Subtest: invalid traffic batches cannot partially update an existing movement model
+ok 3 - invalid traffic batches cannot partially update an existing movement model
+  ---
+  duration_ms: 1.132214
+  type: 'test'
+  ...
+# Subtest: contact feedback follows the existing learned/frozen movement lifecycle
+ok 4 - contact feedback follows the existing learned/frozen movement lifecycle
+  ---
+  duration_ms: 1.22744
+  type: 'test'
+  ...
+# Subtest: physical contact obeys the pinned policy instead of forcing a sidestep
+not ok 5 - physical contact obeys the pinned policy instead of forcing a sidestep
+  ---
+  duration_ms: 2693.450006
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTrafficLearning.test.mjs:70:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    No proactive sideways repulsion before a contact choice
+    + actual - expected
+    
+    + -5.97405767324157
+    - -6
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -6
+  actual: -5.97405767324157
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTrafficLearning.test.mjs:76:21)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: human input and an active duel bypass contact choices
+ok 6 - human input and an active duel bypass contact choices
+  ---
+  duration_ms: 41.124847
+  type: 'test'
+  ...
+# Subtest: running beside a teammate adds no sideways push or queue slowdown
+ok 7 - running beside a teammate adds no sideways push or queue slowdown
+  ---
+  duration_ms: 22.152894
+  type: 'test'
+  ...
+# Subtest: following a moving teammate without a bump never starts a contact choice
+ok 8 - following a moving teammate without a bump never starts a contact choice
+  ---
+  duration_ms: 23.431545
+  type: 'test'
+  ...
+# Subtest: real contact feedback rewards a teammate getting through and penalizes repeated blockage
+not ok 9 - real contact feedback rewards a teammate getting through and penalizes repeated blockage
+  ---
+  duration_ms: 25.714629
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTrafficLearning.test.mjs:112:1'
+  failureType: 'testCodeFailure'
+  error: '{"context":"following:open","action":"wait","reward":-0.18}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTrafficLearning.test.mjs:121:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 7
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7061.75733

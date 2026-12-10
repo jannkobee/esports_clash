@@ -1,0 +1,108 @@
+TAP version 13
+# Subtest: checkpoint validation rejects incompatible, malformed and non-finite parameters and clones accepted data
+ok 1 - checkpoint validation rejects incompatible, malformed and non-finite parameters and clones accepted data
+  ---
+  duration_ms: 7.248948
+  type: 'test'
+  ...
+# Subtest: real value updates learn from changed outcomes rather than retaining a fixed route preference
+ok 2 - real value updates learn from changed outcomes rather than retaining a fixed route preference
+  ---
+  duration_ms: 41.425915
+  type: 'test'
+  ...
+# Subtest: learning validates an entire round before updating and deduplicates completed episodes
+ok 3 - learning validates an entire round before updating and deduplicates completed episodes
+  ---
+  duration_ms: 1.744109
+  type: 'test'
+  ...
+# Subtest: navigation alternatives are collision-safe routes to the existing goal and use bounded features
+not ok 4 - navigation alternatives are collision-safe routes to the existing goal and use bounded features
+  ---
+  duration_ms: 25.076903
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveLearning.test.mjs:66:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveTerrainPathClear(previous,point))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveLearning.test.mjs:78:16)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: interrupted rounds discard pending experience and do not alter the saved value function
+ok 5 - interrupted rounds discard pending experience and do not alter the saved value function
+  ---
+  duration_ms: 3.974496
+  type: 'test'
+  ...
+# Subtest: a busy tick defers expensive evaluation while preserving an existing navigation commitment
+ok 6 - a busy tick defers expensive evaluation while preserving an existing navigation commitment
+  ---
+  duration_ms: 1.656067
+  type: 'test'
+  ...
+# Subtest: stationary actors receive no fabricated progress from a change in threat-avoidance path length
+ok 7 - stationary actors receive no fabricated progress from a change in threat-avoidance path length
+  ---
+  duration_ms: 28.690926
+  type: 'test'
+  ...
+# Subtest: completed experience updates both CT and T contexts; frozen evaluation changes no weights
+ok 8 - completed experience updates both CT and T contexts; frozen evaluation changes no weights
+  ---
+  duration_ms: 14.711772
+  type: 'test'
+  ...
+# Subtest: completed rounds persist across fresh readers, merge successive experience and tolerate storage failure
+ok 9 - completed rounds persist across fresh readers, merge successive experience and tolerate storage failure
+  ---
+  duration_ms: 3.706574
+  type: 'test'
+  ...
+# Subtest: the live learner cannot read unseen enemy positions when choosing routes
+ok 10 - the live learner cannot read unseen enemy positions when choosing routes
+  ---
+  duration_ms: 4433.583084
+  type: 'test'
+  ...
+# Subtest: the same seed and pinned learning checkpoint reproduce both actions and updates
+ok 11 - the same seed and pinned learning checkpoint reproduce both actions and updates
+  ---
+  duration_ms: 9346.503604
+  type: 'test'
+  ...
+# Subtest: a real learned-route plant and objective result train once and load into a new exhibition
+ok 12 - a real learned-route plant and objective result train once and load into a new exhibition
+  ---
+  duration_ms: 2839.429227
+  type: 'test'
+  ...
+# Subtest: learning never diverts an urgent bomb carrier away from the reachable plant objective
+ok 13 - learning never diverts an urgent bomb carrier away from the reachable plant objective
+  ---
+  duration_ms: 57.596101
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 12
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 23580.754274

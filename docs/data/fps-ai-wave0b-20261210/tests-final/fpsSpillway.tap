@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: map registry registers Spillway while preserving Fontessa as default runtime
+ok 1 - map registry registers Spillway while preserving Fontessa as default runtime # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 3.073402
+  type: 'test'
+  ...
+# Subtest: Spillway exposes three elevation tiers and an overlapping Control Deck upper layer
+ok 2 - Spillway exposes three elevation tiers and an overlapping Control Deck upper layer # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.510748
+  type: 'test'
+  ...
+# Subtest: Spillway navigation graph connects all tactical zones without direct spawn sightlines
+ok 3 - Spillway navigation graph connects all tactical zones without direct spawn sightlines # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.423026
+  type: 'test'
+  ...
+# Subtest: Spillway surfaces map to distinct acoustic zones and audio profiles
+ok 4 - Spillway surfaces map to distinct acoustic zones and audio profiles # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.49678
+  type: 'test'
+  ...
+# Subtest: every authored Spillway smoke lineup solves cleanly against 3-level geometry
+ok 5 - every authored Spillway smoke lineup solves cleanly against 3-level geometry # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.362157
+  type: 'test'
+  ...
+# Subtest: Spillway 3D scenery, shallow waters, cutaway roofs, and overview camera work in Babylon NullEngine
+ok 6 - Spillway 3D scenery, shallow waters, cutaway roofs, and overview camera work in Babylon NullEngine # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.411142
+  type: 'test'
+  ...
+# Subtest: Spillway multi-round exhibition steps cleanly with bounded release-only utility and map callouts
+ok 7 - Spillway multi-round exhibition steps cleanly with bounded release-only utility and map callouts # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.347138
+  type: 'test'
+  ...
+# Subtest: describeNearbyDeathCover identifies tactical cover on Fontessa and Spillway without roof leaks
+ok 8 - describeNearbyDeathCover identifies tactical cover on Fontessa and Spillway without roof leaks # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.350775
+  type: 'test'
+  ...
+# Subtest: lawful death callouts relay observed killer cover for trades and never leak unseen ambushers
+ok 9 - lawful death callouts relay observed killer cover for trades and never leak unseen ambushers # SKIP Spillway temporarily disabled
+  ---
+  duration_ms: 0.434349
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 0
+# fail 0
+# cancelled 0
+# skipped 9
+# todo 0
+# duration_ms 7364.775219

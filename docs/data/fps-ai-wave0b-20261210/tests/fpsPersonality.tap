@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: legacy roster conversion is deterministic, idempotent and independent from old badge meanings
+ok 1 - legacy roster conversion is deterministic, idempotent and independent from old badge meanings
+  ---
+  duration_ms: 3.496038
+  type: 'test'
+  ...
+# Subtest: temperament changes match-local confidence without changing permanent traits or aim
+ok 2 - temperament changes match-local confidence without changing permanent traits or aim
+  ---
+  duration_ms: 3.03156
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 226.47185

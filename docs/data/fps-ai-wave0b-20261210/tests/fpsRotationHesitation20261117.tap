@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: a lane is contested by an identified attacker, two separate sounds or a confident sound on site; not by one faint sound
+ok 1 - a lane is contested by an identified attacker, two separate sounds or a confident sound on site; not by one faint sound
+  ---
+  duration_ms: 4662.841324
+  type: 'test'
+  ...
+# Subtest: a contested home lane holds a responder on a non-firm call, never on a firm one
+ok 2 - a contested home lane holds a responder on a non-firm call, never on a firm one
+  ---
+  duration_ms: 43.388954
+  type: 'test'
+  ...
+# Subtest: a call built on sounds alone is verified first; a sighted call is not; verifiers wait longer
+ok 3 - a call built on sounds alone is verified first; a sighted call is not; verifiers wait longer
+  ---
+  duration_ms: 39.341036
+  type: 'test'
+  ...
+# Subtest: a caller does not strip a site whose lane is still contested on a non-firm reinforce
+ok 4 - a caller does not strip a site whose lane is still contested on a non-firm reinforce
+  ---
+  duration_ms: 86.847505
+  type: 'test'
+  ...
+# Subtest: re-issuing an unchanged call keeps the call time; the static ablation keeps the old behaviour
+ok 5 - re-issuing an unchanged call keeps the call time; the static ablation keeps the old behaviour
+  ---
+  duration_ms: 69.948358
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11287.370346

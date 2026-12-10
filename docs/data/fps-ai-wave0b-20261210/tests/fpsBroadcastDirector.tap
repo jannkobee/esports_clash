@@ -1,0 +1,122 @@
+TAP version 13
+# Subtest: bomb-plant PIP activates strictly on bomb plants and brief planted confirmation, never defuses or fights
+ok 1 - bomb-plant PIP activates strictly on bomb plants and brief planted confirmation, never defuses or fights
+  ---
+  duration_ms: 4071.708396
+  type: 'test'
+  ...
+# Subtest: main director camera prioritizes kills and never dwells on an active bomb planter
+ok 2 - main director camera prioritizes kills and never dwells on an active bomb planter
+  ---
+  duration_ms: 51.065367
+  type: 'test'
+  ...
+# Subtest: director camera uses close-back third-person for quiet navigation and third person for freeze and cinematic post settle
+ok 3 - director camera uses close-back third-person for quiet navigation and third person for freeze and cinematic post settle
+  ---
+  duration_ms: 34.93477
+  type: 'test'
+  ...
+# Subtest: solidified 3rd-person camera sits close on the model back and respects walls
+not ok 4 - solidified 3rd-person camera sits close on the model back and respects walls
+  ---
+  duration_ms: 36.471604
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBroadcastDirector.test.mjs:259:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBroadcastDirector.test.mjs:284:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: third-person camera inside the raised Mid window room clears 3D walls, floor and roof
+ok 5 - third-person camera inside the raised Mid window room clears 3D walls, floor and roof
+  ---
+  duration_ms: 73.878115
+  type: 'test'
+  ...
+# Subtest: bomb plant PIP camera finds unobstructed 3/4 site framing around A crates and B fountain
+ok 6 - bomb plant PIP camera finds unobstructed 3/4 site framing around A crates and B fountain
+  ---
+  duration_ms: 25.279489
+  type: 'test'
+  ...
+# Subtest: domRectToBabylonViewport converts DOM coordinates cleanly to bottom-left WebGL viewport
+ok 7 - domRectToBabylonViewport converts DOM coordinates cleanly to bottom-left WebGL viewport
+  ---
+  duration_ms: 0.670811
+  type: 'test'
+  ...
+# Subtest: bomb plant PIP hides when the main camera observes the bomb planter
+ok 8 - bomb plant PIP hides when the main camera observes the bomb planter
+  ---
+  duration_ms: 21.180287
+  type: 'test'
+  ...
+# Subtest: auto director rotates off stale walkers to active snipers, utility executes, and imminent preview action
+ok 9 - auto director rotates off stale walkers to active snipers, utility executes, and imminent preview action
+  ---
+  duration_ms: 41.574638
+  type: 'test'
+  ...
+# Subtest: auto director showcases both CT and T across buy-phase freeze and quiet rounds
+not ok 10 - auto director showcases both CT and T across buy-phase freeze and quiet rounds
+  ---
+  duration_ms: 42.288624
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBroadcastDirector.test.mjs:406:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(Math.hypot(pose.position.x - p.x, pose.position.z - p.z) >= 0.2)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsBroadcastDirector.test.mjs:427:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: AUTO stays on a player throughout simultaneous fights and after a new round
+ok 11 - AUTO stays on a player throughout simultaneous fights and after a new round
+  ---
+  duration_ms: 122.489677
+  type: 'test'
+  ...
+# Subtest: AUTO gives a previewed kill priority during simultaneous fights
+ok 12 - AUTO gives a previewed kill priority during simultaneous fights
+  ---
+  duration_ms: 64.325215
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 10
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10456.681217

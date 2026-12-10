@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: 1. buyLiveTeam obeys CS2 per-round purchase caps and never dumps surplus grenades on a full buy
+ok 1 - 1. buyLiveTeam obeys CS2 per-round purchase caps and never dumps surplus grenades on a full buy
+  ---
+  duration_ms: 38.88716
+  type: 'test'
+  ...
+# Subtest: 2. planned smokes on Fontessa and Exhibition stage strictly on the team own side of each target
+ok 2 - 2. planned smokes on Fontessa and Exhibition stage strictly on the team own side of each target
+  ---
+  duration_ms: 4629.89319
+  type: 'test'
+  ...
+# Subtest: 3. move() aims and releases a relocated smoke lineup spot without stalling in Holding
+ok 3 - 3. move() aims and releases a relocated smoke lineup spot without stalling in Holding
+  ---
+  duration_ms: 815.100481
+  type: 'test'
+  ...
+# Subtest: 4. active known smokes reduce perceived route exposure and raise crossing play safety
+ok 4 - 4. active known smokes reduce perceived route exposure and raise crossing play safety
+  ---
+  duration_ms: 32.373057
+  type: 'test'
+  ...
+# Subtest: 5. concealment smoke scoring responds continuously to movement, attributes and tendencies for riflers
+ok 5 - 5. concealment smoke scoring responds continuously to movement, attributes and tendencies for riflers
+  ---
+  duration_ms: 1.653841
+  type: 'test'
+  ...
+# Subtest: 6. early CT territory pushes scale across seeds with aggression vs positioning/utility caution
+ok 6 - 6. early CT territory pushes scale across seeds with aggression vs positioning/utility caution
+  ---
+  duration_ms: 10.999235
+  type: 'test'
+  ...
+# Subtest: 7. stepLiveDrops does not strip the bomb carrier of their smoke
+ok 7 - 7. stepLiveDrops does not strip the bomb carrier of their smoke
+  ---
+  duration_ms: 56.616252
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12833.955696

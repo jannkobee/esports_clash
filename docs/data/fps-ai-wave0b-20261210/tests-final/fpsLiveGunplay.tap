@@ -1,0 +1,160 @@
+TAP version 13
+# Subtest: own headshot kills make head aim more likely than misses in the same range band
+ok 1 - own headshot kills make head aim more likely than misses in the same range band
+  ---
+  duration_ms: 32.329727
+  type: 'test'
+  ...
+# Subtest: AK spray follows one fixed pattern: straight up, then left, then right
+ok 2 - AK spray follows one fixed pattern: straight up, then left, then right
+  ---
+  duration_ms: 1.433302
+  type: 'test'
+  ...
+# Subtest: releasing the trigger resets the spray; the Deagle needs a real pause
+ok 3 - releasing the trigger resets the spray; the Deagle needs a real pause
+  ---
+  duration_ms: 1.449564
+  type: 'test'
+  ...
+# Subtest: recoil control decides how much of the pattern reaches the bullet
+ok 4 - recoil control decides how much of the pattern reaches the bullet
+  ---
+  duration_ms: 6.628092
+  type: 'test'
+  ...
+# Subtest: crosshair moves by hand: skilled aim settles fast, novices take longer, nothing teleports
+ok 5 - crosshair moves by hand: skilled aim settles fast, novices take longer, nothing teleports
+  ---
+  duration_ms: 6.539719
+  type: 'test'
+  ...
+# Subtest: moving targets are only partly followed, so poor tracking falls behind
+ok 6 - moving targets are only partly followed, so poor tracking falls behind
+  ---
+  duration_ms: 4.263455
+  type: 'test'
+  ...
+# Subtest: firing credits the chosen zone at the trigger and frozen matches skip feedback
+ok 7 - firing credits the chosen zone at the trigger and frozen matches skip feedback
+  ---
+  duration_ms: 4403.37941
+  type: 'test'
+  ...
+# Subtest: seeded matches on both maps: every shot is fired from the manual crosshair, never a snapped view
+ok 8 - seeded matches on both maps: every shot is fired from the manual crosshair, never a snapped view
+  ---
+  duration_ms: 206267.156965
+  type: 'test'
+  ...
+# Subtest: route prefire at a predicted crossing moves the view by hand before the shot
+ok 9 - route prefire at a predicted crossing moves the view by hand before the shot
+  ---
+  duration_ms: 104.666015
+  type: 'test'
+  ...
+# Subtest: information fire aims by hand and records the shot when it ends a peek
+ok 10 - information fire aims by hand and records the shot when it ends a peek
+  ---
+  duration_ms: 35.285733
+  type: 'test'
+  ...
+# Subtest: AWP/Scout: scoped flick corrections, deliberate trigger, no spray, accurate scoped first shot
+ok 11 - AWP/Scout: scoped flick corrections, deliberate trigger, no spray, accurate scoped first shot
+  ---
+  duration_ms: 162.375494
+  type: 'test'
+  ...
+# Subtest: spray transfer: a new enemy mid-spray keeps the pattern index and starts a fresh manual flick
+ok 12 - spray transfer: a new enemy mid-spray keeps the pattern index and starts a fresh manual flick
+  ---
+  duration_ms: 40.000379
+  type: 'test'
+  ...
+# Subtest: a new target during recoil recovery does not restart the released spray
+ok 13 - a new target during recoil recovery does not restart the released spray
+  ---
+  duration_ms: 31.343143
+  type: 'test'
+  ...
+# Subtest: the snapshot exposes the shot residual as recoilYaw/recoilPitch for the viewmodel
+ok 14 - the snapshot exposes the shot residual as recoilYaw/recoilPitch for the viewmodel
+  ---
+  duration_ms: 44.570342
+  type: 'test'
+  ...
+# Subtest: sustained rifle spray climbs its pattern without 30Hz decay and lands body hits
+ok 15 - sustained rifle spray climbs its pattern without 30Hz decay and lands body hits
+  ---
+  duration_ms: 61.926624
+  type: 'test'
+  ...
+# Subtest: automatic cadence varies with range and recoil control, and a release recovers the real pattern
+ok 16 - automatic cadence varies with range and recoil control, and a release recovers the real pattern
+  ---
+  duration_ms: 186.237356
+  type: 'test'
+  ...
+# Subtest: spray preference changes smoothly across the old range bands and values the Negev beam
+ok 17 - spray preference changes smoothly across the old range bands and values the Negev beam
+  ---
+  duration_ms: 0.89231
+  type: 'test'
+  ...
+# Subtest: computeLiveAnticipationReadiness preserves cold-start reaction and speeds up anticipated contacts
+ok 18 - computeLiveAnticipationReadiness preserves cold-start reaction and speeds up anticipated contacts
+  ---
+  duration_ms: 0.849437
+  type: 'test'
+  ...
+# Subtest: applyLiveAimPunch perturbs errPitch on headshots and heavy unarmored hits while composure dampens kick
+ok 19 - applyLiveAimPunch perturbs errPitch on headshots and heavy unarmored hits while composure dampens kick
+  ---
+  duration_ms: 0.528681
+  type: 'test'
+  ...
+# Subtest: crosshair placement holds still before reaction and fires when an enemy walks across the reticle
+ok 20 - crosshair placement holds still before reaction and fires when an enemy walks across the reticle
+  ---
+  duration_ms: 28.739695
+  type: 'test'
+  ...
+# Subtest: aim point (property): precise shooters keep the head on moving targets more often; a running spray pulls aim down
+ok 21 - aim point (property): precise shooters keep the head on moving targets more often; a running spray pulls aim down
+  ---
+  duration_ms: 37.592953
+  type: 'test'
+  ...
+# Subtest: per-weapon recoil signatures differentiate kick pitch, roll, decay and pistol slide travel
+ok 22 - per-weapon recoil signatures differentiate kick pitch, roll, decay and pistol slide travel
+  ---
+  duration_ms: 0.965223
+  type: 'test'
+  ...
+# Subtest: settled shots follow the weapon cone in both firing paths and widen while moving and airborne
+ok 23 - settled shots follow the weapon cone in both firing paths and widen while moving and airborne
+  ---
+  duration_ms: 7309.156144
+  type: 'test'
+  ...
+# Subtest: greater execution precision extends the range at which a head aim is worth its settling time
+ok 24 - greater execution precision extends the range at which a head aim is worth its settling time
+  ---
+  duration_ms: 120.304697
+  type: 'test'
+  ...
+# Subtest: a change of chosen point passes its height to the manual aim without blending in the previous point
+ok 25 - a change of chosen point passes its height to the manual aim without blending in the previous point
+  ---
+  duration_ms: 27.888698
+  type: 'test'
+  ...
+1..25
+# tests 25
+# suites 0
+# pass 25
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 225864.176808

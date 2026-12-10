@@ -5,6 +5,7 @@ import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
 import { discoverSiteCorridors, LIVE_PLANT_RULES, type LiveRoutePlan } from './fpsLivePlanning.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
+import { selectFpsEpisodeOption } from './fpsDecisionEpisode.ts';
 
 export interface LivePlantThreat extends FpsPoint {blinded:number;reload:number;lastShot:number}
 /** Continuous plant commitment vs. fight evaluation from lawful threats, support, concealment, and planter boldness. */
@@ -31,6 +32,8 @@ export function selectLivePosition<T extends {score:number}>(candidates:readonly
 }
 export interface LiveApproachContext {
   behavior?:import('./fpsPlayerArchitecture.ts').FpsBehaviorPreferences;decision?:string;
+  /** Held Gumbel seed of the caller's decision episode: the weighted choice stays put until the episode reopens. */
+  episodeSeed?:number;
   tendencies?:import('./fpsPlayerTendencies.ts').FpsTendencyValues;
   position:FpsPoint;role:FpsPrimaryRole;remaining:number;judgment:number;
   allies:readonly FpsPoint[];beliefs:readonly LiveIntelBelief[];
@@ -229,7 +232,11 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const plausible=scored.filter(c=>c.score>=scored[0].score-spread);
   const temperature=context.behavior?.deliberation===undefined ? .45 : .45+(1-context.behavior.deliberation)*.8;
   const weights=plausible.map(c=>Math.exp((c.score-scored[0].score)/temperature));
-  let roll=random()*weights.reduce((sum,w)=>sum+w,0);
+  // One draw per call either way, so the stream stays aligned for every other consumer.
+  const draw=random();
+  if(context.episodeSeed!==undefined)
+    return selectFpsEpisodeOption(plausible,c=>c.score-scored[0].score,c=>c.candidate.key,temperature,context.episodeSeed)!.candidate;
+  let roll=draw*weights.reduce((sum,w)=>sum+w,0);
   return (plausible.find((_,i)=>(roll-=weights[i])<0)??plausible[plausible.length-1]).candidate;
 }
 

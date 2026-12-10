@@ -1,0 +1,41 @@
+TAP version 13
+# BJS - [13:49:45]: Babylon.js v9.32.0 - Null engine
+# Subtest: C4 blast uses realistic 30 m radius, smooth attenuation, and reachable escapes on Fontessa & Spillway
+ok 1 - C4 blast uses realistic 30 m radius, smooth attenuation, and reachable escapes on Fontessa & Spillway
+  ---
+  duration_ms: 115.963162
+  type: 'test'
+  ...
+# Subtest: Late-bomb behavior outside safeDistance is free (no freeze lock, active exit-frag/scavenge/reposition)
+ok 2 - Late-bomb behavior outside safeDistance is free (no freeze lock, active exit-frag/scavenge/reposition)
+  ---
+  duration_ms: 4510.669162
+  type: 'test'
+  ...
+# Subtest: LiveC4ExplosionEffect renders crater, shockwave & plume with zero scene lights and proper smoke layering
+ok 3 - LiveC4ExplosionEffect renders crater, shockwave & plume with zero scene lights and proper smoke layering
+  ---
+  duration_ms: 147.503849
+  type: 'test'
+  ...
+# Subtest: CS2 spray upgrades: crouch 0.85x tightening, view punch delta, and snapshot spreadEstimate
+ok 4 - CS2 spray upgrades: crouch 0.85x tightening, view punch delta, and snapshot spreadEstimate
+  ---
+  duration_ms: 63.411143
+  type: 'test'
+  ...
+# Subtest: Disengaging anti-stare release & T anti-defuse stick push
+ok 5 - Disengaging anti-stare release & T anti-defuse stick push
+  ---
+  duration_ms: 85.950687
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10989.991605

@@ -1,0 +1,60 @@
+TAP version 13
+# Subtest: 1. preAim immediately leaves stale route focus when holding while renewing unchanged hold focus
+ok 1 - 1. preAim immediately leaves stale route focus when holding while renewing unchanged hold focus
+  ---
+  duration_ms: 2523.565648
+  type: 'test'
+  ...
+# Subtest: 2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact
+ok 2 - 2. Wall-blocked contact projects onto a visible emergence corner while direct-sight contact stays exact
+  ---
+  duration_ms: 26.258495
+  type: 'test'
+  ...
+# Subtest: 3. Side-aware hold selection and hidden cover holders avoid close walls and own-spawn back-staring
+ok 3 - 3. Side-aware hold selection and hidden cover holders avoid close walls and own-spawn back-staring
+  ---
+  duration_ms: 32.134052
+  type: 'test'
+  ...
+# Subtest: 4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wall-staring low
+not ok 4 - 4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wall-staring low
+  ---
+  duration_ms: 313279.471672
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHoldAngleQuality20261202.test.mjs:199:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    holding actors must never stay locked in route focus (got 1/2918)
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHoldAngleQuality20261202.test.mjs:272:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 5. Spillway is disabled across active map listings and official map selection while Fontessa stays enabled
+ok 5 - 5. Spillway is disabled across active map listings and official map selection while Fontessa stays enabled
+  ---
+  duration_ms: 2.199112
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 4
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 320121.939855

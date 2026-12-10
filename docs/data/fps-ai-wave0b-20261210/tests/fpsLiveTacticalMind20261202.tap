@@ -1,0 +1,98 @@
+TAP version 13
+# Subtest: a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage
+not ok 1 - a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage
+  ---
+  duration_ms: 2789.220667
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTacticalMind20261202.test.mjs:66:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^probe:crossing:/. Input:
+    
+    'contain'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'contain'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTacticalMind20261202.test.mjs:72:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# {"kind":"hold","site":"A","reason":"Keep site coverage and complementary crossfires while checking lawful pressure","responders":[]}
+# Subtest: the 3v1 rotation can stop a live cross-map plant attempt
+not ok 2 - the 3v1 rotation can stop a live cross-map plant attempt
+  ---
+  duration_ms: 804.275908
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTacticalMind20261202.test.mjs:96:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the defenders reach the planting route in time
+    
+    45 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 45
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTacticalMind20261202.test.mjs:121:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# {"arrived":true,"carrierHp":45,"bomb":"planted"}
+# Subtest: three non-trading defenders on a quiet site reserve distinct arrival positions
+ok 3 - three non-trading defenders on a quiet site reserve distinct arrival positions
+  ---
+  duration_ms: 1804.75524
+  type: 'test'
+  ...
+# Subtest: a five-player squad has reachable choices across the sites and connectors
+ok 4 - a five-player squad has reachable choices across the sites and connectors
+  ---
+  duration_ms: 224.341216
+  type: 'test'
+  ...
+# Subtest: a sighted route predicts a corner several seconds later and never crosses a disconnected lane
+ok 5 - a sighted route predicts a corner several seconds later and never crosses a disconnected lane
+  ---
+  duration_ms: 4.832872
+  type: 'test'
+  ...
+# Subtest: the team forecast depends on delivered observations and confirmed deaths, independent of hidden bodies
+ok 6 - the team forecast depends on delivered observations and confirmed deaths, independent of hidden bodies
+  ---
+  duration_ms: 54.929654
+  type: 'test'
+  ...
+# Subtest: the same lane rewards a complementary crossfire and penalizes a duplicate reservation
+ok 7 - the same lane rewards a complementary crossfire and penalizes a duplicate reservation
+  ---
+  duration_ms: 0.853529
+  type: 'test'
+  ...
+# Subtest: 38 HP moves to cover instead of taking the same exposed opening as a full-health rifle
+ok 8 - 38 HP moves to cover instead of taking the same exposed opening as a full-health rifle
+  ---
+  duration_ms: 1.398886
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 6
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9826.588732

@@ -1,0 +1,156 @@
+TAP version 13
+# Subtest: indexed grenade candidates preserve full-scan physics across seeded authored lanes and every throw style
+not ok 1 - indexed grenade candidates preserve full-scan physics across seeded authored lanes and every throw style
+  ---
+  duration_ms: 210.452913
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:50:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Grenade 5/overhead differs at tick 81
+    + actual - expected
+    
+      {
+        actorId: 'index-reference',
+        coordinated: false,
+        detonateAt: 1.5,
+        id: 5,
+        kind: 'flash',
+    +   level: undefined,
+    -   level: 'canal',
+        releaseAt: 0,
+        team: 'blue',
+        throwStyle: 'overhead',
+        vx: 3.0146903432840895,
+        vy: -4.869184990788771,
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    id: 5
+    kind: 'flash'
+    actorId: 'index-reference'
+    team: 'blue'
+    x: -0.3896110940329264
+    y: 0.9484890055267374
+    z: 5.5304570042645285
+    level: 'canal'
+    vx: 3.0146903432840895
+    vz: 3.0277939337271307
+    vy: -4.869184990788771
+    releaseAt: 0
+    detonateAt: 1.5
+    coordinated: false
+    throwStyle: 'overhead'
+  actual:
+    id: 5
+    kind: 'flash'
+    actorId: 'index-reference'
+    team: 'blue'
+    x: -0.3896110940329264
+    y: 0.9484890055267374
+    z: 5.5304570042645285
+    vx: 3.0146903432840895
+    vz: 3.0277939337271307
+    vy: -4.869184990788771
+    releaseAt: 0
+    detonateAt: 1.5
+    coordinated: false
+    throwStyle: 'overhead'
+  operator: 'deepStrictEqual'
+  stack: |-
+    compareFlight (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:45:12)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:60:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: indexed grenade candidates preserve ordered wall, roof, floor and canal bounces
+not ok 2 - indexed grenade candidates preserve ordered wall, roof, floor and canal bounces
+  ---
+  duration_ms: 198.896686
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:64:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Grenade 105/custom differs at tick 0
+    + actual - expected
+    
+      {
+        actorId: 'fixture',
+        coordinated: false,
+        detonateAt: 5,
+        id: 105,
+        kind: 'smoke',
+    +   level: undefined,
+    -   level: 'canal',
+        releaseAt: 0,
+        team: 'blue',
+        vx: 0,
+    +   vy: 1.68,
+    -   vy: -5.6,
+        vz: 0,
+        x: 0,
+    +   y: 0.63,
+    -   y: -0.3766666666666667,
+        z: 4
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    id: 105
+    kind: 'smoke'
+    actorId: 'fixture'
+    team: 'blue'
+    releaseAt: 0
+    detonateAt: 5
+    coordinated: false
+    x: 0
+    y: -0.3766666666666667
+    z: 4
+    vx: 0
+    vy: -5.6
+    vz: 0
+    level: 'canal'
+  actual:
+    id: 105
+    kind: 'smoke'
+    actorId: 'fixture'
+    team: 'blue'
+    releaseAt: 0
+    detonateAt: 5
+    coordinated: false
+    x: 0
+    y: 0.63
+    z: 4
+    vx: 0
+    vy: 1.68
+    vz: 0
+  operator: 'deepStrictEqual'
+  stack: |-
+    compareFlight (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:45:12)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveGrenadeIndex.test.mjs:79:17)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: indexed grenade sightlines preserve full 3D slab results for seeded rays and structural boundary heights
+ok 3 - indexed grenade sightlines preserve full 3D slab results for seeded rays and structural boundary heights
+  ---
+  duration_ms: 582.037098
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 1
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4461.200357

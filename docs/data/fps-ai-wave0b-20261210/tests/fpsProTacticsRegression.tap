@@ -1,0 +1,232 @@
+TAP version 13
+# BJS - [13:58:07]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:58:10]: Babylon.js v9.32.0 - Null engine
+# Subtest: Pro Regression 1: Sniper refuses to scope into close walls and Vitality/Spirit AWPer repositions around smoke
+ok 1 - Pro Regression 1: Sniper refuses to scope into close walls and Vitality/Spirit AWPer repositions around smoke
+  ---
+  duration_ms: 4408.309494
+  type: 'test'
+  ...
+# Subtest: Pro Regression 2: Realistic grenade equip timing and incremental non-spoiling trajectory trail
+ok 2 - Pro Regression 2: Realistic grenade equip timing and incremental non-spoiling trajectory trail
+  ---
+  duration_ms: 143.440521
+  type: 'test'
+  ...
+# Subtest: Pro Regression 3: Full 4-slot loadout export and mid-fight swap to handgun on empty primary magazine
+ok 3 - Pro Regression 3: Full 4-slot loadout export and mid-fight swap to handgun on empty primary magazine
+  ---
+  duration_ms: 47.922721
+  type: 'test'
+  ...
+# Subtest: Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke conservation, and MOUZ smoke-fade readiness
+ok 4 - Pro Regression 4: Elevated window drop vault, NAVI/Spirit early CT smoke conservation, and MOUZ smoke-fade readiness
+  ---
+  duration_ms: 293.676996
+  type: 'test'
+  ...
+# Subtest: Pro Regression 5: Underhand nade throws, physics-based upward smoke lineups, and highground/lowground smoke POV parity
+ok 5 - Pro Regression 5: Underhand nade throws, physics-based upward smoke lineups, and highground/lowground smoke POV parity
+  ---
+  duration_ms: 2083.579538
+  type: 'test'
+  ...
+# Subtest: Pro Regression 6: Throw physics force hierarchy (jump & walk-jump > walk > standard) and C4 bombExplode audio cue
+not ok 6 - Pro Regression 6: Throw physics force hierarchy (jump & walk-jump > walk > standard) and C4 bombExplode audio cue
+  ---
+  duration_ms: 428.017439
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:366:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'walk-jump'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'walk-jump'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:405:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 7: Articulated CT/T animations (underhand/overhand, 4-stage reload, bolt-cycle, defuse, blinded) & multi-style footstep slicing
+ok 7 - Pro Regression 7: Articulated CT/T animations (underhand/overhand, 4-stage reload, bolt-cycle, defuse, blinded) & multi-style footstep slicing
+  ---
+  duration_ms: 134.874736
+  type: 'test'
+  ...
+# Subtest: Pro Regression 8: Unobstructed throws skip sky-gazing, teammates pool smokes for 1 utility specialist, and dynamic round options vary
+not ok 8 - Pro Regression 8: Unobstructed throws skip sky-gazing, teammates pool smokes for 1 utility specialist, and dynamic round options vary
+  ---
+  duration_ms: 1.122105
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:622:1'
+  failureType: 'testCodeFailure'
+  error: 'Open 16m corridor smoke should solve'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:627:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 9: Expanded CT/T pistol picks & Deagle economy buys are actively purchased, upgraded as sidearms, and drawn in fights
+ok 9 - Pro Regression 9: Expanded CT/T pistol picks & Deagle economy buys are actively purchased, upgraded as sidearms, and drawn in fights
+  ---
+  duration_ms: 1805.197347
+  type: 'test'
+  ...
+# Subtest: Pro Regression 10: Smoke gunfire stays wiggle-free, Spectator/AI smoke widths align on peeking silhouettes, and live lineup/gun drops work mid-round
+not ok 10 - Pro Regression 10: Smoke gunfire stays wiggle-free, Spectator/AI smoke widths align on peeking silhouettes, and live lineup/gun drops work mid-round
+  ---
+  duration_ms: 248.365285
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:770:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Donor should drop extra smoke for specialist
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:853:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round upgrades, bounded CS2 drops, and AK two-hand grip
+not ok 11 - Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round upgrades, bounded CS2 drops, and AK two-hand grip
+  ---
+  duration_ms: 515.473735
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:910:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Bomb should finish defusing cleanly with 0 enemies
+    + actual - expected
+    
+    + 'planted'
+    - 'defused'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'defused'
+  actual: 'planted'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:956:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 12: CS2 utility fuse timings, bounce-to-rest smokes, asymmetric burn durations, and wall-banked pop-flashes
+not ok 12 - Pro Regression 12: CS2 utility fuse timings, bounce-to-rest smokes, asymmetric burn durations, and wall-banked pop-flashes
+  ---
+  duration_ms: 150.970543
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1075:1'
+  failureType: 'testCodeFailure'
+  error: 'Pop-flash solver must solve when busy ally is turned away from the flash'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1135:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 13: Articulated 1P reload replaces static left hand without ghosting and weapon-families vary magazines
+ok 13 - Pro Regression 13: Articulated 1P reload replaces static left hand without ghosting and weapon-families vary magazines
+  ---
+  duration_ms: 619.844554
+  type: 'test'
+  ...
+# Subtest: Pro Regression 14: Map architecture opens Image 1-4 alleys, East promenade, and eliminates b-coffins/b-screen overlap
+not ok 14 - Pro Regression 14: Map architecture opens Image 1-4 alleys, East promenade, and eliminates b-coffins/b-screen overlap
+  ---
+  duration_ms: 2.25424
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1196:1'
+  failureType: 'testCodeFailure'
+  error: 'A-courtyard past a-pit-revetment must route directly without canal detour'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1211:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 15: Actors crouch-jump onto climbable box perches (a-pit-revetment) and step off cleanly when routing away
+not ok 15 - Pro Regression 15: Actors crouch-jump onto climbable box perches (a-pit-revetment) and step off cleanly when routing away
+  ---
+  duration_ms: 0.673147
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1218:1'
+  failureType: 'testCodeFailure'
+  error: 'Picture 4 a-pit-revetment must be discovered as a climbable perch'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProTacticsRegression.test.mjs:1220:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Pro Regression 16: Bomb defuse emits audio cues and Ts legally spam bomb smoke or knife-rush without wallhacks
+ok 16 - Pro Regression 16: Bomb defuse emits audio cues and Ts legally spam bomb smoke or knife-rush without wallhacks
+  ---
+  duration_ms: 876.329483
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 9
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 17018.399986

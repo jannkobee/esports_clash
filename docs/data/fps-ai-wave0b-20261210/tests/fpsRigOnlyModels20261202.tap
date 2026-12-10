@@ -1,0 +1,38 @@
+TAP version 13
+# BJS - [13:58:23]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:58:24]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:58:24]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:58:24]: Babylon.js v9.32.0 - Null engine
+# Subtest: both GLBs must finish loading before the broadcast can start
+ok 1 - both GLBs must finish loading before the broadcast can start
+  ---
+  duration_ms: 238.08411
+  type: 'test'
+  ...
+# Subtest: live and corpse operatives contain only the rigged body plus independently carried equipment
+ok 2 - live and corpse operatives contain only the rigged body plus independently carried equipment
+  ---
+  duration_ms: 359.593427
+  type: 'test'
+  ...
+# Subtest: a failed GLB load reports its faction instead of silently falling back
+ok 3 - a failed GLB load reports its faction instead of silently falling back
+  ---
+  duration_ms: 4.172162
+  type: 'test'
+  ...
+# Subtest: the loading barrier stages all ten rigged bodies before readiness
+ok 4 - the loading barrier stages all ten rigged bodies before readiness
+  ---
+  duration_ms: 500.388821
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7628.166315

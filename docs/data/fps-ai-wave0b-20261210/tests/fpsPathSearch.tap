@@ -1,0 +1,48 @@
+TAP version 13
+# Subtest: fontessa: one-origin route search matches findPath reachability and length
+not ok 1 - fontessa: one-origin route search matches findPath reachability and length
+  ---
+  duration_ms: 109.63172
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsPathSearch.test.mjs:17:3'
+  failureType: 'testCodeFailure'
+  error: 'fontessa heat length 71.88341933372777 vs 65.5108136464679'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsPathSearch.test.mjs:25:35)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: spillway: one-origin route search matches findPath reachability and length
+ok 2 - spillway: one-origin route search matches findPath reachability and length
+  ---
+  duration_ms: 127.779016
+  type: 'test'
+  ...
+# Subtest: route planner reuses one search for many heat-weighted destinations
+ok 3 - route planner reuses one search for many heat-weighted destinations
+  ---
+  duration_ms: 7.314577
+  type: 'test'
+  ...
+# Subtest: the planter leaves the device for a post-plant hold on every site
+ok 4 - the planter leaves the device for a post-plant hold on every site
+  ---
+  duration_ms: 42.599665
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4712.45521

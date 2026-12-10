@@ -1,0 +1,88 @@
+TAP version 13
+# BJS - [14:01:13]: Babylon.js v9.32.0 - Null engine
+# Subtest: every live collider has a village purpose, civic A differs from market B, and spawns remain free
+not ok 1 - every live collider has a village purpose, civic A differs from market B, and spawns remain free
+  ---
+  duration_ms: 13.905905
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsVillage.test.mjs:12:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveWalkable({x:(slot-2)*2.2,z:-33-(slot%2)*1.4}))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsVillage.test.mjs:19:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: bird view fits all map corners and rooftop height on landscape and portrait canvases
+ok 2 - bird view fits all map corners and rooftop height on landscape and portrait canvases
+  ---
+  duration_ms: 1.326325
+  type: 'test'
+  ...
+# Subtest: spray climbs continuously within fixed limits, compensation remains individual, release settles
+ok 3 - spray climbs continuously within fixed limits, compensation remains individual, release settles
+  ---
+  duration_ms: 2.181508
+  type: 'test'
+  ...
+# Subtest: smoke uses optical path length rather than tangent hits, clears on expiry and fits renderer bounds
+ok 4 - smoke uses optical path length rather than tangent hits, clears on expiry and fits renderer bounds
+  ---
+  duration_ms: 34.688915
+  type: 'test'
+  ...
+# Subtest: Hexapedia organizer packages select their own presentation with a stable offline fallback
+not ok 5 - Hexapedia organizer packages select their own presentation with a stable offline fallback
+  ---
+  duration_ms: 3.48623
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsVillage.test.mjs:79:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Cardrel: Contact Civic passage - last seen'
+    - 'Cardrel: Contact ahead - last seen'
+                        ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Cardrel: Contact ahead - last seen'
+  actual: 'Cardrel: Contact Civic passage - last seen'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsVillage.test.mjs:84:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: three-tier smoke cloud lobes keep skirt grounded and crown elevated inside shader bounds
+ok 6 - three-tier smoke cloud lobes keep skirt grounded and crown elevated inside shader bounds
+  ---
+  duration_ms: 0.757542
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4258.279733

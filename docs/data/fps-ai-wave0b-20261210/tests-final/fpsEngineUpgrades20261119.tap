@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: Track 1: nearestNode never spirals map-wide on wedged Spillway point and liveSmokeDepth fast-rejects distant rays
+ok 1 - Track 1: nearestNode never spirals map-wide on wedged Spillway point and liveSmokeDepth fast-rejects distant rays
+  ---
+  duration_ms: 17.712822
+  type: 'test'
+  ...
+# Subtest: Track 2: M4A1-S kills armored opponent in 1 HS + 1 body without 1-tapping, and CT eco funds next-round full buy
+ok 2 - Track 2: M4A1-S kills armored opponent in 1 HS + 1 body without 1-tapping, and CT eco funds next-round full buy
+  ---
+  duration_ms: 19.892496
+  type: 'test'
+  ...
+# Subtest: Track 2: updateBombEscape fires at distant visible enemies when holding outside blast, and defuse does not ping enemy sonar every second
+ok 3 - Track 2: updateBombEscape fires at distant visible enemies when holding outside blast, and defuse does not ping enemy sonar every second
+  ---
+  duration_ms: 5332.195342
+  type: 'test'
+  ...
+# Subtest: Track 3: judgeFpsUtilityOutcome honestly requires blind/turn-away on EXECUTE_SUPPORT flashes (no soft landingError pass)
+ok 4 - Track 3: judgeFpsUtilityOutcome honestly requires blind/turn-away on EXECUTE_SUPPORT flashes (no soft landingError pass)
+  ---
+  duration_ms: 1.704254
+  type: 'test'
+  ...
+# Subtest: Track 4: all 48 IGL tendencies are wired and official v5 reports populate real cash totals, roundStartSeconds & frozen club playbooks
+ok 5 - Track 4: all 48 IGL tendencies are wired and official v5 reports populate real cash totals, roundStartSeconds & frozen club playbooks
+  ---
+  duration_ms: 1199979.12342
+  type: 'test'
+  ...
+# Subtest: Track 5: FpsLiveReplaySource.seek() and seekToRound() reload evicted chunks cleanly and honor live-edge ceiling
+ok 6 - Track 5: FpsLiveReplaySource.seek() and seekToRound() reload evicted chunks cleanly and honor live-edge ceiling
+  ---
+  duration_ms: 11318.723637
+  type: 'test'
+  ...
+# Subtest: Spillway zero-distance level-connector recovery never produces NaN coordinates or throws in terrain patchesAt
+ok 7 - Spillway zero-distance level-connector recovery never produces NaN coordinates or throws in terrain patchesAt
+  ---
+  duration_ms: 2673.311098
+  type: 'test'
+  ...
+# Subtest: Track 6: lawful enemy economy read detects broke_eco/stackLikely after lost pistol and adjusts T tactic weights
+ok 8 - Track 6: lawful enemy economy read detects broke_eco/stackLikely after lost pistol and adjusts T tactic weights
+  ---
+  duration_ms: 0.638047
+  type: 'test'
+  ...
+# Subtest: Track 7: buildMapControlZones spans T half on both maps, zones never fake-clear at round start, and expansion never duplicates a lane
+ok 9 - Track 7: buildMapControlZones spans T half on both maps, zones never fake-clear at round start, and expansion never duplicates a lane
+  ---
+  duration_ms: 5.971539
+  type: 'test'
+  ...
+# Subtest: Track 8 & 9: flank timing holds silent until fresh post-arm chaos, audio punish triggers on close reload, and unvisited chokes trigger creeping
+ok 10 - Track 8 & 9: flank timing holds silent until fresh post-arm chaos, audio punish triggers on close reload, and unvisited chokes trigger creeping
+  ---
+  duration_ms: 0.707743
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1225280.447204

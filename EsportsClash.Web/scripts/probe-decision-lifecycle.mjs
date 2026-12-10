@@ -12,10 +12,14 @@
 //   --think-scale=X   multiply every nextThinkInterval() result by X (the original still draws its jitter)
 //   --sticky-roll     reuse the actor's previous softmax roll when no material evidence arrived since its last decide
 //                     (the original stream is still advanced, so every other draw is unchanged in position)
+// Observation-only option (no behaviour change):
+//   --goal-attribution  for every goal change > 3 m, record which plan field changed in the same decide (team order,
+//                     job, territory task, tactical choice, approach, perch, smoke lineup, p.decision) or none
+//                     ("same-plan": the plan kept its key and its point moved), plus intent-text transitions
 //
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
-//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--json=FILE] [--check-determinism]
+//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--json=FILE] [--check-determinism]
 import { performance } from 'node:perf_hooks';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -31,6 +35,7 @@ const seeds = arg('seeds', '101,202').split(',').map(Number);
 const roundsPerSeed = Number(arg('rounds', '8'));
 const thinkScale = Number(arg('think-scale', '1'));
 const stickyRoll = flag('sticky-roll');
+const goalAttribution = flag('goal-attribution');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -99,7 +104,8 @@ function probedRun(seed, out) {
       const where = top();
       if (live()) inc(out.rng, `${stream} <- ${where}`);
       if (stream === 'random' && where === 'decide' && decideActor) {
-        // The only direct this.random draw inside decide() is the evaluatePlayerAction softmax roll.
+        // The only direct this.random draw inside decide() is the tactical-action draw (the softmax roll before
+        // 2026-12-10; since then the draw that seeds a decision episode, used only when an episode reopens).
         if (live()) out.softmaxRolls++;
         if (stickyRoll) {
           const sig = decideActor.__sig;
@@ -142,6 +148,11 @@ function probedRun(seed, out) {
     return origObserve.call(this, p, contact, ...rest);
   };
   const orderKey = team => { const o = sim.informationOrders[team]; return `${o.mode}:${o.site ?? ''}:${o.opportunityId ?? ''}`; };
+  // Plan fields that can explain a goal change; read-only.
+  const planOf = p => ({ order: orderKey(p.team), duty: p.roundDuty?.duty ?? '', territory: p.territoryTask ? `${p.territoryTask.zoneId}:${p.territoryTask.role}` : '',
+    choice: p.tacticalChoice?.key ?? '', approach: p.probeGoal ?? '', perch: p.perchGoal?.id ?? '', lineup: p.smokeLineupId ?? '', decision: p.decision ?? '', intent: p.intent ?? '' });
+  const intentTemplate = s => s.replace(/Operative \d+/g, 'X').replace(/\d+(\.\d+)?/g, '#').slice(0, 80);
+  const causeOf = (a, b) => ['order', 'duty', 'territory', 'choice', 'approach', 'perch', 'lineup', 'decision'].find(k => a[k] !== b[k]) ?? 'same-plan';
   const signature = p => [p.contactAt, p.damageAt, orderKey(p.team), (p.noticedEnemies ?? []).map(e => e.id).sort().join('+'), p.target ?? '', p.roundDuty?.duty ?? '', deliveredTo.get(p.id) ?? 0, sim.bomb.status].join('|');
 
   // ---- decide wrapper: cadence, flips, goal churn, latency ----
@@ -154,6 +165,7 @@ function probedRun(seed, out) {
     const src = early ? (wakeSrc.get(p.id) ?? 'unknown') : 'scheduled';
     const beforeDecision = p.decision, beforeGoal = p.goal ? { ...p.goal } : undefined, beforeChoice = p.tacticalChoice?.key;
     const sig = signature(p); p.__sig = sig;
+    const planBefore = goalAttribution ? planOf(p) : undefined;
     const material = lastSig.get(p.id) !== sig;
     decideActor = p;
     try { return timedDecide.call(this, p); }
@@ -175,7 +187,14 @@ function probedRun(seed, out) {
         if (beforeGoal && p.goal && Math.hypot(beforeGoal.x - p.goal.x, beforeGoal.z - p.goal.z) > 3) {
           s.goalChanges++; if (!material) s.quietGoalChanges++;
           const a = Math.hypot(beforeGoal.x - p.x, beforeGoal.z - p.z), b = Math.hypot(p.goal.x - p.x, p.goal.z - p.z);
-          if (a > 2.2 && b > .5 && ((beforeGoal.x - p.x) * (p.goal.x - p.x) + (beforeGoal.z - p.z) * (p.goal.z - p.z)) / (a * b) < .25) { s.goalReversals++; if (!material) s.quietGoalReversals++; }
+          const reversal = a > 2.2 && b > .5 && ((beforeGoal.x - p.x) * (p.goal.x - p.x) + (beforeGoal.z - p.z) * (p.goal.z - p.z)) / (a * b) < .25;
+          if (reversal) { s.goalReversals++; if (!material) s.quietGoalReversals++; }
+          if (planBefore) {
+            const after = planOf(p), cause = causeOf(planBefore, after), tag = `${p.attacking ? 'T' : 'CT'} ${material ? 'evidence' : 'quiet'} ${cause}`;
+            inc(out.goalCause, tag); if (reversal) inc(out.reversalCause, tag);
+            if (!material) inc(out.goalIntentPairs, `${p.attacking ? 'T' : 'CT'} ${cause}: ${intentTemplate(planBefore.intent)} => ${intentTemplate(after.intent)}`);
+            if (!material && reversal) inc(out.reversalIntentPairs, `${p.attacking ? 'T' : 'CT'} ${cause}: ${intentTemplate(planBefore.intent)} => ${intentTemplate(after.intent)}`);
+          }
         }
         if (pendingDelivery.has(p.id)) { s.reportToDecide.push(t - pendingDelivery.get(p.id)); pendingDelivery.delete(p.id); }
       }
@@ -269,7 +288,7 @@ const side = () => ({ actorSeconds: 0, quietSeconds: 0, stillSeconds: 0, oscilla
   decides: 0, earlyDecides: 0, noEvidenceDecides: 0, decisionChanges: 0, quietDecisionChanges: 0, choiceChanges: 0, goalChanges: 0, quietGoalChanges: 0,
   goalReversals: 0, quietGoalReversals: 0, weaponSwitches: 0, iglCalls: 0, iglPasses: 0, orderChanges: 0,
   thinkGaps: [], decisionDurations: [], reportToDecide: [], orderDurations: [] });
-const out = { T: side(), CT: side(), rng: {}, wakeWrites: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
+const out = { T: side(), CT: side(), rng: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
   score: [], rounds: 0, tWins: 0, missingHooks: new Set() };
 
@@ -302,7 +321,7 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, node: process.version },
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, node: process.version },
   rounds: out.rounds, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
@@ -314,6 +333,8 @@ const report = {
   stepMsLive: summary(out.stepMsLive), stepMsOther: summary(out.stepMsOther),
   evaluatorCost: Object.fromEntries(Object.entries(out.cost).sort((a, b) => b[1].ms - a[1].ms).map(([k, c]) => [k, { calls: c.calls, callsPerLiveSecond: perSec(c.calls, liveTicks * DT), totalMs: +c.ms.toFixed(1), msPerLiveSecond: perSec(c.ms, liveTicks * DT), ...(() => { const s = summary(c.samples); return { p50: s.p50, p95: s.p95, p99: s.p99, max: s.max }; })() }])),
   missingHooks: [...out.missingHooks], roundKeys: out.roundKeys,
+  ...(goalAttribution ? { goalChangeCauses: top(out.goalCause, 60), goalReversalCauses: top(out.reversalCause, 60),
+    quietGoalIntentPairs: top(out.goalIntentPairs, 40), quietReversalIntentPairs: top(out.reversalIntentPairs, 40) } : {}),
 };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(report, null, 1));

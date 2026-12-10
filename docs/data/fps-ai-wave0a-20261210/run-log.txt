@@ -1,0 +1,32 @@
+rev 2ee3c8baa8395dd7a15698304b2c1a7a6a327bba dirty=0 node v24.13.0 host-nproc 16
+[2026-12-10T08:20:16+08:00] start run1-baseline-101-202: --seeds=101,202 --rounds=8 --check-determinism
+[2026-12-10T08:33:46+08:00] end run1-baseline-101-202 rc=0 elapsed=810s
+[2026-12-10T08:33:46+08:00] start run2-sticky-101-202: --seeds=101,202 --rounds=8 --sticky-roll
+[2026-12-10T08:42:41+08:00] end run2-sticky-101-202 rc=0 elapsed=535s
+[2026-12-10T08:42:41+08:00] start run3-think0.5-101-202: --seeds=101,202 --rounds=8 --think-scale=0.5
+[2026-12-10T08:53:10+08:00] end run3-think0.5-101-202 rc=0 elapsed=629s
+[2026-12-10T08:53:10+08:00] start run4-think2-101-202: --seeds=101,202 --rounds=8 --think-scale=2
+[2026-12-10T09:01:19+08:00] end run4-think2-101-202 rc=0 elapsed=489s
+[2026-12-10T09:01:19+08:00] start run5-baseline-303-404: --seeds=303,404 --rounds=8
+[2026-12-10T09:11:10+08:00] end run5-baseline-303-404 rc=0 elapsed=591s
+[2026-12-10T09:11:10+08:00] start run6-sticky-303-404: --seeds=303,404 --rounds=8 --sticky-roll
+[2026-12-10T09:19:35+08:00] end run6-sticky-303-404 rc=0 elapsed=505s
+[2026-12-10T09:19:35+08:00] all done
+[2026-12-10T09:19:43+08:00] start run7-attribution-101-202: --seeds=101,202 --rounds=8 --goal-attribution
+[2026-12-10T09:29:11+08:00] end run7-attribution-101-202 rc=0 elapsed=568s
+[2026-12-10T09:29:11+08:00] part2 start; loadavg 2.21 2.18 2.05; docker running: 24
+[2026-12-10T09:29:11+08:00] start timing-101-202
+[2026-12-10T09:34:12+08:00] end timing rc=0 loadavg 1.80 2.02 2.02
+[2026-12-10T09:34:12+08:00] start benchmark-live-fps default
+[2026-12-10T09:34:55+08:00] end benchmark rc=0
+[2026-12-10T09:34:55+08:00] start sync-fps-player-architecture --check
+[2026-12-10T09:34:55+08:00] end sync rc=0
+[2026-12-10T09:34:55+08:00] start validate-design
+[2026-12-10T09:34:55+08:00] end validate-design rc=0
+[2026-12-10T09:34:55+08:00] start node --test src/*.test.mjs (tap)
+[2026-12-10T10:14:27+08:00] previous test run interrupted (session ended); partial TAP discarded
+[2026-12-10T10:14:27+08:00] start node --test src/*.test.mjs (tap) rerun; loadavg 1.54 1.36 2.04
+[2026-12-10T10:30:14+08:00] end tests rc=1 elapsed=947s
+[2026-12-10T10:30:14+08:00] start tsc -b
+[2026-12-10T10:30:37+08:00] end tsc rc=0
+[2026-12-10T10:30:37+08:00] part2 done

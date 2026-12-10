@@ -1,0 +1,89 @@
+TAP version 13
+# BJS - [14:06:04]: Babylon.js v9.32.0 - Null engine
+# Subtest: 1. each of the ten sight points lies inside the hit volume a bullet would strike (stances, facings, jumps)
+ok 1 - 1. each of the ten sight points lies inside the hit volume a bullet would strike (stances, facings, jumps)
+  ---
+  duration_ms: 20.217498
+  type: 'test'
+  ...
+# Subtest: 2. a player whose head is hidden but whose body shows is seen, at a point a bullet reaches
+ok 2 - 2. a player whose head is hidden but whose body shows is seen, at a point a bullet reaches
+  ---
+  duration_ms: 5496.708275
+  type: 'test'
+  ...
+# Subtest: 3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre
+ok 3 - 3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre
+  ---
+  duration_ms: 2354.836534
+  type: 'test'
+  ...
+# Subtest: 4. danger is zero where no approach sees the spot, and the step-to-cover discount applies only with a hiding step
+ok 4 - 4. danger is zero where no approach sees the spot, and the step-to-cover discount applies only with a hiding step
+  ---
+  duration_ms: 16.103711
+  type: 'test'
+  ...
+# Subtest: danger and generated holds are independent of the order nearby threat origins are scored
+ok 5 - danger and generated holds are independent of the order nearby threat origins are scored
+  ---
+  duration_ms: 15443.077878
+  type: 'test'
+  ...
+# Subtest: 5. holding the old setup loses to answering A as A's losses grow and as the last sighting there is fresher
+ok 6 - 5. holding the old setup loses to answering A as A's losses grow and as the last sighting there is fresher
+  ---
+  duration_ms: 6.397995
+  type: 'test'
+  ...
+# Subtest: 6. 1 CT on A and 2 on B, A falls: the rotator reaches A without turning back, across seeds
+ok 7 - 6. 1 CT on A and 2 on B, A falls: the rotator reaches A without turning back, across seeds
+  ---
+  duration_ms: 16670.884794
+  type: 'test'
+  ...
+# Subtest: 7. CT site holders rarely stand in the open site centre (seeded matches)
+ok 8 - 7. CT site holders rarely stand in the open site centre (seeded matches)
+  ---
+  duration_ms: 244517.801037
+  type: 'test'
+  ...
+# Subtest: 8. the headshot rattle kicks up and away from the shooter at once, swings back, and is gone by its end
+ok 9 - 8. the headshot rattle kicks up and away from the shooter at once, swings back, and is gone by its end
+  ---
+  duration_ms: 0.941202
+  type: 'test'
+  ...
+# Subtest: 9. the death cam falls and tilts in half a second, then turns the short way to the killer and holds
+ok 10 - 9. the death cam falls and tilts in half a second, then turns the short way to the killer and holds
+  ---
+  duration_ms: 0.651775
+  type: 'test'
+  ...
+# Subtest: 10. AUTO shows kills from both sides, holds death cams, and keeps third person to quiet spells
+ok 11 - 10. AUTO shows kills from both sides, holds death cams, and keeps third person to quiet spells
+  ---
+  duration_ms: 167232.947293
+  type: 'test'
+  ...
+# Subtest: a kick tilts only its own frame: the views after it are level, whichever way they face
+ok 12 - a kick tilts only its own frame: the views after it are level, whichever way they face
+  ---
+  duration_ms: 14.071584
+  type: 'test'
+  ...
+# Subtest: a crouch-jump that carries the body over the edge of a low solid lands on it, never inside it
+ok 13 - a crouch-jump that carries the body over the edge of a low solid lands on it, never inside it
+  ---
+  duration_ms: 39.601728
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 459513.055746

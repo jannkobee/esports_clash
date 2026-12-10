@@ -1,0 +1,87 @@
+TAP version 13
+# BJS - [16:40:35]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:40:43]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:40:43]: Babylon.js v9.32.0 - Null engine
+# Subtest: 1. cover routes use lane width while every offset and connecting leg preserves body clearance
+ok 1 - 1. cover routes use lane width while every offset and connecting leg preserves body clearance
+  ---
+  duration_ms: 98.70964
+  type: 'test'
+  ...
+# Subtest: 2. a protruding held tip grants anonymous intel through the same walls, smoke and FOV, without a body firing target
+ok 2 - 2. a protruding held tip grants anonymous intel through the same walls, smoke and FOV, without a body firing target
+  ---
+  duration_ms: 5250.276923
+  type: 'test'
+  ...
+# Subtest: 2b. every held-item tip agrees with drawn ready geometry in both stances
+ok 3 - 2b. every held-item tip agrees with drawn ready geometry in both stances
+  ---
+  duration_ms: 5147.683766
+  type: 'test'
+  ...
+# Subtest: 3. human reaction and noisy wide corrections reward aligned pre-aim across seeds
+ok 4 - 3. human reaction and noisy wide corrections reward aligned pre-aim across seeds
+  ---
+  duration_ms: 48.745919
+  type: 'test'
+  ...
+# Subtest: 3b. a held crosshair wins real engine duels more often than a wide flick across seeds
+ok 5 - 3b. a held crosshair wins real engine duels more often than a wide flick across seeds
+  ---
+  duration_ms: 921.560388
+  type: 'test'
+  ...
+# {"heldWins":24,"flickWins":0,"seeds":24,"meanHolderFirstShot":0.09999999999999432}
+# Subtest: 4. cancelled utility restores its execute slot and emits one cancellation, failed throws promise nothing
+ok 6 - 4. cancelled utility restores its execute slot and emits one cancellation, failed throws promise nothing
+  ---
+  duration_ms: 32.651411
+  type: 'test'
+  ...
+# Subtest: 5. final defensive goals govern acknowledgements; a distant scout never claims a cleared lane
+ok 7 - 5. final defensive goals govern acknowledgements; a distant scout never claims a cleared lane
+  ---
+  duration_ms: 317.230023
+  type: 'test'
+  ...
+# Subtest: 5b. scavenging prices observed fire by arrival and remaining burn across seeds
+ok 8 - 5b. scavenging prices observed fire by arrival and remaining burn across seeds
+  ---
+  duration_ms: 1710.49572
+  type: 'test'
+  ...
+# {"quiet":16,"burning":0,"expiredOnArrival":16,"seeds":16}
+# Subtest: 6. X-Ray shares only the two rig silhouettes and allocates no meshes when toggled or rendered off
+ok 9 - 6. X-Ray shares only the two rig silhouettes and allocates no meshes when toggled or rendered off
+  ---
+  duration_ms: 19.707482
+  type: 'test'
+  ...
+# Subtest: 7. overhead anchors reuse projection storage and hide in clean mode
+ok 10 - 7. overhead anchors reuse projection storage and hide in clean mode
+  ---
+  duration_ms: 18.02061
+  type: 'test'
+  ...
+# Subtest: 8. combat cues are discrete public replay events, neutral deltas are empty and reports match bubbles
+ok 11 - 8. combat cues are discrete public replay events, neutral deltas are empty and reports match bubbles
+  ---
+  duration_ms: 69.801945
+  type: 'test'
+  ...
+# Subtest: 9. action/comms integration keeps lawful evidence and one radio writer without importing the engine into UI helpers
+ok 12 - 9. action/comms integration keeps lawful evidence and one radio writer without importing the engine into UI helpers
+  ---
+  duration_ms: 16.480383
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 22685.012192

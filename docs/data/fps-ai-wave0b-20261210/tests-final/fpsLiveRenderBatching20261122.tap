@@ -1,0 +1,52 @@
+TAP version 13
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:35:09]: Babylon.js v9.32.0 - Null engine
+# Subtest: tint signatures ignore only the diffuse colour
+ok 1 - tint signatures ignore only the diffuse colour
+  ---
+  duration_ms: 40.898123
+  type: 'test'
+  ...
+# Subtest: the tint is applied where the material colour applies, before the lighting clamp
+ok 2 - the tint is applied where the material colour applies, before the lighting clamp
+  ---
+  duration_ms: 8.544416
+  type: 'test'
+  ...
+# Subtest: map batches merge every colour of one surface into one draw and keep each colour exactly
+ok 3 - map batches merge every colour of one surface into one draw and keep each colour exactly
+  ---
+  duration_ms: 47.329409
+  type: 'test'
+  ...
+# Subtest: a sign board carrying its lettering is never merged away
+ok 4 - a sign board carrying its lettering is never merged away
+  ---
+  duration_ms: 6.740389
+  type: 'test'
+  ...
+# Subtest: merged pieces keep the normals they shaded with on their own
+ok 5 - merged pieces keep the normals they shaded with on their own
+  ---
+  duration_ms: 11.237545
+  type: 'test'
+  ...
+# Subtest: equipment compaction keeps the pistol slide, the pull ring and the muzzle socket
+ok 6 - equipment compaction keeps the pistol slide, the pull ring and the muzzle socket
+  ---
+  duration_ms: 174.092139
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5839.622894

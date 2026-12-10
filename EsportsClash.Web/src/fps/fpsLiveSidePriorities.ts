@@ -466,20 +466,27 @@ export function evaluateCarrierAdvanceDecision(ctx: {
   alliesClearedAhead: boolean;
   packAvailable: boolean;
   leadMoving: boolean;
+  /** 0..1 decaying activity of the lead (moving, shooting, peeking, preparing utility). Replaces `leadMoving` when
+   *  given: a lead that pauses for a moment fades instead of flipping the carrier between advancing and packing. */
+  leadActivity?: number;
   leadDistanceToSite: number;
   rotating: boolean;
   breaching: boolean;
   bombProtection: number;
   aggression: number;
+  /** The carrier's previous choice and how strongly it is retained (decays with physical stall in the caller). */
+  previousMode?: 'advance' | 'pack' | 'rally';
+  retention?: number;
 }): { mode: 'advance' | 'pack' | 'rally'; advanceScore: number; packScore: number } {
+  const activity = clamp(ctx.leadActivity ?? (ctx.leadMoving ? 1 : 0), 0, 1);
   const clockUrgency = clamp((ctx.siteTravelSeconds + 9) / Math.max(4, ctx.remaining), 0, 1.5);
   const proximityGain = clamp((16 - ctx.distanceToSite) / 14, 0, 0.85);
-  const entryJustAhead =
+  const entryAheadClose =
     ctx.packAvailable &&
-    ctx.leadMoving &&
     ctx.leadDistanceToSite < ctx.distanceToSite - 0.5 &&
     ctx.distanceToSite - ctx.leadDistanceToSite < 7.5;
-  const packFlow = ctx.packAvailable ? (ctx.leadMoving ? 0.9 : 0.15) : 0;
+  const packFlow = ctx.packAvailable ? 0.15 + 0.75 * activity : 0;
+  const retention = Math.max(0, ctx.retention ?? 0);
 
   const advanceScore =
     0.35 +
@@ -495,15 +502,19 @@ export function evaluateCarrierAdvanceDecision(ctx: {
     ? (1 - Math.min(1, clockUrgency * 0.85)) *
         (0.55 + ctx.bombProtection * 0.75) *
         (0.45 + packFlow * 0.75) +
-      (entryJustAhead ? 0.55 : 0) -
+      (entryAheadClose ? 0.55 * activity : 0) -
       (ctx.siteAlreadyEntered ? 1.2 : 0) -
       (ctx.alliesClearedAhead ? 0.65 : 0)
     : -1;
 
-  if (advanceScore >= packScore) {
+  // Retention protects a movement in progress (advancing, or trailing a moving pack). A rally is a wait, not a
+  // movement: retaining it kept carriers parked while the pack went on, and plants fell 72% -> 53% (2026-12-10).
+  const heldAdvance = advanceScore + (ctx.previousMode === 'advance' ? retention : 0);
+  const heldPack = packScore + (ctx.previousMode === 'pack' ? retention : 0);
+  if (heldAdvance >= heldPack) {
     return { mode: 'advance', advanceScore, packScore };
   }
-  const mode = ctx.leadMoving || entryJustAhead ? 'pack' : 'rally';
+  const mode = activity >= 0.5 ? 'pack' : 'rally';
   return { mode, advanceScore, packScore };
 }
 
@@ -954,6 +965,8 @@ export function evaluateFollowVsSpread(ctx: {
   isPairedEntry: boolean;
   isTradeDuty?: boolean;
   frontActive: boolean;
+  /** 0..1 decaying activity of the teammate in front; replaces `frontActive` when given. */
+  frontActivity?: number;
   sameLaneAlignment: number;
   routeGapSeconds: number;
   crowdingAtFront: number;
@@ -974,7 +987,7 @@ export function evaluateFollowVsSpread(ctx: {
   const followContinuity = ctx.currentlyFollowing && ctx.crowdingAtFront <= 1 && ctx.routeGapSeconds <= 3.4 ? 0.34 : 0;
   const followScore =
     (ctx.isPairedEntry ? 0.92 : ctx.isTradeDuty ? 0.54 : 0.24) +
-    (ctx.frontActive ? 0.30 : 0) +
+    clamp(ctx.frontActivity ?? (ctx.frontActive ? 1 : 0), 0, 1) * 0.30 +
     laneMatch * 0.60 +
     gapFit * 0.48 +
     (ctx.executing ? 0.32 : 0) +

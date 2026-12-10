@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: new exhibition allocations never reuse the previous or setup seed, even with repeated entropy
+ok 1 - new exhibition allocations never reuse the previous or setup seed, even with repeated entropy
+  ---
+  duration_ms: 3.01774
+  type: 'test'
+  ...
+# Subtest: fresh danger and objective urgency override an otherwise stable route commitment
+ok 2 - fresh danger and objective urgency override an otherwise stable route commitment
+  ---
+  duration_ms: 14.028138
+  type: 'test'
+  ...
+# Subtest: investigations and fake defuses require useful recent evidence and enough time
+ok 3 - investigations and fake defuses require useful recent evidence and enough time
+  ---
+  duration_ms: 0.856274
+  type: 'test'
+  ...
+# Subtest: fresh pressure cancels a quiet CT scout order before its timer expires
+ok 4 - fresh pressure cancels a quiet CT scout order before its timer expires
+  ---
+  duration_ms: 2468.682928
+  type: 'test'
+  ...
+# Subtest: a defuser with no current threat commits instead of automatically faking
+ok 5 - a defuser with no current threat commits instead of automatically faking
+  ---
+  duration_ms: 37.158676
+  type: 'test'
+  ...
+# Subtest: route choice responds to role, crowded space, knowledge and the objective clock
+ok 6 - route choice responds to role, crowded space, knowledge and the objective clock
+  ---
+  duration_ms: 0.896483
+  type: 'test'
+  ...
+# Subtest: opponent tendencies require separate prior rounds and distinguish early pressure
+ok 7 - opponent tendencies require separate prior rounds and distinguish early pressure
+  ---
+  duration_ms: 1.706747
+  type: 'test'
+  ...
+# Subtest: CT information probes keep two site guards and ignore hidden enemy coordinates
+ok 8 - CT information probes keep two site guards and ignore hidden enemy coordinates
+  ---
+  duration_ms: 149.767574
+  type: 'test'
+  ...
+# Subtest: a caller orders a supported execute but does not grant a firing target
+ok 9 - a caller orders a supported execute but does not grant a firing target
+  ---
+  duration_ms: 31.027757
+  type: 'test'
+  ...
+# Subtest: pressure strafing brakes and fires instead of orbiting without shots
+ok 10 - pressure strafing brakes and fires instead of orbiting without shots
+  ---
+  duration_ms: 365.164051
+  type: 'test'
+  ...
+# Subtest: weapon category movement rules also apply to team-exclusive weapons
+ok 11 - weapon category movement rules also apply to team-exclusive weapons
+  ---
+  duration_ms: 0.463687
+  type: 'test'
+  ...
+# Subtest: jump physics lands and actors do not jump merely for passing a map landmark
+ok 12 - jump physics lands and actors do not jump merely for passing a map landmark
+  ---
+  duration_ms: 27.792712
+  type: 'test'
+  ...
+# Subtest: a contact beyond low cover does not make a stationary bot jump or acquire a firing target
+ok 13 - a contact beyond low cover does not make a stationary bot jump or acquire a firing target
+  ---
+  duration_ms: 1090.45599
+  type: 'test'
+  ...
+# Subtest: grenade knowledge forecasts real wall bounces without mutating the live throw
+ok 14 - grenade knowledge forecasts real wall bounces without mutating the live throw
+  ---
+  duration_ms: 3.535313
+  type: 'test'
+  ...
+# Subtest: smoke blocks the actual eye ray and remains traversable rather than becoming a wall
+ok 15 - smoke blocks the actual eye ray and remains traversable rather than becoming a wall
+  ---
+  duration_ms: 23.580056
+  type: 'test'
+  ...
+# Subtest: flash coordination warns teammates and waits for detonation, not a hidden blind state
+ok 16 - flash coordination warns teammates and waits for detonation, not a hidden blind state
+  ---
+  duration_ms: 44.122231
+  type: 'test'
+  ...
+# Subtest: a called entry can swing after the pop from behind the cover that shields them
+ok 17 - a called entry can swing after the pop from behind the cover that shields them
+  ---
+  duration_ms: 57.446393
+  type: 'test'
+  ...
+# Subtest: approaches and objective roles use the route around the civic clock tower rather than distance through it
+ok 18 - approaches and objective roles use the route around the civic clock tower rather than distance through it
+  ---
+  duration_ms: 41.736326
+  type: 'test'
+  ...
+# Subtest: unreachable approaches cannot survive commitment and assigned teammate goals spread an advance
+ok 19 - unreachable approaches cannot survive commitment and assigned teammate goals spread an advance
+  ---
+  duration_ms: 5.900477
+  type: 'test'
+  ...
+# Subtest: fresh route exposure can break commitment even when the destination itself is quiet
+ok 20 - fresh route exposure can break commitment even when the destination itself is quiet
+  ---
+  duration_ms: 0.473506
+  type: 'test'
+  ...
+# Subtest: objective election preserves a viable active channel and includes kits and channel progress
+ok 21 - objective election preserves a viable active channel and includes kits and channel progress
+  ---
+  duration_ms: 1.476547
+  type: 'test'
+  ...
+# Subtest: a defender without a kit keeps covering a teammate who can still finish the defuse
+ok 22 - a defender without a kit keeps covering a teammate who can still finish the defuse
+  ---
+  duration_ms: 42.64419
+  type: 'test'
+  ...
+# Subtest: the objective channel uses the same viable defuser as the tactical planner
+ok 23 - the objective channel uses the same viable defuser as the tactical planner
+  ---
+  duration_ms: 13.78342
+  type: 'test'
+  ...
+# Subtest: route-based urgency releases slow crouched movement before the fixed final seconds
+ok 24 - route-based urgency releases slow crouched movement before the fixed final seconds
+  ---
+  duration_ms: 66.926489
+  type: 'test'
+  ...
+# Subtest: expired defensive orders release their responders even before the caller thinks again
+ok 25 - expired defensive orders release their responders even before the caller thinks again
+  ---
+  duration_ms: 58.197722
+  type: 'test'
+  ...
+# Subtest: new evidence rebuilds an unchanged objective route without replanning it on every decision
+ok 26 - new evidence rebuilds an unchanged objective route without replanning it on every decision
+  ---
+  duration_ms: 99.704359
+  type: 'test'
+  ...
+# Subtest: navigation destinations and waypoints stay inside the active map movement bounds
+ok 27 - navigation destinations and waypoints stay inside the active map movement bounds
+  ---
+  duration_ms: 3.052849
+  type: 'test'
+  ...
+# Subtest: actors inside a navigation margin depart with physical body clearance on the active map
+ok 28 - actors inside a navigation margin depart with physical body clearance on the active map
+  ---
+  duration_ms: 1.461838
+  type: 'test'
+  ...
+# Subtest: the device cannot be recovered or defused through the thin loggia wall
+ok 29 - the device cannot be recovered or defused through the thin loggia wall
+  ---
+  duration_ms: 31.12577
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8634.905568

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: authored FPS routes visit only connected map zones
+ok 1 - authored FPS routes visit only connected map zones
+  ---
+  duration_ms: 39.749666
+  type: 'test'
+  ...
+# Subtest: all five maps produce event-derived kills, damage, deaths and headshot rates without group wipe shortcuts
+ok 2 - all five maps produce event-derived kills, damage, deaths and headshot rates without group wipe shortcuts
+  ---
+  duration_ms: 7124.107471
+  type: 'test'
+  ...
+# Subtest: the live timer expires at its actual deadline without a fabricated kill or plant
+ok 3 - the live timer expires at its actual deadline without a fabricated kill or plant
+  ---
+  duration_ms: 34.495017
+  type: 'test'
+  ...
+# Subtest: replay uses recorded damage and legal movement and consumes actual carried utility
+ok 4 - replay uses recorded damage and legal movement and consumes actual carried utility
+  ---
+  duration_ms: 43.867361
+  type: 'test'
+  ...
+# Subtest: FPS execution strengths do not classify behavioral identities
+ok 5 - FPS execution strengths do not classify behavioral identities
+  ---
+  duration_ms: 0.93059
+  type: 'test'
+  ...
+# Subtest: invalid rosters and impossible timers cannot produce an official FPS report
+ok 6 - invalid rosters and impossible timers cannot produce an official FPS report
+  ---
+  duration_ms: 3.972301
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7877.557164

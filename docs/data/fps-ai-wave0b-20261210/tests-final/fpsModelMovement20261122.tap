@@ -1,0 +1,91 @@
+TAP version 13
+# BJS - [16:36:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:36:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:36:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:36:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:36:51]: Babylon.js v9.32.0 - Null engine
+# Subtest: standing upper/lower body yaw separation keeps pelvis planted within twist limit and locks weapon IK world-space
+ok 1 - standing upper/lower body yaw separation keeps pelvis planted within twist limit and locks weapon IK world-space
+  ---
+  duration_ms: 356.819786
+  type: 'test'
+  ...
+# Subtest: turning past anatomical twist limit triggers smooth turn-in-place foot pivot with knee lift
+ok 2 - turning past anatomical twist limit triggers smooth turn-in-place foot pivot with knee lift
+  ---
+  duration_ms: 150.571675
+  type: 'test'
+  ...
+# Subtest: moving diagonally orients pelvis toward travel heading while keeping upper torso and weapon locked on aim yaw
+ok 3 - moving diagonally orients pelvis toward travel heading while keeping upper torso and weapon locked on aim yaw
+  ---
+  duration_ms: 2.079826
+  type: 'test'
+  ...
+# Subtest: weighted locomotion produces sprint acceleration lean, counter-strafe braking pitch, and reversal roll consistently at 30/60/144 Hz
+ok 4 - weighted locomotion produces sprint acceleration lean, counter-strafe braking pitch, and reversal roll consistently at 30/60/144 Hz
+  ---
+  duration_ms: 4.158851
+  type: 'test'
+  ...
+# Subtest: stair/slope stride adapts knee lift uphill and stays grounded & continuous at 30/60/144 Hz
+ok 5 - stair/slope stride adapts knee lift uphill and stays grounded & continuous at 30/60/144 Hz
+  ---
+  duration_ms: 113.080554
+  type: 'test'
+  ...
+# Subtest: holding breathing sway keeps standing operatives alive without bouncing weapon height during steady walk
+ok 6 - holding breathing sway keeps standing operatives alive without bouncing weapon height during steady walk
+  ---
+  duration_ms: 38.825703
+  type: 'test'
+  ...
+# Subtest: combat duel burst-strafe rhythm and counter-strafe reversal inertia replace metronomic walk-speed toggling
+ok 7 - combat duel burst-strafe rhythm and counter-strafe reversal inertia replace metronomic walk-speed toggling
+  ---
+  duration_ms: 2.633155
+  type: 'test'
+  ...
+# Subtest: static corner-tangent steering routes cleanly around corner lips without teammate separation forces
+ok 8 - static corner-tangent steering routes cleanly around corner lips without teammate separation forces
+  ---
+  duration_ms: 1.577417
+  type: 'test'
+  ...
+# Subtest: blocked peek aborts cleanly and oblique grazing slides past solid teammates without overlap or head-on repulsion
+not ok 9 - blocked peek aborts cleanly and oblique grazing slides past solid teammates without overlap or head-on repulsion
+  ---
+  duration_ms: 5213.469784
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsModelMovement20261122.test.mjs:336:1'
+  failureType: 'testCodeFailure'
+  error: 'Market entrance traversal reaches B cleanly (rem=8.70)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsModelMovement20261122.test.mjs:382:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz, and Spillway Squeaky/Bins routes stay stuck-free
+ok 10 - directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz, and Spillway Squeaky/Bins routes stay stuck-free
+  ---
+  duration_ms: 2936.884672
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 9
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16747.451073

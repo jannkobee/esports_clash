@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: 1. Chiavica storm sewer connects Mid and B below street grade while keeping Public Services above intact
+ok 1 - 1. Chiavica storm sewer connects Mid and B below street grade while keeping Public Services above intact
+  ---
+  duration_ms: 10.970886
+  type: 'test'
+  ...
+# Subtest: 2. Forno murder-hole shutter blocks sight until shattered, reveals breaker via lawful sound intel, and resets each round
+ok 2 - 2. Forno murder-hole shutter blocks sight until shattered, reveals breaker via lawful sound intel, and resets each round
+  ---
+  duration_ms: 3551.840021
+  type: 'test'
+  ...
+# Subtest: 3. Covered Bakery floor, open Oven Lane canal and walkable crossing preserve clear map lanes
+ok 3 - 3. Covered Bakery floor, open Oven Lane canal and walkable crossing preserve clear map lanes
+  ---
+  duration_ms: 12.715706
+  type: 'test'
+  ...
+# Subtest: 4. discoverSiteCorridors derives multiple distinct corridors from the nav graph on Exhibition, Fontessa and Spillway
+not ok 4 - 4. discoverSiteCorridors derives multiple distinct corridors from the nav graph on Exhibition, Fontessa and Spillway
+  ---
+  duration_ms: 563.476151
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaSewerAndRoutes20261206.test.mjs:105:1'
+  failureType: 'testCodeFailure'
+  error: 'Exhibition B corridors automatically surface the underground sewer'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaSewerAndRoutes20261206.test.mjs:116:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 5. Saturated direct lane steers additional executing attackers and retaking CTs onto distinct pinch corridors
+ok 5 - 5. Saturated direct lane steers additional executing attackers and retaking CTs onto distinct pinch corridors
+  ---
+  duration_ms: 35.296867
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 4
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9014.314014

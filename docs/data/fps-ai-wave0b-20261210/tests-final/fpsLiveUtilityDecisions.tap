@@ -1,0 +1,231 @@
+TAP version 13
+# Subtest: a smoke-clearing grenade only gets credit for disturbing a live smoke
+ok 1 - a smoke-clearing grenade only gets credit for disturbing a live smoke
+  ---
+  duration_ms: 3.084575
+  type: 'test'
+  ...
+# Subtest: teammates outside the forecast flash volume are not told to turn or swing
+ok 2 - teammates outside the forecast flash volume are not told to turn or swing
+  ---
+  duration_ms: 3621.924786
+  type: 'test'
+  ...
+# Subtest: flash follow-up credits damage by a teammate while the victim is blinded by that throw
+not ok 3 - flash follow-up credits damage by a teammate while the victim is blinded by that throw
+  ---
+  duration_ms: 40.497129
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:46:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:59:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: a recent precise Mid contact can receive real HE preparation, release and paid consumption
+ok 4 - a recent precise Mid contact can receive real HE preparation, release and paid consumption
+  ---
+  duration_ms: 66.962316
+  type: 'test'
+  ...
+# Subtest: imprecise contact areas do not receive exact damaging grenade throws
+ok 5 - imprecise contact areas do not receive exact damaging grenade throws
+  ---
+  duration_ms: 34.239927
+  type: 'test'
+  ...
+# Subtest: incendiaries are conserved when observed smoke will extinguish them
+ok 6 - incendiaries are conserved when observed smoke will extinguish them
+  ---
+  duration_ms: 30.054245
+  type: 'test'
+  ...
+# Subtest: teammates reserve the same HE target during preparation and released flight
+ok 7 - teammates reserve the same HE target during preparation and released flight
+  ---
+  duration_ms: 55.300275
+  type: 'test'
+  ...
+# Subtest: a support conserves a flash while the nearby entry is stationary and no fresh cue exists
+not ok 8 - a support conserves a flash while the nearby entry is stationary and no fresh cue exists
+  ---
+  duration_ms: 545.641075
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:103:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'flash'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'flash'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:107:72)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: utility handoff priority gives an active site execute room and still rewards useful sharing
+ok 9 - utility handoff priority gives an active site execute room and still rewards useful sharing
+  ---
+  duration_ms: 129.424037
+  type: 'test'
+  ...
+# Subtest: active execute movement outranks a flash handoff, while a quiet site still permits it
+ok 10 - active execute movement outranks a flash handoff, while a quiet site still permits it
+  ---
+  duration_ms: 30.779801
+  type: 'test'
+  ...
+# Subtest: HE smoke clearance requires a ready teammate who can use the temporary gap
+not ok 11 - HE smoke clearance requires a ready teammate who can use the temporary gap
+  ---
+  duration_ms: 43.998908
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:145:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        kind: 'he',
+        target: {
+    +     level: undefined,
+          x: 20,
+    +     z: 8.1
+    -     z: 0
+        }
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    kind: 'he'
+    target:
+      x: 20
+      z: 0
+  actual:
+    kind: 'he'
+    target:
+      x: 20
+      z: 8.1
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:153:31)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: an urgent elected defuser keeps time for the stick instead of drawing a smoke
+not ok 12 - an urgent elected defuser keeps time for the stick instead of drawing a smoke
+  ---
+  duration_ms: 31.872762
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:157:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'smoke'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'smoke'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:161:63)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: post-plant attackers choose HE over a molly that would be extinguished by known bomb smoke
+ok 13 - post-plant attackers choose HE over a molly that would be extinguished by known bomb smoke
+  ---
+  duration_ms: 27.241271
+  type: 'test'
+  ...
+# Subtest: post-plant decisions do not inspect unobserved enemy smoke and fire
+ok 14 - post-plant decisions do not inspect unobserved enemy smoke and fire
+  ---
+  duration_ms: 84.13882
+  type: 'test'
+  ...
+# Subtest: post-plant utility is conserved when its setup and flight cannot beat the explosion
+ok 15 - post-plant utility is conserved when its setup and flight cannot beat the explosion
+  ---
+  duration_ms: 29.588538
+  type: 'test'
+  ...
+# Subtest: retake flash, HE, and incendiary throws solve arcs over tall cover even during idle weapon draw
+not ok 16 - retake flash, HE, and incendiary throws solve arcs over tall cover even during idle weapon draw
+  ---
+  duration_ms: 35.21038
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:191:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    idle weaponReady must not block retake flash setup over tall cover
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveUtilityDecisions.test.mjs:205:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: lawful contact increases retake utility while active sticks are protected from teammate flashes
+ok 17 - lawful contact increases retake utility while active sticks are protected from teammate flashes
+  ---
+  duration_ms: 1024.957432
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 12
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12220.184492

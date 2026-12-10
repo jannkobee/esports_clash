@@ -1,0 +1,61 @@
+TAP version 13
+# Subtest: T entry + paired trader keep tight ready-weapon spacing and snap/swing onto lawful death callouts
+ok 1 - T entry + paired trader keep tight ready-weapon spacing and snap/swing onto lawful death callouts
+  ---
+  duration_ms: 1270.325045
+  type: 'test'
+  ...
+# Subtest: CT site partner trades contested site death while opposite site anchor remains anchored
+ok 2 - CT site partner trades contested site death while opposite site anchor remains anchored
+  ---
+  duration_ms: 2387.684851
+  type: 'test'
+  ...
+# Subtest: lawful HE discipline rejects blind/noisy throws and spends HEs on lit callouts, choke smokes, and bomb defuse
+not ok 3 - lawful HE discipline rejects blind/noisy throws and spends HEs on lit callouts, choke smokes, and bomb defuse
+  ---
+  duration_ms: 45.297647
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHumanAiDecisions20261122.test.mjs:135:1'
+  failureType: 'testCodeFailure'
+  error: 'lit enemy behind cover should trigger HE: undefined'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsHumanAiDecisions20261122.test.mjs:166:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: pop-flash discipline blocks CT self-site waste, noisy retreat flashes, and multi-ally blindings while warning nearby entries
+ok 4 - pop-flash discipline blocks CT self-site waste, noisy retreat flashes, and multi-ally blindings while warning nearby entries
+  ---
+  duration_ms: 159.023805
+  type: 'test'
+  ...
+# Subtest: low-HP players recover dropped bomb without cover-looping and play human off-angle/support roles after surviving a fight
+ok 5 - low-HP players recover dropped bomb without cover-looping and play human off-angle/support roles after surviving a fight
+  ---
+  duration_ms: 127.97338
+  type: 'test'
+  ...
+# Subtest: post-plant clock discipline plays time under 10s without defuse sound, contests immediately on defuse, and varies angles via recentDeathSpots
+ok 6 - post-plant clock discipline plays time under 10s without defuse sound, contests immediately on defuse, and varies angles via recentDeathSpots
+  ---
+  duration_ms: 132.225554
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8276.17529

@@ -1,0 +1,163 @@
+TAP version 13
+# BJS - [13:50:44]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:50:44]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:50:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:50:58]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:51:09]: Babylon.js v9.32.0 - Null engine
+# Subtest: surface boxes map metre-scale UVs on all six faces, so treads and decks are not stretched into planks
+ok 1 - surface boxes map metre-scale UVs on all six faces, so treads and decks are not stretched into planks
+  ---
+  duration_ms: 31.689875
+  type: 'test'
+  ...
+# Subtest: blooming, dissipating and HE-cut smokes rest on their floor instead of floating; a bloomed smoke is unchanged
+ok 2 - blooming, dissipating and HE-cut smokes rest on their floor instead of floating; a bloomed smoke is unchanged
+  ---
+  duration_ms: 2.609832
+  type: 'test'
+  ...
+# Subtest: Mercato gate dressing never stands where an actor centre can be, and the gate keeps its named frieze
+ok 3 - Mercato gate dressing never stands where an actor centre can be, and the gate keeps its named frieze
+  ---
+  duration_ms: 835.061259
+  type: 'test'
+  ...
+# Subtest: every canal stairwell drop from street level has a retaining cheek or a building wall
+ok 4 - every canal stairwell drop from street level has a retaining cheek or a building wall
+  ---
+  duration_ms: 2.351337
+  type: 'test'
+  ...
+# Subtest: village scenery shadow casters stay inside the playable village so the sun shadow map is not stretched
+not ok 5 - village scenery shadow casters stay inside the playable village so the sun shadow map is not stretched
+  ---
+  duration_ms: 12727.507624
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:106:1'
+  failureType: 'testCodeFailure'
+  error: 'ctx.bezierCurveTo is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    buildFontessaBakery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaBakery.ts:77:9)
+    buildFontessaExpansionScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaExpansionScenery.ts:362:3)
+    buildLiveScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsLiveScenery.ts:50:17)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:109:21)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: seeded lines of fire and lobs find no shoot-through and no phantom block on Fontessa
+not ok 6 - seeded lines of fire and lobs find no shoot-through and no phantom block on Fontessa
+  ---
+  duration_ms: 11204.623114
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:122:1'
+  failureType: 'testCodeFailure'
+  error: 'ctx.bezierCurveTo is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    buildFontessaBakery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaBakery.ts:77:9)
+    buildFontessaExpansionScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaExpansionScenery.ts:362:3)
+    buildLiveScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsLiveScenery.ts:50:17)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:125:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: no bullet-only visual collider holds a reachable actor centre line (Mercato piers and the fontanella block movement)
+not ok 7 - no bullet-only visual collider holds a reachable actor centre line (Mercato piers and the fontanella block movement)
+  ---
+  duration_ms: 3.950132
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:135:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + []
+    - [
+    -   'visual-mercato-pier-north-east',
+    -   'visual-mercato-pier-north-west',
+    -   'visual-mercato-pier-south-east',
+    -   'visual-mercato-pier-south-west'
+    - ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'visual-mercato-pier-north-east'
+    1: 'visual-mercato-pier-north-west'
+    2: 'visual-mercato-pier-south-east'
+    3: 'visual-mercato-pier-south-west'
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:139:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: the log pile, west container and coffin maker stop bullets like the solid blocks they look like
+not ok 8 - the log pile, west container and coffin maker stop bullets like the solid blocks they look like
+  ---
+  duration_ms: 1.026567
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:155:1'
+  failureType: 'testCodeFailure'
+  error: 'b-logs'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:158:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: roof bands follow the drawn tile surface within 4.5 cm across every pitched roof
+not ok 9 - roof bands follow the drawn tile surface within 4.5 cm across every pitched roof
+  ---
+  duration_ms: 10879.801035
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:163:1'
+  failureType: 'testCodeFailure'
+  error: 'ctx.bezierCurveTo is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    buildFontessaBakery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaBakery.ts:77:9)
+    buildFontessaExpansionScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsFontessaExpansionScenery.ts:362:3)
+    buildLiveScenery (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fps/fpsLiveScenery.ts:50:17)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsFontessaVisual20261120.test.mjs:166:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 4
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 40456.289103

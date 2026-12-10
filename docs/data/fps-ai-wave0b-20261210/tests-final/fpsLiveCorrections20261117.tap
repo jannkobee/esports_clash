@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: round smokes are calculated from sightlines on both maps, never read from the authored table
+ok 1 - round smokes are calculated from sightlines on both maps, never read from the authored table
+  ---
+  duration_ms: 7498.048126
+  type: 'test'
+  ...
+# Subtest: a spotted defender adds an execute smoke option on that sightline
+ok 2 - a spotted defender adds an execute smoke option on that sightline
+  ---
+  duration_ms: 9404.157536
+  type: 'test'
+  ...
+# Subtest: a smoke drop is a physical handoff: the donor draws it and faces the teammate before it leaves the hand
+ok 3 - a smoke drop is a physical handoff: the donor draws it and faces the teammate before it leaves the hand
+  ---
+  duration_ms: 68.766147
+  type: 'test'
+  ...
+# Subtest: drop flights use their real launch time and duration (no jump or mid-air pop-in)
+ok 4 - drop flights use their real launch time and duration (no jump or mid-air pop-in)
+  ---
+  duration_ms: 1.0174
+  type: 'test'
+  ...
+# Subtest: fights continue after the round is decided: visible enemies shoot instead of scavenging
+ok 5 - fights continue after the round is decided: visible enemies shoot instead of scavenging
+  ---
+  duration_ms: 120.67719
+  type: 'test'
+  ...
+# Subtest: defenders rotate when a site has fallen (teammates died there), keeping no guard without other-site pressure
+ok 6 - defenders rotate when a site has fallen (teammates died there), keeping no guard without other-site pressure
+  ---
+  duration_ms: 39.310934
+  type: 'test'
+  ...
+# Subtest: a scoped sniper needs a moment through the optic before the shot
+ok 7 - a scoped sniper needs a moment through the optic before the shot
+  ---
+  duration_ms: 44.232332
+  type: 'test'
+  ...
+# Subtest: the bomb finale frames the detonation when no defuse can finish
+ok 8 - the bomb finale frames the detonation when no defuse can finish
+  ---
+  duration_ms: 43.167598
+  type: 'test'
+  ...
+# Subtest: utility purposes follow the reference: CT opening smoke is anti-rush with its secondary purposes
+ok 9 - utility purposes follow the reference: CT opening smoke is anti-rush with its secondary purposes
+  ---
+  duration_ms: 1.46682
+  type: 'test'
+  ...
+# Subtest: every released grenade carries its purpose into the round log
+ok 10 - every released grenade carries its purpose into the round log
+  ---
+  duration_ms: 4956.055251
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29999.738977

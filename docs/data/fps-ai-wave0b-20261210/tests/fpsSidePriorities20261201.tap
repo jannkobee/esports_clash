@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: lane coverage stays valuable under uncertainty and loses to stronger information elsewhere
+ok 1 - lane coverage stays valuable under uncertainty and loses to stronger information elsewhere
+  ---
+  duration_ms: 3.367297
+  type: 'test'
+  ...
+# Subtest: a defender changes position from received evidence without using opponents behind the wall
+ok 2 - a defender changes position from received evidence without using opponents behind the wall
+  ---
+  duration_ms: 6580.351319
+  type: 'test'
+  ...
+# Subtest: an armed peek stays on a visible opportunity and can reset when the opportunity fades
+ok 3 - an armed peek stays on a visible opportunity and can reset when the opportunity fades
+  ---
+  duration_ms: 31.549657
+  type: 'test'
+  ...
+# Subtest: rescoring a held angle renews the sightline cache without rerolling the aim
+ok 4 - rescoring a held angle renews the sightline cache without rerolling the aim
+  ---
+  duration_ms: 41.060902
+  type: 'test'
+  ...
+# Subtest: 1. completePlant updates phase state cleanly (clears stale CT territoryTask/flankTiming and T smokeLineupId/flankTiming)
+ok 5 - 1. completePlant updates phase state cleanly (clears stale CT territoryTask/flankTiming and T smokeLineupId/flankTiming)
+  ---
+  duration_ms: 37.876022
+  type: 'test'
+  ...
+# Subtest: 2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly
+ok 6 - 2. Carrier advance decision preserves freedom: cautious carrier flows with pack, bold carrier or urgent clock advances directly
+  ---
+  duration_ms: 0.977572
+  type: 'test'
+  ...
+# Subtest: 3. planLivePostPlant brings far off-site Ts within bomb defense range (<24m) and side phase brief shifts smoothly with clock
+ok 7 - 3. planLivePostPlant brings far off-site Ts within bomb defense range (<24m) and side phase brief shifts smoothly with clock
+  ---
+  duration_ms: 17.1199
+  type: 'test'
+  ...
+# Subtest: 4. CT site coverage uses risk-vs-gain tradeoff: disciplined sole guard holds on mild noise, bold loose-team CT with strong read can gamble
+ok 8 - 4. CT site coverage uses risk-vs-gain tradeoff: disciplined sole guard holds on mild noise, bold loose-team CT with strong read can gamble
+  ---
+  duration_ms: 4.971094
+  type: 'test'
+  ...
+# Subtest: 5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake
+ok 9 - 5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but pistol/match-point/even/aggressive teams freely retake
+  ---
+  duration_ms: 4.211458
+  type: 'test'
+  ...
+# Subtest: 6. Continuous movement urgency: clock pressure speeds safe travel while route threat keeps the rifle ready
+ok 10 - 6. Continuous movement urgency: clock pressure speeds safe travel while route threat keeps the rifle ready
+  ---
+  duration_ms: 1.384007
+  type: 'test'
+  ...
+# Subtest: 7. Pro evaluator records side-goal outcomes into round feedback without scripting behavior
+ok 11 - 7. Pro evaluator records side-goal outcomes into round feedback without scripting behavior
+  ---
+  duration_ms: 2.183932
+  type: 'test'
+  ...
+# Subtest: 8. Action save value, combat cover, contact investigation, and utility scoring adapt freely to player attributes
+ok 12 - 8. Action save value, combat cover, contact investigation, and utility scoring adapt freely to player attributes
+  ---
+  duration_ms: 4.034693
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13738.874392

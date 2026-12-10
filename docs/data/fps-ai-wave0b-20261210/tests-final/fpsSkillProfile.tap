@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: a Flex can buy an affordable sniper or rifle without changing its assignment
+ok 1 - a Flex can buy an affordable sniper or rifle without changing its assignment
+  ---
+  duration_ms: 5.564836
+  type: 'test'
+  ...
+# Subtest: exactly six validated execution attributes, bounded 1–10 and frozen at allocation
+ok 2 - exactly six validated execution attributes, bounded 1–10 and frozen at allocation
+  ---
+  duration_ms: 4.85041
+  type: 'test'
+  ...
+# Subtest: rifling and sniping resolve their own weapons while temperament never changes mechanical limits
+ok 3 - rifling and sniping resolve their own weapons while temperament never changes mechanical limits
+  ---
+  duration_ms: 22.859036
+  type: 'test'
+  ...
+# Subtest: utility improves throw execution; capability does not alter personality or physical flight rules
+ok 4 - utility improves throw execution; capability does not alter personality or physical flight rules
+  ---
+  duration_ms: 4.698535
+  type: 'test'
+  ...
+# Subtest: 25-rating files have an explicit import conversion and cannot enter the engine directly
+ok 5 - 25-rating files have an explicit import conversion and cannot enter the engine directly
+  ---
+  duration_ms: 2.116062
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 672.258245

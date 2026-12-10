@@ -1,0 +1,105 @@
+TAP version 13
+# BJS - [16:39:39]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:46]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:47]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:47]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:48]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:48]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:49]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:49]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:49]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:50]: Babylon.js v9.32.0 - Null engine
+# BJS - [16:39:50]: Babylon.js v9.32.0 - Null engine
+# Subtest: Operative polish 1: both palms close on every weapon, standing, crouched, turned and pitched
+ok 1 - Operative polish 1: both palms close on every weapon, standing, crouched, turned and pitched
+  ---
+  duration_ms: 7246.217676
+  type: 'test'
+  ...
+# Subtest: Operative polish 2: the skinned chest turns onto the aim while the feet stay planted
+ok 2 - Operative polish 2: the skinned chest turns onto the aim while the feet stay planted
+  ---
+  duration_ms: 511.899781
+  type: 'test'
+  ...
+# Subtest: Operative polish 3: the arm solver keeps the skeleton's segment lengths
+ok 3 - Operative polish 3: the arm solver keeps the skeleton's segment lengths
+  ---
+  duration_ms: 395.023781
+  type: 'test'
+  ...
+# Subtest: reload hand moves continuously, carries the magazine, and returns to its grip
+ok 4 - reload hand moves continuously, carries the magazine, and returns to its grip
+  ---
+  duration_ms: 482.926273
+  type: 'test'
+  ...
+# m4a1_s peak wrist step 20.4 mm, peak magazine gap 0.0 mm
+# ak47 peak wrist step 22.9 mm, peak magazine gap 0.0 mm
+# Subtest: grenade and throwing hand move together from equip to windup
+ok 5 - grenade and throwing hand move together from equip to windup
+  ---
+  duration_ms: 221.28099
+  type: 'test'
+  ...
+# ct peak grenade step 74.5 mm
+# t peak grenade step 74.5 mm
+# Subtest: rigged underhand, medium and overhand throws use distinct hand paths and release on the projectile clock
+ok 6 - rigged underhand, medium and overhand throws use distinct hand paths and release on the projectile clock
+  ---
+  duration_ms: 565.536715
+  type: 'test'
+  ...
+# ct windup hand heights 0.781, 1.139, 1.717 m
+# t windup hand heights 0.474, 0.648, 1.367 m
+# Subtest: the skinned free hand braces at the real pin and pulls it clear before the throw
+ok 7 - the skinned free hand braces at the real pin and pulls it clear before the throw
+  ---
+  duration_ms: 345.442082
+  type: 'test'
+  ...
+# ct peak pulling palm gap 38.5 mm
+# ct draw-back 156.2 mm, rightward pull 33.2 mm, leftward pull 43.9 mm
+# t peak pulling palm gap 45.8 mm
+# t draw-back 156.3 mm, rightward pull 33.5 mm, leftward pull 45.3 mm
+# Subtest: the skinned overhand throw leads with the shoulder and follows through across the body
+ok 8 - the skinned overhand throw leads with the shoulder and follows through across the body
+  ---
+  duration_ms: 308.568902
+  type: 'test'
+  ...
+# ct 0.100 m elbow windup, 0.205 m shoulder drive, 0.404 m across the body
+# t 0.093 m elbow windup, 0.200 m shoulder drive, 0.406 m across the body
+# Subtest: Operative polish 4: boots belong to the foot bones and stay flat in a crouch
+ok 9 - Operative polish 4: boots belong to the foot bones and stay flat in a crouch
+  ---
+  duration_ms: 202.741475
+  type: 'test'
+  ...
+# Subtest: Operative polish 5: a death pose is captured in the aim frame, and grenades ride the torso
+ok 10 - Operative polish 5: a death pose is captured in the aim frame, and grenades ride the torso
+  ---
+  duration_ms: 227.367313
+  type: 'test'
+  ...
+# Subtest: Operative polish 6: meshes are outward-facing, in budget, and occlusion-shaded
+ok 11 - Operative polish 6: meshes are outward-facing, in budget, and occlusion-shaded
+  ---
+  duration_ms: 113.764909
+  type: 'test'
+  ...
+# Subtest: Operative polish 7: the curved rifle magazine is closed, outward-facing and its own piece
+ok 12 - Operative polish 7: the curved rifle magazine is closed, outward-facing and its own piece
+  ---
+  duration_ms: 494.599334
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18906.432404

@@ -1,0 +1,36 @@
+TAP version 13
+# (node:2891662) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: promotions append to the registry, keep every bundle, and roll back only to promoted versions
+ok 1 - promotions append to the registry, keep every bundle, and roll back only to promoted versions
+  ---
+  duration_ms: 192.017489
+  type: 'test'
+  ...
+# Subtest: the owner CLI pauses, resumes and rolls back through the same append-only registry
+ok 2 - the owner CLI pauses, resumes and rolls back through the same append-only registry
+  ---
+  duration_ms: 21449.76162
+  type: 'test'
+  ...
+# Subtest: promotion needs screening, ablations, a clean league and no pause; the monitor rolls back regressions
+ok 3 - promotion needs screening, ablations, a clean league and no pause; the monitor rolls back regressions
+  ---
+  duration_ms: 3.91125
+  type: 'test'
+  ...
+# Subtest: approved bundles may carry playbooks; old bundles and invalid books stay harmless
+ok 4 - approved bundles may carry playbooks; old bundles and invalid books stay harmless
+  ---
+  duration_ms: 122.946476
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26035.744416

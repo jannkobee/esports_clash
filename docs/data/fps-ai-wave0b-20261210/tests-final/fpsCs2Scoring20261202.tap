@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: computeCs2PlayerRating anchors Tier-1 pro average near 1.00 and ranks superstar vs. struggling support
+ok 1 - computeCs2PlayerRating anchors Tier-1 pro average near 1.00 and ranks superstar vs. struggling support
+  ---
+  duration_ms: 3.268434
+  type: 'test'
+  ...
+# Subtest: computeCs2PlayerRating discounts save-farming in lost rounds compared to winning alive
+ok 2 - computeCs2PlayerRating discounts save-farming in lost rounds compared to winning alive
+  ---
+  duration_ms: 0.688717
+  type: 'test'
+  ...
+# Subtest: scoreCs2MatchRealism scores Tier-1 CS2 match metrics high (S) and surfaces degenerate gaps
+ok 3 - scoreCs2MatchRealism scores Tier-1 CS2 match metrics high (S) and surfaces degenerate gaps
+  ---
+  duration_ms: 16.74009
+  type: 'test'
+  ...
+# Subtest: evaluateProRound attaches CS2 rating/KAST/ADR when context is passed while keeping 3-arg compatibility
+ok 4 - evaluateProRound attaches CS2 rating/KAST/ADR when context is passed while keeping 3-arg compatibility
+  ---
+  duration_ms: 1.934785
+  type: 'test'
+  ...
+# Subtest: Live simulation populates real CS2 LiveImpact fields and proReviews cs2Rating across completed rounds
+ok 5 - Live simulation populates real CS2 LiveImpact fields and proReviews cs2Rating across completed rounds
+  ---
+  duration_ms: 198160.511877
+  type: 'test'
+  ...
+# Subtest: inImmediateFight cancels utility preparation even on long >45m visible Spillway sightlines
+ok 6 - inImmediateFight cancels utility preparation even on long >45m visible Spillway sightlines
+  ---
+  duration_ms: 2260.644662
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 206167.564935

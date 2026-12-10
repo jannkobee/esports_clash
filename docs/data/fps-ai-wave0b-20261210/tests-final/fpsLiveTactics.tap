@@ -1,0 +1,539 @@
+TAP version 13
+# Subtest: CT opening formations rotate instead of repeating the same setup
+ok 1 - CT opening formations rotate instead of repeating the same setup
+  ---
+  duration_ms: 6.382493
+  type: 'test'
+  ...
+# Subtest: post-plant movement responds to a defuse sound and ignores expired contact
+ok 2 - post-plant movement responds to a defuse sound and ignores expired contact
+  ---
+  duration_ms: 6651.187957
+  type: 'test'
+  ...
+# Subtest: holding a known angle keeps aim steady for the whole quiet period
+ok 3 - holding a known angle keeps aim steady for the whole quiet period
+  ---
+  duration_ms: 160.797681
+  type: 'test'
+  ...
+# Subtest: small left/right steering waypoints do not sweep the crosshair off the route
+not ok 4 - small left/right steering waypoints do not sweep the crosshair off the route
+  ---
+  duration_ms: 37.211152
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:87:1'
+  failureType: 'testCodeFailure'
+  error: 'Aim followed the tiny steering waypoint instead of the corridor'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:94:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: new contact interrupts the map hold while changing callouts respect aim commitment
+not ok 5 - new contact interrupts the map hold while changing callouts respect aim commitment
+  ---
+  duration_ms: 67.310116
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:98:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(p.yaw>0)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:103:52)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: aim corrections approach the intended angle without overshoot or hidden-enemy input
+not ok 6 - aim corrections approach the intended angle without overshoot or hidden-enemy input
+  ---
+  duration_ms: 60.535438
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:109:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(a.p.yaw>=previous)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:116:42)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: A-site terracotta loggia blocks sight, bullets, blades, flashes and movement
+ok 7 - A-site terracotta loggia blocks sight, bullets, blades, flashes and movement
+  ---
+  duration_ms: 159.480614
+  type: 'test'
+  ...
+# Subtest: 3D gun rays pass over low cover only when the visible shot line clears its height
+ok 8 - 3D gun rays pass over low cover only when the visible shot line clears its height
+  ---
+  duration_ms: 0.836842
+  type: 'test'
+  ...
+# Subtest: B fountain vision and projectile walls follow its round open basin and visible centrepiece
+ok 9 - B fountain vision and projectile walls follow its round open basin and visible centrepiece
+  ---
+  duration_ms: 1.516116
+  type: 'test'
+  ...
+# Subtest: 3D actor traces distinguish head hits from body hits by the actual impact height
+ok 10 - 3D actor traces distinguish head hits from body hits by the actual impact height
+  ---
+  duration_ms: 1.107129
+  type: 'test'
+  ...
+# Subtest: a precise shot aimed at the visible head resolves and traces the same head impact
+ok 11 - a precise shot aimed at the visible head resolves and traces the same head impact
+  ---
+  duration_ms: 95.178383
+  type: 'test'
+  ...
+# Subtest: a close bullet miss produces a spatial near-miss cue
+ok 12 - a close bullet miss produces a spatial near-miss cue
+  ---
+  duration_ms: 32.152178
+  type: 'test'
+  ...
+# Subtest: near-miss shots dynamically alert the target player, turn focus, and drop knife travel
+ok 13 - near-miss shots dynamically alert the target player, turn focus, and drop knife travel
+  ---
+  duration_ms: 46.199497
+  type: 'test'
+  ...
+# Subtest: the B fountain centrepiece stops a head-level round before its target
+ok 14 - the B fountain centrepiece stops a head-level round before its target
+  ---
+  duration_ms: 35.645269
+  type: 'test'
+  ...
+# Subtest: stopping near a teammate does not inject separation drift into aim or objective channels
+ok 15 - stopping near a teammate does not inject separation drift into aim or objective channels
+  ---
+  duration_ms: 27.104106
+  type: 'test'
+  ...
+# Subtest: tracking uses sampled sight and cannot acquire enemies behind the player
+ok 16 - tracking uses sampled sight and cannot acquire enemies behind the player
+  ---
+  duration_ms: 87.597602
+  type: 'test'
+  ...
+# Subtest: knife travel retains the gun and ammunition and contact incurs a real draw delay
+not ok 17 - knife travel retains the gun and ammunition and contact incurs a real draw delay
+  ---
+  duration_ms: 31.683144
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:224:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'rifle' !== 'knife'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'knife'
+  actual: 'rifle'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:227:33)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: knife windup, cooldown, misses and kills are authoritative without bullets or headshots
+ok 18 - knife windup, cooldown, misses and kills are authoritative without bullets or headshots
+  ---
+  duration_ms: 237.120543
+  type: 'test'
+  ...
+# Subtest: knife reach and nearest teammate blocking apply, with a directional back strike
+ok 19 - knife reach and nearest teammate blocking apply, with a directional back strike
+  ---
+  duration_ms: 48.495243
+  type: 'test'
+  ...
+# Subtest: dropped gun pickup conserves exact ammo and cannot reach through the loggia
+ok 20 - dropped gun pickup conserves exact ammo and cannot reach through the loggia
+  ---
+  duration_ms: 67.764302
+  type: 'test'
+  ...
+# Subtest: three lanes, smoke-sized gates and measured rotation/setup routes are usable
+not ok 21 - three lanes, smoke-sized gates and measured rotation/setup routes are usable
+  ---
+  duration_ms: 12.273781
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:267:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(findLivePath(LIVE_FPS_MAP.spawns.attackers,p).length)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:269:57)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: counter-strafing takes time and high mechanics recovers accuracy sooner
+ok 22 - counter-strafing takes time and high mechanics recovers accuracy sooner
+  ---
+  duration_ms: 45.890575
+  type: 'test'
+  ...
+# Subtest: attackers probe a site approach without waiting for a scripted entry phase
+not ok 23 - attackers probe a site approach without waiting for a scripted entry phase
+  ---
+  duration_ms: 788.076799
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:299:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(LIVE_TACTICAL.A.entries.some(point=>Math.hypot(p.goal.x-point.x,p.goal.z-point.z)<.01))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:305:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: trade actors choose a useful distance behind a teammate taking space
+ok 24 - trade actors choose a useful distance behind a teammate taking space
+  ---
+  duration_ms: 64.218229
+  type: 'test'
+  ...
+# Subtest: walking is quiet and running produces uncertain audible contact
+ok 25 - walking is quiet and running produces uncertain audible contact
+  ---
+  duration_ms: 67.392478
+  type: 'test'
+  ...
+# Subtest: team economy conserves money, funds a poor entry and coordinates eco/force choices
+ok 26 - team economy conserves money, funds a poor entry and coordinates eco/force choices
+  ---
+  duration_ms: 4.380541
+  type: 'test'
+  ...
+# Subtest: grenades have flight time, bounce off opaque geometry and cannot flash through a wall
+ok 27 - grenades have flight time, bounce off opaque geometry and cannot flash through a wall
+  ---
+  duration_ms: 2.736646
+  type: 'test'
+  ...
+# Subtest: actors can throw from their own utility decision and publish a throw-animation timestamp
+ok 28 - actors can throw from their own utility decision and publish a throw-animation timestamp
+  ---
+  duration_ms: 89.050826
+  type: 'test'
+  ...
+# Subtest: utility setup is rejected during visible combat and ally damage scales across rifle fire and HE
+ok 29 - utility setup is rejected during visible combat and ally damage scales across rifle fire and HE
+  ---
+  duration_ms: 33.756227
+  type: 'test'
+  ...
+# Subtest: HE blasts damage self and teammates at reduced rates while retaining full enemy damage
+ok 30 - HE blasts damage self and teammates at reduced rates while retaining full enemy damage
+  ---
+  duration_ms: 49.089081
+  type: 'test'
+  ...
+# Subtest: autonomous tactical movement remains deterministic and mechanically bounded
+ok 31 - autonomous tactical movement remains deterministic and mechanically bounded
+  ---
+  duration_ms: 371255.514577
+  type: 'test'
+  ...
+# Subtest: crouching caps movement speed and reduces spread bloom
+not ok 32 - crouching caps movement speed and reduces spread bloom
+  ---
+  duration_ms: 50.642755
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:391:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'jump' !== 'crouch'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'crouch'
+  actual: 'jump'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:397:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: trailing teammates queue behind leaders without jamming into their back
+ok 33 - trailing teammates queue behind leaders without jamming into their back
+  ---
+  duration_ms: 23.709655
+  type: 'test'
+  ...
+# Subtest: snapshot exports crouch flag for all active players
+ok 34 - snapshot exports crouch flag for all active players
+  ---
+  duration_ms: 26.561584
+  type: 'test'
+  ...
+# Subtest: trade fragger reacts immediately with re-frag reflex upon entry elimination
+not ok 35 - trade fragger reacts immediately with re-frag reflex upon entry elimination
+  ---
+  duration_ms: 29.049402
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:436:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'tactics-5'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'tactics-5'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:444:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: sniper cycles bolt behind cover with shoot-and-scoot mechanic after firing
+ok 36 - sniper cycles bolt behind cover with shoot-and-scoot mechanic after firing
+  ---
+  duration_ms: 27.547459
+  type: 'test'
+  ...
+# Subtest: support throws proactive pop-flash ahead of entry teammate
+not ok 37 - support throws proactive pop-flash ahead of entry teammate
+  ---
+  duration_ms: 23.098843
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:458:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of undefined (reading 'kind')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:467:73)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: entry fragger methodically checks and clears close danger corners
+not ok 38 - entry fragger methodically checks and clears close danger corners
+  ---
+  duration_ms: 71.411799
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:476:1'
+  failureType: 'testCodeFailure'
+  error: 'Entry fragger must clear close angles on site approach'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:483:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: restaurant structural walls block actors and eye-level sight while the entrance remains open
+not ok 39 - restaurant structural walls block actors and eye-level sight while the entrance remains open
+  ---
+  duration_ms: 1.022927
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:489:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:492:79)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: sloping sightlines cannot cut through the near edge of low cover
+not ok 40 - sloping sightlines cannot cut through the near edge of low cover
+  ---
+  duration_ms: 0.674497
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:499:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:501:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: mid control and fake execute release players into the attack
+ok 41 - mid control and fake execute release players into the attack
+  ---
+  duration_ms: 136.215605
+  type: 'test'
+  ...
+# Subtest: a local Mid information choice releases after that space is reached
+ok 42 - a local Mid information choice releases after that space is reached
+  ---
+  duration_ms: 83.560781
+  type: 'test'
+  ...
+# Subtest: a distant attacker does not receive an omniscient defuse alarm
+ok 43 - a distant attacker does not receive an omniscient defuse alarm
+  ---
+  duration_ms: 23.577929
+  type: 'test'
+  ...
+# Subtest: an urgent device contest releases a previous retreat commitment
+ok 44 - an urgent device contest releases a previous retreat commitment
+  ---
+  duration_ms: 41.25285
+  type: 'test'
+  ...
+# Subtest: defensive stacks weight confirmed plants, ignore failed calls, and scope history to the current attackers
+ok 45 - defensive stacks weight confirmed plants, ignore failed calls, and scope history to the current attackers
+  ---
+  duration_ms: 0.868185
+  type: 'test'
+  ...
+# Subtest: conversational flash, smoke lineup, and wide-swing comms coordinate teammates and emit teamReports
+not ok 46 - conversational flash, smoke lineup, and wide-swing comms coordinate teammates and emit teamReports
+  ---
+  duration_ms: 21.687357
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:562:1'
+  failureType: 'testCodeFailure'
+  error: 'The "string" argument must be of type string. Received type undefined (undefined)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveTactics.test.mjs:575:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: buy phase permits warmup activity (look, crouch, inspect) with locked spawn feet, zero shots and no jumps
+ok 47 - buy phase permits warmup activity (look, crouch, inspect) with locked spawn feet, zero shots and no jumps
+  ---
+  duration_ms: 209.817551
+  type: 'test'
+  ...
+# Subtest: opening rollout runs out of spawn cleanly instead of slow-walking and emits utility audio cues cleanly
+ok 48 - opening rollout runs out of spawn cleanly instead of slow-walking and emits utility audio cues cleanly
+  ---
+  duration_ms: 4253.291764
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 35
+# fail 13
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 392671.342279

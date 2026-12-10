@@ -1,0 +1,47 @@
+TAP version 13
+# BJS - [13:50:21]: Babylon.js v9.32.0 - Null engine
+# Subtest: 1. Fontessa is unified on the single current layout with Arcade colonnade, 6 stepped crates, enlarged Town Hall, Porta Civica, backside blocks, and interiors
+ok 1 - 1. Fontessa is unified on the single current layout with Arcade colonnade, 6 stepped crates, enlarged Town Hall, Porta Civica, backside blocks, and interiors
+  ---
+  duration_ms: 556.965613
+  type: 'test'
+  ...
+# Subtest: 2. Per-bot decision timing varies organically with urgency and kills immediately clear stale trade/peek locks
+ok 2 - 2. Per-bot decision timing varies organically with urgency and kills immediately clear stale trade/peek locks
+  ---
+  duration_ms: 5798.4896
+  type: 'test'
+  ...
+# Subtest: 3. Moving crosshair placement proactively anticipates uncleared side danger apertures while crossing Mid Bridge
+ok 3 - 3. Moving crosshair placement proactively anticipates uncleared side danger apertures while crossing Mid Bridge
+  ---
+  duration_ms: 325.779298
+  type: 'test'
+  ...
+# Subtest: 4. CT bomb-clock estimation removes exact omniscience: allows tense borderline guesses and runs when clearly hopeless
+ok 4 - 4. CT bomb-clock estimation removes exact omniscience: allows tense borderline guesses and runs when clearly hopeless
+  ---
+  duration_ms: 1926.335584
+  type: 'test'
+  ...
+# Subtest: 5. Concealed CT saving scores tucked corners/cover above open mid-corridor and rewards crouch-hiding
+ok 5 - 5. Concealed CT saving scores tucked corners/cover above open mid-corridor and rewards crouch-hiding
+  ---
+  duration_ms: 22.083596
+  type: 'test'
+  ...
+# Subtest: 6. 5-factor Flash, HE, and Incendiary grading plus execute creativity, Flooding & Scaling scoring
+ok 6 - 6. 5-factor Flash, HE, and Incendiary grading plus execute creativity, Flooding & Scaling scoring
+  ---
+  duration_ms: 9.959568
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16138.020688

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: stationary traffic increasingly values making room and moving traffic values following
+ok 1 - stationary traffic increasingly values making room and moving traffic values following
+  ---
+  duration_ms: 4.29263
+  type: 'test'
+  ...
+# Subtest: traffic considers exposure and learned outcomes without exploring poor choices
+ok 2 - traffic considers exposure and learned outcomes without exploring poor choices
+  ---
+  duration_ms: 0.85442
+  type: 'test'
+  ...
+# Subtest: an active route remains evaluated when cheap destination scores fall below the shortlist
+ok 3 - an active route remains evaluated when cheap destination scores fall below the shortlist
+  ---
+  duration_ms: 6.990854
+  type: 'test'
+  ...
+# Subtest: small tactical score changes retain a route, stalls and new evidence release it
+ok 4 - small tactical score changes retain a route, stalls and new evidence release it
+  ---
+  duration_ms: 2.05144
+  type: 'test'
+  ...
+# Subtest: a physically blocked follower chooses space and moves away from a stationary teammate
+ok 5 - a physically blocked follower chooses space and moves away from a stationary teammate
+  ---
+  duration_ms: 7774.814209
+  type: 'test'
+  ...
+# Subtest: an interrupted window drop cannot borrow generic railing clearance through its sill
+ok 6 - an interrupted window drop cannot borrow generic railing clearance through its sill
+  ---
+  duration_ms: 54.41018
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14533.568236

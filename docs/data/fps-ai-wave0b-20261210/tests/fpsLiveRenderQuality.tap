@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: sustained slow frames lower render resolution promptly within the device bounds
+ok 1 - sustained slow frames lower render resolution promptly within the device bounds
+  ---
+  duration_ms: 2.907987
+  type: 'test'
+  ...
+# Subtest: slow frames lower shadow resolution only after sustained load
+ok 2 - slow frames lower shadow resolution only after sustained load
+  ---
+  duration_ms: 0.514396
+  type: 'test'
+  ...
+# Subtest: fast frames restore resolution gradually and restore shadows after longer headroom
+ok 3 - fast frames restore resolution gradually and restore shadows after longer headroom
+  ---
+  duration_ms: 0.825724
+  type: 'test'
+  ...
+# Subtest: the hysteresis band does not trigger a quality transition
+ok 4 - the hysteresis band does not trigger a quality transition
+  ---
+  duration_ms: 0.904319
+  type: 'test'
+  ...
+# Subtest: invalid inputs cannot push render resolution outside its bounds
+ok 5 - invalid inputs cannot push render resolution outside its bounds
+  ---
+  duration_ms: 0.543112
+  type: 'test'
+  ...
+# Subtest: 1024 base shadows step down to 512, disable PCF, throttle refresh, and halve volume depth under sustained load
+ok 6 - 1024 base shadows step down to 512, disable PCF, throttle refresh, and halve volume depth under sustained load
+  ---
+  duration_ms: 0.667275
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 252.727705

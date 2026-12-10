@@ -1,0 +1,99 @@
+TAP version 13
+# BJS - [13:52:28]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:52:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:52:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:52:29]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:52:29]: Babylon.js v9.32.0 - Null engine
+# Subtest: Sculpt 1: a part is sculpted once, and every copy is its own
+ok 1 - Sculpt 1: a part is sculpted once, and every copy is its own
+  ---
+  duration_ms: 24.548005
+  type: 'test'
+  ...
+# Subtest: Sculpt 2: what is kept is bounded, and the least recently used goes first
+ok 2 - Sculpt 2: what is kept is bounded, and the least recently used goes first
+  ---
+  duration_ms: 80.964099
+  type: 'test'
+  ...
+# Subtest: Sculpt 3: an arm is remade for everything that changes it, and for nothing else
+ok 3 - Sculpt 3: an arm is remade for everything that changes it, and for nothing else
+  ---
+  duration_ms: 500.948888
+  type: 'test'
+  ...
+# Subtest: Sculpt 4: a repeated weapon costs a fraction of the first
+ok 4 - Sculpt 4: a repeated weapon costs a fraction of the first
+  ---
+  duration_ms: 309.95249
+  type: 'test'
+  ...
+# Subtest: Scene: hidden meshes are never offered to be drawn, and come back when shown
+ok 5 - Scene: hidden meshes are never offered to be drawn, and come back when shown
+  ---
+  duration_ms: 4.58274
+  type: 'test'
+  ...
+# Subtest: Prewarm 1: what players may hold is built a stage at a time, hidden, and then left alone
+ok 6 - Prewarm 1: what players may hold is built a stage at a time, hidden, and then left alone
+  ---
+  duration_ms: 382.6983
+  type: 'test'
+  ...
+# Subtest: Prewarm 2: a weapon needed at once is finished, not built twice
+ok 7 - Prewarm 2: a weapon needed at once is finished, not built twice
+  ---
+  duration_ms: 51.523247
+  type: 'test'
+  ...
+# Subtest: Prewarm 3: a player keeps everything they can carry, so changing weapons rebuilds nothing
+ok 8 - Prewarm 3: a player keeps everything they can carry, so changing weapons rebuilds nothing
+  ---
+  duration_ms: 61.701377
+  type: 'test'
+  ...
+# Subtest: Post-round 1: draws and reloads run on once no enemy is left, and while one is
+ok 9 - Post-round 1: draws and reloads run on once no enemy is left, and while one is
+  ---
+  duration_ms: 2522.982752
+  type: 'test'
+  ...
+# Subtest: Post-round 2: through real rounds, nobody is left half drawn
+ok 10 - Post-round 2: through real rounds, nobody is left half drawn
+  ---
+  duration_ms: 83624.238057
+  type: 'test'
+  ...
+# Subtest: Bodies 1: each is sculpted, closed, faces outward, and keeps the old sides
+ok 11 - Bodies 1: each is sculpted, closed, faces outward, and keeps the old sides
+  ---
+  duration_ms: 492.907012
+  type: 'test'
+  ...
+# Subtest: Bodies 2: a carried gun still costs four draws, and its barrel, muzzle and trigger have not moved
+ok 12 - Bodies 2: a carried gun still costs four draws, and its barrel, muzzle and trigger have not moved
+  ---
+  duration_ms: 247.786638
+  type: 'test'
+  ...
+# Subtest: Device: carried low and aside, raised square to the eye to be armed, and eased between
+ok 13 - Device: carried low and aside, raised square to the eye to be armed, and eased between
+  ---
+  duration_ms: 444.494574
+  type: 'test'
+  ...
+# Subtest: Viewer: rigged bodies staged before readiness, weapons prepared every frame, hidden meshes skipped
+ok 14 - Viewer: rigged bodies staged before readiness, weapons prepared every frame, hidden meshes skipped
+  ---
+  duration_ms: 0.366256
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 93596.550708

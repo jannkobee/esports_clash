@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: world players enter the club circuit with their own weak skills and country
+ok 1 - world players enter the club circuit with their own weak skills and country
+  ---
+  duration_ms: 4.830017
+  type: 'test'
+  ...
+# Subtest: allocated profiles cannot override catalog IDs or internal aliases
+ok 2 - allocated profiles cannot override catalog IDs or internal aliases
+  ---
+  duration_ms: 0.622807
+  type: 'test'
+  ...
+# Subtest: missing nationality and illegal skills are rejected
+ok 3 - missing nationality and illegal skills are rejected
+  ---
+  duration_ms: 1.177841
+  type: 'test'
+  ...
+# Subtest: legacy allocations retain their old players and explicitly allocated names
+ok 4 - legacy allocations retain their old players and explicitly allocated names
+  ---
+  duration_ms: 0.460028
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 322.931504

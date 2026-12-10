@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: background score is a deterministic 16-bar loop with changing harmony
+ok 1 - background score is a deterministic 16-bar loop with changing harmony
+  ---
+  duration_ms: 3.829905
+  type: 'test'
+  ...
+# Subtest: background score schedules bass only on the first and third beats
+ok 2 - background score schedules bass only on the first and third beats
+  ---
+  duration_ms: 1.4425
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 246.542281

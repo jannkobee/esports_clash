@@ -116,12 +116,22 @@
 - **Price scavenging hazards continuously.** Use lawful fire observations, route arrival time, remaining burn and health in a finite cost; do not turn a fire penalty into a behavioral ban with negative infinity.
 - **Move render fixtures between floors completely.** Reset both `jumpY` and `groundY` when relocating an actor; a stale spawn floor can incorrectly keep its crouched body in an airborne pose.
 - **Keep pending execute flashes eligible through a short cooldown.** Bound the wait using thrower readiness and the execute clock. Use forecast exposure for dodge warnings and allow a called, covered entry to wait for the swing.
-- **Rebuild the checked-in worker after changing shared simulation geometry.** A stale worker bundle routed around a doorway the browser simulation could use.
+- **Rebuild the checked-in worker after any engine source change.** A stale worker bundle routed around a doorway the browser simulation could use, and on 2026-12-10 the bundle was found 54 lines behind the engine. Run `node scripts/build-worker-engine.mjs` and `node --check` from `EsportsClash.Web`.
 - **Anchor comms by side and tint by team.** Red can be CT after halftime and still needs the left feed and its dock clearance.
 - **Provision external Compose volumes during setup.** Keep the durable names and create missing volumes idempotently so first deployment and existing data both work.
+- **A selector that draws holds its draw until the evidence changes.** Sample through a decision episode (`fpsDecisionEpisode.ts`): open it with one draw, keep its Gumbel values until the actor's `evidenceRevision` changes or the window ends. A softmax re-drawn on every think flipped the tactical label about 30 times per actor-minute with no new information, in proportion to think rate.
+- **Do not switch goals per think on a binary teammate state.** Feed a continuous activity value (`teammateActivity`) and retain a movement in progress, decaying with physical stall; never retain a wait such as a rally. A `leadMoving` boolean flipped the carrier between advancing and trailing the pack whenever the lead paused, the largest single source of T quiet reversals.
+- **Clear a focus the current aim does not drive.** `preAim()` returned early for a utility preparation without touching a `route` focus, so a player cancelled out of a flash stood "waiting" with a route focus a second stale. Every early return must clear or replace a focus it makes meaningless.
+- **Check the queue before starting any extra process.** On 2026-12-10 a cost diagnostic started while a paired timing run was in progress, and that timing sample had to be discarded. Read the run log, and start CPU work only between timing runs.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
 
-## Dead-IGL spectator comms, synchronized CT retake staging & HUD call/move reasons (2026-12-07)
+## Decision episodes, evidence revision and selector commitment (2026-12-10)
+
+Read [the audit and its implementation section](docs/fps-ai-audit-wave0a-progress-20261210.md#17-implementation-of-the-first-plan-2026-12-10) before changing `decide()`'s tactical-action choice, `selectTacticalApproach` / `chooseLiveApproach`'s `episodeSeed`, `refreshEvidenceRevision`, `teammateActivity`, `evaluateCarrierAdvanceDecision` / `evaluateFollowVsSpread` activity and retention inputs, or the CT `retainedKey` in `chooseDefensePosition`.
+
+- **Owner decision (2026-12-10).** Implement CHECK.md's first plan; keep today's RNG streams (the episode draw replaces the softmax draw one for one); accept the 140 failing test names as the baseline and compare by name.
+- **What changed.** Stochastic choices are held for an episode (3–6 s, by deliberation) and reopen on new evidence. Carrier and follow choices read continuous teammate activity. The carrier's 3.5 s committed advance owns the advance commitment, and selector retention applies only to trailing a moving pack. Removing the committed advance cut plants from 72% to 53% (ablation in the record). CT holds keep their play while the evidence revision is unchanged.
+
 
 Read [the record](docs/fps-dead-igl-and-retake-staging-20261207.md) before changing `activeCaller()`, dead-IGL calling, `updateRetake()`, `LiveTeamPlan` call metadata (`fpsLiveActorTypes.ts`, `fpsLiveTactics.ts`, `fpsLiveSimulation.ts`), or the focus-card reason / comms-feed `SPEC` badges (`FpsLiveBroadcast.tsx`, `fps-live-broadcast.css`).
 

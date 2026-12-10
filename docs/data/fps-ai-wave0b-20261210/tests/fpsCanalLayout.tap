@@ -1,0 +1,93 @@
+TAP version 13
+# BJS - [13:49:51]: Babylon.js v9.32.0 - Null engine
+# Subtest: canal has dry compact bridge approaches, protected crossings and no walkable water shortcuts
+not ok 1 - canal has dry compact bridge approaches, protected crossings and no walkable water shortcuts
+  ---
+  duration_ms: 4.853997
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:11:37)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: customs port is behind the dry CT spawn, with clear departures and no landscape covering harbor water
+ok 2 - customs port is behind the dry CT spawn, with clear departures and no landscape covering harbor water
+  ---
+  duration_ms: 19.583546
+  type: 'test'
+  ...
+# Subtest: B has a low covered entry and tight masonry sides while A keeps an open approach
+not ok 3 - B has a low covered entry and tight masonry sides while A keeps an open approach
+  ---
+  duration_ms: 1.514711
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^(b-sottoportego|visual-mercato-ceiling-)/. Input:
+    
+    'bakery-roof'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'bakery-roof'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:36:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: waterfront meshes construct with finite geometry and boats stay inside the non-playable water
+not ok 4 - waterfront meshes construct with finite geometry and boats stay inside the non-playable water
+  ---
+  duration_ms: 327.062979
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:48:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsCanalLayout.test.mjs:59:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5207.367897

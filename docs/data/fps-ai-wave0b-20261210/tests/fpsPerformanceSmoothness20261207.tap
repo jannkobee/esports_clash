@@ -1,0 +1,47 @@
+TAP version 13
+# BJS - [13:57:34]: Babylon.js v9.32.0 - Null engine
+# Subtest: 1. Play / human-control UI and viewer localView path are completely removed
+ok 1 - 1. Play / human-control UI and viewer localView path are completely removed
+  ---
+  duration_ms: 4.813345
+  type: 'test'
+  ...
+# Subtest: 2. Incremental corridor pre-warm completes during freeze time and matches cold discovery
+ok 2 - 2. Incremental corridor pre-warm completes during freeze time and matches cold discovery
+  ---
+  duration_ms: 5689.922712
+  type: 'test'
+  ...
+# Subtest: 3. Fontessa trims geometry & shadow-caster triangles and LiveVolumeDepth supports half-res scaling
+ok 3 - 3. Fontessa trims geometry & shadow-caster triangles and LiveVolumeDepth supports half-res scaling
+  ---
+  duration_ms: 19718.323147
+  type: 'test'
+  ...
+# Subtest: 4. Adaptive quality degrades 1024 shadows to 512, disables PCF, throttles refreshRate, and halves depth scale
+ok 4 - 4. Adaptive quality degrades 1024 shadows to 512, disables PCF, throttles refreshRate, and halves depth scale
+  ---
+  duration_ms: 0.879881
+  type: 'test'
+  ...
+# Subtest: 5. Live broadcast offloads simulation to Web Worker with main-thread replay fallback
+ok 5 - 5. Live broadcast offloads simulation to Web Worker with main-thread replay fallback
+  ---
+  duration_ms: 2.183821
+  type: 'test'
+  ...
+# Subtest: 6. Post-throw crosshair pitch lowers briskly and smoothly from sky lineups without losing release lock
+ok 6 - 6. Post-throw crosshair pitch lowers briskly and smoothly from sky lineups without losing release lock
+  ---
+  duration_ms: 258.419835
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 30970.195684

@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: every remaining attacker seen on A collapses the defense even with only two of them on fontessa
+ok 1 - every remaining attacker seen on A collapses the defense even with only two of them on fontessa
+  ---
+  duration_ms: 3408.093217
+  type: 'test'
+  ...
+# Subtest: every remaining attacker seen on A collapses the defense even with only two of them on spillway
+ok 2 - every remaining attacker seen on A collapses the defense even with only two of them on spillway
+  ---
+  duration_ms: 2030.877872
+  type: 'test'
+  ...
+# Subtest: a reinforce call moves a player from the other site, never the defender already standing on it
+ok 3 - a reinforce call moves a player from the other site, never the defender already standing on it
+  ---
+  duration_ms: 34.183248
+  type: 'test'
+  ...
+# Subtest: call evidence, not reason wording, decides whether responders verify a noise-only call
+ok 4 - call evidence, not reason wording, decides whether responders verify a noise-only call
+  ---
+  duration_ms: 27.740197
+  type: 'test'
+  ...
+# Subtest: a fallen site is answered at once, even while a hold call is still running
+ok 5 - a fallen site is answered at once, even while a hold call is still running
+  ---
+  duration_ms: 35.228301
+  type: 'test'
+  ...
+# Subtest: three defenders up in numbers can still send an information pair
+ok 6 - three defenders up in numbers can still send an information pair
+  ---
+  duration_ms: 36.219761
+  type: 'test'
+  ...
+# Subtest: a call still wanted after it lapses is extended without a fresh acknowledgement
+ok 7 - a call still wanted after it lapses is extended without a fresh acknowledgement
+  ---
+  duration_ms: 30.085544
+  type: 'test'
+  ...
+# Subtest: a non-lurker needs contact or a rotation to exploit before taking a flank
+ok 8 - a non-lurker needs contact or a rotation to exploit before taking a flank
+  ---
+  duration_ms: 1.901308
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10715.519849

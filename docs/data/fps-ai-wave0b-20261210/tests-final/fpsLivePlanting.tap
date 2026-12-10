@@ -1,0 +1,92 @@
+TAP version 13
+# Subtest: staggered purchases preserve exactly one bomb carrier through pistol, normal, swap and overtime buys
+ok 1 - staggered purchases preserve exactly one bomb carrier through pistol, normal, swap and overtime buys
+  ---
+  duration_ms: 5921.311643
+  type: 'test'
+  ...
+# Subtest: plant planning finds reachable ground around the B fountain and retains its chosen spot
+ok 2 - plant planning finds reachable ground around the B fountain and retains its chosen spot
+  ---
+  duration_ms: 61.348259
+  type: 'test'
+  ...
+# Subtest: a real carrier survives buying, approaches either site and completes its plant through the full step loop
+ok 3 - a real carrier survives buying, approaches either site and completes its plant through the full step loop
+  ---
+  duration_ms: 864.696801
+  type: 'test'
+  ...
+# Subtest: a distant visible defender does not indefinitely cancel an unpressured plant
+ok 4 - a distant visible defender does not indefinitely cancel an unpressured plant
+  ---
+  duration_ms: 260.863936
+  type: 'test'
+  ...
+# Subtest: an immediate visible threat interrupts planting and allows the carrier to defend itself
+ok 5 - an immediate visible threat interrupts planting and allows the carrier to defend itself
+  ---
+  duration_ms: 307.161557
+  type: 'test'
+  ...
+# Subtest: shot presentation identifies the actual shooter and equipped gun when a primary is slung
+ok 6 - shot presentation identifies the actual shooter and equipped gun when a primary is slung
+  ---
+  duration_ms: 114.285493
+  type: 'test'
+  ...
+# Subtest: travel time plus the full plant channel releases retreat and slow movement before the last twelve seconds
+not ok 7 - travel time plus the full plant channel releases retreat and slow movement before the last twelve seconds
+  ---
+  duration_ms: 168.660129
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePlanting.test.mjs:99:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 44.99999999999996
+    - 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 44.99999999999996
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePlanting.test.mjs:103:63)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: an unengaged low-HP carrier resumes the objective instead of renewing retreat from old sound reports
+ok 8 - an unengaged low-HP carrier resumes the objective instead of renewing retreat from old sound reports
+  ---
+  duration_ms: 257.201388
+  type: 'test'
+  ...
+# Subtest: teammates take covering positions while their carrier plants
+ok 9 - teammates take covering positions while their carrier plants
+  ---
+  duration_ms: 165.542523
+  type: 'test'
+  ...
+# Subtest: recovering a dropped bomb carries through to a completed plant
+ok 10 - recovering a dropped bomb carries through to a completed plant
+  ---
+  duration_ms: 253.719682
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 9
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13702.360786

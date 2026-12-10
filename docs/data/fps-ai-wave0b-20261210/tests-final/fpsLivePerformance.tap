@@ -1,0 +1,114 @@
+TAP version 13
+# BJS - [16:35:02]: Babylon.js v9.32.0 - Null engine
+# Subtest: restaurant spawns have routes out from under their overhead roof
+not ok 1 - restaurant spawns have routes out from under their overhead roof
+  ---
+  duration_ms: 15.475606
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   x: 18,
+    -   x: 20,
+        z: -12
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    x: 20
+    z: -12
+  actual:
+    x: 18
+    z: -12
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:14:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: ground actors pass below roofs while elevated actors still collide with railings
+not ok 2 - ground actors pass below roofs while elevated actors still collide with railings
+  ---
+  duration_ms: 9.181758
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:19:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveActorSolids(rail,1.8).some(w=>w.id==='b-apartments-parapet'))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:22:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: cached static routes are isolated from consumer mutation and threat-aware routes
+not ok 3 - cached static routes are isolated from consumer mutation and threat-aware routes
+  ---
+  duration_ms: 11.354512
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:26:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(path.length>1)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLivePerformance.test.mjs:28:71)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: an origin inside a solid cannot manufacture an escape through its walls
+ok 4 - an origin inside a solid cannot manufacture an escape through its walls
+  ---
+  duration_ms: 8.241364
+  type: 'test'
+  ...
+# Subtest: terrain checks reject an unbridged crossing and sheer climb without losing stepped access
+ok 5 - terrain checks reject an unbridged crossing and sheer climb without losing stepped access
+  ---
+  duration_ms: 1.15945
+  type: 'test'
+  ...
+# Subtest: a death reuses its operative for the corpse and restores the rig for the next round
+ok 6 - a death reuses its operative for the corpse and restores the rig for the next round
+  ---
+  duration_ms: 121.116333
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 3
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5574.657468

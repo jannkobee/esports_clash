@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: navigation set "sidebar" has a distinct registered icon per destination
+ok 1 - navigation set "sidebar" has a distinct registered icon per destination
+  ---
+  duration_ms: 3.512984
+  type: 'test'
+  ...
+# Subtest: navigation set "matches" has a distinct registered icon per destination
+ok 2 - navigation set "matches" has a distinct registered icon per destination
+  ---
+  duration_ms: 0.421433
+  type: 'test'
+  ...
+# Subtest: navigation set "pediaOverview" has a distinct registered icon per destination
+ok 3 - navigation set "pediaOverview" has a distinct registered icon per destination
+  ---
+  duration_ms: 0.390283
+  type: 'test'
+  ...
+# Subtest: navigation set "pediaReference" has a distinct registered icon per destination
+ok 4 - navigation set "pediaReference" has a distinct registered icon per destination
+  ---
+  duration_ms: 0.410762
+  type: 'test'
+  ...
+# Subtest: navigation set "pediaRecords" has a distinct registered icon per destination
+ok 5 - navigation set "pediaRecords" has a distinct registered icon per destination
+  ---
+  duration_ms: 0.561467
+  type: 'test'
+  ...
+# Subtest: every Hexapedia FPS reference section has an icon, and the reference nav set covers them all
+ok 6 - every Hexapedia FPS reference section has an icon, and the reference nav set covers them all
+  ---
+  duration_ms: 1.155117
+  type: 'test'
+  ...
+# Subtest: every Hexapedia record kind has its own registered icon
+ok 7 - every Hexapedia record kind has its own registered icon
+  ---
+  duration_ms: 0.540807
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7101.715163

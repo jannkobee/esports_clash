@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: FPS Invariant: Cardrel parody alias and parody gamer roster preservation in FPS matches
+ok 1 - FPS Invariant: Cardrel parody alias and parody gamer roster preservation in FPS matches
+  ---
+  duration_ms: 1586.353821
+  type: 'test'
+  ...
+# Subtest: FPS MR15 Rules: first to 16 wins regulation, 15-round half-time side swap with pistol reset
+ok 2 - FPS MR15 Rules: first to 16 wins regulation, 15-round half-time side swap with pistol reset
+  ---
+  duration_ms: 1250.472354
+  type: 'test'
+  ...
+# Subtest: FPS Map Pool: all five competitive maps authored and pass automated reachability checks
+ok 3 - FPS Map Pool: all five competitive maps authored and pass automated reachability checks
+  ---
+  duration_ms: 1.563219
+  type: 'test'
+  ...
+# Subtest: FPS Set Piece Mechanic: coordinated bombsite execution with utility layering, entry duels, and trades
+ok 4 - FPS Set Piece Mechanic: coordinated bombsite execution with utility layering, entry duels, and trades
+  ---
+  duration_ms: 919.037741
+  type: 'test'
+  ...
+# Subtest: FPS Win Conditions: devices exploded, devices defused, and team eliminations properly resolved
+ok 5 - FPS Win Conditions: devices exploded, devices defused, and team eliminations properly resolved
+  ---
+  duration_ms: 1333.882777
+  type: 'test'
+  ...
+# Subtest: FPS Economy: loss bonus ladder ($1400-$3400), plant bonus ($300), and buy phase decisions
+ok 6 - FPS Economy: loss bonus ladder ($1400-$3400), plant bonus ($300), and buy phase decisions
+  ---
+  duration_ms: 0.771434
+  type: 'test'
+  ...
+# Subtest: FPS Determinism: identical seeds produce bit-exact matches and event logs
+ok 7 - FPS Determinism: identical seeds produce bit-exact matches and event logs
+  ---
+  duration_ms: 2307.708551
+  type: 'test'
+  ...
+# Subtest: FPS Overtime: 15-15 triggers MR3 overtime with $10,000 overtime economy
+ok 8 - FPS Overtime: 15-15 triggers MR3 overtime with $10,000 overtime economy
+  ---
+  duration_ms: 103.94404
+  type: 'test'
+  ...
+# Subtest: FPS overtime requires four wins in each fresh MR3 block instead of ending a new block at 20-18
+ok 9 - FPS overtime requires four wins in each fresh MR3 block instead of ending a new block at 20-18
+  ---
+  duration_ms: 0.914473
+  type: 'test'
+  ...
+# Subtest: FPS tactical calls reflect existing personality preferences without changing player skills
+ok 10 - FPS tactical calls reflect existing personality preferences without changing player skills
+  ---
+  duration_ms: 2.604659
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8576.386192

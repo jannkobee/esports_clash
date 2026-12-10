@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: a supported quiet entry can become a contact take under any opening prior
+ok 1 - a supported quiet entry can become a contact take under any opening prior
+  ---
+  duration_ms: 4.52357
+  type: 'test'
+  ...
+# Subtest: unarmed entries and unsupported players cannot convert quiet uncertainty into an entry
+ok 2 - unarmed entries and unsupported players cannot convert quiet uncertainty into an entry
+  ---
+  duration_ms: 1.033412
+  type: 'test'
+  ...
+# Subtest: winning a public numbers advantage opens a fast conversion even under a prepared prior
+ok 3 - winning a public numbers advantage opens a fast conversion even under a prepared prior
+  ---
+  duration_ms: 0.800737
+  type: 'test'
+  ...
+# Subtest: credible defenders and available equipment favor prepared utility over a speculative contact
+ok 4 - credible defenders and available equipment favor prepared utility over a speculative contact
+  ---
+  duration_ms: 0.993554
+  type: 'test'
+  ...
+# Subtest: a failed or unavailable smoke need not force a healthy supported team to abandon its entry
+ok 5 - a failed or unavailable smoke need not force a healthy supported team to abandon its entry
+  ---
+  duration_ms: 0.748444
+  type: 'test'
+  ...
+# Subtest: an already covered entry uses remaining utility without repeating its full smoke setup
+ok 6 - an already covered entry uses remaining utility without repeating its full smoke setup
+  ---
+  duration_ms: 0.809313
+  type: 'test'
+  ...
+# Subtest: a supported front group can stage a take while the remaining player joins
+ok 7 - a supported front group can stage a take while the remaining player joins
+  ---
+  duration_ms: 0.668578
+  type: 'test'
+  ...
+# Subtest: a planned execute flash stays available through a short thrower cooldown
+ok 8 - a planned execute flash stays available through a short thrower cooldown
+  ---
+  duration_ms: 4397.907924
+  type: 'test'
+  ...
+# Subtest: the live fontessa A entry routes the carrier to legal plant positions
+ok 9 - the live fontessa A entry routes the carrier to legal plant positions
+  ---
+  duration_ms: 57.319013
+  type: 'test'
+  ...
+# Subtest: the live fontessa entry converts to contact without a smoke/flash script
+ok 10 - the live fontessa entry converts to contact without a smoke/flash script
+  ---
+  duration_ms: 34.873844
+  type: 'test'
+  ...
+# Subtest: the live fontessa entry can proceed while distant support prepares unrelated utility
+ok 11 - the live fontessa entry can proceed while distant support prepares unrelated utility
+  ---
+  duration_ms: 30.0875
+  type: 'test'
+  ...
+# Subtest: the live fontessa contact conversion waits for active equipment and the called flash pop
+ok 12 - the live fontessa contact conversion waits for active equipment and the called flash pop
+  ---
+  duration_ms: 659.729607
+  type: 'test'
+  ...
+# Subtest: the live spillway A entry routes the carrier to legal plant positions
+ok 13 - the live spillway A entry routes the carrier to legal plant positions
+  ---
+  duration_ms: 2709.478412
+  type: 'test'
+  ...
+# Subtest: the live spillway entry converts to contact without a smoke/flash script
+ok 14 - the live spillway entry converts to contact without a smoke/flash script
+  ---
+  duration_ms: 30.004748
+  type: 'test'
+  ...
+# Subtest: the live spillway entry can proceed while distant support prepares unrelated utility
+ok 15 - the live spillway entry can proceed while distant support prepares unrelated utility
+  ---
+  duration_ms: 32.529467
+  type: 'test'
+  ...
+# Subtest: the live spillway contact conversion waits for active equipment and the called flash pop
+ok 16 - the live spillway contact conversion waits for active equipment and the called flash pop
+  ---
+  duration_ms: 267.59717
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15024.401193

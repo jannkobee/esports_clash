@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: Bullet tagging physics: caliber & armor weighting, smooth decay, and 38% speed floor
+ok 1 - Bullet tagging physics: caliber & armor weighting, smooth decay, and 38% speed floor
+  ---
+  duration_ms: 3.529475
+  type: 'test'
+  ...
+# Subtest: Bullet tagging applies identically in applyMotion for both bots and human-controlled exhibition players
+ok 2 - Bullet tagging applies identically in applyMotion for both bots and human-controlled exhibition players
+  ---
+  duration_ms: 4457.575708
+  type: 'test'
+  ...
+# Subtest: Distinct per-family spray patterns: AK vs M4A1-S vs Budget T vs SMG vs Negev laser beam
+ok 3 - Distinct per-family spray patterns: AK vs M4A1-S vs Budget T vs SMG vs Negev laser beam
+  ---
+  duration_ms: 3.232063
+  type: 'test'
+  ...
+# Subtest: Draw-under-contact evasion: caught mid-draw evades instead of freezing, then counter-strafes right before ready
+ok 4 - Draw-under-contact evasion: caught mid-draw evades instead of freezing, then counter-strafes right before ready
+  ---
+  duration_ms: 160.593644
+  type: 'test'
+  ...
+# Subtest: Counter-strafe responsiveness: no brakeAt + settle double-delay while preserving non-combat braking
+ok 5 - Counter-strafe responsiveness: no brakeAt + settle double-delay while preserving non-combat braking
+  ---
+  duration_ms: 44.781707
+  type: 'test'
+  ...
+# Subtest: Pistol head-level discipline & zero snapping on both maps with all gunplay upgrades active
+ok 6 - Pistol head-level discipline & zero snapping on both maps with all gunplay upgrades active
+  ---
+  duration_ms: 132737.169392
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 144021.821502

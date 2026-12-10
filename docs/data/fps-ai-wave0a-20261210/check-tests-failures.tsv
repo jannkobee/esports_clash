@@ -1,0 +1,141 @@
+file	test	error
+fpsAdaptationAndChoice20261203.test.mjs	5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates	'the spot is a walkable nav-graph point, not an authored list entry'
+fpsAdaptationAndChoice20261203.test.mjs	7. Entry sets how ready a player is when swinging an angle; an average rating keeps the old timing	'average peekers keep the previous readiness'
+fpsAdaptationAndChoice20261203.test.mjs	8. Positioning sets how strongly a player avoids spots exposed to likely enemies; average is unchanged	'fixture: one spot sees the pocket, one does not'
+fpsAdaptationAndChoice20261203.test.mjs	9. a bot stranded on a platform no route leaves drops off it; a bot standing still on purpose does not	'fixture: a raised spot with no route out'
+fpsAudibleReloadAndNinjaDefuse20261122.test.mjs	Scenario A (Ninja Defuse Smoke-Spam): T hears defuse inside bomb smoke, turns toward smoked bomb, spams through smoke, and damages/eliminates the ninja defuser	'T must fire sustained smoke-spam spray into the bomb footprint (fired 4 shots)'
+fpsBridgeBombAndBuy.test.mjs	lower bridge arch passes a real head-height sightline but stops a ray through its deck	|-
+fpsBridgeBombAndBuy.test.mjs	a real actor walks both gentle central stair flights without jumping	'{"p":{"x":-0.0218998001528709,"z":11.999935893350184,"y":0},"to":{"x":0,"z":10.4},"path":[]}'
+fpsBridgeBombAndBuy.test.mjs	lower walkway routes around stair landings, under the bridge and into the apartment stairs	|-
+fpsBridgeBombAndBuy.test.mjs	both forces turn for a paid weapon pass and collect it only after flight	|-
+fpsBridgeBombAndBuy.test.mjs	descending beside a quay wall lands on its top instead of entering the wall and freezing	|-
+fpsBridgeBombAndBuy.test.mjs	jumping beneath the lower bridge hits the vault instead of passing through its ceiling	|-
+fpsBroadcastDirector.test.mjs	solidified 3rd-person camera sits close on the model back and respects walls	|-
+fpsBroadcastDirector.test.mjs	auto director showcases both CT and T across buy-phase freeze and quiet rounds	|-
+fpsCanalLayout.test.mjs	canal has dry compact bridge approaches, protected crossings and no walkable water shortcuts	|-
+fpsCanalLayout.test.mjs	B has a low covered entry and tight masonry sides while A keeps an open approach	|-
+fpsCanalLayout.test.mjs	waterfront meshes construct with finite geometry and boats stay inside the non-playable water	|-
+fpsDeadIglAndRetakeStaging20261207.test.mjs	4. LiveTeamPlan exposes public IGL call metadata and Broadcast HUD surfaces move & call reasons cleanly	'CT comms dock follows the actual CT roster'
+fpsEngineUpgrades20261119.test.mjs	Track 1: nearestNode never spirals map-wide on wedged Spillway point and liveSmokeDepth fast-rejects distant rays	'Single wedged pathLength must not spiral map-wide (took 54.8 ms, len=82.22136187739046)'
+fpsFightQualityUtilAndSens20261202.test.mjs	3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly, and chip-damage HE work outside executes	|-
+fpsFontessaMidroundAndBridge20261130.test.mjs	3. CT calls allow time to travel and bots weigh their existing position after the call arrives	|-
+fpsFontessaSewerAndRoutes20261206.test.mjs	4. discoverSiteCorridors derives multiple distinct corridors from the nav graph on Exhibition, Fontessa and Spillway	'Exhibition B corridors automatically surface the underground sewer'
+fpsFontessaVisual20261120.test.mjs	village scenery shadow casters stay inside the playable village so the sun shadow map is not stretched	'ctx.bezierCurveTo is not a function'
+fpsFontessaVisual20261120.test.mjs	seeded lines of fire and lobs find no shoot-through and no phantom block on Fontessa	'ctx.bezierCurveTo is not a function'
+fpsFontessaVisual20261120.test.mjs	no bullet-only visual collider holds a reachable actor centre line (Mercato piers and the fontanella block movement)	|-
+fpsFontessaVisual20261120.test.mjs	the log pile, west container and coffin maker stop bullets like the solid blocks they look like	'b-logs'
+fpsFontessaVisual20261120.test.mjs	roof bands follow the drawn tile surface within 4.5 cm across every pitched roof	'ctx.bezierCurveTo is not a function'
+fpsFreeMovementPlaybookComms20261130.test.mjs	Fontessa railings are vaultable for both human players and bots while deep river water and boundary walls remain blocked	|-
+fpsFreeMovementPlaybookComms20261130.test.mjs	Any-angle path smoothing relaxes rigid grid turns and consumePath cuts clear corners early	|-
+fpsGunplayAimGameplayPolish20261120.test.mjs	Gameplay Polish 7: CT opening map control caps pushers at <=2 (<=1 on pistol) and retake defuser stages with rotating team	'defuser with 35s slack and rotating ally should stage briefly, got "IGL retake staging — wait for teammates before hitting A"'
+fpsHandsFireSmokeAuto20261130.test.mjs	AUTO 1: quiet play is third person even though the broadcast always has a look-ahead	'quiet play is third person 1% of the time'
+fpsHandsFireSmokeAuto20261130.test.mjs	AUTO 2: it goes to first person before the shot, and for scopes, throws and enemies in view	|-
+fpsHumanAiDecisions20261122.test.mjs	lawful HE discipline rejects blind/noisy throws and spends HEs on lit callouts, choke smokes, and bomb defuse	'lit enemy behind cover should trigger HE: undefined'
+fpsHumanMovementAndDecisions20261129.test.mjs	Contact double-swing triggers synchronously while paired entry teammate is fighting	'paired teammate must arm tradeContext for a contact double-swing before entry dies'
+fpsLiveAutonomy.test.mjs	the B produce-stall passage connects both mouths without a detour through the fountain lane	|-
+fpsLiveAutonomy.test.mjs	a real moving actor traverses the narrow B passage in both directions without jumping	|-
+fpsLiveAutonomy.test.mjs	a B execute uses the market gap instead of a fixed order lane and advances past a reached entrance	|-
+fpsLiveAutonomy.test.mjs	a grouped rush and a prepared B take use different utility on fontessa	|-
+fpsLiveAutonomy.test.mjs	a grouped rush and a prepared B take use different utility on spillway	|-
+fpsLiveAutonomy.test.mjs	a Mid runner keeps the split until reaching the entrance	|-
+fpsLiveAutonomy.test.mjs	a CT already covering a teammate on the device holds and watches away from it	|-
+fpsLiveCombatDecisions.test.mjs	smoke probes use short bursts and retain an ammunition allowance despite refreshed reports	|-
+fpsLiveCombatDecisions.test.mjs	an execute keeps a feasible smoke ahead of an observed angle whose origin is too far away	|-
+fpsLiveCombatDecisions.test.mjs	catching an opponent pants-down cancels peek/retreat and commits to the spray	|-
+fpsLiveDecisionPolish.test.mjs	a quiet opening can favor the planned CT window and gallery angles	'A planned B crossfire still has value under uncertainty'
+fpsLiveDecisionPolish.test.mjs	nearby spare utility remains low priority while an injured player retreats to cover	|-
+fpsLiveDecisionPolish.test.mjs	nearby spare utility cannot pull the selected opening thrower off the authored launch point	|-
+fpsLiveDefuserScavengePriority.test.mjs	non-defuser can still collect optional utility while teammate defuses	|-
+fpsLiveDefuserScavengePriority.test.mjs	unconfirmed hidden deaths do not suppress pickups using omniscient state	'existing contested behavior uses public deaths, not hidden hp'
+fpsLiveElevation.test.mjs	apartment routes climb the staircase instead of its sheer side and can return to ground	|-
+fpsLiveElevation.test.mjs	actual actor motion climbs grounded treads, holds the deck, and falls from an open edge	'0 != 0.18'
+fpsLiveElevation.test.mjs	removed boost crates leave flat ground without automatic hopping	|-
+fpsLiveGrenadeIndex.test.mjs	indexed grenade candidates preserve full-scan physics across seeded authored lanes and every throw style	|-
+fpsLiveGrenadeIndex.test.mjs	indexed grenade candidates preserve ordered wall, roof, floor and canal bounces	|-
+fpsLiveInfluenceBlackboardBt.test.mjs	influence heat avoids static cache pollution and steers paths + approach selection without leaking hidden enemies	|-
+fpsLiveInfluenceBlackboardBt.test.mjs	rear-surprise panic adds reaction/panic spread while preAim stays monotonic and combat flick can overshoot cleanly	'preAim must stay monotonic: 0.6386968422907455 -> 0.7983710528634319 (target 0.7853981633974483)'
+fpsLiveInfluenceBlackboardBt.test.mjs	stale uncleared space triggers a cautious recon flash after ~20s uncleared	|-
+fpsLiveIntel.test.mjs	hearing and unseen damage provide uncertain anonymous clues, not precise shooter identities	|-
+fpsLiveIntel.test.mjs	smoke blocks negative evidence as well as positive sight	|-
+fpsLiveIntel.test.mjs	reported pressure spends real delay utility without giving the defender a visible target	'The "string" argument must be of type string. Received type undefined (undefined)'
+fpsLiveIntel.test.mjs	confirmed death removes the known threat and late reports cannot resurrect it; public snapshots exclude raw memory	|-
+fpsLiveIntel.test.mjs	confirmed objective information supersedes earlier uncertain site calls	|-
+fpsLiveLearning.test.mjs	navigation alternatives are collision-safe routes to the existing goal and use bounded features	|-
+fpsLiveLineups.test.mjs	every authored smoke has a reachable launch point and a physical low-floor landing from the actual hand	'restaurant-civic: launch point'
+fpsLiveLineups.test.mjs	covered market uses a low arc and CT delay lands north of its roof instead of exploding above it	|-
+fpsLiveLineups.test.mjs	smoke solver rejects blocked or impossible floors and cached results cannot be mutated by the caller	|-
+fpsLiveLineups.test.mjs	trajectory helper builds elevated arc and snapshots export utilityPrep target metadata	|-
+fpsLivePerformance.test.mjs	restaurant spawns have routes out from under their overhead roof	|-
+fpsLivePerformance.test.mjs	ground actors pass below roofs while elevated actors still collide with railings	|-
+fpsLivePerformance.test.mjs	cached static routes are isolated from consumer mutation and threat-aware routes	|-
+fpsLivePlanting.test.mjs	travel time plus the full plant channel releases retreat and slow movement before the last twelve seconds	|-
+fpsLiveRenderPerformance.test.mjs	real village scenery batches substantially while preserving vertices and transparent geometry	'ctx.bezierCurveTo is not a function'
+fpsLiveRouting.test.mjs	all 80 valid restaurant start/exit combinations physically reach their routes	'{"from":{"x":-8,"z":-39},"to":{"x":-8,"z":-24},"x":-4.001269386492883,"z":-24.08227861602136,"path":[]}'
+fpsLiveRouting.test.mjs	five teammates crossing toward opposite restaurant exits resolve contact and leave the doorway	'{"from":{"x":-2.2,"z":-31},"to":{"x":-8,"z":-24}}'
+fpsLiveRouting.test.mjs	opposing teammates can pass the one-person B market gap without collision or jumping	'{"actor":"routing-5","x":18,"z":16,"path":[{"x":17.8,"z":17.2},{"x":15.58,"z":17.2},{"x":15.58,"z":17.2,"level":"canal"},{"x":9,"z":17,"level":"canal
+fpsLiveRouting.test.mjs	a close corner waypoint cannot be discarded while the following leg still crosses a wall	'{"from":{"x":2.78,"z":-30.2},"to":{"x":2.5,"z":-28.5}}'
+fpsLiveRouting.test.mjs	a displaced actor repairs a stale wall-crossing leg before following it	'{"from":{"x":4,"z":-30.3},"to":{"x":4,"z":-28}}'
+fpsLiveRouting.test.mjs	furnished window retains walking access through the T, CT and civic doors in both directions	'{"from":{"x":-16.2,"z":24},"to":{"x":0,"z":18.6},"x":-16.2,"z":24,"path":[{"x":-18,"z":24},{"x":-18,"z":28},{"x":3,"z":28},{"x":2,"z":20},{"x":0,"z":
+fpsLiveRouting.test.mjs	window furniture is grounded and solid while the main firing line remains clear	|-
+fpsLiveRouting.test.mjs	Fontessa exhibitions remove the retired gallery without changing replay terrain or the market balcony	|-
+fpsLiveRouting.test.mjs	Fontessa bots can hop the customs stair divider and walk the narrowed entrance both ways	'{"from":{"x":-16.6,"z":24.32},"to":{"x":0,"z":18.6},"x":-16.6,"z":24.32,"landings":[],"path":[{"x":-18,"z":24},{"x":-18,"z":28},{"x":3,"z":28},{"x":2
+fpsLiveRouting.test.mjs	destination connections preserve directed terrain clearance in both routing APIs	'A route around the raised edge exists'
+fpsLiveTacticalMind20261202.test.mjs	a lost 3v1 sighting sends a defender to check the crossing while the sites keep coverage	|-
+fpsLiveTacticalMind20261202.test.mjs	the 3v1 rotation can stop a live cross-map plant attempt	|-
+fpsLiveTactics.test.mjs	small left/right steering waypoints do not sweep the crosshair off the route	'Aim followed the tiny steering waypoint instead of the corridor'
+fpsLiveTactics.test.mjs	new contact interrupts the map hold while changing callouts respect aim commitment	|-
+fpsLiveTactics.test.mjs	aim corrections approach the intended angle without overshoot or hidden-enemy input	|-
+fpsLiveTactics.test.mjs	knife travel retains the gun and ammunition and contact incurs a real draw delay	|-
+fpsLiveTactics.test.mjs	three lanes, smoke-sized gates and measured rotation/setup routes are usable	|-
+fpsLiveTactics.test.mjs	attackers probe a site approach without waiting for a scripted entry phase	|-
+fpsLiveTactics.test.mjs	crouching caps movement speed and reduces spread bloom	|-
+fpsLiveTactics.test.mjs	trade fragger reacts immediately with re-frag reflex upon entry elimination	|-
+fpsLiveTactics.test.mjs	support throws proactive pop-flash ahead of entry teammate	"Cannot read properties of undefined (reading 'kind')"
+fpsLiveTactics.test.mjs	entry fragger methodically checks and clears close danger corners	'Entry fragger must clear close angles on site approach'
+fpsLiveTactics.test.mjs	restaurant structural walls block actors and eye-level sight while the entrance remains open	|-
+fpsLiveTactics.test.mjs	sloping sightlines cannot cut through the near edge of low cover	|-
+fpsLiveTactics.test.mjs	conversational flash, smoke lineup, and wide-swing comms coordinate teammates and emit teamReports	'The "string" argument must be of type string. Received type undefined (undefined)'
+fpsLiveTrafficLearning.test.mjs	physical contact obeys the pinned policy instead of forcing a sidestep	|-
+fpsLiveTrafficLearning.test.mjs	real contact feedback rewards a teammate getting through and penalizes repeated blockage	'{"context":"following:open","action":"wait","reward":-0.18}'
+fpsLiveUtilityDecisions.test.mjs	flash follow-up credits damage by a teammate while the victim is blinded by that throw	|-
+fpsLiveUtilityDecisions.test.mjs	a support conserves a flash while the nearby entry is stationary and no fresh cue exists	|-
+fpsLiveUtilityDecisions.test.mjs	HE smoke clearance requires a ready teammate who can use the temporary gap	|-
+fpsLiveUtilityDecisions.test.mjs	an urgent elected defuser keeps time for the stick instead of drawing a smoke	|-
+fpsLiveUtilityDecisions.test.mjs	retake flash, HE, and incendiary throws solve arcs over tall cover even during idle weapon draw	|-
+fpsMidWindow.test.mjs	the lowered window opens above its sill while lintel, side walls and roof remain solid	|-
+fpsMidWindow.test.mjs	both site approaches and tactical holds stay reachable around the lookout	'{"x":-13,"z":24}'
+fpsMidWindow.test.mjs	the covered side passage connects the window to the civic return with a gentler second entrance	|-
+fpsMidWindow.test.mjs	street doors have level thresholds and CT stairs are fully inside the house	|-
+fpsModelMovement20261122.test.mjs	blocked peek aborts cleanly and oblique grazing slides past solid teammates without overlap or head-on repulsion	'Market entrance traversal reaches B cleanly (rem=8.70)'
+fpsMovementInteractionsAndAntiHesitation20261122.test.mjs	Movement Interaction Rule 4 & Objective 2: CS crouch cooldown, fatigue speed penalty, sprint cancellation, and 1.72m overhead clearance on uncrouch	|-
+fpsOperativeVisuals.test.mjs	HE grenade detonation audio is synthesized separately from the C4 bomb explosion sample	'HE grenade plays a punchy ~0.38s frag burst'
+fpsPathSearch.test.mjs	fontessa: one-origin route search matches findPath reachability and length	'fontessa heat length 71.88341933372777 vs 65.5108136464679'
+fpsPerformanceSmoothness20261207.test.mjs	2. Incremental corridor pre-warm completes during freeze time and matches cold discovery	'first live tick should not stall (>400 ms), took 538.1 ms'
+fpsProDemoCalibration20261129.test.mjs	Track 2: faster personal utility cooldown (3.6s live / 2.4s post-plant) and lawful mid-round contact HE vs blind rejection	|-
+fpsProDemoCalibration20261129.test.mjs	Track 4: map-agnostic safeOpeningKnife works on both Fontessa and Spillway up to 6.8s for non-entry roles	|-
+fpsProTacticsRegression.test.mjs	Pro Regression 6: Throw physics force hierarchy (jump & walk-jump > walk > standard) and C4 bombExplode audio cue	|-
+fpsProTacticsRegression.test.mjs	Pro Regression 8: Unobstructed throws skip sky-gazing, teammates pool smokes for 1 utility specialist, and dynamic round options vary	'Open 16m corridor smoke should solve'
+fpsProTacticsRegression.test.mjs	Pro Regression 10: Smoke gunfire stays wiggle-free, Spectator/AI smoke widths align on peeking silhouettes, and live lineup/gun drops work mid-round	|-
+fpsProTacticsRegression.test.mjs	Pro Regression 11: Carefree 0-left defuse, molotov escape, post-round upgrades, bounded CS2 drops, and AK two-hand grip	|-
+fpsProTacticsRegression.test.mjs	Pro Regression 12: CS2 utility fuse timings, bounce-to-rest smokes, asymmetric burn durations, and wall-banked pop-flashes	'Pop-flash solver must solve when busy ally is turned away from the flash'
+fpsProTacticsRegression.test.mjs	Pro Regression 14: Map architecture opens Image 1-4 alleys, East promenade, and eliminates b-coffins/b-screen overlap	'A-courtyard past a-pit-revetment must route directly without canal detour'
+fpsProTacticsRegression.test.mjs	Pro Regression 15: Actors crouch-jump onto climbable box perches (a-pit-revetment) and step off cleanly when routing away	'Picture 4 a-pit-revetment must be discovered as a climbable perch'
+fpsRealismPolish20261202.test.mjs	4. Trade-ring geometry, death-call refrags, and retake staging cohesion favor supported pairs over solo trickling	|-
+fpsRealismPolish20261202.test.mjs	5. Defense commitment retains active plays cleanly and follow-vs-spread continuity reduces flip-flopping	|-
+fpsSimulationBaseline.test.mjs	STRICT BASELINE / public state / corruption is rejected and fixtures remain isolated	'round 1 at 0/baseline-5.z: -47 outside -43..43'
+fpsSimulationBaseline.test.mjs	STRICT BASELINE / replay / every tick is audited and independent of observers or display cadence	'seed 17 tick 0/baseline-5.z: -47 outside -43..43'
+fpsSmokeGradingAndAttackSync20261206.test.mjs	6. dynamic nav-graph opening smokes launch near spawn with finite paths and pass canReachLiveOpeningLineup	|-
+fpsSmokeLineupIntegration.test.mjs	paid opening smoke lineups route, settle, prepare and physically land for both forces and sites	'{"lineup":"restaurant-market","origin":{"x":2.2,"z":-48.4},"p":{"x":7.917602309068357,"z":-28.129291341279806,"action":"Holding","intent":"Set up the
+fpsSpatialAwareness.test.mjs	canPeripherallyNotice detects salient peripheral targets and respects awareness, attentionDebt, walls, and smoke	|-
+fpsSpatialAwareness.test.mjs	selectComplementaryWatchPoint avoids staring into walls and covers the complementary entrance alongside a partner	|-
+fpsSpatialAwareness.test.mjs	evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately	|-
+fpsTacticalEmergence.test.mjs	Emergence 7: Multi-seed full simulation stability and CPU tick budget check	'Player em-5 out of map bounds'
+fpsUtilityAccuracyAndLayering20261129.test.mjs	3. CT early choke delay smoke uses 0.56 strength threshold and CT counter-pop-flash protects mates	'CT throws choke delay smoke on corroborated B pressure'
+fpsUtilityAccuracyAndLayering20261129.test.mjs	4. Pre-swing support pop-flash fires on peek/tradeContext and post-plant T smokes reported retake choke	|-
+fpsUtilityBrain.test.mjs	bots calculate throws from distance and blockers, and arc over buildings in the way	'fontessa: 5 calculated'
+fpsUtilityBrain.test.mjs	the hard smoke targets are learned from an empty brain without pre-solved throws	|-
+fpsUtilityBrain.test.mjs	the smokes bots plan for Mid control are learned from an empty brain	|-
+fpsUtilityBrain.test.mjs	pop-flash teammate safety: a busy teammate facing the expected pop refuses the flash	'the thrower expects an air pop near the spot'
+fpsUtilityBrain.test.mjs	scoreFpsPopFlashCandidate rewards corner-occluded pop-flash flights over telegraphed open flights and protects busy allies	|-
+fpsVillage.test.mjs	every live collider has a village purpose, civic A differs from market B, and spawns remain free	|-
+fpsVillage.test.mjs	Hexapedia organizer packages select their own presentation with a stable offline fallback	|-

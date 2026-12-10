@@ -1,0 +1,101 @@
+TAP version 13
+# Subtest: apartment routes climb the staircase instead of its sheer side and can return to ground
+not ok 1 - apartment routes climb the staircase instead of its sheer side and can return to ground
+  ---
+  duration_ms: 16.590607
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:24:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(path.length>1)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:27:47)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: actual actor motion climbs grounded treads, holds the deck, and falls from an open edge
+not ok 2 - actual actor motion climbs grounded treads, holds the deck, and falls from an open edge
+  ---
+  duration_ms: 4669.278958
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:37:1'
+  failureType: 'testCodeFailure'
+  error: '0 != 0.18'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    close (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:14:27)
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:44:32)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: gallery sight, actor hit regions, parapets and solid floors share world elevation
+ok 3 - gallery sight, actor hit regions, parapets and solid floors share world elevation
+  ---
+  duration_ms: 2.69892
+  type: 'test'
+  ...
+# Subtest: crouched utility releases and grenade bounces respect the raised floor
+ok 4 - crouched utility releases and grenade bounces respect the raised floor
+  ---
+  duration_ms: 6.714526
+  type: 'test'
+  ...
+# Subtest: new buys and paid gifts use faction guns across economy tiers while recovered guns survive
+ok 5 - new buys and paid gifts use faction guns across economy tiers while recovered guns survive
+  ---
+  duration_ms: 920.311222
+  type: 'test'
+  ...
+# Subtest: removed boost crates leave flat ground without automatic hopping
+not ok 6 - removed boost crates leave flat ground without automatic hopping
+  ---
+  duration_ms: 46.216644
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:110:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(Math.abs(p.jumpY)<1e-6)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveElevation.test.mjs:119:41)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 3
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12552.157728

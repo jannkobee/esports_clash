@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: formation dependencies reject two- and three-player cycles, preserving an acyclic chain
+ok 1 - formation dependencies reject two- and three-player cycles, preserving an acyclic chain
+  ---
+  duration_ms: 2.41363
+  type: 'test'
+  ...
+# Subtest: expired, dead and missing follow nodes do not create an active dependency
+ok 2 - expired, dead and missing follow nodes do not create an active dependency
+  ---
+  duration_ms: 0.519525
+  type: 'test'
+  ...
+# Subtest: fontessa: carrier advances when entry is following the carrier rather than chasing it backward
+ok 3 - fontessa: carrier advances when entry is following the carrier rather than chasing it backward
+  ---
+  duration_ms: 2825.17672
+  type: 'test'
+  ...
+# Subtest: fontessa: entry drops a former follow choice when the carrier now trails it
+ok 4 - fontessa: entry drops a former follow choice when the carrier now trails it
+  ---
+  duration_ms: 451.448653
+  type: 'test'
+  ...
+# Subtest: fontessa: a valid existing follow keeps its original expiry
+ok 5 - fontessa: a valid existing follow keeps its original expiry
+  ---
+  duration_ms: 41.990076
+  type: 'test'
+  ...
+# Subtest: fontessa: carrier follows a free entry, then clears that dependency for a new objective
+ok 6 - fontessa: carrier follows a free entry, then clears that dependency for a new objective
+  ---
+  duration_ms: 24.809081
+  type: 'test'
+  ...
+# Subtest: spillway: carrier advances when entry is following the carrier rather than chasing it backward
+ok 7 - spillway: carrier advances when entry is following the carrier rather than chasing it backward
+  ---
+  duration_ms: 1327.59769
+  type: 'test'
+  ...
+# Subtest: spillway: entry drops a former follow choice when the carrier now trails it
+ok 8 - spillway: entry drops a former follow choice when the carrier now trails it
+  ---
+  duration_ms: 160.943843
+  type: 'test'
+  ...
+# Subtest: spillway: a valid existing follow keeps its original expiry
+ok 9 - spillway: a valid existing follow keeps its original expiry
+  ---
+  duration_ms: 25.152061
+  type: 'test'
+  ...
+# Subtest: spillway: carrier follows a free entry, then clears that dependency for a new objective
+ok 10 - spillway: carrier follows a free entry, then clears that dependency for a new objective
+  ---
+  duration_ms: 21.134345
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9016.65376

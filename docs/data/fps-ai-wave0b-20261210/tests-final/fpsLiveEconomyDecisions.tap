@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: force buys retain armor money when a complete SMG kit beats a naked rifle
+ok 1 - force buys retain armor money when a complete SMG kit beats a naked rifle
+  ---
+  duration_ms: 9.524974
+  type: 'test'
+  ...
+# Subtest: authored lane context makes close holds and medium choke suppression deliberate
+ok 2 - authored lane context makes close holds and medium choke suppression deliberate
+  ---
+  duration_ms: 1.979642
+  type: 'test'
+  ...
+# Subtest: eco players never pay to downgrade a conserved upgraded sidearm
+ok 3 - eco players never pay to downgrade a conserved upgraded sidearm
+  ---
+  duration_ms: 6.192434
+  type: 'test'
+  ...
+# Subtest: a full CT buy funds a team kit before spending the last cash on utility
+ok 4 - a full CT buy funds a team kit before spending the last cash on utility
+  ---
+  duration_ms: 34.853674
+  type: 'test'
+  ...
+# Subtest: a physical weapon donor reserves their own armor once and still funds the poor entry
+ok 5 - a physical weapon donor reserves their own armor once and still funds the poor entry
+  ---
+  duration_ms: 1.911059
+  type: 'test'
+  ...
+# Subtest: wealthy survivors upgrade saved low-tier weapons but preserve captured rifles and close shotguns
+ok 6 - wealthy survivors upgrade saved low-tier weapons but preserve captured rifles and close shotguns
+  ---
+  duration_ms: 1.643585
+  type: 'test'
+  ...
+# Subtest: paid ammunition restocking is skipped for a conserved full magazine and reserve
+ok 7 - paid ammunition restocking is skipped for a conserved full magazine and reserve
+  ---
+  duration_ms: 0.98147
+  type: 'test'
+  ...
+# Subtest: contextual purchases stay deterministic, immutable, faction-legal and cash/inventory bounded
+ok 8 - contextual purchases stay deterministic, immutable, faction-legal and cash/inventory bounded
+  ---
+  duration_ms: 13.395776
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 505.450693

@@ -1,0 +1,42 @@
+TAP version 13
+# BJS - [14:01:36]: Babylon.js v9.32.0 - Null engine
+# BJS - [14:01:36]: Babylon.js v9.32.0 - Null engine
+# Subtest: 1. X-Ray stays disabled on visible unblocked bots and masks visible limbs via stencil
+ok 1 - 1. X-Ray stays disabled on visible unblocked bots and masks visible limbs via stencil
+  ---
+  duration_ms: 53.33706
+  type: 'test'
+  ...
+# Subtest: 2. Overhead bubbles omit radio reports, render mood on every alive player above nametags, and keep HUD translucent
+ok 2 - 2. Overhead bubbles omit radio reports, render mood on every alive player above nametags, and keep HUD translucent
+  ---
+  duration_ms: 2.592572
+  type: 'test'
+  ...
+# Subtest: 3. Pooled HE and Flashbang 3D VFX allocate zero meshes during play and simulation emits flash blasts
+ok 3 - 3. Pooled HE and Flashbang 3D VFX allocate zero meshes during play and simulation emits flash blasts
+  ---
+  duration_ms: 3980.535081
+  type: 'test'
+  ...
+# Subtest: 4. 3D sound proximity models inverse-distance rolloff, wall occlusion, vertical level muffling, and front/back cues
+ok 4 - 4. 3D sound proximity models inverse-distance rolloff, wall occlusion, vertical level muffling, and front/back cues
+  ---
+  duration_ms: 4.545944
+  type: 'test'
+  ...
+# Subtest: 5. Footsteps respect tactical proximity cutoffs and HE/Flash cues synthesize layered audio + blind high-cut ducking
+ok 5 - 5. Footsteps respect tactical proximity cutoffs and HE/Flash cues synthesize layered audio + blind high-cut ducking
+  ---
+  duration_ms: 63.070192
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9398.002582

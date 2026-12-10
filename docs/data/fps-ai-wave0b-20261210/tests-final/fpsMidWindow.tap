@@ -1,0 +1,128 @@
+TAP version 13
+# Subtest: enlarged lookout has reachable civic access while its firing window remains closed to walking
+ok 1 - enlarged lookout has reachable civic access while its firing window remains closed to walking
+  ---
+  duration_ms: 16.050221
+  type: 'test'
+  ...
+# Subtest: the lowered window opens above its sill while lintel, side walls and roof remain solid
+not ok 2 - the lowered window opens above its sill while lintel, side walls and roof remain solid
+  ---
+  duration_ms: 13.031303
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:38:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveSightline(w.hold,w.watch))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:40:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: a real actor enters the house and returns to ground without jumping
+ok 3 - a real actor enters the house and returns to ground without jumping
+  ---
+  duration_ms: 4855.260868
+  type: 'test'
+  ...
+# Subtest: both site approaches and tactical holds stay reachable around the lookout
+not ok 4 - both site approaches and tactical holds stay reachable around the lookout
+  ---
+  duration_ms: 22.97675
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:64:1'
+  failureType: 'testCodeFailure'
+  error: '{"x":-13,"z":24}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:66:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: the covered side passage connects the window to the civic return with a gentler second entrance
+not ok 5 - the covered side passage connects the window to the civic return with a gentler second entrance
+  ---
+  duration_ms: 2.139543
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:73:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveWalkable(w.sideLanding))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:75:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: attackers can walk the lower Mid entrance up into the house and back out
+ok 6 - attackers can walk the lower Mid entrance up into the house and back out
+  ---
+  duration_ms: 436.590509
+  type: 'test'
+  ...
+# Subtest: street doors have level thresholds and CT stairs are fully inside the house
+not ok 7 - street doors have level thresholds and CT stairs are fully inside the house
+  ---
+  duration_ms: 1.549252
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:106:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(liveWalkable(point))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsMidWindow.test.mjs:108:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 3
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12331.328936

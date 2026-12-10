@@ -1,6 +1,7 @@
 import type { LiveAnticipation, LiveMotionObservation } from './fpsLiveAnticipation.ts';
 import type { FpsAudioCue } from './fpsBroadcastAudio.ts';
 import type { FpsMentalState, FpsSkillDiagnostics } from './fpsDetailedExecution.ts';
+import type { FpsDecisionEpisode } from './fpsDecisionEpisode.ts';
 import type { FpsPrimaryRole, TacticalAction, FpsTendencyValues, CallResponseAction } from './fpsIdentity.ts';
 import type { LiveSkills } from './fpsLiveAttributes.ts';
 import type { LiveBuyMode } from './fpsLiveEconomy.ts';
@@ -90,7 +91,18 @@ export interface LiveActor extends LivePlayer {
   motionSamples: Map<string, LiveMotionObservation>; anticipation?: LiveAnticipation; prefireAt?: number;
   visualCueAt?: number; shotCommitUntil?: number; targetCommitUntil?: number; sidearmUntil?: number; retakeWaitUntil?: number;
   probeGoal?: string; probeVisited: Set<string>; holdingSince?: number;
-  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint };
+  /** `revision` is the actor's evidence revision when the choice was last confirmed; CT holds keep it while unchanged. */
+  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number };
+  /** Counts material lawful evidence: it advances when what the actor knows changes, not when it merely thinks again. */
+  evidenceRevision?: number; evidenceSignature?: string;
+  /** Delivered non-sight intel (reports, sounds) received; part of the evidence signature. */
+  deliveredIntel?: number;
+  /** Held perturbations for the tactical action and the approach draw (see fpsDecisionEpisode.ts). */
+  decisionEpisode?: FpsDecisionEpisode; approachEpisode?: FpsDecisionEpisode & { phase: string };
+  /** The carrier's previous advance/pack/rally choice, kept as a retention term in the selector. */
+  carrierMode?: 'advance' | 'pack' | 'rally';
+  /** Last time the actor moved faster than a shuffle; teammates read activity from it as a decaying value. */
+  movingAt?: number;
   /** Teammate this player is trading behind, kept until that teammate is gone or far, so the role does not flicker. */
   follow?: { id: string; until: number };
   /** The IGL order this player's call response belongs to: one response per call, not a new dice roll every think. */

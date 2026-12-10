@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: round deltas replay the shared utility brain exactly, including order and archiving
+ok 1 - round deltas replay the shared utility brain exactly, including order and archiving
+  ---
+  duration_ms: 69.587028
+  type: 'test'
+  ...
+# Subtest: replay keeps the brain bounded like the learner
+ok 2 - replay keeps the brain bounded like the learner
+  ---
+  duration_ms: 8.989395
+  type: 'test'
+  ...
+# Subtest: malformed utility experience is rejected whole
+ok 3 - malformed utility experience is rejected whole
+  ---
+  duration_ms: 2.53963
+  type: 'test'
+  ...
+# Subtest: bundle brains must be canonical and within the size bound
+ok 4 - bundle brains must be canonical and within the size bound
+  ---
+  duration_ms: 91151.997239
+  type: 'test'
+  ...
+# Subtest: approved bundles stay valid with or without a utility brain
+ok 5 - approved bundles stay valid with or without a utility brain
+  ---
+  duration_ms: 12.927601
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 97541.82972

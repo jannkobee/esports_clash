@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: Track 1: nearby attacker without explicit tradeFor wakes for refrag on ally hit, and paired trader sprints to close >5m gaps
+ok 1 - Track 1: nearby attacker without explicit tradeFor wakes for refrag on ally hit, and paired trader sprints to close >5m gaps
+  ---
+  duration_ms: 5042.061641
+  type: 'test'
+  ...
+# Subtest: Track 1b: tryInformationFire shoots 3-round smoke bursts with shorter 0.38s pause on fresh gunfire intel
+ok 2 - Track 1b: tryInformationFire shoots 3-round smoke bursts with shorter 0.38s pause on fresh gunfire intel
+  ---
+  duration_ms: 91.499558
+  type: 'test'
+  ...
+# Subtest: Track 2: faster personal utility cooldown (3.6s live / 2.4s post-plant) and lawful mid-round contact HE vs blind rejection
+not ok 3 - Track 2: faster personal utility cooldown (3.6s live / 2.4s post-plant) and lawful mid-round contact HE vs blind rejection
+  ---
+  duration_ms: 90.987038
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProDemoCalibration20261129.test.mjs:123:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Chip HE onto predicted Canal stone bridge contact'
+    - 'HE confirmed mid-round contact'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'HE confirmed mid-round contact'
+  actual: 'Chip HE onto predicted Canal stone bridge contact'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProDemoCalibration20261129.test.mjs:159:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: Track 3: vertical aim pitch noise settles through manual micro-adjustments
+ok 4 - Track 3: vertical aim pitch noise settles through manual micro-adjustments
+  ---
+  duration_ms: 1.361779
+  type: 'test'
+  ...
+# Subtest: Track 4: map-agnostic safeOpeningKnife works on both Fontessa and Spillway up to 6.8s for non-entry roles
+not ok 5 - Track 4: map-agnostic safeOpeningKnife works on both Fontessa and Spillway up to 6.8s for non-entry roles
+  ---
+  duration_ms: 38.158334
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProDemoCalibration20261129.test.mjs:195:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fontessa: support player deep in own half at 5.5s should equip knife for long rotation
+    
+    'ak47' !== 'knife'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'knife'
+  actual: 'ak47'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsProDemoCalibration20261129.test.mjs:213:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 3
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12875.82401

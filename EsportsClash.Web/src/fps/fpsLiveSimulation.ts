@@ -8,7 +8,8 @@ import {anticipateLiveContact,recordLiveMotion,type LiveMotionObservation,type L
 import {buildLiveTacticalBelief,liveTacticalPlays,liveTacticalTravelSeconds,projectLiveMotionRoute,rankLiveTacticalPlays,LIVE_TACTICAL_BELIEF_INTERVAL,type LiveTacticalBelief,type LiveTacticalPlay} from './fpsLiveTacticalMind.ts';
 import type { PlayerCard } from '../types.ts';
 import type { FpsIdentityExperiment, FpsTeamId } from './fpsTypes.ts';
-import { evaluatePlayerAction, deriveFpsTendencies, effectiveTendency, evaluateCallResponse, describeIglLeadershipIdentity, topSignatureTendencies, type FpsPrimaryRole, type TacticalAction, type FpsTendencyValues, type CallResponseAction } from './fpsIdentity.ts';
+import { scoreTacticalActions, FPS_IDENTITY_BALANCE, deriveFpsTendencies, effectiveTendency, evaluateCallResponse, describeIglLeadershipIdentity, topSignatureTendencies, type FpsPrimaryRole, type TacticalAction, type FpsTendencyValues, type CallResponseAction } from './fpsIdentity.ts';
+import { fpsEpisodeExpired, fpsEpisodeHash, fpsEpisodeSeedFromDraw, selectFpsEpisodeOption } from './fpsDecisionEpisode.ts';
 import { hydrateFpsIdentityContext, observedPersonalityTriggers } from './fpsIdentityMatch.ts';
 import {FPS_CT_POSITIONS,fpsExecutionRole,naturalFpsIdentity,fpsBehaviorPreferences,emptyFpsObservedBehavior,observeFpsBehavior,observedFpsIdentity,type FpsPosition,type FpsObservedBehavior} from './fpsPlayerArchitecture.ts';
 import { moveFpsActor, segmentHitsWall, type FpsPoint } from './fpsSpatialWorld.ts';
@@ -107,6 +108,7 @@ export class FpsLiveSimulation {
   private actors:Actor[];
   private identity:FpsIdentityExperiment;
   private randomState:number;
+  private readonly episodeSeed:number;
   private tickNumber=0;
   private friendlyDamage=0;
   private sequence=0;
@@ -468,6 +470,7 @@ export class FpsLiveSimulation {
       this.matchConsistency.set(card.id,Math.max(0,Math.min(1,1-(1-natural)*fpsMatchFormNoiseScale(natural,seed,card.id))));
     }
     this.randomState=seed;
+    this.episodeSeed=seed;
     this.detailed=true;
     if(options.skillProfiles&&Object.keys(options.skillProfiles).length!==10)throw Error('Detailed exhibitions require exactly ten versioned skill profiles.');
     this.observationRandom=this.detailed?fpsSkillRandom(seed,'observation-v1'):this.random;
@@ -831,7 +834,7 @@ export class FpsLiveSimulation {
       p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;p.scopeHoldUntil=0;p.scopedAt=undefined;p.handoff=undefined;p.postAssignment=undefined;p.sampledHeadY=undefined;p.damageLedger?.clear();p.plantStyle=undefined;
       p.motionSamples.clear();p.anticipation=undefined;p.prefireAt=0;
       p.shotCommitUntil=0;p.targetCommitUntil=0;p.sidearmUntil=0;p.retakeWaitUntil=undefined;p.suppression=undefined;
-      p.approachUntil=0;p.tacticalChoice=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
+      p.approachUntil=0;p.tacticalChoice=undefined;p.carrierMode=undefined;p.decisionEpisode=undefined;p.approachEpisode=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
       p.routeEvidence=undefined;p.routeUpdatedAt=undefined;p.approachContext=undefined;
       if(reset){p.patterns=[];p.recentDeathSpots=[];}
       p.progressAnchor=undefined;p.progressAt=undefined;p.anticipatedReadiness=undefined;p.turnedFromFlashBy=undefined;p.turnedFromFlashUntil=undefined;
@@ -2515,11 +2518,15 @@ export class FpsLiveSimulation {
     const floodDrive=this.teamFloodDrive(p,allies,phase);
     const scalingDrive=p.attacking?this.teamScalingDrive(p,allies):0;
     const recentSet=new Set(this.recentCorridors[p.team]);
+    let approachEpisode=p.approachEpisode;
+    if(fpsEpisodeExpired(approachEpisode,p.evidenceRevision??0,this.time)||approachEpisode?.phase!==phase)
+      approachEpisode=p.approachEpisode={seed:fpsEpisodeHash(this.episodeSeed,`${p.id}:${phase}:${this.round}:${Math.round(this.time*30)}`),
+        revision:p.evidenceRevision??0,until:this.time+3+preferences.deliberation*3,phase};
     const selected=chooseLiveApproach(candidates,{position:p,role:this.duty(p),remaining,judgment:this.skill(p,'decisionMaking',p.skills.gameSense),
       behavior:preferences,tendencies:p.tendencies,decision:p.decision,allies:allies.filter(a=>a!==p),alliedGoals:[...allies.filter(a=>a!==p&&a.goal).map(a=>a.goal!),...claimedGoals],
       // A chosen approach stays chosen until it is reached (or fresh danger re-opens the choice inside the
       // planner); expiring it on a timer re-rolled the weighted choice every think and players circled.
-      beliefs,routeTo,previous:previous?.phase===phase?previous.key:undefined,
+      beliefs,routeTo,episodeSeed:approachEpisode.seed,previous:previous?.phase===phase?previous.key:undefined,
       committed:previous?.phase===phase&&(this.time<previous.until||(!!previous.point&&distance(p,previous.point)>2.5&&candidates.some(c=>c.key===previous.key))),
       visited:new Set(),execute:phase!=='retake',phase,objective,health:p.hp,
       entrySkill:this.skill(p,'peeking',p.skills.mechanics),utilitySkill:this.skill(p,'utilityExecution',p.skills.teamwork),
@@ -5068,7 +5075,7 @@ export class FpsLiveSimulation {
     };
     const respondingRetain=!!response&&(p.tacticalChoice?.key===response.key||responder&&p.tacticalChoice?.key.startsWith('retake:'));
     const retainedKey=p.tacticalChoice?.phase==='defense'&&!p.target&&this.time-p.damageAt>1.2&&(!orderedElsewhere||respondingRetain)
-      &&(this.time<p.tacticalChoice.until||(!!p.tacticalChoice.point&&distance(p,p.tacticalChoice.point)>2.5))
+      &&(this.time<p.tacticalChoice.until||p.tacticalChoice.revision===(p.evidenceRevision??0)||(!!p.tacticalChoice.point&&distance(p,p.tacticalChoice.point)>2.5))
       ?p.tacticalChoice.key:undefined;
     const defEarlyWindow=clamp(1-this.liveElapsed/22,0,1);
     const defEarlyCaution=defEarlyWindow*clamp(
@@ -5124,6 +5131,7 @@ export class FpsLiveSimulation {
   }
   private observeIntel(p:Actor,contact:LiveIntelContact,share=true) {
     if(contact.enemyId&&this.confirmedDeaths.has(contact.enemyId))return;
+    if(contact.via||(contact.source&&contact.source!=='sight'))p.deliveredIntel=(p.deliveredIntel??0)+1;
     recordLiveMotion(p.motionSamples,contact,p.id);
     p.intelManaged=true;rememberLiveIntel(p.intel,contact,this.time);this.refreshIntel(p);
     if(contact.weaponHint){
@@ -7197,11 +7205,25 @@ export class FpsLiveSimulation {
     return false;
   }
 
+  /** Bumps the actor's evidence revision when anything a held choice depends on changes. */
+  private refreshEvidenceRevision(p:Actor) {
+    const order=this.informationOrders[p.team];
+    const signature=[p.contactAt,p.damageAt,`${order.mode}:${order.site??''}:${order.opportunityId??''}`,
+      p.noticedEnemies.map(e=>e.id).sort().join('+'),p.target??'',this.duty(p),p.deliveredIntel??0,this.bomb.status,
+      this.actors.filter(a=>a.team===p.team&&a.hp>0).length,p.knownSmokes.length].join('|');
+    if(signature!==p.evidenceSignature){p.evidenceSignature=signature;p.evidenceRevision=(p.evidenceRevision??0)+1;}
+  }
+  /** How active a teammate visibly is, 0..1, fading over about two seconds after movement or a shot. */
+  private teammateActivity(a:Actor) {
+    if(a.speed>.25||a.target||a.peek||a.utilityPreparation)return 1;
+    return Math.max(Math.exp(-Math.max(0,this.time-(a.movingAt??-100))/2),Math.exp(-Math.max(0,this.time-a.lastShot)/2));
+  }
   private decide(p:Actor) {
     const previousFollow=p.follow;
     p.follow=undefined;
     let followGoal:FpsPoint|undefined;
     this.refreshIntel(p);
+    this.refreshEvidenceRevision(p);
     const identity=this.identity.players[p.id],team=this.identity.teams[p.team];
     const allies=this.actors.filter(a=>a.team===p.team&&a.hp>0);
     const seen=p.profile?p.noticedEnemies:this.actors.filter(a=>a.team!==p.team&&a.hp>0&&this.visible(p,a));
@@ -7339,7 +7361,7 @@ export class FpsLiveSimulation {
     const basePostCoord=sideBrief.coordinate;
     const probePenalty=(seen.length?1.2:0)+(plantedNow?.95:0)+(!p.attacking&&this.duty(p)==='anchor'?.55:0);
     const decisionRetention=.62*(1-Math.exp(-Math.max(0,this.time-Math.max(p.contactAt,p.damageAt,activeCall.issuedAt??-100))/1.2));
-    const decision=evaluatePlayerAction(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04-.16*this.scorePressure(p),.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
+    const decisionScores=scoreTacticalActions(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04-.16*this.scorePressure(p),.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
       {action:'pressure',legal:true,tacticalValue:basePressure-savePull-outnumberedCaution*.4+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
       {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
       {action:'coordinate',legal:true,tacticalValue:.35+basePostCoord-savePull+outnumberedCaution*.3+coordination+(partnerFighting?.25:0)+(advProtect>.6&&allies.length>livingEnemies?.12:0)+bias.coordinate,instruction:identity.instruction==='support'?1:team.plan.structure},
@@ -7347,7 +7369,13 @@ export class FpsLiveSimulation {
       {action:'react',legal:true,tacticalValue:(memoryFresh?.3+judgment*.3:.1)-savePull,instruction:team.plan.freedom},
       {action:'probe',legal:true,tacticalValue:.45+informationSeeking*.35+awpAggr*.5+bias.probe-probePenalty-savePull,instruction:team.plan.freedom},
       {action:'save',legal:true,tacticalValue:saveValue,instruction:team.plan.economy},
-    ].map(option=>({...option,action:option.action as TacticalAction,tacticalValue:option.tacticalValue+(option.action===p.decision?decisionRetention:0)})),this.random).action;
+    ].map(option=>({...option,action:option.action as TacticalAction,tacticalValue:option.tacticalValue+(option.action===p.decision?decisionRetention:0)})));
+    // One draw opens a decision episode; its noise is held until the evidence changes or the window ends.
+    const decisionDraw=this.random();
+    let decisionEpisode=p.decisionEpisode;
+    if(fpsEpisodeExpired(decisionEpisode,p.evidenceRevision??0,this.time))
+      decisionEpisode=p.decisionEpisode={seed:fpsEpisodeSeedFromDraw(decisionDraw),revision:p.evidenceRevision??0,until:this.time+3+prefs.deliberation*3};
+    const decision=selectFpsEpisodeOption(decisionScores,o=>o.score,o=>o.action,FPS_IDENTITY_BALANCE.temperature,decisionEpisode!.seed)!.action;
     if(this.time>=(p.shotCommitUntil??0)||p.hp<35||p.reload>0)p.decision=decision;
     if(punishWindow&&decision==='pressure'&&relevant){p.contact={x:relevant.x,z:relevant.z,level:relevant.level};p.contactAt=relevant.observed;}
     else if(partnerFighting&&decision==='pressure'){
@@ -7636,15 +7664,19 @@ export class FpsLiveSimulation {
           const siteAlreadyEntered=allies.some(a=>a!==p&&distance(a,primary)<11);
           const alliesClearedAhead=siteAlreadyEntered||packMates.some(a=>distance(a,primary)<distance(p,primary)-5&&distance(a,p)<14);
           const lead=packMates.slice().sort((a,b)=>(Number(this.duty(b)==='entry')-Number(this.duty(a)==='entry'))||distance(a,primary)-distance(b,primary))[0];
-          const leadActive=!!lead&&(lead.speed>.25||!!lead.target||!!lead.peek||!!lead.utilityPreparation||this.time-lead.lastShot<2);
+          const leadActivity=lead?this.teammateActivity(lead):0;
+          // The advance keeps its own commitment (an advance toward a reachable plant holds 3.5 s unless enemies show);
+          // retention below therefore applies only to trailing a moving pack, so commitment is counted once.
           const committedAdvance=p.tacticalChoice?.phase==='carrier-advance'&&this.time<p.tacticalChoice.until&&!seen.length&&distance(p,primary)<26&&(alliesClearedAhead||siteAlreadyEntered||!lead||this.remaining<28);
+          const carrierRetention=p.carrierMode==='pack'?.9*Math.exp(-Math.max(0,p.stuckFor)/1.5):0;
           const carrierChoice=livePlantSite(p,this.map)||committedAdvance?{mode:'advance' as const}:evaluateCarrierAdvanceDecision({
             remaining:this.remaining,distanceToSite:distance(p,primary),siteTravelSeconds:this.siteTravelSeconds(p,this.site),
             siteAlreadyEntered,alliesClearedAhead,packAvailable:!!lead&&!livePlantSite(lead,this.map),
-            leadMoving:leadActive,leadDistanceToSite:lead?distance(lead,primary):Infinity,
+            leadMoving:leadActivity>=.5,leadActivity,previousMode:p.carrierMode,retention:carrierRetention,leadDistanceToSite:lead?distance(lead,primary):Infinity,
             rotating,breaching,bombProtection:this.tVal(p,'bombProtection'),
             aggression:clamp(team.plan.aggression*.5+prefs.initiative*.5,0,1),
           });
+          p.carrierMode=carrierChoice.mode;
           if(carrierChoice.mode==='pack'&&lead){
             const dx=lead.x-primary.x,dz=lead.z-primary.z,len=Math.hypot(dx,dz)||1;
             const packTarget=this.map.safePoint({x:lead.x+dx/len*3.6,z:lead.z+dz/len*3.6,level:lead.level});
@@ -7830,6 +7862,7 @@ export class FpsLiveSimulation {
               isPairedEntry:front===pairEntry,
               isTradeDuty:this.duty(p)==='trade',
               frontActive,
+              frontActivity:this.teammateActivity(front),
               sameLaneAlignment,
               routeGapSeconds:routeGap,
               crowdingAtFront,
@@ -8130,7 +8163,7 @@ export class FpsLiveSimulation {
           const keepUntil=prevChoice?.phase==='defense'&&prevChoice.key===position.key&&this.time<prevChoice.until
             ?Math.max(prevChoice.until,this.time+2.6)
             :this.time+4.2+prefs.deliberation*2.4;
-          p.tacticalChoice={key:position.key,phase:'defense',point:position.point,until:keepUntil};
+          p.tacticalChoice={key:position.key,phase:'defense',point:position.point,until:keepUntil,revision:p.evidenceRevision??0};
         }
       }
     }
@@ -9422,6 +9455,8 @@ export class FpsLiveSimulation {
       p.aimFocus = undefined;
       return;
     }
+    // A throw drives the view: a route focus held through it would outlive its route (stale after the release).
+    if ((p.utilityPreparation || p.throwLock && this.time < p.throwLock.until) && p.aimFocus?.source === "route") p.aimFocus = undefined;
     if (p.utilityPreparation) {
       this.turn(p, p.utilityPreparation.launchYaw);
       p.pitch += (liveThrowViewPitch(p.utilityPreparation.launchPitch, p.utilityPreparation.throwStyle) - p.pitch) * (1 - Math.exp(-16 * LIVE_FPS_STEP));
@@ -10151,6 +10186,7 @@ export class FpsLiveSimulation {
     p.vx = (moved.x - p.x) / dt;
     p.vz = (moved.z - p.z) / dt;
     p.speed = Math.hypot(p.vx, p.vz);
+    if (p.speed > .25) p.movingAt = this.time;
     if (p.channel > 0 && (p.jump || p.speed > .35)) this.cancelObjectiveChannel(p);
     if (p.speed > .12 || p.jump || !p.crouch && p.wasCrouched) p.stillSince = this.time;
     p.wasCrouched = p.crouch;

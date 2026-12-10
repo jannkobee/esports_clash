@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: a credible sniper angle outweighs the extra walk to its covering smoke
+ok 1 - a credible sniper angle outweighs the extra walk to its covering smoke
+  ---
+  duration_ms: 4.511613
+  type: 'test'
+  ...
+# Subtest: a fresh visual crossing also gives its covering smoke priority
+ok 2 - a fresh visual crossing also gives its covering smoke priority
+  ---
+  duration_ms: 0.775171
+  type: 'test'
+  ...
+# Subtest: stale, imprecise and weak sound clues do not displace a reachable closer setup
+ok 3 - stale, imprecise and weak sound clues do not displace a reachable closer setup
+  ---
+  duration_ms: 0.947246
+  type: 'test'
+  ...
+# Subtest: ranking is stable, deterministic and leaves supplied lineups and beliefs unchanged
+ok 4 - ranking is stable, deterministic and leaves supplied lineups and beliefs unchanged
+  ---
+  duration_ms: 3.703117
+  type: 'test'
+  ...
+# Subtest: known angle value cannot promote an unreachable lineup
+ok 5 - known angle value cannot promote an unreachable lineup
+  ---
+  duration_ms: 0.927087
+  type: 'test'
+  ...
+# Subtest: ordinary spawn opening lineups retain their travel and paid preparation budget
+ok 6 - ordinary spawn opening lineups retain their travel and paid preparation budget
+  ---
+  duration_ms: 1.300915
+  type: 'test'
+  ...
+# Subtest: a late advanced player cannot walk back to a spawn lineup after its useful opening window
+ok 7 - a late advanced player cannot walk back to a spawn lineup after its useful opening window
+  ---
+  duration_ms: 0.565322
+  type: 'test'
+  ...
+# Subtest: opening estimates retain the plant clock and reject invalid or excessive route costs
+ok 8 - opening estimates retain the plant clock and reject invalid or excessive route costs
+  ---
+  duration_ms: 0.574219
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5886.821583

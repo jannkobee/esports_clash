@@ -1,0 +1,72 @@
+TAP version 13
+# Subtest: 1. Multi-elevation readPath sees intermediate walls across cliffs while still throwing cleanly off Control Deck
+ok 1 - 1. Multi-elevation readPath sees intermediate walls across cliffs while still throwing cleanly off Control Deck
+  ---
+  duration_ms: 13.996651
+  type: 'test'
+  ...
+# Subtest: 2. HE flightTime stays capped near fuse so ad-hoc HEs do not airburst 15m short of target
+ok 2 - 2. HE flightTime stays capped near fuse so ad-hoc HEs do not airburst 15m short of target
+  ---
+  duration_ms: 4443.606911
+  type: 'test'
+  ...
+# Subtest: 3. CT early choke delay smoke uses 0.56 strength threshold and CT counter-pop-flash protects mates
+not ok 3 - 3. CT early choke delay smoke uses 0.56 strength threshold and CT counter-pop-flash protects mates
+  ---
+  duration_ms: 57.762939
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityAccuracyAndLayering20261129.test.mjs:99:1'
+  failureType: 'testCodeFailure'
+  error: 'CT throws choke delay smoke on corroborated B pressure'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: ''
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityAccuracyAndLayering20261129.test.mjs:120:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 4. Pre-swing support pop-flash fires on peek/tradeContext and post-plant T smokes reported retake choke
+not ok 4 - 4. Pre-swing support pop-flash fires on peek/tradeContext and post-plant T smokes reported retake choke
+  ---
+  duration_ms: 738.210318
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityAccuracyAndLayering20261129.test.mjs:138:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + "Pop-flash for Util 6's entry"
+    - 'Flash the reported fight for a teammate'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Flash the reported fight for a teammate'
+  actual: "Pop-flash for Util 6's entry"
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsUtilityAccuracyAndLayering20261129.test.mjs:160:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 2
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11988.794987

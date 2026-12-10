@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: a quiet opening can favor the planned CT window and gallery angles
+not ok 1 - a quiet opening can favor the planned CT window and gallery angles
+  ---
+  duration_ms: 2873.143299
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:34:1'
+  failureType: 'testCodeFailure'
+  error: 'A planned B crossfire still has value under uncertainty'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:49:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: an isolated opposite-lane lurker fight does not release the full execute
+ok 2 - an isolated opposite-lane lurker fight does not release the full execute
+  ---
+  duration_ms: 50.543117
+  type: 'test'
+  ...
+# Subtest: regroup timeout rechecks an incomplete execute instead of breaching with the carrier far away
+ok 3 - regroup timeout rechecks an incomplete execute instead of breaching with the carrier far away
+  ---
+  duration_ms: 30.962551
+  type: 'test'
+  ...
+# Subtest: a committed entry fight still releases the nearby execute rather than holding teammates back
+ok 4 - a committed entry fight still releases the nearby execute rather than holding teammates back
+  ---
+  duration_ms: 18.873033
+  type: 'test'
+  ...
+# Subtest: nearby spare utility remains low priority while an injured player retreats to cover
+not ok 5 - nearby spare utility remains low priority while an injured player retreats to cover
+  ---
+  duration_ms: 61.748136
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:86:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The same reachable spare is collectable when there is no commitment
+    + actual - expected
+    
+      {
+        level: undefined,
+    +   x: -19.6,
+    +   z: 26.8
+    -   x: -14,
+    -   z: 24
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    x: -14
+    z: 24
+  actual:
+    x: -19.6
+    z: 26.8
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:96:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: nearby spare utility cannot pull the selected opening thrower off the authored launch point
+not ok 6 - nearby spare utility cannot pull the selected opening thrower off the authored launch point
+  ---
+  duration_ms: 452.152694
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:99:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'restaurant-civic'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'restaurant-civic'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsLiveDecisionPolish.test.mjs:104:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: an isolated player respects an obscured smoke crossing
+ok 7 - an isolated player respects an obscured smoke crossing
+  ---
+  duration_ms: 36.728585
+  type: 'test'
+  ...
+# Subtest: a fresh breach may cross smoke with a ready trading partner, but loses that exception when support is unready
+ok 8 - a fresh breach may cross smoke with a ready trading partner, but loses that exception when support is unready
+  ---
+  duration_ms: 113.566386
+  type: 'test'
+  ...
+# Subtest: gallery movement evaluates smoke at the actual raised eye height rather than at the street below
+ok 9 - gallery movement evaluates smoke at the actual raised eye height rather than at the street below
+  ---
+  duration_ms: 20.51889
+  type: 'test'
+  ...
+# Subtest: an unobserved enemy behind the actor does not cancel utility, while an acquired threat still protects the duel
+ok 10 - an unobserved enemy behind the actor does not cancel utility, while an acquired threat still protects the duel
+  ---
+  duration_ms: 16.823505
+  type: 'test'
+  ...
+# Subtest: execute utility sends a non-entry non-carrier to the selected site launch point and counts actual release
+ok 11 - execute utility sends a non-entry non-carrier to the selected site launch point and counts actual release
+  ---
+  duration_ms: 79.156235
+  type: 'test'
+  ...
+# Subtest: execute waits for the released smoke to detonate and bloom before positively releasing the breach
+ok 12 - execute waits for the released smoke to detonate and bloom before positively releasing the breach
+  ---
+  duration_ms: 29.924431
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 9
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7891.859613

@@ -1,0 +1,68 @@
+TAP version 13
+# Subtest: Emergence 1: Post-plant utility side fix, CT ninja defuse smoke, and fake-defuse cover aim
+ok 1 - Emergence 1: Post-plant utility side fix, CT ninja defuse smoke, and fake-defuse cover aim
+  ---
+  duration_ms: 4130.149212
+  type: 'test'
+  ...
+# Subtest: Emergence 2: Dead CT drops defuse kit and teammate recovers it cleanly
+ok 2 - Emergence 2: Dead CT drops defuse kit and teammate recovers it cleanly
+  ---
+  duration_ms: 112.416692
+  type: 'test'
+  ...
+# Subtest: Emergence 3: Bullets traversing active smoke transiently disturb its radius
+ok 3 - Emergence 3: Bullets traversing active smoke transiently disturb its radius
+  ---
+  duration_ms: 51.273291
+  type: 'test'
+  ...
+# Subtest: Emergence 4: Lawful weapon sound hints, suppressed stealth, bomb sighting, and sidearm scavenge upgrade
+ok 4 - Emergence 4: Lawful weapon sound hints, suppressed stealth, bomb sighting, and sidearm scavenge upgrade
+  ---
+  duration_ms: 447.521041
+  type: 'test'
+  ...
+# Subtest: Emergence 5: Planning primitives reflect gameplan, threat pressure, crossfires & firstBlood adaptations
+ok 5 - Emergence 5: Planning primitives reflect gameplan, threat pressure, crossfires & firstBlood adaptations
+  ---
+  duration_ms: 11.531749
+  type: 'test'
+  ...
+# Subtest: Emergence 6: Silent crouch landing vs run jump audio and blinded recovery
+ok 6 - Emergence 6: Silent crouch landing vs run jump audio and blinded recovery
+  ---
+  duration_ms: 105.481515
+  type: 'test'
+  ...
+# Subtest: Emergence 7: Multi-seed full simulation stability and CPU tick budget check
+not ok 7 - Emergence 7: Multi-seed full simulation stability and CPU tick budget check
+  ---
+  duration_ms: 48.264426
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsTacticalEmergence.test.mjs:203:1'
+  failureType: 'testCodeFailure'
+  error: 'Player em-5 out of map bounds'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsTacticalEmergence.test.mjs:220:16)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 6
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10934.376279

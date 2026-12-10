@@ -1,0 +1,80 @@
+TAP version 13
+# BJS - [13:53:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:25]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:27]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:27]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:43]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:45]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:46]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:53]: Babylon.js v9.32.0 - Null engine
+# BJS - [13:53:53]: Babylon.js v9.32.0 - Null engine
+# Subtest: environment UVs preserve metre scale on all six faces without changing solid dimensions
+ok 1 - environment UVs preserve metre scale on all six faces without changing solid dimensions
+  ---
+  duration_ms: 19.170505
+  type: 'test'
+  ...
+# Subtest: surface maps repeat, share GPU resources across colors, and reproduce deterministic unit normals
+ok 2 - surface maps repeat, share GPU resources across colors, and reproduce deterministic unit normals
+  ---
+  duration_ms: 1882.169918
+  type: 'test'
+  ...
+# Subtest: water animation follows simulation time and the sky stays noninteractive
+ok 3 - water animation follows simulation time and the sky stays noninteractive
+  ---
+  duration_ms: 28.956922
+  type: 'test'
+  ...
+# Subtest: scenery preserves the map and keeps the fountain rim horizontal inside its movement footprint
+ok 4 - scenery preserves the map and keeps the fountain rim horizontal inside its movement footprint
+  ---
+  duration_ms: 16238.108317
+  type: 'test'
+  ...
+# Subtest: italian village architecture builds distinct landmarks without facade collisions
+ok 5 - italian village architecture builds distinct landmarks without facade collisions
+  ---
+  duration_ms: 1741.731642
+  type: 'test'
+  ...
+# Subtest: B-site screen entrance is centred on the current market-house facade
+ok 6 - B-site screen entrance is centred on the current market-house facade
+  ---
+  duration_ms: 1537.717915
+  type: 'test'
+  ...
+# Subtest: Exhibition oven-lane arch meets the B loggia column in render and collision
+ok 7 - Exhibition oven-lane arch meets the B loggia column in render and collision
+  ---
+  duration_ms: 6665.958617
+  type: 'test'
+  ...
+# Subtest: the sealed A courtyard arch has a continuous plinth and the narrower rear door clears its frame
+ok 8 - the sealed A courtyard arch has a continuous plinth and the narrower rear door clears its frame
+  ---
+  duration_ms: 375.572536
+  type: 'test'
+  ...
+# Subtest: festoon cables attach to their anchors and sag below the endpoint chord
+ok 9 - festoon cables attach to their anchors and sag below the endpoint chord
+  ---
+  duration_ms: 0.70566
+  type: 'test'
+  ...
+# Subtest: operative handling anchors retain independently toggled equipment without a fallback body
+ok 10 - operative handling anchors retain independently toggled equipment without a fallback body
+  ---
+  duration_ms: 8.502075
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 33110.137633

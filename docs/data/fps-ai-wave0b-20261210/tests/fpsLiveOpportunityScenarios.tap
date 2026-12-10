@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: utility pressure alone cannot justify a CT full rotation
+ok 1 - utility pressure alone cannot justify a CT full rotation
+  ---
+  duration_ms: 5.135062
+  type: 'test'
+  ...
+# Subtest: a directionally supported CT move toward A gives the T carrier a B pivot while there is time to plant
+ok 2 - a directionally supported CT move toward A gives the T carrier a B pivot while there is time to plant
+  ---
+  duration_ms: 1.890356
+  type: 'test'
+  ...
+# Subtest: a CT crossing check scores the report independently of the opening site prior
+ok 3 - a CT crossing check scores the report independently of the opening site prior
+  ---
+  duration_ms: 1.030295
+  type: 'test'
+  ...
+# Subtest: a 2v4 retake with little slack competes against saving
+ok 4 - a 2v4 retake with little slack competes against saving
+  ---
+  duration_ms: 0.560105
+  type: 'test'
+  ...
+# Subtest: no living opponent does not make an unreachable defuse feasible
+ok 5 - no living opponent does not make an unreachable defuse feasible
+  ---
+  duration_ms: 0.515308
+  type: 'test'
+  ...
+# Subtest: an existing 4v3 group with a reachable Mid route can improvise a split
+ok 6 - an existing 4v3 group with a reachable Mid route can improvise a split
+  ---
+  duration_ms: 0.862727
+  type: 'test'
+  ...
+# Subtest: travel infeasibility rejects an attractive alternate site and preserves a reachable option
+ok 7 - travel infeasibility rejects an attractive alternate site and preserves a reachable option
+  ---
+  duration_ms: 0.590895
+  type: 'test'
+  ...
+# Subtest: all remaining attackers located on a site permit a collapse below three sightings
+ok 8 - all remaining attackers located on a site permit a collapse below three sightings
+  ---
+  duration_ms: 0.666444
+  type: 'test'
+  ...
+# Subtest: caller tendencies shift the same evidence without changing what is lawful
+ok 9 - caller tendencies shift the same evidence without changing what is lawful
+  ---
+  duration_ms: 1.360721
+  type: 'test'
+  ...
+# Subtest: an unsupported numbers lead pairs up before the next fight
+ok 10 - an unsupported numbers lead pairs up before the next fight
+  ---
+  duration_ms: 15.717526
+  type: 'test'
+  ...
+# Subtest: up one, the defense looks for the remaining attackers; up two against several, it holds
+ok 11 - up one, the defense looks for the remaining attackers; up two against several, it holds
+  ---
+  duration_ms: 0.589863
+  type: 'test'
+  ...
+# Subtest: a regroup needs losses or an unsupported lead; otherwise the opening plan continues
+ok 12 - a regroup needs losses or an unsupported lead; otherwise the opening plan continues
+  ---
+  duration_ms: 0.678336
+  type: 'test'
+  ...
+# Subtest: holding the setup is a default and does not resist an information pair
+ok 13 - holding the setup is a default and does not resist an information pair
+  ---
+  duration_ms: 0.483615
+  type: 'test'
+  ...
+# Subtest: a regroup ends once the group stands together or after eight seconds
+ok 14 - a regroup ends once the group stands together or after eight seconds
+  ---
+  duration_ms: 0.755538
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 312.310217

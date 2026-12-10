@@ -1,0 +1,78 @@
+TAP version 13
+# Subtest: 1. 5-factor smoke grading rewards deep sightline cuts and penalizes self-blocks, exposure and wrong floors
+ok 1 - 1. 5-factor smoke grading rewards deep sightline cuts and penalizes self-blocks, exposure and wrong floors
+  ---
+  duration_ms: 6.089571
+  type: 'test'
+  ...
+# Subtest: 2. planned smokes across Fontessa, Exhibition and Spillway are physically throwable and Exhibition T A smokes land deep past Garden bridge
+ok 2 - 2. planned smokes across Fontessa, Exhibition and Spillway are physically throwable and Exhibition T A smokes land deep past Garden bridge
+  ---
+  duration_ms: 6917.880141
+  type: 'test'
+  ...
+# Subtest: 3. evaluateEntryWaitTradeoff continuously synchronizes disciplined entries with incoming site smokes while letting aggressive or low-clock entries push
+ok 3 - 3. evaluateEntryWaitTradeoff continuously synchronizes disciplined entries with incoming site smokes while letting aggressive or low-clock entries push
+  ---
+  duration_ms: 1.285921
+  type: 'test'
+  ...
+# Subtest: 4. utility brain remembers high-grade smoke spots and unlearns low-grade tactically failed spots
+ok 4 - 4. utility brain remembers high-grade smoke spots and unlearns low-grade tactically failed spots
+  ---
+  duration_ms: 6.671467
+  type: 'test'
+  ...
+# Subtest: 5. FpsLiveSimulation emits LiveSmokeGradeRecord into snapshot, player impact, and utilityPurposeLog when a smoke blooms
+ok 5 - 5. FpsLiveSimulation emits LiveSmokeGradeRecord into snapshot, player impact, and utilityPurposeLog when a smoke blooms
+  ---
+  duration_ms: 5778.942077
+  type: 'test'
+  ...
+# Subtest: 6. dynamic nav-graph opening smokes launch near spawn with finite paths and pass canReachLiveOpeningLineup
+not ok 6 - 6. dynamic nav-graph opening smokes launch near spawn with finite paths and pass canReachLiveOpeningLineup
+  ---
+  duration_ms: 8.201405
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSmokeGradingAndAttackSync20261206.test.mjs:229:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fontessa calc:t:opening:B:20,21: opening/control smoke (travel=37.9m, dist=37.2m) must be reachable at round start
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsSmokeGradingAndAttackSync20261206.test.mjs:244:18)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 7. throwing physics aligns bot facing to launch direction and holds it past grenade.releaseAt
+ok 7 - 7. throwing physics aligns bot facing to launch direction and holds it past grenade.releaseAt
+  ---
+  duration_ms: 109.383087
+  type: 'test'
+  ...
+# Subtest: 8. buffed AK-47 is a 4-shot armored body kill, 1-tap armored headshot at long range, 600 RPM, $2700
+ok 8 - 8. buffed AK-47 is a 4-shot armored body kill, 1-tap armored headshot at long range, 600 RPM, $2700
+  ---
+  duration_ms: 0.83969
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 7
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 20692.158253

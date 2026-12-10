@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: expanded exhibition has a recessed outdoor spawn and three walkable stair exits
+ok 1 - expanded exhibition has a recessed outdoor spawn and three walkable stair exits
+  ---
+  duration_ms: 6033.616646
+  type: 'test'
+  ...
+# Subtest: Bakery covers the canal under its floor and Oven Lane bridges the open eastern channel
+ok 2 - Bakery covers the canal under its floor and Oven Lane bridges the open eastern channel
+  ---
+  duration_ms: 1889.102669
+  type: 'test'
+  ...
+# Subtest: Bakery vents block player-height fire and the canal mouths stay open below the floor
+ok 3 - Bakery vents block player-height fire and the canal mouths stay open below the floor
+  ---
+  duration_ms: 3.404435
+  type: 'test'
+  ...
+# Subtest: bots can release grenades through all three elevated Bakery vents
+ok 4 - bots can release grenades through all three elevated Bakery vents
+  ---
+  duration_ms: 223.406833
+  type: 'test'
+  ...
+# Subtest: CT reaches B through Public Services while the street wall still closes the Mid entrance
+ok 5 - CT reaches B through Public Services while the street wall still closes the Mid entrance
+  ---
+  duration_ms: 326.765368
+  type: 'test'
+  ...
+# Subtest: Customs retains its railing vault after the Market stair move
+ok 6 - Customs retains its railing vault after the Market stair move
+  ---
+  duration_ms: 0.374933
+  type: 'test'
+  ...
+# Subtest: B Market uses the compact center stair in both directions and the original approach is level
+ok 7 - B Market uses the compact center stair in both directions and the original approach is level
+  ---
+  duration_ms: 173.365188
+  type: 'test'
+  ...
+# Subtest: market house closes the long straight view and the garden boulder gives cover with room on both sides
+ok 8 - market house closes the long straight view and the garden boulder gives cover with room on both sides
+  ---
+  duration_ms: 3.057427
+  type: 'test'
+  ...
+# Subtest: garden gives real cover and soft ground, and the A arcade is physically connected
+ok 9 - garden gives real cover and soft ground, and the A arcade is physically connected
+  ---
+  duration_ms: 1014.212827
+  type: 'test'
+  ...
+# Subtest: unified Fontessa navigation reaches both sites from expanded spawn
+ok 10 - unified Fontessa navigation reaches both sites from expanded spawn
+  ---
+  duration_ms: 874.302467
+  type: 'test'
+  ...
+# Subtest: A Heaven has rear-alley and Town Hall access with a low view over the wider A courtyard
+ok 11 - A Heaven has rear-alley and Town Hall access with a low view over the wider A courtyard
+  ---
+  duration_ms: 553.196209
+  type: 'test'
+  ...
+# Subtest: The A court sill allows a jump down from Heaven and blocks the reverse jump
+ok 12 - The A court sill allows a jump down from Heaven and blocks the reverse jump
+  ---
+  duration_ms: 54.772064
+  type: 'test'
+  ...
+# Subtest: The courtyard arch is sealed and the west alley still reaches the narrowed Heaven entrance
+ok 13 - The courtyard arch is sealed and the west alley still reaches the narrowed Heaven entrance
+  ---
+  duration_ms: 235.099753
+  type: 'test'
+  ...
+# Subtest: The former Mid to B ground alley is sealed while the underground Chiavica sewer connects both directions
+ok 14 - The former Mid to B ground alley is sealed while the underground Chiavica sewer connects both directions
+  ---
+  duration_ms: 382.273065
+  type: 'test'
+  ...
+# Subtest: The civic arches open sightlines and their grilles keep the raised passage enclosed
+ok 15 - The civic arches open sightlines and their grilles keep the raised passage enclosed
+  ---
+  duration_ms: 1.087846
+  type: 'test'
+  ...
+# Subtest: A site and arcade crates block movement and sight while the bullet trace penetrates the timber
+ok 16 - A site and arcade crates block movement and sight while the bullet trace penetrates the timber
+  ---
+  duration_ms: 796.043742
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19617.971406

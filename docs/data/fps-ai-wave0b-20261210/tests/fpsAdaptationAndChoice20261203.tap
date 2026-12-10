@@ -1,0 +1,123 @@
+TAP version 13
+# Subtest: 1. the scorecard appends Adaptation and Identity Fidelity after the eight pillars without moving them
+ok 1 - 1. the scorecard appends Adaptation and Identity Fidelity after the eight pillars without moving them
+  ---
+  duration_ms: 28.27983
+  type: 'test'
+  ...
+# Subtest: 2. a loss on a site fades and a re-held site is not fallen, so the caller can answer the other site
+ok 2 - 2. a loss on a site fades and a re-held site is not fallen, so the caller can answer the other site
+  ---
+  duration_ms: 4827.532495
+  type: 'test'
+  ...
+# Subtest: 3. an assigned job is not charged its walk twice; discretionary plays still are
+ok 3 - 3. an assigned job is not charged its walk twice; discretionary plays still are
+  ---
+  duration_ms: 3.957825
+  type: 'test'
+  ...
+# Subtest: 4. outnumbered attackers weigh regrouping and saving by odds, clock, gear and stakes (properties)
+ok 4 - 4. outnumbered attackers weigh regrouping and saving by odds, clock, gear and stakes (properties)
+  ---
+  duration_ms: 8.792254
+  type: 'test'
+  ...
+# Subtest: 5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates
+not ok 5 - 5. a saver picks its own spot from the nav graph, away from known defenders and apart from teammates
+  ---
+  duration_ms: 1636.922862
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:127:1'
+  failureType: 'testCodeFailure'
+  error: 'the spot is a walkable nav-graph point, not an authored list entry'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:138:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 6. ledge drops come from the terrain, and any drop a bot takes shortens its own route (invariant)
+ok 6 - 6. ledge drops come from the terrain, and any drop a bot takes shortens its own route (invariant)
+  ---
+  duration_ms: 2703.571718
+  type: 'test'
+  ...
+# Subtest: 7. Entry sets how ready a player is when swinging an angle; an average rating keeps the old timing
+not ok 7 - 7. Entry sets how ready a player is when swinging an angle; an average rating keeps the old timing
+  ---
+  duration_ms: 1.535201
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:169:1'
+  failureType: 'testCodeFailure'
+  error: 'average peekers keep the previous readiness'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:172:10)
+    async Test.run (node:internal/test_runner/test:1113:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 8. Positioning sets how strongly a player avoids spots exposed to likely enemies; average is unchanged
+not ok 8 - 8. Positioning sets how strongly a player avoids spots exposed to likely enemies; average is unchanged
+  ---
+  duration_ms: 2.638016
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:178:1'
+  failureType: 'testCodeFailure'
+  error: 'fixture: one spot sees the pocket, one does not'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:186:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 9. a bot stranded on a platform no route leaves drops off it; a bot standing still on purpose does not
+not ok 9 - 9. a bot stranded on a platform no route leaves drops off it; a bot standing still on purpose does not
+  ---
+  duration_ms: 37.405688
+  type: 'test'
+  location: '/home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:199:1'
+  failureType: 'testCodeFailure'
+  error: 'fixture: a raised spot with no route out'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/wskdev18/Projs/esports_clash/EsportsClash.Web/src/fpsAdaptationAndChoice20261203.test.mjs:207:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 5
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14925.152914
