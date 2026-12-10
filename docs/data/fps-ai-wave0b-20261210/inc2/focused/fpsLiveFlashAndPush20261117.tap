@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: flash pop spot sits in front of the enemy toward the watched angle, in sight of their eyes
+ok 1 - flash pop spot sits in front of the enemy toward the watched angle, in sight of their eyes
+  ---
+  duration_ms: 1660.355195
+  type: 'test'
+  ...
+# Subtest: a flash the thrower expects to pop far from anyone is not thrown
+ok 2 - a flash the thrower expects to pop far from anyone is not thrown
+  ---
+  duration_ms: 18.266864
+  type: 'test'
+  ...
+# Subtest: execute flash threats: fresh belief first, smoked holds skipped
+ok 3 - execute flash threats: fresh belief first, smoked holds skipped
+  ---
+  duration_ms: 13.352976
+  type: 'test'
+  ...
+# Subtest: CTs up 3v1 with no fresh contact push for information with a trade and keep a site guard
+ok 4 - CTs up 3v1 with no fresh contact push for information with a trade and keep a site guard
+  ---
+  duration_ms: 33.930213
+  type: 'test'
+  ...
+# Subtest: CTs up 2v1 send one scout; even numbers below four do not push
+ok 5 - CTs up 2v1 send one scout; even numbers below four do not push
+  ---
+  duration_ms: 25.011947
+  type: 'test'
+  ...
+# Subtest: a fresh sighting is not a reason to scout: no information push while in contact
+ok 6 - a fresh sighting is not a reason to scout: no information push while in contact
+  ---
+  duration_ms: 13.048169
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4143.357541

@@ -1,0 +1,47 @@
+TAP version 13
+# pressure with a call 46/108 vs without 25/108
+# Subtest: 1. memory reports whether a contact changed it: duplicates and older reports do not
+ok 1 - 1. memory reports whether a contact changed it: duplicates and older reports do not
+  ---
+  duration_ms: 1.529003
+  type: 'test'
+  ...
+# Subtest: 2. a repeated report neither counts as new evidence nor wakes teammates; a newer one does both
+ok 2 - 2. a repeated report neither counts as new evidence nor wakes teammates; a newer one does both
+  ---
+  duration_ms: 8461.494625
+  type: 'test'
+  ...
+# Subtest: 3. the carrier's death wakes the carrier's team at once and only opponents who can see the body
+ok 3 - 3. the carrier's death wakes the carrier's team at once and only opponents who can see the body
+  ---
+  duration_ms: 1162.890742
+  type: 'test'
+  ...
+# Subtest: 4. entering a fight wakes no teammate who cannot see the player who turned to fight
+ok 4 - 4. entering a fight wakes no teammate who cannot see the player who turned to fight
+  ---
+  duration_ms: 41941.86312
+  type: 'test'
+  ...
+# Subtest: 5. during live play only the player's own decide() writes the tactical label
+ok 5 - 5. during live play only the player's own decide() writes the tactical label
+  ---
+  duration_ms: 115988.774038
+  type: 'test'
+  ...
+# Subtest: 6. a teammate's pressure call makes pressure more likely at the next think
+ok 6 - 6. a teammate's pressure call makes pressure more likely at the next think
+  ---
+  duration_ms: 60405.901924
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 230461.854049

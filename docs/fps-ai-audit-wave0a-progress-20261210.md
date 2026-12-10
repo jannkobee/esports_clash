@@ -1,6 +1,6 @@
 # FPS AI architecture audit — Wave 0A (2026-12-10)
 
-Status: **Wave 0A audit complete. The owner approved the first plan (§14) on 2026-12-10, and it is implemented and measured in §17.** §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
+Status: **Wave 0A audit complete. Wave 0B increment 1 (the first plan, §14) is implemented and measured in §17. Increment 2 (P19 ownership, P22 evidence wakes) is implemented and light-checked in §18.** The status of every proposal is in [the master index](fps-ai-proposal-index.md). §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
 
 Assignment: `prompts/CLAUDE_PROMPT.md` (P1–P24, Waves 0A–5; deliverables §12) with backlog `prompts/CHECK.md`. P25–P45 are recorded as prerequisites only (§13). The gunplay-stage leads (P36–P45) are recorded, not fixed.
 
@@ -882,3 +882,82 @@ node --experimental-strip-types scripts/probe-decision-lifecycle.mjs --seeds=101
 node --experimental-strip-types scripts/score-cs2-realism.mjs --maps=fontessa --seeds=101,202,303,404 --rounds=8 --json > OUT
 node --experimental-strip-types scripts/time-live-steps.mjs --seeds=101,202 --rounds=4 --json=OUT   # alternate with HEAD in a worktree
 ```
+
+## 18. Wave 0B increment 2: decision ownership (P19) and evidence wakes (P22) (2026-12-10)
+
+Branch `fps-ai-wave0b`. Increment 1 is commit `ae93d9c`, and this increment is on top of it. The status of every proposal is in [the master index](fps-ai-proposal-index.md). Data is in `docs/data/fps-ai-wave0b-20261210/inc2/`.
+
+### 18.1 Gap check (probe `--ownership`, Fontessa, seeds 101/202, 8 rounds each, observation only)
+
+The probe gained an observation-only `--ownership` option. For every `p.decision` write made outside the actor's own `decide()`, it records the source line and whether the next think keeps or replaces the write. It also tallies early wakes by source against whether that think carried new evidence. Probed and unprobed runs hash identically (`cc8e04316a1dc624`, `a3792d01dc723fcc`).
+
+| | HEAD `2ee3c8b` | increment 1 `ae93d9c` |
+|---|---|---|
+| `p.decision` writes outside `decide()` (trade partner / flash window / HE-cleared smoke) | 119 (98 / 11 / 10) | 59 (39 / 12 / 11) |
+| of those, label kept by the next think | 50 (42%) | 25 (42%) |
+| write → next think, p50 / max | 0.07 / 0.63 s | 0.07 / 0.57 s |
+| fight-entry ally wakes / with no new evidence | 532 / 395 (74%) | 274 / 224 (82%) |
+| report-delivery wakes | 1,748 | 1,669 |
+| carrier-death wakes (all ten actors per death) | 17 | 82 |
+
+- **P19.** The outside writers are rare (about 4–7 per round), and their label lasts about one think. Most replacements happened with the evidence revision unchanged, so a teammate's call was not new evidence for the held episode. The gap is ownership: three writers of one label. A correction to what I said during the session: increment 1 did not make this worse, since the label survives 42% of the time in both.
+- **P22, duplicates.** `observeIntel` raised `deliveredIntel` (an evidence-signature term) on every delivery, even when `rememberLiveIntel` rejected it as older or a duplicate. A repeated report therefore counted as new evidence and woke every teammate. The probe's own signature has the same blind spot, so the counts above cannot separate duplicates; the increment 2 probe can, through the engine revision.
+- **P22, broad wakes.** Joining a fight woke every ally within 18 m before any shot, and 74–82% of those thinks brought nothing new. The carrier's death woke all ten actors, including defenders who saw nothing.
+- **Increment 1 bug (lawfulness).** The evidence signature included the engine's `bomb.status`. A defender's revision moved, and a held choice could reopen, when the bomb dropped out of sight. AGENTS rule added: build an evidence signature from what the player lawfully knows.
+
+### 18.2 What changed
+
+- **`rememberLiveIntel`** (`fpsLiveIntel.ts`) returns whether the memory changed. An older or duplicate observation changes nothing.
+- **`observeIntel`** returns the same flag. It raises `deliveredIntel` only for a delivery that changed the player's memory.
+- **Report delivery** wakes a teammate (or a dead caller) only when the report told them something new.
+- **The carrier's death** wakes the carrier's team (their radar shows the drop) and opponents who can see the body. Before, it woke all ten actors.
+- **Joining a fight** wakes teammates who can see the player who turned to fight. Before, it woke every ally within 18 m. Everyone else learns of the fight from the shots or the delayed report.
+- **Decision ownership.** The three outside writers set `teamRequest = {action, at}` instead of `decision`. A request is new evidence (it is in the signature). The next `decide()` gives the requested action the `decisionRetention` term the written label used to receive, then consumes the request. `decide()` (and the round reset) is now the only writer of `decision`.
+- **The HE-cleared-smoke call** goes to the thrower and to teammates who can see the cloud (`observablePoint`), instead of everyone within 18 m.
+- **Device term in the signature.** Attackers keep the full device status. Defenders get only the public plant announcement: `carried` and `dropped` read as `unplanted`.
+
+### 18.3 Tests (`src/fpsEvidenceOwnership20261210.test.mjs`)
+
+Every test passed on the unmodified source and failed for its intended reason on an in-place break, which was then reverted.
+
+| Test | Deliberate break | Failure on the break |
+|---|---|---|
+| 1. memory reports whether a contact changed it | – (strict unit) | – |
+| 2. a repeated report neither counts as evidence nor wakes; a newer one does both (twin sims, seeds 101/202/303) | wake without the `changed` guard; evidence counter without it | "a repeated report woke teammates"; "a repeated report counted as new evidence" |
+| 3. the carrier's death wakes the carrier's team and only opponents who see the body; an unseen drop leaves a defender's revision unchanged | all-actors wake; engine `bomb.status` in the signature | "could not see the body but woke"; "evidence revision moved on an unseen drop" |
+| 4. joining a fight wakes no teammate who cannot see the fighter (45 s live × 3 seeds) | 18 m radius restored | "woke when … entered a fight without seeing" |
+| 5. only the player's own `decide()` writes the label during live play (3 rounds × 2 seeds) | trade-partner label write restored | "decision set to coordinate outside its decide()" |
+| 6. a teammate's pressure call makes pressure more likely at the next think (twin sims, 4 seeds × 3 times, every living player) | retention ignores the request | unmodified: 46/108 with the call against 25/108 without; with the break, 24/111 against 28/111 |
+
+### 18.4 Light check (owner workflow, 2026-12-10)
+
+The owner set a light check per increment. Full suites, scorecards, timing and balance qualification are left to the reviewing agents (CHECK §24 stages B, D and F). The full queue started for this increment was stopped when the owner decided this. One paired timing sample had finished; the rest were not run.
+
+| Check | Result |
+|---|---|
+| `tsc -b` | pass |
+| Worker build (`node scripts/build-worker-engine.mjs`), two builds byte-identical, `node --check` | pass |
+| Focused tests (`fpsEvidenceOwnership20261210`, `fpsDecisionEpisodes20261210`, `fpsLiveFlashAndPush20261117`, `fpsTradeConversion20261117`, `fpsLiveCallerDecisions`, `fpsLiveIntel`) | all pass except 5 `fpsLiveIntel` failures, which are the same 5 baseline names (§9.2) |
+| New tests break-tested in place (§18.3) | 6/6 fail for their intended reason |
+| Probe, seeds 101/202, 16 rounds, `--ownership --check-determinism` | probed = unprobed (`22abd7d7931c71b5`, `f8085d7e1e47a56a`) |
+
+Probe, increment 1 → increment 2:
+- `p.decision` writes outside `decide()`: 59 → 0.
+- Report-delivery wakes: 1,669 (91 without a revision change) → 1,481 (all with one).
+- Fight-entry ally wakes: 274 → 122.
+- Early-wake share, T / CT: 0.23 / 0.26 → 0.18 / 0.21. Thinks per actor-second: 2.03 / 1.96 → 1.92 / 1.92.
+- Quiet label changes per actor-minute, T / CT: 3.6 / 3.7 → 4.0 / 3.7. Quiet goal changes: 10.6 / 6.2 → 11.0 / 5.7. One seed pair, so within noise.
+
+Not qualified:
+- **Balance.** This seed pair's first halves went T 15/16. HEAD went 14/16 and increment 1 went 6/16 on the same pair, so it does not measure balance. Increment 1's 64-round T-sided shift (§17.6) is unresolved.
+- **Step time.** One unprobed paired sample: pooled live p50 3.58 → 3.88 ms and p99 45.6 → 41.9 ms (increment 1 → 2). The probed step times are higher (p50 3.4 → 8.3 ms), which comes from probe overhead under load, not the engine.
+- **Not run:** the full suite, both scorecards and the retake trace.
+
+### 18.5 Owner decisions (2026-12-10)
+
+1. **Elimination knowledge: option (b).**
+   - The kill feed and alive counts are public. The team-level reads of `confirmedDeaths` are lawful and stay: `knownEnemyCount`, report filtering, the `observeIntel` early return and the team forecast.
+   - The shooter-level reads are not: perception dropping a dead body in the same tick, and the target-holding exception at the `p.target` occlusion check. They are to become recognition from a perceived cue: the body falling in view, the killing-headshot sound, a glance at the feed or a teammate's call. Recognition time comes from the cue and the player's attention, with no global timer (CHECK P37).
+   - Implementation belongs to the gunplay stage (P36–P37, Sol G0–G1). Options (a) public and instant, and (c) not public, were rejected.
+2. **A separate decision RNG stream: approved for increment 4** (P23, RC7). Think jitter and the episode draws move to their own stream, so a behaviour change no longer reshuffles combat draws. Every seeded outcome changes once and baselines are re-recorded; recorded replays and official allocations are unaffected.
+3. **P7 stays in Wave 5,** as CHECK orders it.

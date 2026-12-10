@@ -834,7 +834,7 @@ export class FpsLiveSimulation {
       p.scopeState='hip';p.scopeLevel=0;p.scopeUntil=0;p.scopeHoldUntil=0;p.scopedAt=undefined;p.handoff=undefined;p.postAssignment=undefined;p.sampledHeadY=undefined;p.damageLedger?.clear();p.plantStyle=undefined;
       p.motionSamples.clear();p.anticipation=undefined;p.prefireAt=0;
       p.shotCommitUntil=0;p.targetCommitUntil=0;p.sidearmUntil=0;p.retakeWaitUntil=undefined;p.suppression=undefined;
-      p.approachUntil=0;p.tacticalChoice=undefined;p.carrierMode=undefined;p.decisionEpisode=undefined;p.approachEpisode=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
+      p.approachUntil=0;p.tacticalChoice=undefined;p.carrierMode=undefined;p.decisionEpisode=undefined;p.approachEpisode=undefined;p.teamRequest=undefined;p.trafficChoice=undefined;p.trafficBlockedAt=undefined;p.routeRepairAt=0;p.radioAt=-100;p.acknowledgedOrder=undefined;p.strafeSettleUntil=0;p.knownSmokes=[];p.flashWindow=undefined;p.callResponse=undefined;p.lookAwayStarts=undefined;p.smokeLineupGoal=undefined;p.lastDropAt=-100;p.heardDefuseAt=undefined;p.perchGoal=undefined;
       p.routeEvidence=undefined;p.routeUpdatedAt=undefined;p.approachContext=undefined;
       if(reset){p.patterns=[];p.recentDeathSpots=[];}
       p.progressAnchor=undefined;p.progressAt=undefined;p.anticipatedReadiness=undefined;p.turnedFromFlashBy=undefined;p.turnedFromFlashUntil=undefined;
@@ -2749,7 +2749,7 @@ export class FpsLiveSimulation {
         const release=.04+(1-allyCoord)*.20;
         ally.flashWindow={point:{x:forecast.x,z:forecast.z},opens:forecast.detonateAt+release,expires:forecast.detonateAt+1.55,
           swing:intended?support?.threat:undefined};
-        ally.decision='pressure';
+        ally.teamRequest={action:'pressure',at:this.time};
         ally.nextThink=Math.min(ally.nextThink,forecast.detonateAt+release);
         if(ally.profile)ally.motor.entryReleaseDelay=release;
       }
@@ -3089,9 +3089,10 @@ export class FpsLiveSimulation {
           smokesDisturbed++;
           this.disturbSmoke(smoke,LIVE_HE_RULES.smokeDisturbance,this.time+LIVE_HE_RULES.smokeDisturbance);
           smoke.blastUntil=Math.max(smoke.blastUntil??0,this.time+LIVE_HE_RULES.smokeDisturbance);
-          for(const ally of this.actors.filter(a=>a.team===grenade.team&&a.hp>0&&!this.duelCommitted(a)&&distance(a,smoke)<18)){
+          // The thrower knows the blast hit the cloud; teammates know only if they can see it thin out.
+          for(const ally of this.actors.filter(a=>a.team===grenade.team&&a.hp>0&&!this.duelCommitted(a)&&(a.id===grenade.actorId||this.observablePoint(a,smoke)))){
             ally.flashWindow={point:{x:smoke.x,z:smoke.z},opens:this.time+.04,expires:this.time+.95};
-            ally.decision='pressure';ally.watchPoint={x:smoke.x,z:smoke.z};ally.nextThink=this.time;
+            ally.teamRequest={action:'pressure',at:this.time};ally.watchPoint={x:smoke.x,z:smoke.z};ally.nextThink=this.time;
           }
         }
         const owner=this.actors.find(actor=>actor.id===grenade.actorId);
@@ -3439,8 +3440,9 @@ export class FpsLiveSimulation {
       for(const ally of this.actors.filter(a=>a.team===report.team&&a.id!==report.source)) {
         // Receipt does not reset the sighting's clock, identify an unseen sound source, or grant a firing target.
         // Dead teammates and dead IGLs also receive lawful team intel while spectating teammates' POVs.
-        this.observeIntel(ally,{...report.contact,via:report.source},false);
-        if(ally.hp>0||ally.role==='caller')ally.nextThink=Math.min(ally.nextThink,this.time+.15);
+        // A report wakes only teammates it tells something new; a repeated report changes no memory.
+        const changed=this.observeIntel(ally,{...report.contact,via:report.source},false);
+        if(changed&&(ally.hp>0||ally.role==='caller'))ally.nextThink=Math.min(ally.nextThink,this.time+.15);
       }
     }
     this.reports=this.reports.filter(r=>r.at>this.time);
@@ -4763,7 +4765,7 @@ export class FpsLiveSimulation {
       .sort((a,b)=>b.value.score-a.value.score||a.actor.slot-b.actor.slot)[0]?.actor;
     this.radio(p,message,true);
     if(!partner)return;
-    partner.decision='coordinate';
+    partner.teamRequest={action:'coordinate',at:this.time};
     partner.watchPoint={...targetPoint};
     partner.contact={...targetPoint};
     partner.contactAt=Math.max(partner.contactAt,this.time-.5);
@@ -5129,11 +5131,15 @@ export class FpsLiveSimulation {
     p.contact=best?{x:best.x,z:best.z,level:best.level}:undefined;p.contactAt=best?.observed??-100;
     p.information=describeLiveIntel(p.intel,p,this.time,this.map.intelArea);
   }
-  private observeIntel(p:Actor,contact:LiveIntelContact,share=true) {
-    if(contact.enemyId&&this.confirmedDeaths.has(contact.enemyId))return;
-    if(contact.via||(contact.source&&contact.source!=='sight'))p.deliveredIntel=(p.deliveredIntel??0)+1;
+  /** Returns whether the contact changed the actor's memory; an older or duplicate report changes nothing. */
+  private observeIntel(p:Actor,contact:LiveIntelContact,share=true):boolean {
+    if(contact.enemyId&&this.confirmedDeaths.has(contact.enemyId))return false;
     recordLiveMotion(p.motionSamples,contact,p.id);
-    p.intelManaged=true;rememberLiveIntel(p.intel,contact,this.time);this.refreshIntel(p);
+    p.intelManaged=true;
+    const changed=rememberLiveIntel(p.intel,contact,this.time);
+    // Only a delivery that changes what the player knows is new evidence for held choices.
+    if(changed&&(contact.via||(contact.source&&contact.source!=='sight')))p.deliveredIntel=(p.deliveredIntel??0)+1;
+    this.refreshIntel(p);
     if(contact.weaponHint){
       const oppIsDefending=p.attacking;
       const ownAlive=this.actors.filter(a=>a.team===p.team&&a.hp>0);
@@ -5157,9 +5163,9 @@ export class FpsLiveSimulation {
       ?this.actors.find(a=>a.id===contact.enemyId):undefined;
     const elevated=!!actualEnemy&&actualEnemy.jumpY>this.map.terrain.groundHeight(actualEnemy)+.45;
     recordFpsOpponentPattern(p.patterns,contact,this.round,Math.max(0,this.liveElapsed-(this.time-contact.observed)),this.map.intelArea,elevated);
-    if(!share)return;
+    if(!share)return changed;
     const interval=contact.source==='sight'?.7:2;
-    if(this.time-(p.sentReports.get(contact.key)??-100)<interval)return;
+    if(this.time-(p.sentReports.get(contact.key)??-100)<interval)return changed;
     p.sentReports.set(contact.key,this.time);
     this.radio(p,contact.source==='sight'?`Contact ${this.map.callout(contact)} - last seen, checking support.`:`${contact.source==='utility'?'Utility':contact.source==='footstep'?'Footsteps':'Sound'} near ${this.map.callout(contact)} - unconfirmed.`);
     const report=this.teamReports[this.teamReports.length-1];if(report?.actorId===p.id&&report.at===this.time){report.category='contact';report.confidence=contact.source==='sight'?'confirmed':'reported';}
@@ -5168,6 +5174,7 @@ export class FpsLiveSimulation {
     if(p.profile){p.motor.reports++;p.motor.reportDelaySum+=delay;}
     this.reports.push({team:p.team,source:p.id,at:this.time+delay,
       contact:{...contact,confidence:contact.confidence*(.78+skill*.12+communication*.08),uncertainty:contact.uncertainty+.4+(1-skill)}});
+    return changed;
   }
   private observablePoint(p:Actor,point:FpsPoint):boolean {
     const eyeY=(p.crouch?1.08:1.6)+(p.jumpY??0),targetY=this.map.terrain.groundHeight(point)+1.6;
@@ -7092,11 +7099,12 @@ export class FpsLiveSimulation {
       p.sprayTransferUntil=spraying?this.time+.25+this.skill(p,'recoilControl',p.skills.recoilControl)*.25+(this.tVal(p,'sprayTransfer')-.5)*.16:undefined;
       this.movementLearner(p.team)?.close(p.id);p.target=target?.id;p.targetCommitUntil=this.time+clamp(.65-(this.tVal(p,'targetSwitching')-.5)*.35,.35,.9);p.shotCommitUntil=0;if(!target){p.pitch=0;p.sprayAnchor=undefined;p.sprayBias=undefined;}else if(!spraying){p.sprayAnchor=undefined;p.sprayBias=undefined;}p.acquired=this.time;p.strafeUntil=0;p.strafeSettleUntil=this.time+.3;p.triggerDisciplineUntil=undefined;p.engagementShots=0;p.engagementDamaged=false;p.aimPoint=undefined;p.previousSight=undefined;p.trackingPoint=undefined;
       p.sampledHeadY=undefined;p.sampledAimZone=undefined;
-      // Wake immediately when a target disappears behind cover, or wake nearby allies within 18m when entering combat.
+      // Wake immediately when a target disappears behind cover. Entering combat wakes only teammates who can see the
+      // player turn to fight; everyone else learns of it lawfully, from the shots or the delayed report.
       if(prevTarget&&!target){
         p.nextThink=this.time;
       }else if(!prevTarget&&target){
-        for(const ally of this.actors)if(ally!==p&&ally.team===p.team&&ally.hp>0&&!this.duelCommitted(ally)&&distance(p,ally)<18){
+        for(const ally of this.actors)if(ally!==p&&ally.team===p.team&&ally.hp>0&&!this.duelCommitted(ally)&&this.visible(ally,p)){
           ally.nextThink=this.time;
         }
       }
@@ -7209,7 +7217,9 @@ export class FpsLiveSimulation {
   private refreshEvidenceRevision(p:Actor) {
     const order=this.informationOrders[p.team];
     const signature=[p.contactAt,p.damageAt,`${order.mode}:${order.site??''}:${order.opportunityId??''}`,
-      p.noticedEnemies.map(e=>e.id).sort().join('+'),p.target??'',this.duty(p),p.deliveredIntel??0,this.bomb.status,
+      p.noticedEnemies.map(e=>e.id).sort().join('+'),p.target??'',this.duty(p),p.deliveredIntel??0,
+      // Attackers see the device on their radar; defenders learn only the public plant announcement.
+      p.attacking||(this.bomb.status!=='carried'&&this.bomb.status!=='dropped')?this.bomb.status:'unplanted',p.teamRequest?.at??'',
       this.actors.filter(a=>a.team===p.team&&a.hp>0).length,p.knownSmokes.length].join('|');
     if(signature!==p.evidenceSignature){p.evidenceSignature=signature;p.evidenceRevision=(p.evidenceRevision??0)+1;}
   }
@@ -7361,6 +7371,10 @@ export class FpsLiveSimulation {
     const basePostCoord=sideBrief.coordinate;
     const probePenalty=(seen.length?1.2:0)+(plantedNow?.95:0)+(!p.attacking&&this.duty(p)==='anchor'?.55:0);
     const decisionRetention=.62*(1-Math.exp(-Math.max(0,this.time-Math.max(p.contactAt,p.damageAt,activeCall.issuedAt??-100))/1.2));
+    // A teammate's call takes the place of the current choice in the retention term, as the label it used to
+    // write did; the call is new evidence (it is in the revision), and this think consumes it.
+    const retainedAction=p.teamRequest?.action??p.decision;
+    p.teamRequest=undefined;
     const decisionScores=scoreTacticalActions(identity,{triggers,confidence:clamp(.5+(this.score[p.team]-this.score[other(p.team)])*.025-this.losses[p.team]*.04-.16*this.scorePressure(p),.1,.9),fatigue:p.profile?0:p.exertion*(1-p.skills.stamina),teamIdentity:team.culture},team.coach,team.plan,team.chemistry,[
       {action:'pressure',legal:true,tacticalValue:basePressure-savePull-outnumberedCaution*.4+(executing?this.skill(p,'coordination',p.skills.teamwork)*.45:0)+(seen.some(t=>t.blinded>.2||t.reload>0)||pressureCommit?judgment*.35:0)+(timingWindow?this.skill(p,'timing',0)*.3:0)+(punishWindow?.4:0)+(partnerFighting?.32:0)+huntDrive+postPlantTendency+awpAggr+flashFollowBias+bias.pressure,instruction:identity.instruction==='initiative'?1:team.plan.aggression},
       {action:'prepare',legal:true,tacticalValue:basePrepare-savePull+(p.hp<50?judgment*.3:0)+sideBrief.clockPlayValue*.4-postPlantTendency*.35+clutchBias+bias.prepare,instruction:identity.instruction==='hold'?1:team.plan.preparation},
@@ -7369,7 +7383,7 @@ export class FpsLiveSimulation {
       {action:'react',legal:true,tacticalValue:(memoryFresh?.3+judgment*.3:.1)-savePull,instruction:team.plan.freedom},
       {action:'probe',legal:true,tacticalValue:.45+informationSeeking*.35+awpAggr*.5+bias.probe-probePenalty-savePull,instruction:team.plan.freedom},
       {action:'save',legal:true,tacticalValue:saveValue,instruction:team.plan.economy},
-    ].map(option=>({...option,action:option.action as TacticalAction,tacticalValue:option.tacticalValue+(option.action===p.decision?decisionRetention:0)})));
+    ].map(option=>({...option,action:option.action as TacticalAction,tacticalValue:option.tacticalValue+(option.action===retainedAction?decisionRetention:0)})));
     // One draw opens a decision episode; its noise is held until the evidence changes or the window ends.
     const decisionDraw=this.random();
     let decisionEpisode=p.decisionEpisode;
@@ -12690,7 +12704,8 @@ export class FpsLiveSimulation {
           z: victim.z,
           level: victim.level
         };
-        for (const a of this.actors) a.nextThink = this.time;
+        // The carrier's team sees the drop on its radar; opponents learn of it only by seeing the body.
+        for (const a of this.actors) if (a.team === victim.team || (a.hp > 0 && this.visible(a, victim))) a.nextThink = this.time;
       }
       if (victim.kit) {
         victim.kit = false;

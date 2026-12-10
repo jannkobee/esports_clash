@@ -99,6 +99,8 @@ export interface LiveActor extends LivePlayer {
   deliveredIntel?: number;
   /** Held perturbations for the tactical action and the approach draw (see fpsDecisionEpisode.ts). */
   decisionEpisode?: FpsDecisionEpisode; approachEpisode?: FpsDecisionEpisode & { phase: string };
+  /** A teammate's call (flash follow-up, cleared smoke, trade) for the next decide to weigh; decide is the only writer of `decision`. */
+  teamRequest?: { action: 'pressure' | 'coordinate'; at: number };
   /** The carrier's previous advance/pack/rally choice, kept as a retention term in the selector. */
   carrierMode?: 'advance' | 'pack' | 'rally';
   /** Last time the actor moved faster than a shuffle; teammates read activity from it as a decaying value. */

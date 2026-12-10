@@ -376334,15 +376334,16 @@ function liveIntelBeliefs(memory, now) {
 	}).filter((c) => c.age < 14 && c.certainty >= .12);
 }
 /** Reports preserve the original observation time and evidence key; copies cannot manufacture sightings. */
+/** Stores a contact; returns whether the memory changed (false for an older or duplicate report). */
 function rememberLiveIntel(memory, contact, now) {
 	memory.contacts = liveIntelBeliefs(memory, now).map(({ age: _, certainty: __, radius: ___, ...c }) => c);
 	const key = contact.enemyId ? `enemy:${contact.enemyId}` : contact.key;
 	const at = memory.contacts.findIndex((c) => (c.enemyId ? `enemy:${c.enemyId}` : c.key) === key);
 	if (at >= 0) {
 		const previous = memory.contacts[at];
-		if (contact.observed < previous.observed) return;
-		if (contact.observed === previous.observed && contact.confidence <= previous.confidence) return;
-		if (contact.source !== "sight" && previous.source === "sight" && now - previous.observed < 2) return;
+		if (contact.observed < previous.observed) return false;
+		if (contact.observed === previous.observed && contact.confidence <= previous.confidence) return false;
+		if (contact.source !== "sight" && previous.source === "sight" && now - previous.observed < 2) return false;
 		memory.contacts[at] = {
 			...contact,
 			weaponHint: contact.weaponHint ?? previous.weaponHint,
@@ -376354,6 +376355,7 @@ function rememberLiveIntel(memory, contact, now) {
 	const priority = (c) => c.confidence * Math.exp(-Math.max(0, now - c.observed) / lifetimes[c.source]) * (c.enemyId ? 2 : 1);
 	memory.contacts.sort((a, b) => priority(b) - priority(a) || b.observed - a.observed || a.key.localeCompare(b.key));
 	memory.contacts = memory.contacts.slice(0, 16);
+	return true;
 }
 function assessLiveIntel(memory, now, classifier) {
 	const areas = {
@@ -395237,6 +395239,7 @@ var FpsLiveSimulation = class {
 			p.carrierMode = void 0;
 			p.decisionEpisode = void 0;
 			p.approachEpisode = void 0;
+			p.teamRequest = void 0;
 			p.trafficChoice = void 0;
 			p.trafficBlockedAt = void 0;
 			p.routeRepairAt = 0;
@@ -397957,7 +397960,10 @@ var FpsLiveSimulation = class {
 					expires: forecast.detonateAt + 1.55,
 					swing: intended ? support?.threat : void 0
 				};
-				ally.decision = "pressure";
+				ally.teamRequest = {
+					action: "pressure",
+					at: this.time
+				};
 				ally.nextThink = Math.min(ally.nextThink, forecast.detonateAt + release);
 				if (ally.profile) ally.motor.entryReleaseDelay = release;
 			}
@@ -398515,7 +398521,7 @@ var FpsLiveSimulation = class {
 					smokesDisturbed++;
 					this.disturbSmoke(smoke, LIVE_HE_RULES.smokeDisturbance, this.time + LIVE_HE_RULES.smokeDisturbance);
 					smoke.blastUntil = Math.max(smoke.blastUntil ?? 0, this.time + LIVE_HE_RULES.smokeDisturbance);
-					for (const ally of this.actors.filter((a) => a.team === grenade.team && a.hp > 0 && !this.duelCommitted(a) && distance$3(a, smoke) < 18)) {
+					for (const ally of this.actors.filter((a) => a.team === grenade.team && a.hp > 0 && !this.duelCommitted(a) && (a.id === grenade.actorId || this.observablePoint(a, smoke)))) {
 						ally.flashWindow = {
 							point: {
 								x: smoke.x,
@@ -398524,7 +398530,10 @@ var FpsLiveSimulation = class {
 							opens: this.time + .04,
 							expires: this.time + .95
 						};
-						ally.decision = "pressure";
+						ally.teamRequest = {
+							action: "pressure",
+							at: this.time
+						};
 						ally.watchPoint = {
 							x: smoke.x,
 							z: smoke.z
@@ -399021,13 +399030,10 @@ var FpsLiveSimulation = class {
 				recordLiveMotion(this.tacticalMotion[report.team], contact, report.source);
 				recordFpsOpponentPattern(this.tacticalPatterns[report.team], contact, this.round, Math.max(0, this.liveElapsed - (this.time - contact.observed)), this.map.intelArea);
 			}
-			for (const ally of this.actors.filter((a) => a.team === report.team && a.id !== report.source)) {
-				this.observeIntel(ally, {
-					...report.contact,
-					via: report.source
-				}, false);
-				if (ally.hp > 0 || ally.role === "caller") ally.nextThink = Math.min(ally.nextThink, this.time + .15);
-			}
+			for (const ally of this.actors.filter((a) => a.team === report.team && a.id !== report.source)) if (this.observeIntel(ally, {
+				...report.contact,
+				via: report.source
+			}, false) && (ally.hp > 0 || ally.role === "caller")) ally.nextThink = Math.min(ally.nextThink, this.time + .15);
 		}
 		this.reports = this.reports.filter((r) => r.at > this.time);
 		for (const team of ["blue", "red"]) {
@@ -400998,7 +401004,10 @@ var FpsLiveSimulation = class {
 		})).filter((row) => row.value.shouldRespond).sort((a, b) => b.value.score - a.value.score || a.actor.slot - b.actor.slot)[0]?.actor;
 		this.radio(p, message, true);
 		if (!partner) return;
-		partner.decision = "coordinate";
+		partner.teamRequest = {
+			action: "coordinate",
+			at: this.time
+		};
 		partner.watchPoint = { ...targetPoint };
 		partner.contact = { ...targetPoint };
 		partner.contactAt = Math.max(partner.contactAt, this.time - .5);
@@ -401412,12 +401421,13 @@ var FpsLiveSimulation = class {
 		p.contactAt = best?.observed ?? -100;
 		p.information = describeLiveIntel(p.intel, p, this.time, this.map.intelArea);
 	}
+	/** Returns whether the contact changed the actor's memory; an older or duplicate report changes nothing. */
 	observeIntel(p, contact, share = true) {
-		if (contact.enemyId && this.confirmedDeaths.has(contact.enemyId)) return;
-		if (contact.via || contact.source && contact.source !== "sight") p.deliveredIntel = (p.deliveredIntel ?? 0) + 1;
+		if (contact.enemyId && this.confirmedDeaths.has(contact.enemyId)) return false;
 		recordLiveMotion(p.motionSamples, contact, p.id);
 		p.intelManaged = true;
-		rememberLiveIntel(p.intel, contact, this.time);
+		const changed = rememberLiveIntel(p.intel, contact, this.time);
+		if (changed && (contact.via || contact.source && contact.source !== "sight")) p.deliveredIntel = (p.deliveredIntel ?? 0) + 1;
 		this.refreshIntel(p);
 		if (contact.weaponHint) {
 			const oppIsDefending = p.attacking;
@@ -401450,9 +401460,9 @@ var FpsLiveSimulation = class {
 		const actualEnemy = contact.source === "sight" && !contact.via && contact.enemyId ? this.actors.find((a) => a.id === contact.enemyId) : void 0;
 		const elevated = !!actualEnemy && actualEnemy.jumpY > this.map.terrain.groundHeight(actualEnemy) + .45;
 		recordFpsOpponentPattern(p.patterns, contact, this.round, Math.max(0, this.liveElapsed - (this.time - contact.observed)), this.map.intelArea, elevated);
-		if (!share) return;
+		if (!share) return changed;
 		const interval = contact.source === "sight" ? .7 : 2;
-		if (this.time - (p.sentReports.get(contact.key) ?? -100) < interval) return;
+		if (this.time - (p.sentReports.get(contact.key) ?? -100) < interval) return changed;
 		p.sentReports.set(contact.key, this.time);
 		this.radio(p, contact.source === "sight" ? `Contact ${this.map.callout(contact)} - last seen, checking support.` : `${contact.source === "utility" ? "Utility" : contact.source === "footstep" ? "Footsteps" : "Sound"} near ${this.map.callout(contact)} - unconfirmed.`);
 		const report = this.teamReports[this.teamReports.length - 1];
@@ -401476,6 +401486,7 @@ var FpsLiveSimulation = class {
 				uncertainty: contact.uncertainty + .4 + (1 - skill)
 			}
 		});
+		return changed;
 	}
 	observablePoint(p, point) {
 		const eyeY = (p.crouch ? 1.08 : 1.6) + (p.jumpY ?? 0), targetY = this.map.terrain.groundHeight(point) + 1.6;
@@ -404078,7 +404089,7 @@ var FpsLiveSimulation = class {
 			p.sampledAimZone = void 0;
 			if (prevTarget && !target) p.nextThink = this.time;
 			else if (!prevTarget && target) {
-				for (const ally of this.actors) if (ally !== p && ally.team === p.team && ally.hp > 0 && !this.duelCommitted(ally) && distance$3(p, ally) < 18) ally.nextThink = this.time;
+				for (const ally of this.actors) if (ally !== p && ally.team === p.team && ally.hp > 0 && !this.duelCommitted(ally) && this.visible(ally, p)) ally.nextThink = this.time;
 			}
 			const panicked = this.time < (p.panicUntil ?? 0);
 			const turnDelta = target ? angle(heading(p, target) - p.yaw) : 0;
@@ -404224,7 +404235,8 @@ var FpsLiveSimulation = class {
 			p.target ?? "",
 			this.duty(p),
 			p.deliveredIntel ?? 0,
-			this.bomb.status,
+			p.attacking || this.bomb.status !== "carried" && this.bomb.status !== "dropped" ? this.bomb.status : "unplanted",
+			p.teamRequest?.at ?? "",
 			this.actors.filter((a) => a.team === p.team && a.hp > 0).length,
 			p.knownSmokes.length
 		].join("|");
@@ -404422,6 +404434,8 @@ var FpsLiveSimulation = class {
 		const basePostCoord = sideBrief.coordinate;
 		const probePenalty = (seen.length ? 1.2 : 0) + (plantedNow ? .95 : 0) + (!p.attacking && this.duty(p) === "anchor" ? .55 : 0);
 		const decisionRetention = .62 * (1 - Math.exp(-Math.max(0, this.time - Math.max(p.contactAt, p.damageAt, activeCall.issuedAt ?? -100)) / 1.2));
+		const retainedAction = p.teamRequest?.action ?? p.decision;
+		p.teamRequest = void 0;
 		const decisionScores = scoreTacticalActions(identity, {
 			triggers,
 			confidence: clamp$3(.5 + (this.score[p.team] - this.score[other(p.team)]) * .025 - this.losses[p.team] * .04 - .16 * this.scorePressure(p), .1, .9),
@@ -404473,7 +404487,7 @@ var FpsLiveSimulation = class {
 		].map((option) => ({
 			...option,
 			action: option.action,
-			tacticalValue: option.tacticalValue + (option.action === p.decision ? decisionRetention : 0)
+			tacticalValue: option.tacticalValue + (option.action === retainedAction ? decisionRetention : 0)
 		})));
 		const decisionDraw = this.random();
 		let decisionEpisode = p.decisionEpisode;
@@ -410308,7 +410322,7 @@ var FpsLiveSimulation = class {
 					z: victim.z,
 					level: victim.level
 				};
-				for (const a of this.actors) a.nextThink = this.time;
+				for (const a of this.actors) if (a.team === victim.team || a.hp > 0 && this.visible(a, victim)) a.nextThink = this.time;
 			}
 			if (victim.kit) {
 				victim.kit = false;

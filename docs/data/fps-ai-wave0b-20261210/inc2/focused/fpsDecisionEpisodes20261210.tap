@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: 1. a fresh episode draws from the same softmax distribution as the old per-think roll
+ok 1 - 1. a fresh episode draws from the same softmax distribution as the old per-think roll
+  ---
+  duration_ms: 13.549702
+  type: 'test'
+  ...
+# Subtest: 2. the choice does not depend on option order, and a new option can only win or leave the old choice
+ok 2 - 2. the choice does not depend on option order, and a new option can only win or leave the old choice
+  ---
+  duration_ms: 3.346239
+  type: 'test'
+  ...
+# Subtest: 3. an episode reopens on new evidence or when its window ends, and only then
+ok 3 - 3. an episode reopens on new evidence or when its window ends, and only then
+  ---
+  duration_ms: 0.304766
+  type: 'test'
+  ...
+# Subtest: 4. quiet decision churn stays low and does not grow when players think twice as often (seeds 101, 202, 303)
+ok 4 - 4. quiet decision churn stays low and does not grow when players think twice as often (seeds 101, 202, 303)
+  ---
+  duration_ms: 70821.214946
+  type: 'test'
+  ...
+# Subtest: 5. the same seed replays identically
+ok 5 - 5. the same seed replays identically
+  ---
+  duration_ms: 15166.218983
+  type: 'test'
+  ...
+# Subtest: 6. carrier retention holds a movement in progress but never parks a carrier at its rally
+ok 6 - 6. carrier retention holds a movement in progress but never parks a carrier at its rally
+  ---
+  duration_ms: 1.195771
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 88477.842573

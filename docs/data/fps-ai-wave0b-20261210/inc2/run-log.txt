@@ -1,0 +1,13 @@
+2026-12-10T17:58:57+08:00 start inc1 ownership probe
+2026-12-10T18:10:49+08:00 inc1 exit 0
+2026-12-10T18:10:49+08:00 start head ownership probe
+2026-12-10T18:20:32+08:00 head exit 0
+[2026-12-10T18:26:09+08:00] INC2 snapshot: fpsLiveSimulation.ts sha 8b5e3927258b fpsLiveIntel.ts sha e2c3564f7259
+[2026-12-10T18:26:09+08:00] start probe-inc2-101-202 loadavg 2.57 3.59 2.96
+[2026-12-10T18:42:16+08:00] end probe-inc2 rc=0 elapsed=967s
+[2026-12-10T18:42:16+08:00] start timing-inc1-1 loadavg 2.36 2.15 2.36
+[2026-12-10T18:44:28+08:00] end timing-inc1-1 rc=0 elapsed=132s
+[2026-12-10T18:44:28+08:00] start timing-inc2-1 loadavg 1.92 2.11 2.32
+[2026-12-10T18:46:51+08:00] end timing-inc2-1 rc=0 elapsed=143s
+[2026-12-10T18:46:51+08:00] start timing-inc1-2 loadavg 2.43 2.40 2.41
+[2026-12-10T18:47:19+08:00] owner: light per-increment check only; queue stopped after probe-inc2 and timing pair 1 (timing-inc1-2 killed)

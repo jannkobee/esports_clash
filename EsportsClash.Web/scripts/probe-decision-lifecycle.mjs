@@ -16,10 +16,14 @@
 //   --goal-attribution  for every goal change > 3 m, record which plan field changed in the same decide (team order,
 //                     job, territory task, tactical choice, approach, perch, smoke lineup, p.decision) or none
 //                     ("same-plan": the plan kept its key and its point moved), plus intent-text transitions
+//   --ownership       (Wave 0B increment 2, P19/P22) record every p.decision write made outside that actor's own
+//                     decide(), by source line, and whether the actor's next decide keeps or replaces it and whether
+//                     the engine's evidence revision moved in between; and tally early wakes by source against
+//                     whether the think carried new evidence (probe signature, and the engine revision where present)
 //
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
-//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--json=FILE] [--check-determinism]
+//        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--ownership] [--json=FILE] [--check-determinism]
 import { performance } from 'node:perf_hooks';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -36,6 +40,7 @@ const roundsPerSeed = Number(arg('rounds', '8'));
 const thinkScale = Number(arg('think-scale', '1'));
 const stickyRoll = flag('sticky-roll');
 const goalAttribution = flag('goal-attribution');
+const ownership = flag('ownership');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -140,6 +145,24 @@ function probedRun(seed, out) {
     });
   }
 
+  // ---- p.decision writes outside the actor's own decide() (observation only) ----
+  const deciding = new Set(), pendingExternal = new Map();
+  if (ownership) for (const p of sim.actors) {
+    let value = p.decision;
+    Object.defineProperty(p, 'decision', {
+      configurable: true, enumerable: true,
+      get() { return value; },
+      set(v) {
+        if (!deciding.has(p.id) && live()) {
+          const s = srcOf();
+          inc(out.externalWrites, `${s} ${v}${v === value ? ' (same)' : ''}`);
+          pendingExternal.set(p.id, { src: s, value: v, at: now(), rev: p.evidenceRevision, sig: signature(p) });
+        }
+        value = v;
+      },
+    });
+  }
+
   // ---- evidence signature (material evidence only; unchanged repeated visibility is not new) ----
   const deliveredTo = new Map();
   const origObserve = sim.observeIntel;
@@ -167,10 +190,25 @@ function probedRun(seed, out) {
     const sig = signature(p); p.__sig = sig;
     const planBefore = goalAttribution ? planOf(p) : undefined;
     const material = lastSig.get(p.id) !== sig;
-    decideActor = p;
+    const revBefore = p.evidenceRevision, episodeBefore = p.decisionEpisode;
+    decideActor = p; deciding.add(p.id);
     try { return timedDecide.call(this, p); }
     finally {
-      decideActor = undefined; justDecided.add(p.id); wakeSrc.delete(p.id);
+      decideActor = undefined; deciding.delete(p.id); justDecided.add(p.id); wakeSrc.delete(p.id);
+      if (isLive && ownership) {
+        const revMoved = revBefore === undefined ? 'n/a' : p.evidenceRevision !== revBefore ? 'rev' : 'norev';
+        inc(out.wakeEvidence, `${early ? src : 'scheduled'} | ${material ? 'material' : 'quiet'} | ${revMoved}`);
+        const ext = pendingExternal.get(p.id);
+        if (ext) {
+          pendingExternal.delete(p.id);
+          const kept = p.decision === ext.value ? 'kept' : `replaced->${p.decision}`;
+          const extRev = ext.rev === undefined ? 'n/a' : p.evidenceRevision !== ext.rev ? 'rev-moved' : 'rev-same';
+          const reopened = episodeBefore === undefined && p.decisionEpisode === undefined ? 'n/a' : p.decisionEpisode !== episodeBefore ? 'episode-reopened' : 'episode-held';
+          inc(out.externalOutcome, `${ext.src} ${ext.value} | ${kept} | ${extRev} | ${reopened}`);
+          inc(out.externalOutcomeShort, `${ext.src} ${ext.value} | ${kept === 'kept' ? 'kept' : 'replaced'}`);
+          out.externalToDecide.push(now() - ext.at);
+        }
+      }
       if (isLive) {
         const s = out[p.attacking ? 'T' : 'CT'];
         s.decides++; if (early) { s.earlyDecides++; inc(out.earlyBySource, src); }
@@ -288,7 +326,7 @@ const side = () => ({ actorSeconds: 0, quietSeconds: 0, stillSeconds: 0, oscilla
   decides: 0, earlyDecides: 0, noEvidenceDecides: 0, decisionChanges: 0, quietDecisionChanges: 0, choiceChanges: 0, goalChanges: 0, quietGoalChanges: 0,
   goalReversals: 0, quietGoalReversals: 0, weaponSwitches: 0, iglCalls: 0, iglPasses: 0, orderChanges: 0,
   thinkGaps: [], decisionDurations: [], reportToDecide: [], orderDurations: [] });
-const out = { T: side(), CT: side(), rng: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
+const out = { T: side(), CT: side(), rng: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
   score: [], rounds: 0, tWins: 0, missingHooks: new Set() };
 
@@ -321,7 +359,7 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, node: process.version },
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, node: process.version },
   rounds: out.rounds, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
@@ -335,6 +373,9 @@ const report = {
   missingHooks: [...out.missingHooks], roundKeys: out.roundKeys,
   ...(goalAttribution ? { goalChangeCauses: top(out.goalCause, 60), goalReversalCauses: top(out.reversalCause, 60),
     quietGoalIntentPairs: top(out.goalIntentPairs, 40), quietReversalIntentPairs: top(out.reversalIntentPairs, 40) } : {}),
+  ...(ownership ? { externalDecisionWrites: top(out.externalWrites, 40), externalDecisionOutcome: top(out.externalOutcome, 60),
+    externalDecisionOutcomeShort: top(out.externalOutcomeShort, 40), externalWriteToNextDecideSeconds: summary(out.externalToDecide),
+    wakesByEvidence: top(out.wakeEvidence, 80) } : {}),
 };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(report, null, 1));

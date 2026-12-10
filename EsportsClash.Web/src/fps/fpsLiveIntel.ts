@@ -59,16 +59,17 @@ export function liveIntelBeliefs(memory:LiveIntelMemory,now:number):LiveIntelBel
 }
 
 /** Reports preserve the original observation time and evidence key; copies cannot manufacture sightings. */
-export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContact,now:number):void {
+/** Stores a contact; returns whether the memory changed (false for an older or duplicate report). */
+export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContact,now:number):boolean {
   memory.contacts=liveIntelBeliefs(memory,now).map(({age:_,certainty:__,radius:___,...c})=>c);
   const key=contact.enemyId?`enemy:${contact.enemyId}`:contact.key;
   const at=memory.contacts.findIndex(c=>(c.enemyId?`enemy:${c.enemyId}`:c.key)===key);
   if(at>=0){
     const previous=memory.contacts[at];
-    if(contact.observed<previous.observed)return;
-    if(contact.observed===previous.observed&&contact.confidence<=previous.confidence)return;
+    if(contact.observed<previous.observed)return false;
+    if(contact.observed===previous.observed&&contact.confidence<=previous.confidence)return false;
     // A weak sound cannot erase a fresh visual identification, even if it happens later.
-    if(contact.source!=='sight'&&previous.source==='sight'&&now-previous.observed<2)return;
+    if(contact.source!=='sight'&&previous.source==='sight'&&now-previous.observed<2)return false;
     memory.contacts[at]={
       ...contact,
       weaponHint:contact.weaponHint??previous.weaponHint,
@@ -80,6 +81,7 @@ export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContac
   const priority=(c:LiveIntelContact)=>c.confidence*Math.exp(-Math.max(0,now-c.observed)/lifetimes[c.source])*(c.enemyId?2:1);
   memory.contacts.sort((a,b)=>priority(b)-priority(a)||b.observed-a.observed||a.key.localeCompare(b.key));
   memory.contacts=memory.contacts.slice(0,16);
+  return true;
 }
 
 export function assessLiveIntel(memory:LiveIntelMemory,now:number,classifier?:(p:FpsPoint)=>LiveIntelArea):LiveIntelAssessment {

@@ -1,0 +1,219 @@
+{
+ "config": {
+  "mapId": "fontessa",
+  "seeds": [
+   101,
+   202
+  ],
+  "roundsPerSeed": 4,
+  "node": "v24.13.0",
+  "cpu": "AMD Ryzen 7 PRO 5850U with Radeon Graphics",
+  "cpus": 16,
+  "loadavgAtEnd": [
+   1.92,
+   2.11,
+   2.32
+  ]
+ },
+ "pooledLive": {
+  "count": 17650,
+  "totalMs": 126676.4183,
+  "p50": 3.5785,
+  "p95": 23.3694,
+  "p99": 45.5669,
+  "p999": 100.7241,
+  "max": 406.6016,
+  "over8ms": 5390,
+  "over16ms": 1748
+ },
+ "results": [
+  {
+   "seed": 101,
+   "rounds": 4,
+   "score": {
+    "blue": 3,
+    "red": 1
+   },
+   "hash": "661e4e2e574940f3",
+   "wallSeconds": 64.2,
+   "live": {
+    "count": 7990,
+    "totalMs": 63169.9359,
+    "p50": 4.4665,
+    "p95": 25.1052,
+    "p99": 47.4694,
+    "p999": 101.8546,
+    "max": 154.7933,
+    "over8ms": 2682,
+    "over16ms": 942
+   },
+   "other": {
+    "count": 2430,
+    "totalMs": 1043.4414,
+    "p50": 0.0986,
+    "p95": 0.6797,
+    "p99": 3.1237,
+    "p999": 21.9229,
+    "max": 243.0319,
+    "over8ms": 10,
+    "over16ms": 3
+   },
+   "worst": [
+    {
+     "step": 2363,
+     "round": 2,
+     "phase": "post",
+     "ms": 243.03
+    },
+    {
+     "step": 6058,
+     "round": 3,
+     "phase": "live",
+     "ms": 154.79
+    },
+    {
+     "step": 7491,
+     "round": 3,
+     "phase": "live",
+     "ms": 136.36
+    },
+    {
+     "step": 3580,
+     "round": 2,
+     "phase": "live",
+     "ms": 117.06
+    },
+    {
+     "step": 450,
+     "round": 1,
+     "phase": "live",
+     "ms": 112.76
+    },
+    {
+     "step": 7330,
+     "round": 3,
+     "phase": "live",
+     "ms": 112.37
+    },
+    {
+     "step": 4907,
+     "round": 3,
+     "phase": "post",
+     "ms": 110.79
+    },
+    {
+     "step": 1739,
+     "round": 1,
+     "phase": "live",
+     "ms": 108.54
+    },
+    {
+     "step": 3784,
+     "round": 2,
+     "phase": "live",
+     "ms": 106.64
+    },
+    {
+     "step": 3725,
+     "round": 2,
+     "phase": "live",
+     "ms": 102.27
+    }
+   ]
+  },
+  {
+   "seed": 202,
+   "rounds": 4,
+   "score": {
+    "blue": 2,
+    "red": 2
+   },
+   "hash": "b23f30f5266e5c88",
+   "wallSeconds": 64.1,
+   "live": {
+    "count": 9660,
+    "totalMs": 63506.4824,
+    "p50": 2.8717,
+    "p95": 21.6688,
+    "p99": 42.9337,
+    "p999": 87.5779,
+    "max": 406.6016,
+    "over8ms": 2708,
+    "over16ms": 806
+   },
+   "other": {
+    "count": 2430,
+    "totalMs": 544.8514,
+    "p50": 0.0747,
+    "p95": 0.5479,
+    "p99": 1.2642,
+    "p999": 7.1884,
+    "max": 47.5291,
+    "over8ms": 2,
+    "over16ms": 2
+   },
+   "worst": [
+    {
+     "step": 9972,
+     "round": 4,
+     "phase": "live",
+     "ms": 406.6
+    },
+    {
+     "step": 11179,
+     "round": 4,
+     "phase": "live",
+     "ms": 358.89
+    },
+    {
+     "step": 1951,
+     "round": 1,
+     "phase": "live",
+     "ms": 184.74
+    },
+    {
+     "step": 1923,
+     "round": 1,
+     "phase": "live",
+     "ms": 143.87
+    },
+    {
+     "step": 4455,
+     "round": 2,
+     "phase": "live",
+     "ms": 143.5
+    },
+    {
+     "step": 4485,
+     "round": 2,
+     "phase": "live",
+     "ms": 133.56
+    },
+    {
+     "step": 1937,
+     "round": 1,
+     "phase": "live",
+     "ms": 129.68
+    },
+    {
+     "step": 1930,
+     "round": 1,
+     "phase": "live",
+     "ms": 128.61
+    },
+    {
+     "step": 9831,
+     "round": 4,
+     "phase": "live",
+     "ms": 98.83
+    },
+    {
+     "step": 2245,
+     "round": 1,
+     "phase": "live",
+     "ms": 94.82
+    }
+   ]
+  }
+ ]
+}
