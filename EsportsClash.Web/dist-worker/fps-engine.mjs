@@ -394483,6 +394483,10 @@ var FpsLiveSimulation = class {
 	observationRandom;
 	executionRandom;
 	worldRandom;
+	/** Decision draws (think jitter, episode openings, approach samples): an extra think or wake never shifts another stream. */
+	decisionRandom;
+	/** Rotates which teammate hears a report first, so report wakes do not land in one tick. */
+	reportWakeSerial = 0;
 	learner;
 	mechanicsLearner;
 	matchAimHistory = new FpsAimHistory();
@@ -394553,6 +394557,7 @@ var FpsLiveSimulation = class {
 		this.observationRandom = this.detailed ? fpsSkillRandom(seed, "observation-v1") : this.random;
 		this.executionRandom = this.detailed ? fpsSkillRandom(seed, "execution-v1") : this.random;
 		this.worldRandom = this.detailed ? fpsSkillRandom(seed, "world-v1") : this.random;
+		this.decisionRandom = fpsSkillRandom(seed, "decision-v1");
 		this.learningRandom = fpsSkillRandom(seed, "navigation-learning-v1");
 		this.mechanicsRandom = fpsSkillRandom(seed, "combat-mechanics-learning-v1");
 		const movementRandom = fpsSkillRandom(seed, "movement-choice-learning-v1");
@@ -396303,7 +396308,7 @@ var FpsLiveSimulation = class {
 		const phaseUrgent = this.bomb.status === "planted" || this.time - (p.lastKillAt ?? -100) < 4 || this.remaining < 20;
 		const quietHold = p.speed < .2 && !combatUrgent && this.time - p.contactAt > 6 && this.bomb.status !== "planted";
 		const urgencyScale = combatUrgent ? .42 : phaseUrgent ? .68 : quietHold ? 1.15 : 1;
-		const jitter = .72 + this.random() * .56;
+		const jitter = .72 + this.decisionRandom() * .56;
 		return clamp$3(base * mentalScale * urgencyScale * jitter, .16, 1.45);
 	}
 	/** Lawful per-bot bomb clock perception: CTs estimate remaining time from plant intel + audible bombTick cadence rather than reading exact fuse ms. */
@@ -397653,7 +397658,7 @@ var FpsLiveSimulation = class {
 			heatAt,
 			uncertaintyAt,
 			forecastAt: this.diagnostics.staticRoles ? void 0 : this.tacticalBeliefFor(p).pressureAt
-		}, this.worldRandom);
+		}, this.decisionRandom);
 		if (selected && (!previous || previous.phase !== phase || previous.key !== selected.key || this.time >= previous.until)) {
 			p.tacticalChoice = {
 				key: selected.key,
@@ -399025,6 +399030,7 @@ var FpsLiveSimulation = class {
 			}
 		}
 		for (const report of this.reports.filter((r) => r.at <= this.time)) {
+			const wakeSerial = this.reportWakeSerial++;
 			const contact = report.contact;
 			if (!contact.enemyId || !this.confirmedDeaths.has(contact.enemyId)) {
 				rememberLiveIntel(this.tacticalIntel[report.team], contact, this.time);
@@ -399034,7 +399040,7 @@ var FpsLiveSimulation = class {
 			for (const ally of this.actors.filter((a) => a.team === report.team && a.id !== report.source)) if (this.observeIntel(ally, {
 				...report.contact,
 				via: report.source
-			}, false) && (ally.hp > 0 || ally.role === "caller")) ally.nextThink = Math.min(ally.nextThink, this.time + .15);
+			}, false) && (ally.hp > 0 || ally.role === "caller")) ally.nextThink = Math.min(ally.nextThink, this.time + .15 + ((ally.slot + wakeSerial) % 5 - 2) * LIVE_FPS_STEP);
 		}
 		this.reports = this.reports.filter((r) => r.at > this.time);
 		for (const team of ["blue", "red"]) {
@@ -404499,7 +404505,7 @@ var FpsLiveSimulation = class {
 			action: option.action,
 			tacticalValue: option.tacticalValue + (option.action === retainedAction ? decisionRetention : 0)
 		})));
-		const decisionDraw = this.random();
+		const decisionDraw = this.decisionRandom();
 		let decisionEpisode = p.decisionEpisode;
 		if (fpsEpisodeExpired(decisionEpisode, p.evidenceRevision ?? 0, this.time)) decisionEpisode = p.decisionEpisode = {
 			seed: fpsEpisodeSeedFromDraw(decisionDraw),
@@ -405142,7 +405148,7 @@ var FpsLiveSimulation = class {
 						heatAt,
 						uncertaintyAt,
 						tacticalScores
-					}, this.worldRandom);
+					}, this.decisionRandom);
 					if (selected) this.recordCorridorChoice(p.team, selected.key);
 					if (!tacticalScores && !execute && candidates.length > 0 && candidates.every((c) => p.probeVisited.has(c.key)) && !memoryFresh) {
 						if (p.holdingSince && this.time - p.holdingSince > 1.2) {
@@ -408853,7 +408859,10 @@ var FpsLiveSimulation = class {
 				this.radio(p, "Tapping the bomb to bait him out — hold my cross bro!", true);
 				const threat = strongestLiveIntel(p.intel, p, this.time);
 				for (const mate of livingDefenders) if (mate !== p && distance$3(mate, this.bomb) < 18 && !this.duelCommitted(mate)) {
-					mate.decision = "pressure";
+					mate.teamRequest = {
+						action: "pressure",
+						at: this.time
+					};
 					const mateIntel = strongestLiveIntel(mate.intel, mate, this.time) ?? threat;
 					mate.watchPoint = mateIntel ? {
 						x: mateIntel.x,
@@ -409030,7 +409039,10 @@ var FpsLiveSimulation = class {
 				t.nextThink = this.time;
 				t.intent = "Defuse heard — verify fake vs stick before swinging";
 			} else {
-				t.decision = "pressure";
+				t.teamRequest = {
+					action: "pressure",
+					at: this.time
+				};
 				t.nextThink = this.time;
 				t.intent = "Defuse sound heard — contest the bomb!";
 			}

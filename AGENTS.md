@@ -126,6 +126,7 @@
 - **Check the queue before starting any extra process.** On 2026-12-10 a cost diagnostic started while a paired timing run was in progress, and that timing sample had to be discarded. Read the run log, and start CPU work only between timing runs.
 - **End a held choice through `endTacticalChoice()`.** A team call cleared every ally's `tacticalChoice`, the IGL's own included inside its `decide()`, and the carrier's committed advance vanished with no reason recorded. Every end of a commitment records why (arrival, enemy, evidence, order, stall, range, overdue); test that no commitment ends without a reason.
 - **Build an evidence signature from what the player lawfully knows.** The 2026-12-10 evidence revision read the engine's device status, so a defender's held choice reopened when the bomb dropped out of sight. Each signature term must be something the player saw, heard, was told, or that is public (the plant announcement); test that an unseen event leaves the revision unchanged.
+- **Search for writers in every code style.** Increment 2's inventory of `p.decision` writers searched `.decision='` and missed two `decision = "pressure"` writes in the double-quoted defuse code, which its runs never reached. Use a pattern such as `\.decision\s*=(?!=)`, and guard single-owner fields with a source-scan test as well as a run.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
 
 ## Decision episodes, evidence revision and selector commitment (2026-12-10)

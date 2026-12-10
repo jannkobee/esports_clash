@@ -427,6 +427,10 @@ export class FpsLiveSimulation {
   private observationRandom:()=>number;
   private executionRandom:()=>number;
   private worldRandom:()=>number;
+  /** Decision draws (think jitter, episode openings, approach samples): an extra think or wake never shifts another stream. */
+  private decisionRandom:()=>number;
+  /** Rotates which teammate hears a report first, so report wakes do not land in one tick. */
+  private reportWakeSerial=0;
   private learner?:FpsLiveLearner;
   private mechanicsLearner?:FpsLiveMechanicsLearner;
   private readonly matchAimHistory = new FpsAimHistory();
@@ -476,6 +480,7 @@ export class FpsLiveSimulation {
     this.observationRandom=this.detailed?fpsSkillRandom(seed,'observation-v1'):this.random;
     this.executionRandom=this.detailed?fpsSkillRandom(seed,'execution-v1'):this.random;
     this.worldRandom=this.detailed?fpsSkillRandom(seed,'world-v1'):this.random;
+    this.decisionRandom=fpsSkillRandom(seed,'decision-v1');
     this.learningRandom=fpsSkillRandom(seed,'navigation-learning-v1');
     this.mechanicsRandom=fpsSkillRandom(seed,'combat-mechanics-learning-v1');
     const movementRandom=fpsSkillRandom(seed,'movement-choice-learning-v1');
@@ -1460,7 +1465,7 @@ export class FpsLiveSimulation {
     const phaseUrgent=this.bomb.status==='planted'||this.time-(p.lastKillAt??-100)<4.0||this.remaining<20;
     const quietHold=p.speed<.2&&!combatUrgent&&this.time-p.contactAt>6&&this.bomb.status!=='planted';
     const urgencyScale=combatUrgent?.42:phaseUrgent?.68:quietHold?1.15:1;
-    const jitter=.72+this.random()*.56;
+    const jitter=.72+this.decisionRandom()*.56;
     return clamp(base*mentalScale*urgencyScale*jitter,.16,1.45);
   }
   /** Lawful per-bot bomb clock perception: CTs estimate remaining time from plant intel + audible bombTick cadence rather than reading exact fuse ms. */
@@ -2534,7 +2539,7 @@ export class FpsLiveSimulation {
       entryAheadDist:entryActor&&entryActor!==p?distance(entryActor,objective):undefined,
       sniperPriority:caller?this.tVal(caller,'sniperPriority'):undefined,
       corridorSplitDrive,groupedRush,recentCorridors:recentSet,floodDrive,scalingDrive,
-      heatAt,uncertaintyAt,forecastAt:this.diagnostics.staticRoles?undefined:this.tacticalBeliefFor(p).pressureAt},this.worldRandom);
+      heatAt,uncertaintyAt,forecastAt:this.diagnostics.staticRoles?undefined:this.tacticalBeliefFor(p).pressureAt},this.decisionRandom);
     if(selected&&(!previous||previous.phase!==phase||previous.key!==selected.key||this.time>=previous.until)){
       p.tacticalChoice={key:selected.key,phase,until:this.time+1.5+preferences.deliberation*2,point:{...selected.point}};
       this.recordCorridorChoice(p.team,selected.key);
@@ -3430,6 +3435,7 @@ export class FpsLiveSimulation {
       }
     }
     for(const report of this.reports.filter(r=>r.at<=this.time)) {
+      const wakeSerial=this.reportWakeSerial++;
       const contact=report.contact;
       if(!contact.enemyId||!this.confirmedDeaths.has(contact.enemyId)){
         rememberLiveIntel(this.tacticalIntel[report.team],contact,this.time);
@@ -3442,7 +3448,10 @@ export class FpsLiveSimulation {
         // Dead teammates and dead IGLs also receive lawful team intel while spectating teammates' POVs.
         // A report wakes only teammates it tells something new; a repeated report changes no memory.
         const changed=this.observeIntel(ally,{...report.contact,via:report.source},false);
-        if(changed&&(ally.hp>0||ally.role==='caller'))ally.nextThink=Math.min(ally.nextThink,this.time+.15);
+        // Each teammate takes the call in on their own tick (mean .15 s, spread over five ticks, order rotating per report),
+        // so one report does not line every listener's full decision up in the same step.
+        if(changed&&(ally.hp>0||ally.role==='caller'))
+          ally.nextThink=Math.min(ally.nextThink,this.time+.15+(((ally.slot+wakeSerial)%5)-2)*LIVE_FPS_STEP);
       }
     }
     this.reports=this.reports.filter(r=>r.at>this.time);
@@ -7390,7 +7399,7 @@ export class FpsLiveSimulation {
       {action:'save',legal:true,tacticalValue:saveValue,instruction:team.plan.economy},
     ].map(option=>({...option,action:option.action as TacticalAction,tacticalValue:option.tacticalValue+(option.action===retainedAction?decisionRetention:0)})));
     // One draw opens a decision episode; its noise is held until the evidence changes or the window ends.
-    const decisionDraw=this.random();
+    const decisionDraw=this.decisionRandom();
     let decisionEpisode=p.decisionEpisode;
     if(fpsEpisodeExpired(decisionEpisode,p.evidenceRevision??0,this.time))
       decisionEpisode=p.decisionEpisode={seed:fpsEpisodeSeedFromDraw(decisionDraw),revision:p.evidenceRevision??0,until:this.time+3+prefs.deliberation*3};
@@ -7850,7 +7859,7 @@ export class FpsLiveSimulation {
             entryAheadDist:entryActor&&entryActor!==p?distance(entryActor,primary):undefined,
             sniperPriority:caller?this.tVal(caller,'sniperPriority'):undefined,
             corridorSplitDrive,recentCorridors:new Set(this.recentCorridors[p.team]),floodDrive,scalingDrive,
-            heatAt,uncertaintyAt,tacticalScores},this.worldRandom);
+            heatAt,uncertaintyAt,tacticalScores},this.decisionRandom);
           if(selected)this.recordCorridorChoice(p.team,selected.key);
           // Every approach on this side has already been walked: hold briefly for the call, then advance into site
           // entries or reopen probes rather than standing still indefinitely.
@@ -11276,7 +11285,7 @@ export class FpsLiveSimulation {
         this.radio(p, "Tapping the bomb to bait him out — hold my cross bro!", true);
         const threat = strongestLiveIntel(p.intel, p, this.time);
         for (const mate of livingDefenders) if (mate !== p && distance(mate, this.bomb) < 18 && !this.duelCommitted(mate)) {
-          mate.decision = "pressure";
+          mate.teamRequest = { action: "pressure", at: this.time };
           const mateIntel = strongestLiveIntel(mate.intel, mate, this.time) ?? threat;
           mate.watchPoint = mateIntel ? {
             x: mateIntel.x,
@@ -11453,7 +11462,7 @@ export class FpsLiveSimulation {
         t.nextThink = this.time;
         t.intent = "Defuse heard — verify fake vs stick before swinging";
       } else {
-        t.decision = "pressure";
+        t.teamRequest = { action: "pressure", at: this.time };
         t.nextThink = this.time;
         t.intent = "Defuse sound heard — contest the bomb!";
       }
