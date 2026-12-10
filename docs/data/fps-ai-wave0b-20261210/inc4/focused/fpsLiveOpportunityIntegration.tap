@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: a positioned 4v3 group converts Mid into an improvised split on fontessa
+ok 1 - a positioned 4v3 group converts Mid into an improvised split on fontessa
+  ---
+  duration_ms: 1325.915099
+  type: 'test'
+  ...
+# Subtest: a positioned 4v3 group converts Mid into an improvised split on spillway
+ok 2 - a positioned 4v3 group converts Mid into an improvised split on spillway
+  ---
+  duration_ms: 704.72063
+  type: 'test'
+  ...
+# Subtest: utility noise on A preserves B coverage instead of forcing a full CT rotation
+ok 3 - utility noise on A preserves B coverage instead of forcing a full CT rotation
+  ---
+  duration_ms: 17.748021
+  type: 'test'
+  ...
+# Subtest: less defuse time increases saves and a called save produces an escape route
+ok 4 - less defuse time increases saves and a called save produces an escape route
+  ---
+  duration_ms: 123.914547
+  type: 'test'
+  ...
+# Subtest: two CTs retake B when the nearby defuse route is reachable
+ok 5 - two CTs retake B when the nearby defuse route is reachable
+  ---
+  duration_ms: 12.056654
+  type: 'test'
+  ...
+# Subtest: a dead IGL stays on team comms and keeps calling without wiping the active order
+ok 6 - a dead IGL stays on team comms and keeps calling without wiping the active order
+  ---
+  duration_ms: 18.543477
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4210.18226

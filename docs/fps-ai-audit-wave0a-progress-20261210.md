@@ -1,6 +1,6 @@
 # FPS AI architecture audit — Wave 0A (2026-12-10)
 
-Status: **Wave 0A audit complete. Wave 0B increment 1 (the first plan, §14) is implemented and measured in §17. Increment 2 (P19 ownership, P22 evidence wakes) is implemented and light-checked in §18.** The status of every proposal is in [the master index](fps-ai-proposal-index.md). §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
+Status: **Wave 0A audit complete. Wave 0B increment 1 (the first plan, §14) is implemented and measured in §17. Increment 2 (P19 ownership, P22 evidence wakes) is implemented and light-checked in §18, increment 3 (P18) in §19, increment 4 (P23) in §20.** The status of every proposal is in [the master index](fps-ai-proposal-index.md). §1–§16 describe the source before that change. This record extends the progress record of the same name and date; its earlier findings are kept where they still hold and corrected where the measurements disagree (§15).
 
 Assignment: `prompts/CLAUDE_PROMPT.md` (P1–P24, Waves 0A–5; deliverables §12) with backlog `prompts/CHECK.md`. P25–P45 are recorded as prerequisites only (§13). The gunplay-stage leads (P36–P45) are recorded, not fixed.
 
@@ -1010,3 +1010,54 @@ Open for P18:
 - The carrier still flips mostly after `evidence` ends, then a fresh evaluator pass picks the pack. The evidence revision is broad (any changed belief), so a later increment could end a commitment only on evidence relevant to the advance.
 - `decisionRetention` was not measured against the episodes; that check is still open.
 - The other commitment forms (T approach momentum, CT `retainedKey`, the territory task) still end without a record.
+
+## 20. Wave 0B increment 4: decision RNG stream, report-wake stagger, cross-match cache leak (P23) (2026-12-10)
+
+Owner workflow: implemented without per-plan approval, light check only. Staged on local `main`, not committed (owner commits). Full verification, timing and balance are left to the reviewers (CHECK §24 stages B, D, F).
+
+### 20.1 Gap
+
+- **Step cost follows `decide()` calls per tick.** Seed 101, 8 rounds: about 8–9 ms per `decide()` in a tick. Ticks with 3 or more decides ran well above chance (4 decides: 0.3% of ticks against 0.04% for a Poisson draw at the same mean), and ticks with 2 or more decides made 205 of the 275 slowest 1%.
+- **What lines them up.** Waking each of the 358 ticks with 3 or more decides to its source: 643 periodic thinks, 314 report deliveries (`stepJobs`, all woken at the same `time+.15`), then grenade, team-call and incoming-fire wakes. Report delivery is a per-player response to a radio call, not a team-wide decision, so CHECK P23 allows a stagger. Flash, fire, carrier-death and team-call wakes stay synchronous.
+- **Shared random stream.** The decide episode draw and think jitter came from `this.random`, which also feeds the bomb-clock estimate, stress drift, reaction variation and post-kill timing; every approach evaluation drew from `worldRandom`, which picks sites and plays. An extra think shifted all of them.
+- **Increment 2 missed two `decision` writers** (found by this probe, not by increment 2's): a heard defuse (`announceDefuseStart`) and a fake defuse (`objective`). Increment 2's inventory searched `.decision='`; these are written `decision = "pressure"` and its runs never reached a defuse. AGENTS rule added.
+- **Cross-match cache leak (older than Wave 0B).** `cachedCoverGap` keyed 0.5 m cells but measured at the first caller's exact point. The cache lives on the shared map runtime, so a match played differently after other matches in the same process: seed 202 at the fast think rate gave quiet churn 5.80 after seed 101 and 4.03 alone. Bisected by sharing one runtime-keyed cache at a time across fresh runtimes: only `coverGapCellCache` carried the difference. Official matches run one per process and were not affected; tests, probes, scorecards and back-to-back exhibitions in one worker were.
+
+### 20.2 What changed
+
+- `decisionRandom = fpsSkillRandom(seed,'decision-v1')` takes think jitter, the `decide()` episode draw and both `chooseLiveApproach` draws. Every seeded outcome changes once (owner-approved, §18.5).
+- Report wakes: each listener's delay is `.15 + ((slot + reportSerial) mod 5 − 2)` ticks: 0.083–0.217 s, mean unchanged at 0.15 s, order rotating per report.
+- The heard-defuse and fake-defuse calls set `teamRequest = {action:'pressure'}` instead of writing `decision`.
+- `cachedCoverGap` measures at the cell centre the key names.
+- `fpsDecisionEpisodes20261210` test 4 bounds reset from measurement (below).
+
+### 20.3 Tests
+
+`src/fpsDecisionStream20261210.test.mjs` (new), `src/fpsEvidenceOwnership20261210.test.mjs` 7–8 (new), `src/fpsDecisionEpisodes20261210.test.mjs` 4 (bounds). Every break was made in place and the file hash checked after each revert.
+
+| Test | Break | Result |
+|---|---|---|
+| Stream 1: decision draws only from the decision stream, and only decisions draw from it | decide draw on `this.random`; think jitter on `this.random`; probe-goal approach on `worldRandom` | first two fail; the third cannot fail: that call passes `tacticalScores` and returns before drawing unless `diagnostics.staticRoles` (Wave 1 gap check) |
+| Stream 2: a report wakes listeners on separate ticks, rotating, mean .15 s | constant .15 s; no rotation | fail ("290 reports woke two listeners in the same tick"; "slot 0 heard first in 257 of 377") |
+| Stream 3: a match plays the same after other matches in its process (fresh child processes) | cover gap measured at the caller's point | fail |
+| Ownership 7: no method but `decide()` and the round reset writes `.decision` (source scan, any style) | each old writer restored | fail |
+| Ownership 8: a heard defuse sets a pressure request and leaves the label | old writer restored | fail |
+| Episodes 4: quiet churn bounds `f ≤ 2.5s + 1`, `f < 8` | per-think re-roll | fail |
+
+Episodes 4 had bounds `f ≤ 1.6s + .5`, `f < 5` on three seeds. On order-free runs (each seed in its own process) it sat inside seed noise: eight seeds give fast/slow quiet churn 3.47/2.33 on increment 3 with the cache fix and 3.65/1.95 on increment 4 (spread about 1.0 / 0.6). A per-think re-roll gives 70.1/15.2. The new bounds sit between and still fail the break by about 9×.
+
+### 20.4 Light check
+
+| Check | Result |
+|---|---|
+| `tsc -b`, worker build, `node --check` | pass |
+| Focused suites (`fpsDecisionStream20261210` 3/3, `fpsEvidenceOwnership20261210` 8/8, `fpsCommitment20261210` 2/2, `fpsDecisionEpisodes20261210` 6/6, `fpsSidePriorities20261201`, `fpsLiveCallerDecisions`, `fpsLiveOpportunityIntegration`, `fpsLiveIntel`, `fpsRealismPolish20261202`, `fpsBridgeBombAndBuy`, `fpsLiveRouting`) | every failure is a baseline name (`check-tests-failures.tsv`): `fpsLiveIntel` 5, `fpsRealismPolish20261202` 1, `fpsBridgeBombAndBuy` 6, `fpsLiveRouting` 10 |
+| Probe `--ownership --commitment --check-determinism`, seeds 101/202, 16 rounds | probed = plain (`c90025c913525eb3`, `dac541f05cafd83f`) on sources `b13ac9ce70e9` / `4f75f44dd5e3`; external `decision` writes 0 |
+
+Decide calls per tick, seed 101, 8 rounds (deterministic counts): ticks with 4+ decides 109 → 57 (4: 72 → 44, 5: 28 → 10, 6: 9 → 3); 3 decides 249 → 249. Wall-clock step times were taken on a busier machine (empty ticks 1.17 → 1.67 ms p50) and are not compared.
+
+Probe, increment 3 → increment 4 (seeds differ in every draw, so these are new samples, not a qualified comparison): T / CT quiet goal changes per actor-minute 11.1 / 5.8 → 10.7 / 5.7; carrier mode changes per carrier-minute 7.5 → 8.8; plants 9 → 9; T wins 9 → 11.
+
+Open for P23:
+- Team-wide synchronous wakes remain by design; step cost still scales with decides per tick.
+- Timing under a quiet machine is for the reviewers (CHECK §24 B).

@@ -379,10 +379,13 @@ const coverGapCellCache = new WeakMap<LiveMapRuntime, Map<string, number>>();
 function cachedCoverGap(runtime: LiveMapRuntime, p: FpsPoint): number {
   let cache = coverGapCellCache.get(runtime);
   if (!cache) { cache = new Map(); coverGapCellCache.set(runtime, cache); }
-  const key = `${Math.round(p.x * 2)},${Math.round(p.z * 2)},${p.level ?? ''}`;
+  const cx = Math.round(p.x * 2), cz = Math.round(p.z * 2);
+  const key = `${cx},${cz},${p.level ?? ''}`;
   let gap = cache.get(key);
   if (gap === undefined) {
-    gap = Math.min(2, nearbyCoverGap(runtime, p, 2));
+    // Measured at the cell centre the key names, not at the first caller's point: an entry made by one
+    // caller (or an earlier match on the same map runtime) must not change what the next caller reads.
+    gap = Math.min(2, nearbyCoverGap(runtime, { x: cx / 2, z: cz / 2, level: p.level }, 2));
     if (cache.size >= 16384) cache.clear();
     cache.set(key, gap);
   }

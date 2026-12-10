@@ -1,0 +1,23 @@
+TAP version 13
+# carrier advance commitments 14, ended 85: {"order":11,"evidence":39,"enemy":12,"arrived":22,"range":1}
+# Subtest: 1. a committed carrier advance never ends inside decide() without a recorded reason
+ok 1 - 1. a committed carrier advance never ends inside decide() without a recorded reason
+  ---
+  duration_ms: 114861.613853
+  type: 'test'
+  ...
+# Subtest: 2. a physical stall ends the carrier's advance with reason "stall"; without the stall the commitment holds
+ok 2 - 2. a physical stall ends the carrier's advance with reason "stall"; without the stall the commitment holds
+  ---
+  duration_ms: 75149.977395
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 192320.340191

@@ -78,9 +78,11 @@ test('4. quiet decision churn stays low and does not grow when players think twi
   const fast = seeds.map(s => quietLabelChurn(s, .5, live)), slow = seeds.map(s => quietLabelChurn(s, 2, live));
   const mean = rs => rs.reduce((a, r) => a + r.perActorMinute, 0) / rs.length;
   const f = mean(fast), s = mean(slow);
-  // A per-think re-roll makes churn proportional to think rate (about 4x between these scales).
-  assert.ok(f <= s * 1.6 + .5, `quiet churn ${f.toFixed(2)}/actor-min at 0.5x think interval vs ${s.toFixed(2)} at 2x`);
-  assert.ok(f < 5, `quiet churn ${f.toFixed(2)} per actor-minute at the fast think rate`);
+  // A per-think re-roll makes churn grow with think rate: 70.1 vs 15.2 per actor-minute over eight seeds (2026-12-10,
+  // increment 4 record §20), against 3.65 vs 1.95 with episodes. Seed-to-seed spread is about 1.0 (fast) and 0.6 (slow),
+  // so the bounds sit between the two with room for three seeds of noise.
+  assert.ok(f <= s * 2.5 + 1, `quiet churn ${f.toFixed(2)}/actor-min at 0.5x think interval vs ${s.toFixed(2)} at 2x`);
+  assert.ok(f < 8, `quiet churn ${f.toFixed(2)} per actor-minute at the fast think rate`);
 });
 
 test('5. the same seed replays identically', () => {

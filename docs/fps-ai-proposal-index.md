@@ -4,7 +4,7 @@ The single status index that CHECK.md §19 and §24 require. Detailed evidence l
 
 - **Specification:** `prompts/CHECK.md` (stage order in §24, wave order in §19).
 - **Baseline revision:** `2ee3c8b` on `main` (Wave 0A audit).
-- **Current working revision:** branch `fps-ai-wave0b`. Wave 0B increment 1 is commit `ae93d9c`; increment 2 (audit §18) is `05f625d`; both are on local `main` (owner, not pushed). Increment 3 (audit §19) follows on `main`.
+- **Current working revision:** branch `fps-ai-wave0b`. Wave 0B increment 1 is commit `ae93d9c`; increment 2 (audit §18) is `05f625d`; increment 3 (audit §19) is `d64798c`; all three are on local `main` (owner, not pushed). From increment 4 (audit §20) on, finished increments are staged on `main` and the owner commits them (owner, 2026-12-10).
 - **Accepted (frozen) core revision:** none yet. Stage A is in progress.
 - **Records:**
   - The audit and Wave 0B record is [docs/fps-ai-audit-wave0a-progress-20261210.md](fps-ai-audit-wave0a-progress-20261210.md), cited below as "audit". Its §10 is the P1–P24 matrix, §13 covers P25–P45 prerequisites, and §17 covers increment 1.
@@ -18,31 +18,31 @@ The single status index that CHECK.md §19 and §24 require. Detailed evidence l
 
 | ID | Wave | Status | Evidence | Open / next | Depends on |
 |---|---|---|---|---|---|
-| P1 Unified approach context | 1 | gap confirmed | audit §10 P1 | Rename the planner input. Add shared fields only when two or more consumers compute them, and delete the local copies. | P10, P11, P14 |
-| P2 Evidence-driven reassessment | 1 | gap confirmed | audit §10 P2, §4.2.6 | The evaluator bypass should read the evidence revision instead of comparing counts. | P22 |
-| P3 Dynamic positional intelligence | 2 | gap confirmed | audit §10 P3, §2.6 | Replace the `contactRisk > pushDrive` threshold with a continuous term. Replace slot rotations with scored choice. | P4 |
-| P4 Probabilistic threat origins | 2 | gap confirmed | audit §10 P4 | Weight a fixed set of origins per map by the team's lawful belief. | P11 |
+| P1 Unified approach context | 1 | gap confirmed (re-checked 2026-12-10) | audit §10 P1; [Wave 1 gap check](fps-ai-wave1-gapcheck-20261210.md) | Rename the planner input. Add shared fields only when two or more consumers compute them, and delete the local copies. | P10, P11, P14 |
+| P2 Evidence-driven reassessment | 1 | gap confirmed (re-checked 2026-12-10) | audit §10 P2, §4.2.6; [Wave 1 gap check](fps-ai-wave1-gapcheck-20261210.md) | The evaluator bypass should read the evidence revision instead of comparing counts. | P22 |
+| P3 Dynamic positional intelligence | 2 | gap confirmed (re-checked 2026-12-10); owner: guards and the pusher cap become scored | audit §10 P3, §2.6; [Wave 2 gap check](fps-ai-wave2-gapcheck-20261210.md) | Replace the `contactRisk > pushDrive` threshold with a continuous term. Replace slot rotations with scored choice. | P4 |
+| P4 Probabilistic threat origins | 2 | gap confirmed (re-checked 2026-12-10) | audit §10 P4; [Wave 2 gap check](fps-ai-wave2-gapcheck-20261210.md) | Weight a fixed set of origins per map by the team's lawful belief. | P11 |
 | P5 Weapon-aware positioning | 4 | gap confirmed | audit §10 P5 | Score positions through the calibrated shot model. | Sol P38–P45 |
 | P6 Adaptive fakes | 4 | gap confirmed (fixed fake windows) | audit §10 P6 | Add one scored evaluator option. | P2, P8.3 |
 | P7 Mental adaptation | 5 (owner, 2026-12-10) | gap confirmed (losses counted twice in confidence); the owner kept it in Wave 5 | audit §10 P7, §18.5 | One-line fix, then a later expansion. | – |
-| P8.1 Elevation | 2 | gap confirmed | audit §10 P8.1 | Score elevation through P4's weighted exposure. | P4 |
+| P8.1 Elevation | 2 | gap confirmed (re-checked 2026-12-10) | audit §10 P8.1; [Wave 2 gap check](fps-ai-wave2-gapcheck-20261210.md) | Score elevation through P4's weighted exposure. | P4 |
 | P8.2 Multi-vector retakes | 3 | gap confirmed | audit §10 P8.2, §17.7 | Keep the retake phases (owner contract) and score approach combinations. | P4, P12 |
-| P8.3 Opponent conditioning | 4 | gap confirmed | audit §10 P8.3 | Weight observed exploits by count and recency. | P2, P6 |
+| P8.3 Opponent conditioning | 4 | gap confirmed; owner added the learned map-knowledge layer (2026-12-10) | audit §10 P8.3 | Weight observed exploits by count and recency. Learned map knowledge (owner, 2026-12-10): which generated spots are "common", learned from self-play (a committed per-map seed, as `fps-utility-brain.json` is for grenades) and from team and player experience, never typed in. Conditioning reads it both ways: what the opponent usually does, and what they can expect of us from what we showed. Wave 2 generated holds leave a score slot for it. | P2, P6 |
 | P9 Team utility packages | 3 | gap confirmed (only smokes are planned as a set) | audit §10 P9 | Extend marginal coverage to mixed packages. | P14 |
-| P10 Persistent movement intent | 0B/1 | approved; partly implemented in increment 1, not verified | audit §14 step 2, §17.3–17.6 | Carrier flip, and goal churn that still follows think rate (RC6). A carrier commitment ending on arrival is planned for increment 3. | P18, P22 |
-| P11 Information lifecycle | 2 | already satisfied (store); gap confirmed (consumers); unblocked by the owner's kill-feed ruling (2026-12-10) | audit §10 P11, §13, §18.5 | Consumers should read beliefs with their age and certainty. Team-level death facts stay public. | – |
-| P12 Responsibility redistribution | 3 | already satisfied | audit §10 P12 | Measure churn before any change. | – |
+| P10 Persistent movement intent | 0B/1 | approved; partly implemented in increment 1, not verified | audit §14 step 2, §17.3–17.6; [Wave 1 gap check](fps-ai-wave1-gapcheck-20261210.md) | Carrier flip, and goal churn that still follows think rate (RC6). A carrier commitment ending on arrival is planned for increment 3. | P18, P22 |
+| P11 Information lifecycle | 2 | already satisfied (store); gap confirmed (consumers); unblocked by the owner's kill-feed ruling (2026-12-10) | audit §10 P11, §13, §18.5; [Wave 2 gap check](fps-ai-wave2-gapcheck-20261210.md) | Consumers should read beliefs with their age and certainty. Team-level death facts stay public. | – |
+| P12 Responsibility redistribution | 3 | already satisfied (allocator); gap confirmed (inputs and consumers: straight-line travel to authored lanes, forced CT home-borrow, fixed weapon pickup radius, no reassessment after a lurker's death) | audit §10 P12; [Wave 3 gap check](fps-ai-wave3-gapcheck-20261210.md) | Measure churn before any change. | P14 |
 | P13 Opportunity cost | 4 | gap confirmed | audit §10 P13 | Inside existing evaluators only. | P3, P14 |
 | P14 Teammate forecasting | 3 | gap confirmed | audit §10 P14 | Give each teammate an ETA to their committed goal. | P10 |
 | P15 Human-like imperfections | 5 | already satisfied (mechanism); calibration not inspected | audit §10 P15 | Re-measure diversity per personality after P17. | P17 |
 | P16 Decision vs execution quality | 5 | gap confirmed (process and outcome mixed) | audit §10 P16 | Score decision and execution separately. | P24 |
 | P17 Multi-frequency decisions | 0B | approved; implemented in increment 1 (`ae93d9c`), not verified | audit §14 step 1, §17 | Label churn is met. Not met: balance (T wins 50% → 75% over 64 rounds) and step p99. | P22 |
 | P18 Commitment and interruption | 0B | approved; carrier advance and team-call ends implemented in increment 3 (audit §19), light-checked | audit §10 P18, §17, §19; test `fpsCommitment20261210` | Every end goes through `endTacticalChoice()` with a reason. Open: evidence-relevant ends, the `decisionRetention` check, the other commitment forms. | P17, P10 |
-| P19 Decision ownership | 0B | approved; implemented in increment 2 (audit §18), light-checked; full verification left to the reviewers | audit §6, §10 P19, §18; test `fpsEvidenceOwnership20261210` 5–6 | `decide()` is the only writer of `decision`. Teammates' calls arrive as `teamRequest` evidence. | P22, P17 |
+| P19 Decision ownership | 0B | approved; implemented in increment 2 (audit §18), light-checked; increment 4 found and moved two writers its runs never reached (heard defuse, fake defuse; audit §20.2); full verification left to the reviewers | audit §6, §10 P19, §18; test `fpsEvidenceOwnership20261210` 5–6 | `decide()` is the only writer of `decision`. Teammates' calls arrive as `teamRequest` evidence. | P22, P17 |
 | P20 Adaptive attention | 0B (re-measure in 5) | gap confirmed (skill changes how often bots re-select) | audit §10 P20, §17.4 | Keep the cadence. Re-measure the think-scale sweep after P10. | P17, P10 |
 | P21 Predictive wakes | 5 | gap confirmed (low) | audit §10 P21 | CPU optimization only, once quiet thinks don't change behaviour. | P17, P10, P24 |
 | P22 Event priority and dedup | 0B | approved; evidence revision (increment 1) plus dedup and narrowed wakes (increment 2, audit §18), light-checked; full verification left to the reviewers | audit §10 P22, §17.1, §18; test `fpsEvidenceOwnership20261210` 1–4 | Repeated reports neither count as evidence nor wake anyone. The carrier-death and fight-entry wakes go only to players who perceive the event. The device term is lawful for defenders. | – |
-| P23 Deterministic scheduling and cost | 0B | already satisfied (scheduling); the stale worker bundle is fixed (rebuilt, plus an AGENTS rule); a separate decision RNG stream is approved (owner, 2026-12-10) | audit §10 P23, §17.6, §18.5 | Increment 4: the step-cost rise from increment 1, and moving think jitter and the episode draws to their own stream. | – |
+| P23 Deterministic scheduling and cost | 0B | already satisfied (scheduling); the stale worker bundle is fixed (rebuilt, plus an AGENTS rule); increment 4 implemented the approved decision RNG stream, staggered report wakes and fixed a cross-match cache leak (audit §20), light-checked; full verification left to the reviewers | audit §10 P23, §17.6, §18.5 | Step cost still rises with `decide()` calls per tick (about 8–9 ms each); team-wide wakes (carrier death, team calls) stay synchronous by CHECK. | – |
 | P24 Decision telemetry | 0A, incremental | gap confirmed; the probe is extended with each increment (goal attribution; `--ownership` in increment 2) | audit §3–§4, `scripts/probe-decision-lifecycle.mjs` | Reasons commitments end; observation → call → response latency. | – |
 
 ## Stage C — movement P25–P35 (Neon, M0–M6)
@@ -86,7 +86,15 @@ All are **not inspected** by their owning stage. CHECK says to record the leads,
 2. **A separate decision RNG stream (P23, RC7): approved.** It is built in increment 4 and moves think jitter and the episode draws off `this.random`. Every seeded outcome changes once, and the baselines are re-recorded. Recorded replays and official allocations are unaffected.
 3. **P7 stays in Wave 5.** The double-count fix is not brought forward.
 
-No owner decisions are outstanding.
+4. **Wave 2 (2026-12-10, latest).** Follow CHECK.md's rules. CT site guards become scored (no forced anchor), the opening-pusher cap becomes scored, authored per-map go-here point lists leave bot behavior (test fixtures only), and a T win rate outside 42–56% is a balance regression.
+
+5. **Wave 3 (2026-12-10, latest).** Removing authored go-here lists also covers authored holds, entries and flash points used as utility targets and job lanes; they are generated from the map. A retake stays one team decision that everyone follows; a split (some retake, some save) is a rare, low-prior scored option driven by the caller's tendencies. The job allocator's CT home-borrow rule becomes scored (no forced anchor). A teammate's goal is known only through comms or the blackboard, with their delay, never read directly (teammate positions stay known, as on the radar). Retake changes must keep post-plant T win at 50–60% and CT saves after a plant at 5–10%; these are measured bands, not rules, and each CT still decides from their own information and money. The scorecard's benchmarks are unchanged. See the [Wave 3 gap check](fps-ai-wave3-gapcheck-20261210.md).
+
+6. **Learned map knowledge (2026-12-10, latest).** Added to P8.3 (Wave 4): common spots come from self-play and experience, stored as data, never authored; conditioning uses it in both directions with lawful information only. Wave 2's generated holds keep a score slot for it.
+
+Open for the owner (not blocking):
+- A replay or seed showing T-spawn circling (Wave 1 gap check).
+- Waves 4–5: the five questions in the [Waves 4–5 gap check](fps-ai-wave4-5-gapcheck-20261210.md).
 
 ## Order note
 

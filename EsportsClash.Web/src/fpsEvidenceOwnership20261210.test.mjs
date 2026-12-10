@@ -159,3 +159,35 @@ test('6. a teammate\'s pressure call makes pressure more likely at the next thin
   console.log(`pressure with a call ${withCall}/${samples} vs without ${without}/${samples}`);
   assert.ok(withCall > without, `pressure with a call ${withCall}/${samples} vs without ${without}/${samples}`);
 });
+
+// Wave 0B increment 4: the probe found two writers test 5's runs never reached (a heard defuse, a fake defuse).
+test('7. no method but decide() and the round reset assigns the tactical label (any quoting or spacing)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const lines = readFileSync(new URL('./fps/fpsLiveSimulation.ts', import.meta.url), 'utf8').split('\n');
+  const writers = [];
+  let method = '?';
+  for (const [i, line] of lines.entries()) {
+    const head = line.match(/^ {2}(?:(?:private|public|protected|static|async) )*(\w+) ?\(/);
+    if (head) method = head[1];
+    if (/\.decision\s*=(?!=)/.test(line) && !['decide', 'startRound'].includes(method)) writers.push(`${method}:${i + 1}`);
+  }
+  assert.deepEqual(writers, [], `the tactical label is written outside decide(): ${writers.join(', ')}`);
+});
+
+test('8. a heard defuse asks the attacker to pressure through a request, and leaves the label to decide()', () => {
+  for (const seed of [101, 202]) {
+    const sim = makeSim(seed);
+    toLive(sim, 20);
+    const t = sim.actors.find(a => a.attacking && a.hp > 0), ct = sim.actors.find(a => !a.attacking && a.hp > 0);
+    for (const a of sim.actors) if (a.attacking && a !== t) a.hp = 0;    // alone: no team to wait for
+    t.he = 0; t.incendiary = 0;                                          // nothing to deny the defuse with
+    Object.assign(sim.bomb, { status: 'planted', x: t.x, z: t.z, level: t.level, remaining: 30 });
+    Object.assign(ct, { x: t.x + 1, z: t.z, level: t.level });
+    const before = t.decision;
+    t.teamRequest = undefined;
+    sim.announceDefuseStart(ct);
+    assert.equal(t.decision, before, `seed ${seed}: the defuse announcement wrote the label`);
+    assert.equal(t.teamRequest?.action, 'pressure', `seed ${seed}: no pressure request after a heard defuse`);
+    assert.equal(t.nextThink, sim.time, `seed ${seed}: the attacker was not woken`);
+  }
+});

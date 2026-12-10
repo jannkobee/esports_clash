@@ -375322,10 +375322,15 @@ function cachedCoverGap(runtime, p) {
 		cache = /* @__PURE__ */ new Map();
 		coverGapCellCache.set(runtime, cache);
 	}
-	const key = `${Math.round(p.x * 2)},${Math.round(p.z * 2)},${p.level ?? ""}`;
+	const cx = Math.round(p.x * 2), cz = Math.round(p.z * 2);
+	const key = `${cx},${cz},${p.level ?? ""}`;
 	let gap = cache.get(key);
 	if (gap === void 0) {
-		gap = Math.min(2, nearbyCoverGap(runtime, p, 2));
+		gap = Math.min(2, nearbyCoverGap(runtime, {
+			x: cx / 2,
+			z: cz / 2,
+			level: p.level
+		}, 2));
 		if (cache.size >= 16384) cache.clear();
 		cache.set(key, gap);
 	}
