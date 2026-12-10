@@ -2141,18 +2141,30 @@ export class FpsLiveSimulation {
         ||this.grenades.some(g=>g.team===this.attackTeam&&g.kind==='smoke'&&distance(this.grenadeCalledSpot(g),pt)<4);
       const burning=(pt:FpsPoint)=>this.fires.some(f=>f.expires>this.time+1&&distance(f,pt)<f.radius+1)
         ||this.grenades.some(g=>g.team===this.attackTeam&&g.kind==='incendiary'&&distance(this.grenadeCalledSpot(g),pt)<4);
-      const burnTargets=[...(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='incendiary').map(item=>item.target),...positions.holds]
+      const generated=this.generatedSitePoints(order.site??this.site);
+      const plannedBurns=(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='incendiary').map(item=>item.target);
+      const burnTargets=[...plannedBurns,...generated.holds]
         .filter((h,i,all)=>all.findIndex(point=>distance(point,h)<1)===i&&!smoked(h)&&!burning(h));
       const burnThrowers=candidates.filter(a=>a.incendiary>0&&!a.utilityPreparation&&a.tradeFor!==entry?.id);
-      const maxBurns=age<3.5&&burnThrowers.length>=2&&candidates.length>=4?2:1;
+      // How many burns is a marginal value, not a count gate (Wave 3, P9 step 2): the caller's belief near the hold,
+      // the plan, freshness of the execute, less what earlier burns already deny and the value of keeping the
+      // grenade for later fights (more clock, fewer carriers: worth more).
+      const burnPockets=callerActor?this.tacticalBeliefFor(callerActor).pockets:[];
+      const keepBurn=(.25+clamp(this.remaining/115,0,1)*.35)*(1+.5/Math.max(1,burnThrowers.length));
+      const thrownBurns:FpsPoint[]=[],triedBurns:FpsPoint[]=[];
+      const burnValue=(h:FpsPoint)=>(.45+(plannedBurns.some(t=>distance(t,h)<1)?.5:0)
+        +burnPockets.reduce((best,pk)=>Math.max(best,pk.confidence*Math.exp(-distance(pk.point,h)/6)),0))*Math.exp(-age/6)
+        -thrownBurns.reduce((sum,t)=>sum+Math.exp(-distance(t,h)/6),0)-keepBurn;
       let burnCount=0;
       const usedBurnThrowers=new Set<string>();
-      for(const holdTarget of burnTargets){
-        if(burnCount>=maxBurns)break;
+      for(;;){
+        const holdTarget=burnTargets.filter(h=>!triedBurns.includes(h)).map(h=>({h,v:burnValue(h)})).sort((a,b)=>b.v-a.v)[0];
+        if(!holdTarget||holdTarget.v<=0)break;
+        triedBurns.push(holdTarget.h);
         for(const thrower of burnThrowers){
-          if(usedBurnThrowers.has(thrower.id)||thrower.utilityPreparation||distance(thrower,holdTarget)>26)continue;
-          if(this.throwUtility(thrower,'incendiary',holdTarget)){
-            burnCount++;
+          if(usedBurnThrowers.has(thrower.id)||thrower.utilityPreparation||distance(thrower,holdTarget.h)>26)continue;
+          if(this.throwUtility(thrower,'incendiary',holdTarget.h)){
+            burnCount++;thrownBurns.push(holdTarget.h);
             usedBurnThrowers.add(thrower.id);
             const planItem=order.utilityPlan?.find(u=>!u.completed&&u.kind==='incendiary');
             if(planItem){this.commitUtilityPlan(thrower,planItem);}
@@ -2165,7 +2177,7 @@ export class FpsLiveSimulation {
         // Reserve execute HEs for lawful live cues: a freshly sighted/heard defender on a hold,
         // or clearing an active smoke blocking the entry line — never blind-nading empty holds.
         const callerBeliefs=callerActor?liveIntelBeliefs(callerActor.intel,this.time).filter(b=>b.age<2.4&&b.certainty>=.5&&b.source!=='utility'&&b.radius<4.5):[];
-        const heTargets=[...(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='he').map(item=>item.target),...positions.holds]
+        const heTargets=[...(order.utilityPlan??[]).filter(item=>!item.completed&&item.kind==='he').map(item=>item.target),...generated.holds]
           .filter((h,i,all)=>all.findIndex(point=>distance(point,h)<1)===i&&!burning(h)&&callerBeliefs.some(b=>distance(b,h)<5.5));
         for(const holdTarget of heTargets){
           for(const thrower of candidates.filter(a=>a.he>0&&!a.utilityPreparation)){
@@ -2181,7 +2193,7 @@ export class FpsLiveSimulation {
         }
       }
       if(entry){
-        const blockingSmoke=entry.knownSmokes.find(s=>s.expires>this.time+3&&positions.entries.some(e=>distance(s,e)<s.radius+2)&&distance(entry,s)<16);
+        const blockingSmoke=entry.knownSmokes.find(s=>s.expires>this.time+3&&generated.entries.some(e=>distance(s,e)<s.radius+2)&&distance(entry,s)<16);
         if(blockingSmoke){
           for(const thrower of candidates.filter(a=>a.he>0&&!a.utilityPreparation&&distance(a,blockingSmoke)<20)){
             if(this.throwUtility(thrower,'he',{x:blockingSmoke.x,z:blockingSmoke.z,level:blockingSmoke.level})){burnThrown=true;break;}
@@ -5359,6 +5371,14 @@ export class FpsLiveSimulation {
       return {...pocket,likelihood,reason:pocket.confidence>.15?`Possible crossing near ${pocket.lane}`:`Uncertain coverage near ${pocket.lane}`};
     }).sort((a,b)=>b.likelihood-a.likelihood).filter(c=>counts[c.area]++<3);
   }
+  /** Map-generated utility targets for a site (Wave 3, P9 step 3; owner, 2026-12-10): the defender holds surveyed
+   *  from the attackers' spawn and the site's generated entry corridors, never authored holds, entries or flash points. */
+  private generatedSitePoints(site:'A'|'B'):{holds:FpsPoint[];entries:FpsPoint[]} {
+    const holds=liveSiteHolds(this.map,site,this.map.definition.spawns.attackers).map(h=>h.point);
+    const corridors=discoverSiteCorridors(this.map,site);
+    const entries=(corridors.some(c=>c.purpose==='entry')?corridors.filter(c=>c.purpose==='entry'):corridors).map(c=>c.point);
+    return {holds,entries};
+  }
   private buildCallUtilityPlan(
     team:FpsTeamId,
     mode:LiveInformationOrder['mode'],
@@ -5368,31 +5388,33 @@ export class FpsLiveSimulation {
     const squad=allies??this.actors.filter(a=>a.team===team&&a.hp>0);
     const attacking=squad[0]?.attacking??(team===this.attackTeam);
     const targetSite=site??(attacking?this.site:'B');
-    const tactical=this.map.definition.tactical[targetSite];
+    const generated=this.generatedSitePoints(targetSite);
     const utilityPlan:LiveCallUtilityAssignment[]=[];
     const caller=this.activeCaller([...squad])??squad[0];
     const threats=caller?liveIntelBeliefs(caller.intel,this.time).filter(b=>b.age<3&&b.certainty>=.4
       &&b.source!=='utility'&&this.map.intelArea(b)===targetSite).sort((a,b)=>b.certainty-a.certainty):[];
     const predicted=caller?this.tacticalBeliefFor(caller).pockets.filter(pocket=>
-      pocket.area===targetSite&&pocket.confidence>.14&&tactical.holds.some(hold=>distance(hold,pocket.point)<8)).slice(0,2):[];
-    const holds=[...threats,...predicted.map(pocket=>pocket.point),...tactical.holds].filter((pt,i,all)=>all.findIndex(other=>distance(pt,other)<2)===i);
+      pocket.area===targetSite&&pocket.confidence>.14&&generated.holds.some(hold=>distance(hold,pocket.point)<8)).slice(0,2):[];
+    const holds=[...threats,...predicted.map(pocket=>pocket.point),...generated.holds].filter((pt,i,all)=>all.findIndex(other=>distance(pt,other)<2)===i);
+    // Every recipe checks inventory: an item nobody carries is never planned.
     const has=(kind:'smoke'|'flash'|'incendiary'|'he')=>squad.some(a=>a[kind]>0);
+    // Marginal coverage: a hold already behind a planned smoke gains nothing from a burn, a flash or an HE.
+    const covered=(pt:FpsPoint)=>utilityPlan.some(u=>(u.kind==='smoke'||u.kind==='incendiary'||u.kind==='he')&&distance(u.target,pt)<4.5);
+    const entry=generated.entries[0];
     if(attacking&&mode==='execute'){
-      const smokes=this.executeSmokes(targetSite,caller);
+      const smokes=has('smoke')?this.executeSmokes(targetSite,caller):[];
       for(const l of smokes.slice(0,squad.reduce((sum,a)=>sum+a.smoke,0))){
         utilityPlan.push({kind:'smoke',target:{...l.target},lineupId:l.id,purpose:'execute_smoke',label:l.name});
       }
-      if(holds[0]&&has('incendiary')){
-        utilityPlan.push({kind:'incendiary',target:{...holds[0]},purpose:'corner_burn',label:`Burn ${this.map.callout(holds[0])}`});
-      }
-      const heHold=threats[0]??holds[1]??holds[0];
-      if(heHold&&has('he')){
-        utilityPlan.push({kind:'he',target:{...heHold},purpose:'choke_he',label:`HE ${this.map.callout(heHold)}`});
-      }
+      const burn=has('incendiary')?holds.find(h=>!covered(h)):undefined;
+      if(burn)utilityPlan.push({kind:'incendiary',target:{...burn},purpose:'corner_burn',label:`Burn ${this.map.callout(burn)}`});
+      const heHold=has('he')?[...threats,...holds].find(h=>!covered(h)):undefined;
+      if(heHold)utilityPlan.push({kind:'he',target:{...heHold},purpose:'choke_he',label:`HE ${this.map.callout(heHold)}`});
       const front=[...squad].filter(a=>!a.bomb).sort((a,b)=>distance(a,this.map.definition.sites[targetSite])-distance(b,this.map.definition.sites[targetSite]))[0];
-      const entryRef=[...tactical.entries].sort((a,b)=>distance(front??caller??a,a)-distance(front??caller??b,b))[0]??this.map.definition.sites[targetSite];
+      const entryRef=[...generated.entries].sort((a,b)=>distance(front??caller??a,a)-distance(front??caller??b,b))[0]??this.map.definition.sites[targetSite];
       const flashThreats=caller?this.siteFlashThreats(caller,targetSite,entryRef).slice(0,2):[];
-      for(const threat of has('flash')?(flashThreats.length?flashThreats:[tactical.flash]):[]){
+      const flashTargets=flashThreats.length?flashThreats:holds.filter(h=>!utilityPlan.some(u=>u.kind==='smoke'&&distance(u.target,h)<4.5)).slice(0,1);
+      for(const threat of has('flash')?flashTargets:[]){
         utilityPlan.push({kind:'flash',target:{...threat},watch:entryRef,purpose:'entry_flash',label:`Pop-flash ${this.map.callout(threat)}`});
       }
       return {setPiece:`${targetSite} execute set piece (smokes + molly + pop-flashes)`,utilityPlan};
@@ -5400,27 +5422,24 @@ export class FpsLiveSimulation {
     if(attacking){
       const openSmoke=this.roundSmokes.find(l=>l.attacking&&l.site===targetSite&&l.phase==='opening')
         ??this.roundSmokes.find(l=>l.attacking&&l.site===targetSite&&l.phase==='execute');
-      if(openSmoke){
+      if(openSmoke&&has('smoke')){
         utilityPlan.push({kind:'smoke',target:{...openSmoke.target},lineupId:openSmoke.id,purpose:'lane_smoke',label:openSmoke.name});
       }
-      if(tactical.holds[0]){
-        utilityPlan.push({kind:'incendiary',target:{...tactical.holds[0]},purpose:'corner_burn',label:`Burn ${this.map.callout(tactical.holds[0])}`});
-      }
-      if(tactical.entries[0]){
-        utilityPlan.push({kind:'flash',target:{...tactical.entries[0]},purpose:'entry_flash',label:`Pop-flash ${this.map.callout(tactical.entries[0])}`});
+      const burn=has('incendiary')?holds.find(h=>!covered(h)):undefined;
+      if(burn)utilityPlan.push({kind:'incendiary',target:{...burn},purpose:'corner_burn',label:`Burn ${this.map.callout(burn)}`});
+      if(entry&&has('flash')){
+        utilityPlan.push({kind:'flash',target:{...entry},purpose:'entry_flash',label:`Pop-flash ${this.map.callout(entry)}`});
       }
       const setPiece=mode==='probe'?`${targetSite} paired probe utility`:mode==='rotate'?`Pivot & control ${targetSite}`:`Take ${targetSite} lane control (smoke + molly + flash)`;
       return {setPiece,utilityPlan};
     }
     if(mode==='rotate'||mode==='reinforce'){
-      if(tactical.entries[0]){
-        utilityPlan.push({kind:'smoke',target:{...tactical.entries[0]},purpose:'lane_smoke',label:`Delay smoke ${this.map.callout(tactical.entries[0])}`});
-        utilityPlan.push({kind:'flash',target:{...tactical.entries[0]},purpose:'retake_flash',label:`Support flash ${this.map.callout(tactical.entries[0])}`});
-      }
+      if(entry&&has('smoke'))utilityPlan.push({kind:'smoke',target:{...entry},purpose:'lane_smoke',label:`Delay smoke ${this.map.callout(entry)}`});
+      if(entry&&has('flash'))utilityPlan.push({kind:'flash',target:{...entry},purpose:'retake_flash',label:`Support flash ${this.map.callout(entry)}`});
       return {setPiece:`${targetSite} ${mode} delay & retake support`,utilityPlan};
     }
-    if(tactical.entries[0]){
-      utilityPlan.push({kind:'smoke',target:{...tactical.entries[0]},purpose:'lane_smoke',label:`Delay choke ${this.map.callout(tactical.entries[0])}`});
+    if(entry&&has('smoke')){
+      utilityPlan.push({kind:'smoke',target:{...entry},purpose:'lane_smoke',label:`Delay choke ${this.map.callout(entry)}`});
     }
     const setPiece=this.defenseSetup==='aggressive_banana'?'Aggressive lane contest utility':this.defenseSetup==='mid_push'?'Mid info & control utility':'Default crossfire & delay utility';
     return {setPiece,utilityPlan};

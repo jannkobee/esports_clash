@@ -1357,3 +1357,40 @@ Owner workflow, latest: minimal check. Staged, not committed.
 - the probe;
 - AWP recovery rates in matches;
 - the effect on the owner's bands.
+
+## 34. Wave 3 increment 6: generated utility targets, inventory checks, marginal burns (P9 steps 2–3 in part) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. Owner decision (2026-12-10): authored holds, entries and flash points used as utility targets are generated from the map too. Gap: [Wave 3 gap check §3](fps-ai-wave3-gapcheck-20261210.md).
+
+**What changed.**
+- **`generatedSitePoints(site)`** supplies the targets:
+  - holds: the defender holds surveyed from the attackers' spawn (`liveSiteHolds`);
+  - entries: the site's generated entry corridors (`discoverSiteCorridors`, or all corridors if none is an entry).
+- **`buildCallUtilityPlan`** now:
+  - reads only those generated points, with the caller's believed threats and pockets;
+  - checks inventory in every mode, where before the T lane-control, CT rotate/reinforce and CT default recipes planned smokes, burns and flashes whether or not anyone carried them;
+  - never stacks a burn or HE on a hold within 4.5 m of a planned smoke, burn or HE;
+  - falls back, for an execute flash without a flash threat, to the first hold no smoke covers, instead of the authored `tactical.flash`.
+- **`updateExecute`'s burn and HE block** reads generated holds and entries, and `maxBurns` is deleted.
+  - Before: `age < 3.5 && throwers ≥ 2 && candidates ≥ 4 ? 2 : 1`.
+  - Now each burn target has a marginal value: `(0.45 + 0.5 if planned + the caller's pocket confidence near it) × exp(−age/6)`, less the burns already thrown nearby, less the value of keeping the grenade, `(0.25 + 0.35 × clock share) × (1 + 0.5/carriers)`.
+  - Burns are thrown while the best value is positive, and only thrown burns count as redundancy.
+
+**Test** (`src/fpsUtilityPackage20261211.test.mjs`, 3/3, one run):
+- No plan item of a kind nobody carries: 3 seeds × both sides × 5 modes × 2 sites × 16 inventories.
+- No burn or HE inside a planned smoke, with a guard that burns are planned at all.
+- The source check finds no authored targets in the plan or the burn block, and no `maxBurns`.
+
+**Open (P9).**
+- Mixed-kind marginal packages in `chooseLiveSmokeSet` (flash and HE values on the same danger lines).
+- Friendly-interference and execution-risk terms.
+- Timing windows (step 4, with P14's ETA).
+- Reactive utility that reads teammates' pending grenades (step 5).
+- Authored `holds`, `entries`, `rally` and `flash` reads elsewhere in `updateExecute` and in hold selection, which belong to W2-5/W2-6 and W3-5.
+- The HE's `burnCount < 2` condition.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsUtilityBrain`, `fpsUtilityUnderstanding20261206`, `fpsSmokeLineupIntegration` and others);
+- the probe;
+- plant rate and team-flash rate.

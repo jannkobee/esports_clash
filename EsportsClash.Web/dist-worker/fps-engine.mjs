@@ -397244,17 +397244,28 @@ var FpsLiveSimulation = class {
 		if (!opportunity.skipBurn && !order.mollySent) {
 			const smoked = (pt) => this.smokes.some((s) => s.expires > this.time + 2 && distance$3(s, pt) < s.radius + 1) || this.grenades.some((g) => g.team === this.attackTeam && g.kind === "smoke" && distance$3(this.grenadeCalledSpot(g), pt) < 4);
 			const burning = (pt) => this.fires.some((f) => f.expires > this.time + 1 && distance$3(f, pt) < f.radius + 1) || this.grenades.some((g) => g.team === this.attackTeam && g.kind === "incendiary" && distance$3(this.grenadeCalledSpot(g), pt) < 4);
-			const burnTargets = [...(order.utilityPlan ?? []).filter((item) => !item.completed && item.kind === "incendiary").map((item) => item.target), ...positions.holds].filter((h, i, all) => all.findIndex((point) => distance$3(point, h) < 1) === i && !smoked(h) && !burning(h));
+			const generated = this.generatedSitePoints(order.site ?? this.site);
+			const plannedBurns = (order.utilityPlan ?? []).filter((item) => !item.completed && item.kind === "incendiary").map((item) => item.target);
+			const burnTargets = [...plannedBurns, ...generated.holds].filter((h, i, all) => all.findIndex((point) => distance$3(point, h) < 1) === i && !smoked(h) && !burning(h));
 			const burnThrowers = candidates.filter((a) => a.incendiary > 0 && !a.utilityPreparation && a.tradeFor !== entry?.id);
-			const maxBurns = age < 3.5 && burnThrowers.length >= 2 && candidates.length >= 4 ? 2 : 1;
+			const burnPockets = callerActor ? this.tacticalBeliefFor(callerActor).pockets : [];
+			const keepBurn = (.25 + clamp$3(this.remaining / 115, 0, 1) * .35) * (1 + .5 / Math.max(1, burnThrowers.length));
+			const thrownBurns = [], triedBurns = [];
+			const burnValue = (h) => (.45 + (plannedBurns.some((t) => distance$3(t, h) < 1) ? .5 : 0) + burnPockets.reduce((best, pk) => Math.max(best, pk.confidence * Math.exp(-distance$3(pk.point, h) / 6)), 0)) * Math.exp(-age / 6) - thrownBurns.reduce((sum, t) => sum + Math.exp(-distance$3(t, h) / 6), 0) - keepBurn;
 			let burnCount = 0;
 			const usedBurnThrowers = /* @__PURE__ */ new Set();
-			for (const holdTarget of burnTargets) {
-				if (burnCount >= maxBurns) break;
+			for (;;) {
+				const holdTarget = burnTargets.filter((h) => !triedBurns.includes(h)).map((h) => ({
+					h,
+					v: burnValue(h)
+				})).sort((a, b) => b.v - a.v)[0];
+				if (!holdTarget || holdTarget.v <= 0) break;
+				triedBurns.push(holdTarget.h);
 				for (const thrower of burnThrowers) {
-					if (usedBurnThrowers.has(thrower.id) || thrower.utilityPreparation || distance$3(thrower, holdTarget) > 26) continue;
-					if (this.throwUtility(thrower, "incendiary", holdTarget)) {
+					if (usedBurnThrowers.has(thrower.id) || thrower.utilityPreparation || distance$3(thrower, holdTarget.h) > 26) continue;
+					if (this.throwUtility(thrower, "incendiary", holdTarget.h)) {
 						burnCount++;
+						thrownBurns.push(holdTarget.h);
 						usedBurnThrowers.add(thrower.id);
 						const planItem = order.utilityPlan?.find((u) => !u.completed && u.kind === "incendiary");
 						if (planItem) this.commitUtilityPlan(thrower, planItem);
@@ -397265,7 +397276,7 @@ var FpsLiveSimulation = class {
 			let burnThrown = burnCount > 0;
 			if (burnCount < 2 && candidates.some((a) => a.he > 0 && !a.utilityPreparation)) {
 				const callerBeliefs = callerActor ? liveIntelBeliefs(callerActor.intel, this.time).filter((b) => b.age < 2.4 && b.certainty >= .5 && b.source !== "utility" && b.radius < 4.5) : [];
-				const heTargets = [...(order.utilityPlan ?? []).filter((item) => !item.completed && item.kind === "he").map((item) => item.target), ...positions.holds].filter((h, i, all) => all.findIndex((point) => distance$3(point, h) < 1) === i && !burning(h) && callerBeliefs.some((b) => distance$3(b, h) < 5.5));
+				const heTargets = [...(order.utilityPlan ?? []).filter((item) => !item.completed && item.kind === "he").map((item) => item.target), ...generated.holds].filter((h, i, all) => all.findIndex((point) => distance$3(point, h) < 1) === i && !burning(h) && callerBeliefs.some((b) => distance$3(b, h) < 5.5));
 				for (const holdTarget of heTargets) {
 					for (const thrower of candidates.filter((a) => a.he > 0 && !a.utilityPreparation)) {
 						if (distance$3(thrower, holdTarget) > 21) continue;
@@ -397280,7 +397291,7 @@ var FpsLiveSimulation = class {
 				}
 			}
 			if (entry) {
-				const blockingSmoke = entry.knownSmokes.find((s) => s.expires > this.time + 3 && positions.entries.some((e) => distance$3(s, e) < s.radius + 2) && distance$3(entry, s) < 16);
+				const blockingSmoke = entry.knownSmokes.find((s) => s.expires > this.time + 3 && generated.entries.some((e) => distance$3(s, e) < s.radius + 2) && distance$3(entry, s) < 16);
 				if (blockingSmoke) {
 					for (const thrower of candidates.filter((a) => a.he > 0 && !a.utilityPreparation && distance$3(a, blockingSmoke) < 20)) if (this.throwUtility(thrower, "he", {
 						x: blockingSmoke.x,
@@ -401787,23 +401798,35 @@ var FpsLiveSimulation = class {
 			};
 		}).sort((a, b) => b.likelihood - a.likelihood).filter((c) => counts[c.area]++ < 3);
 	}
+	/** Map-generated utility targets for a site (Wave 3, P9 step 3; owner, 2026-12-10): the defender holds surveyed
+	*  from the attackers' spawn and the site's generated entry corridors, never authored holds, entries or flash points. */
+	generatedSitePoints(site) {
+		const holds = liveSiteHolds(this.map, site, this.map.definition.spawns.attackers).map((h) => h.point);
+		const corridors = discoverSiteCorridors(this.map, site);
+		return {
+			holds,
+			entries: (corridors.some((c) => c.purpose === "entry") ? corridors.filter((c) => c.purpose === "entry") : corridors).map((c) => c.point)
+		};
+	}
 	buildCallUtilityPlan(team, mode, site, allies) {
 		const squad = allies ?? this.actors.filter((a) => a.team === team && a.hp > 0);
 		const attacking = squad[0]?.attacking ?? team === this.attackTeam;
 		const targetSite = site ?? (attacking ? this.site : "B");
-		const tactical = this.map.definition.tactical[targetSite];
+		const generated = this.generatedSitePoints(targetSite);
 		const utilityPlan = [];
 		const caller = this.activeCaller([...squad]) ?? squad[0];
 		const threats = caller ? liveIntelBeliefs(caller.intel, this.time).filter((b) => b.age < 3 && b.certainty >= .4 && b.source !== "utility" && this.map.intelArea(b) === targetSite).sort((a, b) => b.certainty - a.certainty) : [];
-		const predicted = caller ? this.tacticalBeliefFor(caller).pockets.filter((pocket) => pocket.area === targetSite && pocket.confidence > .14 && tactical.holds.some((hold) => distance$3(hold, pocket.point) < 8)).slice(0, 2) : [];
+		const predicted = caller ? this.tacticalBeliefFor(caller).pockets.filter((pocket) => pocket.area === targetSite && pocket.confidence > .14 && generated.holds.some((hold) => distance$3(hold, pocket.point) < 8)).slice(0, 2) : [];
 		const holds = [
 			...threats,
 			...predicted.map((pocket) => pocket.point),
-			...tactical.holds
+			...generated.holds
 		].filter((pt, i, all) => all.findIndex((other) => distance$3(pt, other) < 2) === i);
 		const has = (kind) => squad.some((a) => a[kind] > 0);
+		const covered = (pt) => utilityPlan.some((u) => (u.kind === "smoke" || u.kind === "incendiary" || u.kind === "he") && distance$3(u.target, pt) < 4.5);
+		const entry = generated.entries[0];
 		if (attacking && mode === "execute") {
-			const smokes = this.executeSmokes(targetSite, caller);
+			const smokes = has("smoke") ? this.executeSmokes(targetSite, caller) : [];
 			for (const l of smokes.slice(0, squad.reduce((sum, a) => sum + a.smoke, 0))) utilityPlan.push({
 				kind: "smoke",
 				target: { ...l.target },
@@ -401811,23 +401834,25 @@ var FpsLiveSimulation = class {
 				purpose: "execute_smoke",
 				label: l.name
 			});
-			if (holds[0] && has("incendiary")) utilityPlan.push({
+			const burn = has("incendiary") ? holds.find((h) => !covered(h)) : void 0;
+			if (burn) utilityPlan.push({
 				kind: "incendiary",
-				target: { ...holds[0] },
+				target: { ...burn },
 				purpose: "corner_burn",
-				label: `Burn ${this.map.callout(holds[0])}`
+				label: `Burn ${this.map.callout(burn)}`
 			});
-			const heHold = threats[0] ?? holds[1] ?? holds[0];
-			if (heHold && has("he")) utilityPlan.push({
+			const heHold = has("he") ? [...threats, ...holds].find((h) => !covered(h)) : void 0;
+			if (heHold) utilityPlan.push({
 				kind: "he",
 				target: { ...heHold },
 				purpose: "choke_he",
 				label: `HE ${this.map.callout(heHold)}`
 			});
 			const front = [...squad].filter((a) => !a.bomb).sort((a, b) => distance$3(a, this.map.definition.sites[targetSite]) - distance$3(b, this.map.definition.sites[targetSite]))[0];
-			const entryRef = [...tactical.entries].sort((a, b) => distance$3(front ?? caller ?? a, a) - distance$3(front ?? caller ?? b, b))[0] ?? this.map.definition.sites[targetSite];
+			const entryRef = [...generated.entries].sort((a, b) => distance$3(front ?? caller ?? a, a) - distance$3(front ?? caller ?? b, b))[0] ?? this.map.definition.sites[targetSite];
 			const flashThreats = caller ? this.siteFlashThreats(caller, targetSite, entryRef).slice(0, 2) : [];
-			for (const threat of has("flash") ? flashThreats.length ? flashThreats : [tactical.flash] : []) utilityPlan.push({
+			const flashTargets = flashThreats.length ? flashThreats : holds.filter((h) => !utilityPlan.some((u) => u.kind === "smoke" && distance$3(u.target, h) < 4.5)).slice(0, 1);
+			for (const threat of has("flash") ? flashTargets : []) utilityPlan.push({
 				kind: "flash",
 				target: { ...threat },
 				watch: entryRef,
@@ -401841,24 +401866,25 @@ var FpsLiveSimulation = class {
 		}
 		if (attacking) {
 			const openSmoke = this.roundSmokes.find((l) => l.attacking && l.site === targetSite && l.phase === "opening") ?? this.roundSmokes.find((l) => l.attacking && l.site === targetSite && l.phase === "execute");
-			if (openSmoke) utilityPlan.push({
+			if (openSmoke && has("smoke")) utilityPlan.push({
 				kind: "smoke",
 				target: { ...openSmoke.target },
 				lineupId: openSmoke.id,
 				purpose: "lane_smoke",
 				label: openSmoke.name
 			});
-			if (tactical.holds[0]) utilityPlan.push({
+			const burn = has("incendiary") ? holds.find((h) => !covered(h)) : void 0;
+			if (burn) utilityPlan.push({
 				kind: "incendiary",
-				target: { ...tactical.holds[0] },
+				target: { ...burn },
 				purpose: "corner_burn",
-				label: `Burn ${this.map.callout(tactical.holds[0])}`
+				label: `Burn ${this.map.callout(burn)}`
 			});
-			if (tactical.entries[0]) utilityPlan.push({
+			if (entry && has("flash")) utilityPlan.push({
 				kind: "flash",
-				target: { ...tactical.entries[0] },
+				target: { ...entry },
 				purpose: "entry_flash",
-				label: `Pop-flash ${this.map.callout(tactical.entries[0])}`
+				label: `Pop-flash ${this.map.callout(entry)}`
 			});
 			return {
 				setPiece: mode === "probe" ? `${targetSite} paired probe utility` : mode === "rotate" ? `Pivot & control ${targetSite}` : `Take ${targetSite} lane control (smoke + molly + flash)`,
@@ -401866,30 +401892,28 @@ var FpsLiveSimulation = class {
 			};
 		}
 		if (mode === "rotate" || mode === "reinforce") {
-			if (tactical.entries[0]) {
-				utilityPlan.push({
-					kind: "smoke",
-					target: { ...tactical.entries[0] },
-					purpose: "lane_smoke",
-					label: `Delay smoke ${this.map.callout(tactical.entries[0])}`
-				});
-				utilityPlan.push({
-					kind: "flash",
-					target: { ...tactical.entries[0] },
-					purpose: "retake_flash",
-					label: `Support flash ${this.map.callout(tactical.entries[0])}`
-				});
-			}
+			if (entry && has("smoke")) utilityPlan.push({
+				kind: "smoke",
+				target: { ...entry },
+				purpose: "lane_smoke",
+				label: `Delay smoke ${this.map.callout(entry)}`
+			});
+			if (entry && has("flash")) utilityPlan.push({
+				kind: "flash",
+				target: { ...entry },
+				purpose: "retake_flash",
+				label: `Support flash ${this.map.callout(entry)}`
+			});
 			return {
 				setPiece: `${targetSite} ${mode} delay & retake support`,
 				utilityPlan
 			};
 		}
-		if (tactical.entries[0]) utilityPlan.push({
+		if (entry && has("smoke")) utilityPlan.push({
 			kind: "smoke",
-			target: { ...tactical.entries[0] },
+			target: { ...entry },
 			purpose: "lane_smoke",
-			label: `Delay choke ${this.map.callout(tactical.entries[0])}`
+			label: `Delay choke ${this.map.callout(entry)}`
 		});
 		return {
 			setPiece: this.defenseSetup === "aggressive_banana" ? "Aggressive lane contest utility" : this.defenseSetup === "mid_push" ? "Mid info & control utility" : "Default crossfire & delay utility",

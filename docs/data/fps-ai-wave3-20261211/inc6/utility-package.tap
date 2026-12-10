@@ -1,0 +1,11 @@
+✔ 1. no plan item of a kind nobody carries, in any mode or side (invariant, 3 seeds x 2 sites x 16 inventories) (1841.231234ms)
+✔ 2. a burn or HE is never planned on a hold a planned smoke already covers (invariant, 3 seeds x 2 sites) (38.056612ms)
+✔ 3. plans and the execute burn read generated targets, and no burn-count gate remains (source) (5.688735ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4231.244714
