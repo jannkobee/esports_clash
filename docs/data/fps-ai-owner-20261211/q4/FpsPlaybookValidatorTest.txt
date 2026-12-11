@@ -1,0 +1,8 @@
+Runtime:       PHP 8.3.37
+Configuration: /app/phpunit.host.xml
+
+....                                                                4 / 4 (100%)
+
+Time: 00:03.091, Memory: 56.50 MB
+
+[30;42mOK (4 tests, 15 assertions)[0m

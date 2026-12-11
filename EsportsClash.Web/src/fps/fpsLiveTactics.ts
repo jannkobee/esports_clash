@@ -28,6 +28,11 @@ export interface LiveInformationOrder {
   crossing?:{watch:FpsPoint;guardId?:string;coverId?:string};
   executePhase?:'regroup'|'utility'|'breach';phaseAt?:number;smokesSent?:number;flashSent?:boolean;flashesSent?:number;flashPhaseAt?:number;breachAt?:number;
   retakePhase?:'regroup'|'utility'|'breach';retakeHitAt?:number;
+  /** The team's retake structure (Wave 3, P8.2): one decision everyone follows. Members stage on their assigned
+   *  generated corridor point; `concentrated` uses one corridor, `two-way` two. */
+  retakePlan?:{kind:'concentrated'|'two-way';points:FpsPoint[];assign:Record<string,number>;value:number;at:number;
+    /** Members the caller leaves out of the retake to save (a rare, low-prior split; owner, 2026-12-10). */
+    saving?:string[]};
   smokeLineupOrder?:string[];smokeLineupDone?:string[];
   quickEntry?:boolean;
   executeStyle?:'prepared'|'contact'|'fast'|'partial'|'staged';
@@ -69,23 +74,53 @@ export function chooseLiveTactic(
   enemyAggression?:{A:number;B:number;Mid:number},
   callerTendencies?:FpsTendencyValues,
   enemyRead?:LiveEnemyEconomyRead,
+  callerMental?:LiveCallerMental,
 ):LiveTacticArchetype {
-  const choices=LIVE_TACTIC_CHOICES,weights=liveTacticWeights(history,team,pistol,plan,enemyAggression,callerTendencies,enemyRead);
+  const choices=LIVE_TACTIC_CHOICES,weights=liveTacticWeights(history,team,pistol,plan,enemyAggression,callerTendencies,enemyRead,callerMental);
   let roll=random()*weights.reduce((a,b)=>a+b,0);
   return choices.find((_,index)=>(roll-=weights[index])<0)??choices[choices.length-1];
 }
 export const LIVE_TACTIC_CHOICES:readonly LiveTacticArchetype[]=['rush_a','rush_b','default_pick','split_a','split_b','fake_execute','mid_control'];
+/** The area an archetype shows the defenders; defaults and fakes do not commit to one in advance. */
+const LIVE_TACTIC_AREA:Partial<Record<LiveTacticArchetype,'A'|'B'|'Mid'>>={rush_a:'A',split_a:'A',rush_b:'B',split_b:'B',mid_control:'Mid'};
+/**
+ * P8.3 step 2: what the opponent could lawfully have learned of our attacks. A round shows an area through its public
+ * plant, or else the first blood the defenders were part of; the archetype itself is never seen. `predictability`
+ * is the recency-weighted share of our last five attack rounds that showed each area; `counter` is the share of
+ * those rounds we lost there (the round result is public), the evidence that they adapted to it.
+ */
+export function liveOwnPredictability(history:readonly LiveRoundHistory[],team:'blue'|'red'):{predictability:Record<'A'|'B'|'Mid',number>;counter:Record<'A'|'B'|'Mid',number>} {
+  const recent=history.filter(h=>h.attackTeam===team).slice(-5);
+  const shown={A:0,B:0,Mid:0},lost={A:0,B:0,Mid:0};let total=0;
+  recent.forEach((h,index)=>{
+    const w=(index+1)/recent.length;total+=w;
+    const area=h.bombPlanted?h.attackSite:h.firstBloodSite;
+    if(!area)return;
+    shown[area]+=w;if(h.winner!==team)lost[area]+=w;
+  });
+  const areas=['A','B','Mid'] as const;
+  return {
+    predictability:Object.fromEntries(areas.map(a=>[a,total?shown[a]/total:0])) as Record<'A'|'B'|'Mid',number>,
+    counter:Object.fromEntries(areas.map(a=>[a,shown[a]?lost[a]/shown[a]:0])) as Record<'A'|'B'|'Mid',number>,
+  };
+}
 /** Decision weights per archetype (gameplan, IGL tendencies, lawful enemy reads, recent repetition). */
+/** A caller's transient mental response, from `fpsMentalResponse`: log-scale variation shift and caution lean. */
+export interface LiveCallerMental {variation:number;caution:number}
 export function liveTacticWeights(
   history:readonly LiveRoundHistory[],team:'blue'|'red',pistol:boolean,plan?:Partial<FpsGameplan>,
   enemyAggression?:{A:number;B:number;Mid:number},callerTendencies?:FpsTendencyValues,enemyRead?:LiveEnemyEconomyRead,
+  callerMental?:LiveCallerMental,
 ):number[] {
   const recent=history.filter(h=>h.attackTeam===team).slice(-5);
   const choices=LIVE_TACTIC_CHOICES;
   const tempo=plan?.tempo??.5,aggression=plan?.aggression??.5,prep=plan?.preparation??.5,freedom=plan?.freedom??.5;
   const igl=callerTendencies;
   const tUnit=(k:string)=>(igl?.[k]??50)/100;
-  const variation=igl?(.45+tUnit('strategyVariation')*.75):1;
+  // The caller's transient mental response (P7) scales variation and leans toward or away from cautious plays.
+  const variation=(igl?(.45+tUnit('strategyVariation')*.75):1)*Math.exp(callerMental?.variation??0);
+  const caution=callerMental?.caution??0;
+  const own=liveOwnPredictability(history,team);
   const weights=choices.map(tactic=>{
     let weight=pistol?(tactic.startsWith('rush')?2:1):1;
     if(tactic==='rush_a'||tactic==='rush_b')weight*=(0.7+tempo*.38+aggression*.32)*(igl?0.65+tUnit('rushCalling')*.75:1);
@@ -110,11 +145,20 @@ export function liveTacticWeights(
         if(tactic==='mid_control')weight*=0.88;
       }
     }
-    for(const [index,round] of recent.entries())if(round.tactic===tactic){
+    const area=LIVE_TACTIC_AREA[tactic];
+    if(area){
+      // Conditioning (P8.3): an area we keep showing and keep losing in is one they answer; breaking away from such a
+      // pattern gains, repeating it loses. A pattern that keeps winning carries no counter-evidence and keeps its value.
+      const answered=(x:'A'|'B'|'Mid')=>own.predictability[x]*own.counter[x];
+      const breakValue=Math.max(0,...(['A','B','Mid'] as const).filter(x=>x!==area).map(answered));
+      weight*=Math.exp(1.6*variation*(breakValue-answered(area)));
+    } else for(const [index,round] of recent.entries())if(round.tactic===tactic){
+      // Defaults and fakes show no area, so only their own repetition is discounted, as before.
       const recency=(index+1)/recent.length;
       const discount=(round.winner===team?.35:.7)*variation;
       weight*=Math.max(.18,1-recency*discount);
     }
+    if(caution)weight*=Math.exp(caution*(tactic==='default_pick'||tactic==='mid_control'?.6:tactic==='rush_a'||tactic==='rush_b'?-.6:0));
     return Math.max(.12,weight);
   });
   return weights;

@@ -62,6 +62,7 @@ export function noteAttackMilestone(
     | 'mid_clear'
     | 'mid_split_joined'
     | 'fake_sold'
+    | 'fake_response'
     | 'execute_utility'
     | 'execute_breach'
     | 'traded_entry'
@@ -135,9 +136,11 @@ export function evaluatePlaybookExecution(
         milestonesHit.push(`Converted ${context.bombSite ?? state.plannedSite} plant`);
       }
     } else if (f === 'fake_execute') {
-      if (state.fakeSoldAt !== undefined) {
+      // P6: a fake is graded by the response it drew (a lawful rotation read) and its conversion, not by
+      // utility thrown at the other site.
+      if (state.attackMilestones.has('fake_response')) {
         score += 0.3;
-        milestonesHit.push(`Sold fake on ${state.fakeSite ?? 'off-site'}`);
+        milestonesHit.push(`Fake on ${state.fakeSite ?? 'off-site'} drew a rotation`);
       }
       if (state.attackMilestones.has('smart_rotate') || state.attackMilestones.has('execute_breach')) {
         score += 0.25;
@@ -176,7 +179,8 @@ export function evaluatePlaybookExecution(
       }
     }
     const fidelity = Math.max(0, Math.min(1, score));
-    const bonus = Math.max(-0.25, Math.min(0.4, (fidelity - 0.5) * 0.55 + (won && fidelity >= 0.65 ? 0.1 : 0)));
+    // Process only (owner, 2026-12-11): no extra term for a win; learning books count the outcome themselves.
+    const bonus = Math.max(-0.25, Math.min(0.4, (fidelity - 0.5) * 0.55));
     const summary = milestonesHit.length
       ? `${f}: ${milestonesHit.join(', ')}`
       : `${f}: drifted without hitting primary playbook timings`;
@@ -228,7 +232,8 @@ export function evaluatePlaybookExecution(
     milestonesHit.push(context.defused ? 'Closed round with defuse' : 'Stopped plant cleanly');
   }
   const fidelity = Math.max(0, Math.min(1, score));
-  const bonus = Math.max(-0.25, Math.min(0.4, (fidelity - 0.5) * 0.55 + (won && fidelity >= 0.65 ? 0.1 : 0)));
+  // Process only (owner, 2026-12-11): no extra term for a win; learning books count the outcome themselves.
+  const bonus = Math.max(-0.25, Math.min(0.4, (fidelity - 0.5) * 0.55));
   const summary = milestonesHit.length
     ? `${d}: ${milestonesHit.join(', ')}`
     : `${d}: missed defensive cohesion checkpoints`;

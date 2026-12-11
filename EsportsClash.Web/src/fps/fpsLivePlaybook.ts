@@ -17,11 +17,17 @@ export interface FpsPlayRecord<T> {
   /** Results against specific opponents (lineage keys): the basis for counter-strategies. */
   vs:Record<string,{trials:number;wins:number}>;
   parent?:string;generation:number;
+  /** Optional process record (P16 step 4, owner 2026-12-11): summed per-round process quality (execution fidelity ×
+   *  the team's decision quality, 0..1). Win and trial counts stay the lineage's outcome record; only local learning
+   *  books read this, and frozen official books never write it. */
+  process?:{trials:number;sum:number};
   /** Playbook round count when created / last status change. */
   bornAt:number;statusAt:number;
 }
 export interface FpsTeamPlaybook {
-  version:1;map:string;rounds:number;innovations:number;promotions:number;archived:number;
+  /** 2 since 2026-12-11: the inert fake fields (fakeOpenBelow, fakeSmokeAbove, fakeWindow) are retired. Version-1
+   *  books still load; their retired fields are range-checked as before and dropped. */
+  version:2;map:string;rounds:number;innovations:number;promotions:number;archived:number;
   attack:Record<string,FpsPlayRecord<LiveAttackPlay>>;
   defense:Record<string,FpsPlayRecord<LiveDefensePlay>>;
 }
@@ -37,7 +43,9 @@ export const FPS_PLAYBOOK_RULES=Object.freeze({
   maxVsOpponents:64,maxPlaysPerSide:400,
 });
 
-const ATTACK_RANGES:Record<string,[number,number]>={rushBelow:[0,1],rushSmokeBelow:[0,1],midOpenBelow:[0,1],defaultMidAbove:[.5,2],fakeOpenBelow:[0,1],fakeSmokeAbove:[0,2],lurkerHoldBelow:[0,1],fakeWindow:[14,36],pistolWeight:[.5,3]};
+const ATTACK_RANGES:Record<string,[number,number]>={rushBelow:[0,1],rushSmokeBelow:[0,1],midOpenBelow:[0,1],defaultMidAbove:[.5,2],lurkerHoldBelow:[0,1],pistolWeight:[.5,3]};
+/** Fields retired with playbook version 2 (owner, 2026-12-11): nothing reads them since fakes became a scored call (P6). */
+const RETIRED_ATTACK_RANGES:Record<string,[number,number]>={fakeOpenBelow:[0,1],fakeSmokeAbove:[0,2],fakeWindow:[14,36]};
 const DEFENSE_RANGES:Record<string,[number,number]>={stackSlots:[3,4],quietOpenBelow:[0,.6],midPushBelow:[0,1]};
 const ATTACK_FLAGS=['fake'] as const;
 const DEFENSE_FLAGS=['flexMid','flexMidOrientation','anchorGallery','rotatorDeck','aggressivePair','midPushPair'] as const;
@@ -48,7 +56,7 @@ function record<T>(spec:T,rounds:number,status:FpsPlayStatus='active',parent?:st
   return {spec,status,trials:0,wins:0,vs:{},...(parent?{parent}:{}),generation,bornAt:rounds,statusAt:rounds};
 }
 export function createFpsTeamPlaybook(map:string):FpsTeamPlaybook {
-  return {version:1,map,rounds:0,innovations:0,promotions:0,archived:0,
+  return {version:2,map,rounds:0,innovations:0,promotions:0,archived:0,
     // Specs are stored in the loader's canonical field order, so a stored book reloads byte-for-byte.
     attack:Object.fromEntries(Object.values(LIVE_SEED_ATTACK_PLAYS).map(p=>[p.id,record(validAttack(p)!,0)])),
     defense:Object.fromEntries(Object.values(LIVE_SEED_DEFENSE_PLAYS).map(p=>[p.id,record(validDefense(p)!,0)]))};
@@ -56,12 +64,20 @@ export function createFpsTeamPlaybook(map:string):FpsTeamPlaybook {
 
 const finite=(v:unknown,lo:number,hi:number):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi;
 const idOk=(v:unknown):v is string=>typeof v==='string'&&/^(seed|v):[a-z0-9_]{1,40}$/.test(v);
-function validAttack(p:unknown):LiveAttackPlay|undefined {
-  const v=p as LiveAttackPlay;
+/** `retired`: 'require' (a version-1 book: the retired fields must be present and in range, then dropped), 'refuse'
+ *  (a version-2 book: they must be absent), 'either' (a variant spec in a round ledger, written by either version). */
+function validAttack(p:unknown,retired:'require'|'refuse'|'either'='refuse'):LiveAttackPlay|undefined {
+  const v=p as LiveAttackPlay,raw=v as unknown as Record<string,unknown>;
   if(!v||typeof v!=='object'||!idOk(v.id)||typeof v.name!=='string'||v.name.length>80||!ATTACK_FAMILIES.includes(v.family)||!['A','B','any'].includes(v.site)||typeof v.fake!=='boolean')return;
-  for(const [k,[lo,hi]] of Object.entries(ATTACK_RANGES))if(!finite((v as unknown as Record<string,unknown>)[k],lo,hi))return;
+  for(const [k,[lo,hi]] of Object.entries(ATTACK_RANGES))if(!finite(raw[k],lo,hi))return;
+  for(const [k,[lo,hi]] of Object.entries(RETIRED_ATTACK_RANGES)){
+    const present=k in raw;
+    if(retired==='refuse'&&present)return;
+    if(retired==='require'&&!present)return;
+    if(present&&!finite(raw[k],lo,hi))return;
+  }
   return {id:v.id,name:v.name,family:v.family,site:v.site,fake:v.fake,rushBelow:v.rushBelow,rushSmokeBelow:v.rushSmokeBelow,midOpenBelow:v.midOpenBelow,defaultMidAbove:v.defaultMidAbove,
-    fakeOpenBelow:v.fakeOpenBelow,fakeSmokeAbove:v.fakeSmokeAbove,lurkerHoldBelow:v.lurkerHoldBelow,fakeWindow:v.fakeWindow,pistolWeight:v.pistolWeight};
+    lurkerHoldBelow:v.lurkerHoldBelow,pistolWeight:v.pistolWeight};
 }
 function validDefense(p:unknown):LiveDefensePlay|undefined {
   const v=p as LiveDefensePlay;
@@ -83,20 +99,24 @@ function loadRecords<T>(raw:unknown,valid:(p:unknown)=>T|undefined):Record<strin
     const vs:Record<string,{trials:number;wins:number}>={};
     const opponents=Object.entries(v.vs);if(opponents.length>FPS_PLAYBOOK_RULES.maxVsOpponents)return;
     for(const [k,s] of opponents){if(k.length>80||!finite(s?.trials,0,1e9)||!finite(s.wins,0,s.trials))return;vs[k]={trials:s.trials,wins:s.wins};}
-    out[id]={spec,status:v.status,trials:v.trials,wins:v.wins,vs,...(v.parent?{parent:v.parent}:{}),generation:v.generation,bornAt:v.bornAt,statusAt:v.statusAt};
+    if(v.process!==undefined&&(!v.process||typeof v.process!=='object'||!finite(v.process.trials,0,1e9)||!finite(v.process.sum,0,v.process.trials)))return;
+    out[id]={spec,status:v.status,trials:v.trials,wins:v.wins,vs,...(v.parent?{parent:v.parent}:{}),generation:v.generation,bornAt:v.bornAt,statusAt:v.statusAt,
+      ...(v.process?{process:{trials:v.process.trials,sum:v.process.sum}}:{})};
   }
   return out;
 }
 /** Strict loader for untrusted playbooks: malformed books are rejected whole, never repaired. */
 export function loadFpsTeamPlaybook(raw:unknown):FpsTeamPlaybook|undefined {
-  const v=raw as FpsTeamPlaybook;
-  if(!v||typeof v!=='object'||v.version!==1||typeof v.map!=='string'||!/^[a-z0-9-]{1,40}$/.test(v.map))return;
+  const v=raw as Omit<FpsTeamPlaybook,'version'>&{version:unknown};
+  if(!v||typeof v!=='object'||(v.version!==1&&v.version!==2)||typeof v.map!=='string'||!/^[a-z0-9-]{1,40}$/.test(v.map))return;
   for(const k of ['rounds','innovations','promotions','archived'] as const)if(!finite(v[k],0,1e9))return;
-  const attack=loadRecords(v.attack,validAttack),defense=loadRecords(v.defense,validDefense);
+  // A version-1 book is migrated on load: its retired fake fields are checked, then dropped (owner, 2026-12-11).
+  const retired=v.version===1?'require' as const:'refuse' as const;
+  const attack=loadRecords(v.attack,p=>validAttack(p,retired)),defense=loadRecords(v.defense,validDefense);
   if(!attack||!defense)return;
   // Seed plays are part of every book (a book missing one is incompatible, not repaired).
   if(Object.keys(LIVE_SEED_ATTACK_PLAYS).some(f=>!attack[`seed:${f}`])||Object.keys(LIVE_SEED_DEFENSE_PLAYS).some(f=>!defense[`seed:${f}`]))return;
-  return {version:1,map:v.map,rounds:v.rounds,innovations:v.innovations,promotions:v.promotions,archived:v.archived,attack,defense};
+  return {version:2,map:v.map,rounds:v.rounds,innovations:v.innovations,promotions:v.promotions,archived:v.archived,attack,defense};
 }
 
 /** Deterministic PRNG from a string (round ids), so replaying round records reproduces the book. */
@@ -118,6 +138,16 @@ function posterior(r:FpsPlayRecord<unknown>,opponent?:string):[number,number] {
   return [1+Math.round(wins),1+Math.round(losses)];
 }
 export const fpsPlayMean=(r:FpsPlayRecord<unknown>,opponent?:string)=>{const [a,b]=posterior(r,opponent);return a/(a+b);};
+/** Weight of a play's process record in local learning books' choice (owner, 2026-12-11); frozen books pass 0. */
+export const FPS_PLAYBOOK_PROCESS_WEIGHT=.6;
+/** Multiplier from a play's process record: 1 with no record, and toward 1 ± weight/2 as rounds accumulate
+ *  (confidence t/(t+4)). A play run well but lost is kept in the rotation longer; a play run badly but won is not
+ *  over-promoted. */
+export function fpsPlayProcessFactor(r:FpsPlayRecord<unknown>,weight:number):number {
+  const t=r.process?.trials??0;
+  if(!(t>0)||!(weight>0))return 1;
+  return 1+weight*(r.process!.sum/t-.5)*t/(t+4);
+}
 
 /**
  * Pick a play: Thompson sample per play (overall stats plus extra weight on results against this
@@ -125,14 +155,14 @@ export const fpsPlayMean=(r:FpsPlayRecord<unknown>,opponent?:string)=>{const [a,
  * reads). `exploration` (0..1, from adaptive/varied calling) flattens the prior.
  */
 export function chooseFpsPlay<T extends {id:string}>(
-  book:Record<string,FpsPlayRecord<T>>,random:()=>number,prior:(spec:T)=>number,opponent?:string,exploration=.5,
+  book:Record<string,FpsPlayRecord<T>>,random:()=>number,prior:(spec:T)=>number,opponent?:string,exploration=.5,processWeight=0,
 ):T {
   let best:T|undefined,score=-Infinity;
   const priorPower=1.1-Math.max(0,Math.min(1,exploration))*.7;
   for(const id of Object.keys(book).sort()){
     const r=book[id];if(r.status==='archived')continue;
     const [a,b]=posterior(r,opponent);
-    const value=betaSample(a,b,random)*Math.pow(Math.max(.05,prior(r.spec)),priorPower)*(r.status==='candidate'?.85:1);
+    const value=betaSample(a,b,random)*Math.pow(Math.max(.05,prior(r.spec)),priorPower)*(r.status==='candidate'?.85:1)*fpsPlayProcessFactor(r,processWeight);
     if(value>score){score=value;best=r.spec;}
   }
   return best??Object.values(book)[0].spec;
@@ -142,8 +172,8 @@ const round3=(v:number)=>Math.round(v*1000)/1000;
 function describe(field:string,delta:number):string {
   const more=delta>0;
   const words:Record<string,[string,string]>={rushBelow:['more rushes','fewer rushes'],rushSmokeBelow:['lighter rush utility','fuller rush utility'],midOpenBelow:['more Mid openings','fewer Mid openings'],
-    defaultMidAbove:['less Mid probing','more Mid probing'],fakeOpenBelow:['longer fake','shorter fake'],fakeSmokeAbove:['fewer fake smokes','more fake smokes'],lurkerHoldBelow:['patient lurk','active lurk'],
-    fakeWindow:['extended fake window','tight fake window'],pistolWeight:['pistol favourite','pistol rarity'],stackSlots:['heavier stack','lighter stack'],quietOpenBelow:['quieter opening','busier opening'],midPushBelow:['committed Mid push','token Mid push']};
+    defaultMidAbove:['less Mid probing','more Mid probing'],lurkerHoldBelow:['patient lurk','active lurk'],
+    pistolWeight:['pistol favourite','pistol rarity'],stackSlots:['heavier stack','lighter stack'],quietOpenBelow:['quieter opening','busier opening'],midPushBelow:['committed Mid push','token Mid push']};
   return (words[field]??[field,field])[more?0:1];
 }
 function mutateSpec<T extends {id:string;name:string}>(parent:T,others:readonly T[],ranges:Record<string,[number,number]>,flags:readonly string[],random:()=>number,side:FpsPlaySide):{spec:T;label:string} {
@@ -179,6 +209,9 @@ export interface FpsPlaybookRound {
   id:string;side:FpsPlaySide;playId:string;won:boolean;opponent?:string;
   /** Optional 0..1 ideal-play execution fidelity recorded alongside round outcomes (never mutates `version: 1` wins invariants). */
   executionQuality?:number;
+  /** Optional 0..1 process quality (fidelity × decision quality). Recorded into the play's `process` record; never
+   *  touches trials or wins. */
+  processQuality?:number;
   /** A learned variant travels with its spec and lineage, so any copy of the book can adopt it. */
   variant?:{spec:LiveAttackPlay|LiveDefensePlay;parent?:string;generation:number};
 }
@@ -190,7 +223,7 @@ export function applyFpsPlaybookRound(book:FpsTeamPlaybook,round:FpsPlaybookRoun
   let played=plays[round.playId];
   if(!played&&round.variant){
     // A copy of the book that missed this variant adopts it as a candidate (validated, never trusted blindly).
-    const spec=round.side==='attack'?validAttack(round.variant.spec):validDefense(round.variant.spec);
+    const spec=round.side==='attack'?validAttack(round.variant.spec,'either'):validDefense(round.variant.spec);
     if(spec&&(spec as {id:string}).id===round.playId&&Object.keys(plays).length<R.maxPlaysPerSide&&finite(round.variant.generation,0,1e6)){
       plays[round.playId]=played=record(spec as {id:string;name:string},book.rounds,'candidate',round.variant.parent&&idOk(round.variant.parent)?round.variant.parent:undefined,round.variant.generation);
     }
@@ -198,6 +231,7 @@ export function applyFpsPlaybookRound(book:FpsTeamPlaybook,round:FpsPlaybookRoun
   if(!played)throw Error('Unknown play');
   book.rounds++;
   played.trials++;if(round.won)played.wins++;
+  if(finite(round.processQuality,0,1)){const pr=played.process??={trials:0,sum:0};pr.trials++;pr.sum=round3(pr.sum+round.processQuality);}
   if(round.opponent){
     if(!played.vs[round.opponent]&&Object.keys(played.vs).length>=R.maxVsOpponents){
       // Fold the least-seen opponent into the overall stats only (they already are); keep the key space bounded.
@@ -284,54 +318,46 @@ export function loadFpsOpponentModel(raw:unknown):FpsOpponentModel|undefined {
   }
   return out;
 }
-/** Decision prior from a lawful opponent profile (1 = neutral). Needs a few observed rounds first. */
+/**
+ * Decision prior from a lawful opponent profile (1 = neutral). P8.3: no round count or rate cut-offs. Each habit
+ * term is proportional to its observed rate, and the whole prior is pulled toward neutral by how many rounds were
+ * observed (`rounds / (rounds + 3)`), so a single round moves it a little and a long series moves it fully.
+ */
 export function fpsCounterPrior(profile:FpsOpponentProfile|undefined,side:FpsPlaySide,spec:LiveAttackPlay|LiveDefensePlay):number {
-  if(!profile||profile.rounds<5)return 1;
+  if(!profile||!(profile.rounds>0))return 1;
+  const trust=profile.rounds/(profile.rounds+3);
+  // Which site leads and by how much, discounted for few observations: |a − b| / (a + b + 2).
+  const share=(a:number,b:number)=>({lead:Math.abs(a-b)/(a+b+2),high:a>b?'A' as const:b>a?'B' as const:undefined});
+  let w=1;
   if(side==='defense'){
     const d=spec as LiveDefensePlay,plants=profile.plants.A+profile.plants.B;
     const atk=Math.max(1,profile.attackRounds);
-    let w=1;
-    if(d.stack&&plants>=3)w*=.6+1.2*(profile.plants[d.stack]/plants);
+    const rushRate=profile.attackRounds>0?profile.earlyRush/atk:0,slowRate=profile.attackRounds>0?profile.slowDefault/atk:0,utilRate=profile.attackRounds>0?profile.heavyUtility/atk:0;
+    // A stack follows the attackers' plant share, trusted by how many plants were seen.
+    if(d.stack&&plants>0)w*=1+plants/(plants+3)*(.6+1.2*(profile.plants[d.stack]/plants)-1);
     if(d.midPushPair&&profile.attackRounds)w*=.8+profile.firstBlood.Mid/atk;
-    if(d.quietOpenBelow>0&&profile.attackRounds)w*=1+.5*profile.earlyRush/atk;
-    if(profile.attackRounds>0){
-      const rushRate=profile.earlyRush/atk,slowRate=profile.slowDefault/atk,utilRate=profile.heavyUtility/atk;
-      if(rushRate>=0.35){
-        if(d.aggressivePair)w*=1+0.45*rushRate;
-        const scoreA=profile.plants.A+profile.firstBlood.A,scoreB=profile.plants.B+profile.firstBlood.B;
-        if(d.stack&&scoreA!==scoreB){
-          const favored=scoreA>scoreB?'A':'B';
-          if(d.stack===favored)w*=1+0.25*rushRate;
-        }
-        if(d.family==='retake_setup')w*=0.82;
-      }
-      if(slowRate>=0.40||utilRate>=0.40){
-        if(d.family==='retake_setup')w*=1+0.4*Math.max(slowRate,utilRate);
-        if(d.flexMid)w*=1+0.25*slowRate;
-      }
-    }
-    return w;
+    if(d.quietOpenBelow>0&&profile.attackRounds)w*=1+.5*rushRate;
+    if(d.aggressivePair)w*=1+.45*rushRate;
+    const sites=share(profile.plants.A+profile.firstBlood.A,profile.plants.B+profile.firstBlood.B);
+    if(d.stack&&sites.high===d.stack)w*=1+.25*rushRate*sites.lead;
+    if(d.family==='retake_setup')w*=(1-.5*rushRate)*(1+.4*Math.max(slowRate,utilRate));
+    if(d.flexMid)w*=1+.25*slowRate;
+    return 1+trust*(w-1);
   }
   const a=spec as LiveAttackPlay,defended=Math.max(1,profile.rounds-profile.attackRounds);
-  let w=1;
   if(a.rushBelow>0)w*=.8+.6*profile.passiveAnchors/defended;
   if(a.fake)w*=.9+.4*profile.passiveAnchors/defended;
-  const midFbRate=profile.firstBlood.Mid/defended;
-  if(midFbRate>=0.25){
-    if(a.family==='mid_control')w*=0.78;
-    if(a.family==='split_a'||a.family==='split_b')w*=a.midOpenBelow>0.3?1.18:1;
-    if(a.family==='rush_a'||a.family==='rush_b')w*=1.12;
+  const midFbRate=Math.min(1,profile.firstBlood.Mid/defended);
+  if(a.family==='mid_control')w*=1-.88*midFbRate;
+  if((a.family==='split_a'||a.family==='split_b')&&a.midOpenBelow>0.3)w*=1+.72*midFbRate;
+  if(a.family==='rush_a'||a.family==='rush_b')w*=1+.48*midFbRate;
+  const rushRate=profile.attackRounds>0?profile.earlyRush/profile.attackRounds:0;
+  const sites=share(profile.firstBlood.A,profile.firstBlood.B);
+  if(sites.high){
+    const weakSite=sites.high==='A'?'B':'A';
+    if(a.site===weakSite)w*=1+.25*sites.lead/.5;
+    else if(a.site===sites.high)w*=1-.18*sites.lead/.5;
   }
-  const fbA=profile.firstBlood.A,fbB=profile.firstBlood.B;
-  const highRush=profile.attackRounds>0&&profile.earlyRush/profile.attackRounds>=0.35;
-  const siteAggression=fbA!==fbB&&Math.max(fbA,fbB)>=2;
-  if(siteAggression){
-    const strongSite=fbA>fbB?'A':'B',weakSite=strongSite==='A'?'B':'A';
-    if(a.site===weakSite)w*=1.25;
-    else if(a.site===strongSite)w*=0.82;
-  }
-  if(highRush||siteAggression){
-    if(a.family==='default_pick'||a.family==='fake_execute')w*=1.25;
-  }
-  return w;
+  if(a.family==='default_pick'||a.family==='fake_execute')w*=1+.25*Math.min(1,Math.max(rushRate/.35,sites.lead/.5));
+  return 1+trust*(w-1);
 }

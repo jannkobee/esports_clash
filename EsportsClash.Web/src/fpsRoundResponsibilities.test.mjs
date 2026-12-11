@@ -9,6 +9,7 @@ import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA,FPS_TENDENCY_CATALOG} from './fps/fpsIdentity.ts';
 import {createFpsIdentityContext,assignContextualRoles,assignRecordedRoundDuties} from './fps/fpsIdentityMatch.ts';
 import {emptyLiveIntel} from './fps/fpsLiveIntel.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const neutral=()=>.5;
 const prefs=(playstyle='BALANCED',mindset='TEAM_FIRST',decisionStyle='ADAPTIVE')=>fpsBehaviorPreferences(validateFpsPersonality({temperament:'STEADY',playstyle,mindset,decisionStyle}));
@@ -191,7 +192,7 @@ test('an outnumbered anchor falls back to play the retake, but never while he se
   const persistent={...anchor,tendencies:{...anchor.tendencies,anchorPersistence:100,retreatTiming:0}};
   const fallback=sim.anchorFallback(anchor,defenders,beliefs);
   assert.ok(fallback,'three on site against one: fall back');
-  assert.ok(sim.map.definition.tactical[home].retakeStaging.some(p=>p.x===fallback.point.x&&p.z===fallback.point.z));
+  assert.ok(authoredTactics(sim.map)[home].retakeStaging.some(p=>p.x===fallback.point.x&&p.z===fallback.point.z));
   anchor.tacticalChoice=undefined;anchor.target=enemies[0].id;
   assert.equal(sim.anchorFallback(anchor,defenders,beliefs),undefined,'a visible duel is taken, not abandoned');
   anchor.target=undefined;

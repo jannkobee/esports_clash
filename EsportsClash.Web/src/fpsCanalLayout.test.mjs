@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LIVE_FPS_MAP,LIVE_TACTICAL,LIVE_CHOKES,findLivePath,liveWalkable,liveSightline,liveWallIntersections} from './fps/fpsLiveMap.ts';
+import {LIVE_FPS_MAP,LIVE_CHOKES,findLivePath,liveWalkable,liveSightline,liveWallIntersections} from './fps/fpsLiveMap.ts';
 import {LIVE_CANAL,LIVE_PORT,LIVE_BRIDGE,liveCutPavingRect,liveTerrainPathClear,liveGroundHeight} from './fps/fpsLiveTerrain.ts';
 import {NullEngine,Scene,MeshBuilder,StandardMaterial} from '@babylonjs/core';
 import {buildCanalWaterfront} from './fps/fpsCanalWaterfront.ts';
+import {LIVE_TACTICAL} from './testSupport/fpsAuthoredTactics.mjs';
 
 test('canal has dry compact bridge approaches, protected crossings and no walkable water shortcuts',()=>{
   assert.equal(LIVE_CANAL.maxZ-LIVE_CANAL.minZ,5);

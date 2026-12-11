@@ -42,6 +42,28 @@ class FpsPlaybookValidatorTest extends TestCase
         $this->assertFalse($validator->validOpponents($opponents), 'opponent play choices are not lawful information');
     }
 
+    /** Owner, 2026-12-11: playbook version 2 retires fakeOpenBelow, fakeSmokeAbove and fakeWindow, and plays may carry
+     *  an optional process record. Version-1 books keep validating as before. */
+    public function test_version_two_retires_the_fake_fields_and_accepts_a_process_record(): void
+    {
+        $validator = new FpsPlaybookValidator();
+        $v1 = $this->fixture()['playbook'];
+        $retired = ['fakeOpenBelow', 'fakeSmokeAbove', 'fakeWindow'];
+        $v2 = $v1; $v2['version'] = 2;
+        foreach ($v2['attack'] as $id => $record) foreach ($retired as $key) unset($v2['attack'][$id]['spec'][$key]);
+        $this->assertTrue($validator->validPlaybook($v2), 'a version-2 book without the retired fields');
+        $stale = $v2; $stale['attack']['seed:rush_a']['spec']['fakeWindow'] = 26;
+        $this->assertFalse($validator->validPlaybook($stale), 'version 2 refuses a retired field');
+        $v1Missing = $v1; unset($v1Missing['attack']['seed:rush_a']['spec']['fakeWindow']);
+        $this->assertFalse($validator->validPlaybook($v1Missing), 'version 1 still requires them');
+        $process = $v2; $process['attack']['seed:rush_a']['process'] = ['trials' => 4, 'sum' => 2.5];
+        $this->assertTrue($validator->validPlaybook($process));
+        $process['attack']['seed:rush_a']['process'] = ['trials' => 1, 'sum' => 3];
+        $this->assertFalse($validator->validPlaybook($process), 'process sum above its trials');
+        $v3 = $v2; $v3['version'] = 3;
+        $this->assertFalse($validator->validPlaybook($v3));
+    }
+
     public function test_lineage_accepts_playbook_versions_verbatim(): void
     {
         config(['automatic_learning.writer_token' => self::TOKEN]);

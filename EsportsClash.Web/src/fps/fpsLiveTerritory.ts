@@ -1,4 +1,5 @@
 import type { FpsTendencyValues } from './fpsIdentity.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import type { LiveEnemyEconomyRead } from './fpsLiveEconomyRead.ts';
 import {
   influenceCellIndex,
@@ -31,7 +32,6 @@ export interface LiveControlZone {
   area: 'A' | 'B' | 'Mid';
   depth: 'site' | 'forward' | 'deep';
   anchor: FpsPoint;
-  fallback: FpsPoint;
   watch: FpsPoint;
   wrapTarget?: FpsPoint;
 }
@@ -41,12 +41,14 @@ export interface LiveTerritoryAssignment {
   zoneId: LiveZoneId;
   role: 'pair_lead' | 'pair_trade' | 'info_creep' | 'deep_flank' | 'hold';
   point: FpsPoint;
-  fallback: FpsPoint;
   watch: FpsPoint;
   partnerId?: string;
   until: number;
   creep: boolean;
   reason: string;
+  /** What the task is worth to the team (its zone's score, or the expansion's check value): the CT selector prices the
+   *  task from it instead of a flat bonus (P3 step 2). */
+  value?: number;
 }
 
 export interface LiveZoneRecord {
@@ -79,7 +81,7 @@ const unit = (t: FpsTendencyValues | undefined, key: string, fallback = 50): num
 
 /** Derives 7 contiguous map control zones directly from static map geometry spanning BOTH halves (works on any map). */
 export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId, LiveControlZone> {
-  const t = runtime.definition.tactical;
+  const t = generatedTacticalProfile(runtime);
   const sites = runtime.definition.sites;
   const atkSpawn = runtime.definition.spawns.attackers;
   const defSpawn = runtime.definition.spawns.defenders;
@@ -132,7 +134,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'A',
       depth: 'site',
       anchor: runtime.safePoint(t.A.holds[0] ?? sites.A),
-      fallback: runtime.safePoint(t.A.retakeStaging[0] ?? sites.A),
       watch: runtime.safePoint(t.A.entries[0] ?? sites.A),
     },
     A_FORWARD: {
@@ -140,7 +141,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'A',
       depth: 'forward',
       anchor: aForward,
-      fallback: runtime.safePoint(t.A.holds[0] ?? t.A.retakeStaging[0] ?? sites.A),
       watch: aDeep,
       wrapTarget: tMidWrap,
     },
@@ -149,7 +149,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'A',
       depth: 'deep',
       anchor: aDeep,
-      fallback: aForward,
       watch: tMidWrap,
       wrapTarget: tMidWrap,
     },
@@ -158,7 +157,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'Mid',
       depth: 'forward',
       anchor: midControl,
-      fallback: runtime.safePoint(t.mid.window.hold),
       watch: tMidWrap,
       wrapTarget: tMidWrap,
     },
@@ -167,7 +165,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'B',
       depth: 'site',
       anchor: runtime.safePoint(t.B.holds[0] ?? sites.B),
-      fallback: runtime.safePoint(t.B.retakeStaging[0] ?? sites.B),
       watch: runtime.safePoint(t.B.entries[0] ?? sites.B),
     },
     B_FORWARD: {
@@ -175,7 +172,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'B',
       depth: 'forward',
       anchor: bForward,
-      fallback: runtime.safePoint(t.B.holds[0] ?? t.B.retakeStaging[0] ?? sites.B),
       watch: bDeep,
       wrapTarget: tMidWrap,
     },
@@ -184,7 +180,6 @@ export function buildMapControlZones(runtime: LiveMapRuntime): Record<LiveZoneId
       area: 'B',
       depth: 'deep',
       anchor: bDeep,
-      fallback: bForward,
       watch: tMidWrap,
       wrapTarget: tMidWrap,
     },
@@ -409,24 +404,24 @@ export function composeFreeDefenseTerritory(ctx: {
       zoneId: primary.zoneId,
       role: 'pair_lead',
       point: primaryZone.anchor,
-      fallback: primaryZone.fallback,
       watch: primaryZone.watch,
       partnerId: trade.id,
       until: now + pushDuration,
       creep: antiEco && primary.area !== 'Mid',
       reason,
+      value: primary.score,
     };
     const tradeTask: LiveTerritoryAssignment = {
       actorId: trade.id,
       zoneId: primary.zoneId,
       role: 'pair_trade',
       point: primaryZone.anchor,
-      fallback: primaryZone.fallback,
       watch: primaryZone.watch,
       partnerId: lead.id,
       until: now + pushDuration,
       creep: antiEco && primary.area !== 'Mid',
       reason: `Trade behind ${lead.position ?? 'partner'} on ${primary.area} crunch`,
+      value: primary.score,
     };
     state.assignments.set(lead.id, leadTask);
     state.assignments.set(trade.id, tradeTask);
@@ -441,11 +436,11 @@ export function composeFreeDefenseTerritory(ctx: {
         zoneId: primary.zoneId,
         role: 'info_creep',
         point: primaryZone.anchor,
-        fallback: primaryZone.fallback,
         watch: primaryZone.watch,
         until: now + 26,
         creep: true,
         reason: `Info-creep ${primary.area} forward lane for map control and sound`,
+        value: primary.score,
       };
       state.assignments.set(scout.id, scoutTask);
       result.push(scoutTask);
@@ -463,11 +458,11 @@ export function composeFreeDefenseTerritory(ctx: {
       zoneId: secondary.zoneId,
       role: 'info_creep',
       point: secZone.anchor,
-      fallback: secZone.fallback,
       watch: secZone.watch,
       until: now + 24,
       creep: true,
       reason: `Creep ${secondary.area} edge to eliminate lane or pinch late`,
+      value: secondary.score,
     };
     state.assignments.set(spare.id, secTask);
     result.push(secTask);
@@ -571,11 +566,12 @@ export function evaluateEmptySpaceExpansion(ctx: {
   const zone=zones[zoneId];
   const task:LiveTerritoryAssignment={
     actorId:actor.id,zoneId,role:wrapping?'deep_flank':'info_creep',
-    point:wrapping?zone.wrapTarget??zone.anchor:zone.anchor,fallback:zone.fallback,watch:zone.watch,
+    point:wrapping?zone.wrapTarget??zone.anchor:zone.anchor,watch:zone.watch,
     until:now+(wrapping?22:18),creep:zoneId===deepId||outsidePressure<.45,
     reason:wrapping?`${actor.home} lane coverage frees a flank toward ${otherSite}/Mid`
       :zoneId===deepId?`Check deeper beyond the cleared ${actor.home} approach`
       :`Check the quiet ${actor.home} approach for fresh information`,
+    value:score,
   };
   state.assignments.set(actor.id,task);
   return task;

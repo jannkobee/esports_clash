@@ -23,10 +23,9 @@ import { simulateFpsMatch, createFpsPrng } from './fps/fpsSimulationEngine.ts';
 import {
   recordFpsOpponentPattern,
   knownFpsSniperTendency,
-  knownFpsElevatedTendency,
   createFpsObservedOpponentHabits,
   recordFpsObservedOpponentRound,
-  knownFpsOpponentExploit,
+  fpsOpponentExpectations,
 } from './fps/fpsOpponentPatterns.ts';
 import { FPS_TENDENCY_FORMULAS, FPS_DIAGNOSTIC_TENDENCY_KEYS, fpsTendencyBaseFromTable } from './fps/fpsTendencyFormulas.ts';
 import { deriveFpsConsistency, fpsConsistencyLabel, fpsConsistencyRated } from './fps/fpsConsistency.ts';
@@ -134,10 +133,8 @@ test('lawful opponent tendency scouting tracks observed sniper and elevated habi
     }, round, 14, () => 'A', true);
   }
   const sniperHabit = knownFpsSniperTendency(patterns, 3, () => 'A');
-  const elevHabit = knownFpsElevatedTendency(patterns, 3, () => 'A');
   assert.equal(sniperHabit?.area, 'A');
   assert.equal(sniperHabit?.samples, 2);
-  assert.equal(elevHabit?.area, 'A');
 });
 
 test('tendency overrides integrate cleanly in both live 3D and 2D recorded simulations', () => {
@@ -174,9 +171,8 @@ test('lawful opponent habit exploits and 9-category observed team tendencies com
   recordFpsObservedOpponentRound(habits, 1, { earlyRush: true, savedOnLoss: true });
   recordFpsObservedOpponentRound(habits, 2, { earlyRush: true });
   recordFpsObservedOpponentRound(habits, 3, { savedOnLoss: true });
-  const exploit = knownFpsOpponentExploit(habits, [], 4);
-  assert.ok(exploit && (exploit.kind === 'anti_rush' || exploit.kind === 'hunt_saves'));
-  assert.equal(exploit.samples, 2);
+  const weight = kind => fpsOpponentExpectations(habits, [], 4).find(e => e.kind === kind).weight;
+  assert.ok(weight('anti_rush') > weight('take_early_space') && weight('hunt_saves') > weight('take_early_space'), 'observed habits outweigh unobserved ones');
 
   const behaviorWith = (matches, metrics) => {
     const b = emptyFpsObservedBehavior();
@@ -315,14 +311,21 @@ test('entry-support diagnostics separate timing friction from synchronized pairs
   assert.ok(!ids(synced).includes('entry-support-mismatch'));
 });
 
-test('opponent exploits need two observed rounds inside the rolling six-round window', () => {
+test('opponent expectations grow with observed rounds, expire outside the six-round window and never use the current round', () => {
   const habits = createFpsObservedOpponentHabits();
+  const rush = round => fpsOpponentExpectations(habits, [], round).find(e => e.kind === 'anti_rush').weight;
+  const none = rush(2);
   recordFpsObservedOpponentRound(habits, 1, { earlyRush: true });
-  assert.equal(knownFpsOpponentExploit(habits, [], 2), undefined, 'one observation is not a habit');
+  assert.ok(rush(2) > none, 'one observation counts a little');
   recordFpsObservedOpponentRound(habits, 2, { earlyRush: true });
-  assert.equal(knownFpsOpponentExploit(habits, [], 3)?.kind, 'anti_rush');
-  assert.equal(knownFpsOpponentExploit(habits, [], 9), undefined, 'observations older than six rounds expire');
-  assert.equal(knownFpsOpponentExploit(habits, [], 2), undefined, 'the current round is never used');
+  assert.ok(rush(3) > rush(2), 'a second observed round strengthens the expectation');
+  assert.equal(rush(9), fpsOpponentExpectations(createFpsObservedOpponentHabits(), [], 9).find(e => e.kind === 'anti_rush').weight, 'observations older than six rounds expire');
+  recordFpsObservedOpponentRound(habits, 5, { earlyRush: true });
+  const before = fpsOpponentExpectations(habits, [], 5).find(e => e.kind === 'anti_rush').weight;
+  const without = createFpsObservedOpponentHabits();
+  recordFpsObservedOpponentRound(without, 1, { earlyRush: true });
+  recordFpsObservedOpponentRound(without, 2, { earlyRush: true });
+  assert.equal(before, fpsOpponentExpectations(without, [], 5).find(e => e.kind === 'anti_rush').weight, 'the current round is never used');
 });
 
 const liveCards = Array.from({ length: 10 }, (_, i) => ({

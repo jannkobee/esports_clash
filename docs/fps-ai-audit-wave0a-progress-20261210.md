@@ -1394,3 +1394,1071 @@ Owner workflow, latest: minimal check. Staged, not committed. Owner decision (20
 - regression suites (`fpsUtilityBrain`, `fpsUtilityUnderstanding20261206`, `fpsSmokeLineupIntegration` and others);
 - the probe;
 - plant rate and team-flash rate.
+
+## 35. Wave 3 increment 7: the retake is one team structure on generated corridors (P8.2 steps 3–4 in part) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. Owner decision (2026-12-10): a retake is one team decision everyone follows. A split is a rare, low-prior option scored from the caller's tendencies. The bands are post-plant T win 50–60% and CT post-plant saves 5–10%. Gap: [Wave 3 gap check §2](fps-ai-wave3-gapcheck-20261210.md).
+
+**What changed.**
+- **The structure is chosen once.** When the caller's retake call is made or changes, `planRetakeStructure(caller, allies, site, defuseSeconds)` picks a structure and stores it on the order as `retakePlan` (`concentrated` or `two-way`, its points and each member's assignment). A save call clears it.
+- **Candidates and assignment.** The candidates are every corridor of the site's generated set, singly and in pairs (at most 6 corridors, skipping burning points). Each member goes to the corridor in the set with their smallest route ETA (deterministic argmax, no draws). A set where a corridor gets nobody is invalid.
+- **Value.**
+  - Mean weighted danger of the assigned approaches (P4, from the caller's pockets) × 1.2.
+  - Less the arrival spread × 0.18.
+  - Less the slowest member's lateness against the caller's perceived fuse (slowest ETA + defuse + 1 s) × 1.5.
+  - Plus, for two corridors, a crossfire term: 0.35 × the angular separation × the belief weight.
+  - A second corridor gains only through lower danger or that crossfire. There is no per-vector bonus.
+- **Staging follows the structure.** `retakeStagePoint(p, order)` returns the member's assigned point, and a late joiner takes the nearest one. It replaces the nearest authored `retakeStaging` point in both the defuser's wait and the IGL staging. `evaluateRetakeCohesion` receives the structure points.
+- **`updateRetake`:** a member counts as staged when at or past their structure point by walkable path. "Everyone close" means within 2 s of it. These replace the 28 m and 32 m radii. Release conditions are unchanged.
+
+**Test** (`src/fpsRetakeStructure20261211.test.mjs`, 4/4, one run):
+- Plans use only generated corridor points and assign every member (3 seeds × 2 sites × 5 placements).
+- A team standing together always goes through one corridor.
+- Twins that differ only in the true fuse make the same structure.
+- The source check finds no authored staging and no fixed radii.
+
+In those 30 fixture placements, 15 plans were concentrated and 15 two-way (scratch count, not a test).
+
+**Open (P8.2).**
+- Partial disengagement: the owner's rare, low-prior split, scored from the caller's tendencies.
+- Utility readiness per vector, and a delayed supporter.
+- Structure switches ending members' commitments through `endTacticalChoice`.
+- Other authored retake readers: CT rotation staging `:4972`, the post-plant support at `:8250`, `retakeEntrances` at `:8836`, and post-plant candidates at `:9732`.
+- The step-1 measurements and the owner's bands. Fork (b) measured post-plant T win at 85% on W1-1, against a band of 50–60%.
+
+**Not checked:**
+- break tests;
+- regression suites (the dead-IGL retake record's tests, `fpsLiveTactics` post-plant fixtures, `fpsRealismPolish20261202`);
+- the retake trace;
+- post-plant balance.
+
+## 36. Wave 3 increment 8: the rare split and critical-path lateness in the retake structure (P8.2) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. This increment adds the owner's split (2026-12-10): "a split is a rare, low-prior scored option from the caller's tendencies". In the gap check's terms, that split is partial disengagement.
+
+**What changed in `planRetakeStructure`.**
+- **Split.** With three or more defenders, the caller also scores leaving out one member (never the designated defuser) to save. That option is worth:
+  - the best structure for the rest;
+  - plus the gun the saver keeps, `0.5 × tier/5`;
+  - less a low prior, `2.2 − 1.2 × saveCalling`;
+  - less `0.35/(n − 1)` for the numbers given up.
+
+  The plan records `saving`. A saving member takes the existing save path (`savingRetake`, which already drove whole-team save calls).
+- **Lateness** now counts on the critical path: the second-fastest arrival, since the stick needs the defuser and one trader. It used to count on the slowest member.
+- **Arrival spread** is capped at 5 s.
+- **Late members.** Each member who would arrive after the stick must start (`clock − defuse`) costs up to 0.5. The first version, which priced the slowest member's lateness, split 15 of 30 fixture retakes, not rare.
+
+**Test** (`src/fpsRetakeStructure20261211.test.mjs`, now 5/5, one run):
+- *Test 1* now allows a member either a point or a save.
+- *New test 5.* Splits are rare (under half at a neutral caller) and never include the defuser. They do not fall when the caller's save calling rises or the clock tightens, and some split is chosen.
+
+**Scratch counts** (30 fixture retakes per row, not a test):
+
+| Caller | Splits | Two-way |
+|---|---|---|
+| Neutral (`saveCalling` 0.5), 30 s perceived | 0 | 9 |
+| `saveCalling` 0.95 | 3 | 6 |
+| `saveCalling` 0.05 | 0 | 9 |
+| Neutral, 13 s perceived | 0 | 9 |
+
+A tight clock alone does not produce splits in these fixtures.
+
+**Not checked:** break tests, regression suites, the retake trace, and the owner's post-plant bands.
+
+## 37. Waves 2–3: bots read a map-generated tactical profile (W2-3, W2-5/6/7 swap, W3-5 except deletion) (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+Owner decisions (2026-12-10):
+- Authored per-map go-here lists leave bot behaviour.
+- Holds, entries and flash points used as utility targets and job lanes are generated too.
+- Fixed points remain only as test fixtures.
+
+Plan: [conversion map](fps-ai-wave2-3-conversion-map-20261210.md) §1 and §4.
+
+**New module `fpsLiveMapCandidates.ts` (`generatedTacticalProfile(runtime)`).** It returns a profile with the authored `LiveTacticalProfile` shape. The profile is built once per runtime from geometry and the nav graph, is deterministic, and is cached in a `WeakMap`.
+- **Per site:**
+  - **entries:** generated corridors meant as entries, plus every corridor the attackers reach first.
+  - **staging and rally:** points 14 m and 9 m back from each entry along the attackers' route.
+  - **holds:** `liveSiteHolds` from the attackers' spawn.
+  - **postPlant:** `liveSiteHolds` from the defenders' spawn; `postPlantCheeky` is its tail.
+  - **retakeEntrances and retakeStaging:** corridors the defenders reach first.
+  - **flash:** the top hold.
+  - **plantChoices:** the centre and rings of 2.5 m and 4.5 m inside the engine's own plant area. Each is styled "main" (open) when an attacker entry sees it at standing height, otherwise "covered".
+- **Mid** (nav nodes the map classes as Mid):
+  - **control:** where both spawns arrive at the same time.
+  - **approach:** about 60% of the attackers' way to control.
+  - **splits:** the Mid node nearest each site by route, penalised when the defenders reach it first.
+  - **underpass:** the two lateral extremes within 16 m of control.
+  - **window.hold:** the highest floor near control that sees it. On Fontessa it lands at (0, 18) against the authored (0, 18.6).
+- **anchorPoints:** the three deepest holds by the attackers' route. **lurkPoints:** flank corridors.
+- **`assaultExtras`** returns nothing; corridors already supply flank approaches.
+- **Kept from the map:** callouts, `intelClassify`, chokes (physical openings), spawn direction and surfaces. None of them sends a bot anywhere.
+- **Short lists** repeat their own points up to five entries. Several readers still index by slot (`entries[p.slot%2]`, `postPlant[slot%5]`, `holds[3]`), and one generated site has a single entry. Converting those rotations to scored picks is P3 step 5.
+- **Build cost:** about 2.5 s on Fontessa and 1.6 s on Spillway, once per process, before play.
+
+**Readers swapped.**
+- `fpsLiveSimulation.ts`: 33 reads, through a `tactics` getter.
+- `fpsLiveBrain.ts`: assault and retake approaches.
+- `fpsLivePlanning.ts`: the plant, post-plant and bomb-escape pools.
+- `fpsLiveTacticalMind.ts`: the play pool.
+- `fpsLiveTerritory.ts`: zone seeds.
+- `fpsSmokePlanner.ts`: watchers.
+- `fpsLiveAnticipation.ts`: the contact gate.
+
+**Deliberately left on the map definition:**
+- Smoke grading's hypothetical watchers (`evaluateSmokeBloomInput`). CHECK keeps five-factor grading authoritative; conversion map §5.2 asks for a reviewer re-baseline.
+- The underpass movement-region test. It is geometry and belongs to Stage C.
+- Corridor discovery's choke seed, which is physical openings.
+- The offline seed-brain trainer (`fpsUtilityPracticeTargets`), a frozen artifact (§5.3).
+
+**Not done (W3-5 remainder).** Deleting the authored fields from the types and both maps, and moving their values to `testSupport/` fixtures. About 30 test files read them as fixture positions, so they are unchanged and still pass their fixtures through the definition.
+
+**Test** (`src/fpsGeneratedTactics20261211.test.mjs`, 4/4, one run):
+- *Strict, both maps.* Every generated point is walkable and reachable from both spawns, each site has holds, entries, post-plant spots, retake points and plant spots, and every plant spot lies inside its site.
+- *Determinism.* Two fresh processes produce identical profiles.
+- *Source scan.* No behaviour file reads `definition.tactical` outside the allowed lines.
+- *Crash guard.* A seeded round plays to its end on each map. Writing this test first caught an out-of-range `entries[p.slot%2]`, which led to the padding above.
+
+**Not checked:**
+- break tests;
+- regression suites (many fixture tests assert authored-point behaviour; the conversion map §3 lists their property rewrites);
+- the probe;
+- scorecards, and T win and post-plant bands. This changes where every bot goes, so the reviewers' balance runs matter most here.
+
+## 38. Wave 4: positions scored through the calibrated shot model (P5 steps 1–3) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §2](fps-ai-wave4-5-gapcheck-20261210.md#2-p5-weapon-aware-tactical-positioning). Before this, positioning used three hand-written weapon models: the `liveWeaponRangeFit` curve, two `preferredRange` constant tables, and step thresholds in `selectSmartDefenseHold`. None of them was the model the shooter aims with.
+
+**The forecast (`liveExpectedEngagement`, `fpsLiveGunplay.ts`).**
+- It runs `chooseLiveAimPoint` both ways at a range: our weapon against each believed enemy weapon, and each enemy weapon against our health and armour. `win` is the belief-weighted share `theirs / (ours + theirs)`.
+- An empty magazine adds the weapon's reload.
+- **Geometry, the same for both shooters.** The target crosses at the engine's transverse running speed (`LIVE_RUN_SPEED·√½`, as the punish estimate already assumes). The crosshair starts as far behind as the target moved during one reaction (the player's own `reactionDelay`, which also stands for the unknown enemy's).
+- **Why the geometry is needed.** With the aim model's default 0.04 rad start error, the AWP's kill time grew faster with range than the AK's, so the model said snipers should hold close. In metres the start error is the same at every range, so tracking lag and spread are what grow with distance, as in the engine's duels.
+- **Cache.** The inputs are rounded before the estimate is computed (1 m, 0.05 precision, 10 HP, 0.02 s reaction), so the key determines the value.
+- **Resulting shares against an AK** (the reviewers calibrate the numbers, CHECK §24 E):
+
+  | Weapon | 3 m | 40 m |
+  |---|---|---|
+  | AWP | 0.28 | 0.39 |
+  | Shotguns | 0.17 | 0.01 |
+
+  Rifles are flat.
+
+**The enemy mix (`liveEnemyWeaponMix`, `fpsLiveIntel.ts`).**
+- The prior is one pseudo-observation of the best loadout the public economy estimate affords. When the read expects an AWP, one sniper in five is added.
+- Every remembered contact with a weapon hint adds its current certainty, which already fades with age.
+- `inferEnemyWeaponProfile`'s 8.5 s and 0.25 cut-offs no longer drive positioning. The function remains for two intel tests and can be retired by the reviewers.
+
+**Consumers moved** (one helper, `rangeAdvantage(p)`):
+- **Play ranker** (`rankLiveTacticalPlays`): the watch-range term reads the share in place of the curve.
+- **Approach chooser** (`chooseLiveApproach`): the `preferredRange` field and both constant tables, including the fixed eco, shotgun, heavy and sniper offsets, are deleted. A clear candidate pays the duel share it gives up against the best clearing range on offer, scaled by judgement as before.
+- **CT hold selector** (`selectSmartDefenseHold`):
+  - The sniper, shotgun and SMG step thresholds and the `weaponCategory` field are deleted.
+  - A hold scores the mean log-odds of the share at its watched entries, centred on the mean over the holds that see any entry. Centring keeps a weak weapon from preferring blind holds. Sightlines are computed once per hold.
+- **Perch score**: reads the share in place of the curve.
+- **Not moved yet:** the duel, trade and utility consumers of `liveWeaponRangeFit` (lines 1858, 4089, 4202, 6498, 6833, 11772 at the time of writing). Deleting the curve (step 5) waits for them. Penetrable cover (step 4) waits for the owner's answer to gap-check §10 item 5.
+
+**Tests touched.** `fpsSpatialAwareness` and `fpsHumanAiDecisions20261122` now pass `rangeAdvantage` instead of `weaponCategory`. Their sniper and shotgun picks depend on the new model, and neither was run.
+
+**Test** (`src/fpsWeaponAwarePositioning20261211.test.mjs`, 6/6, one run; TAP in `docs/data/fps-ai-wave4-20261211/inc1/`):
+- *Strict:* the forecast equals the aim model's best zone both ways at the same geometry. Armour never speeds a kill, and an empty magazine and low health lower the share.
+- *Direction:* AWP gain with range > rifle > shotgun.
+- *Invariant:* an eco mix never lowers the share against a full buy, for seven weapons at 1–50 m.
+- *Property:* the enemy mix is weighted by certainty. A faint sighting still counts. A confident AWP read makes long lanes worse for a rifler, and a broke economy expects pistols.
+- *Hold choice:* a sniper's hold watches at least as long a lane as a shotgun's on three fixtures.
+- *Source scan:* no `preferredRange`, no curve in the ranker, no weapon thresholds in the hold selector.
+
+**Not checked:**
+- break tests;
+- regression suites, including the two edited tests;
+- the probe;
+- scorecards and balance;
+- the plan's traced-shot calibration (it belongs to stage E).
+
+## 39. Wave 4: opportunity cost inside the existing evaluators (P13 steps 1–3) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §5](fps-ai-wave4-5-gapcheck-20261210.md#5-p13-tactical-opportunity-cost). Already priced, and left as they were: CT `homeDuty`/`siteProtection`, `contain`'s `setupGap`, approach travel against the clock, and scavenging's route, danger and fire.
+
+**1. The lane a player leaves (`responsibilityLoss`).**
+- It is the share of the player's watched approach that no teammate covers, times the forecast pressure there (`pressureAt`, capped at 1).
+- A teammate covers it with a clear line of sight, weighted by facing: `0.5 + 0.5·cos` of the angle off the lane. Positions and facing are seen, so the input is lawful.
+- `decide()` charges `loss × (0.6 + 0.8·playDiscipline)` to `pressure`, `probe` and `improvise`. This replaces the anchor's flat 0.55 probe penalty.
+- `chooseDefensePosition` does not read it. `siteProtection` stays the only price of leaving home there, so the cost is not counted twice.
+
+**2. A grenade the plan still needs (`utilityReserveValue`).**
+- **Demand:** the call's open `utilityPlan` items of that kind. Before any call, for attackers' smokes, it is the planned execute smokes for the chosen site.
+- **Shortage:** `clamp(demand − (team stock − 1), 0, 1)`. Only the grenade that would leave the plan short is worth keeping.
+- **Weight:** the value fades with the clock (round clock before the plant, perceived fuse after) and scales with `0.6 + 0.8·utilityStockpiling`.
+- **Where it is charged:** `selectBestUtilityCandidate` takes an optional `reserve(kind)` and charges candidates that declare a `kind`.
+- **Candidates covered:** the information-utility and contact-utility candidates were annotated by script, 38 with a kind. Lineup assignments serve the plan and carry none, and neither does the decoy shot.
+- **Exempt:** post-plant retake candidates are the retake's own utility, so that call site passes no reserve.
+
+**3. Time against the objective clock (`objectiveLateness`).**
+- Lateness is the seconds a detour makes the player late on the clock it can lawfully read:
+  - **Defender after the plant:** the perceived fuse, less the walk back to the device and the defuse (5 s with a kit, 10 s without).
+  - **Attacker before the plant:** the round clock, less the walk to the site and the plant time.
+  - **Planted attacker:** zero. They are on no defuse clock; their walk from the device is priced separately (below).
+- **Scavenging** pays 10 per second late, because past the slack the round is lost.
+- **Planted attackers** pay `0.25` per metre beyond 8 m from the device, for utility as well as weapons. This moved out of `recoveryValue` into the shared `scavengeValue`, so it is counted once.
+- **The utility-stock gate is deleted.** That was the `liveElapsed < 12 || reserved || CT || not planted || within 18 m of the bomb` condition.
+- **The defender's post-plant `route·0.3`** in `recoveryValue` is replaced by the clock term. The fixed cost of leaving the retake while enemies live (3, or 1 with only a pistol) stays.
+- **Chasing a memory** (`react`, `improvise`) pays its lateness to the remembered contact, capped at 3.
+
+**Not done:** step 4, the probe decomposition flag. It belongs outside the engine, in the reviewers' probe.
+
+**Test** (`src/fpsOpportunityCost20261211.test.mjs`, 5/5, one run; TAP in `docs/data/fps-ai-wave4-20261211/inc2/`):
+- *Direction:* a facing teammate with a clear line lowers the loss on every lane under forecast pressure (3 seeds, both sites).
+- *Direction:* the plan's last smoke has reserve value and a spare one has none. The selector throws the same candidate when spare, keeps it when needed, and never charges a plan candidate.
+- *Strict:* a planted-bomb defender at least 1 s short never scavenges a 16 m AWP (3 seeds × 8 headings).
+- *Lateness arithmetic:* zero with slack, exactly the shortfall past it, zero for planted attackers.
+- *Source:* the costs sit in the existing options, the flat anchor penalty and the stock gate are gone, and the CT position chooser does not read the loss.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsSidePriorities20261201` and `fpsUtilityBrain` candidate-order assertions are the likely breaks);
+- the probe;
+- scorecards (`utilityThrownPerRound` may fall);
+- balance.
+
+## 40. Wave 4: opponent habits as weighted expectations, and conditioning (P8.3 steps 1–4) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §4](fps-ai-wave4-5-gapcheck-20261210.md#4-p83-opponent-conditioning-and-adaptation). Observation is unchanged: sight at confidence 0.55 or more, one count per round, the six-round window, and version-1 opponent-model storage.
+
+**1. Expectations (`fpsOpponentExpectations`, `fpsOpponentPatterns.ts`).**
+- Every habit is returned:
+  - sniper lanes per area;
+  - rush;
+  - heavy utility;
+  - saves;
+  - slow default or passive anchors.
+- Each is `{rate, confidence, weight}`:
+  - `rate` is a recency-decayed Jeffreys posterior over the six rounds before this one. Each older round counts 0.8 of the next.
+  - `confidence` grows with the rounds observed.
+  - `weight = rate × confidence`.
+- `knownFpsOpponentExploit` and its "two or more rounds, keep the top one" rule are deleted. Its two tests in `fpsPlayerTendencies` now assert the same properties on the expectations (more rounds weigh more, the window expires, the current round never counts).
+- `knownFpsTendency`, `knownFpsSniperTendency` and `knownFpsPattern` keep their counts. Moving their four sim callers is open.
+
+**2. Own predictability (`liveOwnPredictability`, `fpsLiveTactics.ts`).** This is what the opponent could lawfully have learned of our last five attack rounds.
+- A round shows an area through its public plant, or else its first blood. The archetype and the defence setup are never read.
+- `predictability` is the recency-weighted share of rounds that showed each area.
+- `counter` is the share of those rounds we lost there. The result is public, and it is the evidence that they answered.
+
+**3. Conditioning in `liveTacticWeights`.**
+- Site archetypes (rushes and splits at A or B, and mid control) are weighted by `exp(1.6·variation·(break − answered))`:
+  - `answered` = predictability × counter for the archetype's own area;
+  - `break` = the largest answered value among the other areas.
+- A pattern that keeps winning carries no counter-evidence, so it keeps its value. Before, every repeat was discounted, wins included.
+- Defaults and fakes show no area. They keep the old discount on their own repetition.
+- **Hunting saves.** The `saveHunting > 0.55` gate on the top exploit is replaced by `clamp(3 × save-habit weight × saveHunting, 0, 1)` in the hunt drive.
+- **The `opponentAdjustment` behaviour observation** now fires when any habit's posterior rate exceeds 0.5. That is a measurement definition, not a decision gate.
+
+**4. Counter prior (`fpsCounterPrior`).**
+- The `rounds < 5` neutral return and the rate cut-offs are gone. They were `rushRate ≥ 0.35`, `slow/util ≥ 0.40`, `midFbRate ≥ 0.25`, and site aggression needing at least 2 first bloods.
+- Each term is proportional to its rate. Each multiplier equals the old value at the old threshold.
+- **Site lead:** `|a − b| / (a + b + 2)`.
+- **Stack:** trusted by `plants / (plants + 3)`.
+- **Overall pull:** the whole prior is pulled toward neutral by `rounds / (rounds + 3)`. The playbook test's "neutral below five rounds" assertion is now "fewer rounds pull toward neutral".
+
+**Not done:**
+- The **learned map-knowledge layer** the owner added to P8.3: common generated spots from a committed per-map self-play seed, plus team and player experience. It needs a seed artifact and a trainer, like `fps-utility-brain.json`. It is the next P8.3 increment.
+- The four `knownFpsTendency` / `knownFpsSniperTendency` / `knownFpsPattern` callers.
+- Feeding expectations into `evaluateLiveTacticalOpportunities` beyond the hunt drive.
+
+**Test** (`src/fpsOpponentConditioning20261211.test.mjs`, 7/7, one run; TAP in `docs/data/fps-ai-wave4-20261211/inc3/`):
+- *Direction:* more observed rounds never weaken an expectation (counts 0–6 at three rounds), and recent observations outweigh old ones.
+- *No cut-off:* all habits are returned, one observation counts, and an empty record is the prior.
+- *Direction:* breaking a shown pattern gains only when it was answered. A winning pattern equals the neutral weights exactly, and more predictability raises the break.
+- *Invariant:* changing the archetype and defence setup (unseen) leaves predictability identical. An unplanted round with no first blood shows nothing.
+- *Counter prior:* the lift is monotone in rounds from 1 to 12, with no five-round step.
+- *Serialisation:* a version-1 opponent model round-trips unchanged.
+- *Source:* the top-one picker, the cut-offs and the hunt gate are gone.
+
+**Not checked:**
+- break tests;
+- regression suites: the edited `fpsPlayerTendencies` and `fpsLivePlaybook` tests, and `fpsLivePlaybook`'s magnitude assertions (`> 1.2`, `> 1.15`, `> 1.1`), which now depend on the confidence pull;
+- the probe (archetype entropy, counter latency);
+- scorecards and the side band.
+
+## 41. Wave 4: a fake is one scored evaluator option (P6 steps 1–5) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §3](fps-ai-wave4-5-gapcheck-20261210.md#3-p6-adaptive-fakes-and-tactical-deception). Before this, a fake was a play flag set at round start. It was sold in a fixed window behind `roundVariant` rolls, and the pivot got a flat +0.28 once utility was thrown, whether or not anyone answered.
+
+**1. The option (`evaluateLiveTacticalOpportunities`, attackers before the plant).**
+- `fake:<site>` is offered for the site not being taken.
+- **Value:**
+  - `1.4`;
+  - plus `2.4 × response`, where response = (defenders believed at the real site, from the forecast signal and the area evidence, capped at 1.5) × the team's fake responsiveness × whether someone is free to rotate;
+  - plus the real site's utility (up to 1);
+  - plus the caller's `fakeCalling` lean;
+  - minus the grenades it spends (P13 reserve value for a smoke and a flash);
+  - minus the time to sell and still hit;
+  - minus the sellers' isolation;
+  - minus the man-down split cost.
+- **Ineligible** with no device, no time to sell and still hit, or no armed seller.
+- High Shotcalling unlocks nothing.
+
+**2. Conversion on evidence.**
+- While `fake:X` is the active call, a rotation the team reads toward X (`forecast.rotations`) lifts `contact` and `execute` at the real site by `2.6 × confidence`.
+- With no read there is no lift, and the fake decays through the ordinary call lifetime.
+- The unconditional `fakeSoldAt` pivot prior is deleted. Our own utility never enters the forecast, so it cannot count as a response.
+
+**3. Plumbing (`fpsLiveSimulation.ts`).**
+- **Where the fake site comes from.** `fakeSite` is now a getter on the attackers' active `fake:` order. Round start no longer sets it, and the opening smoke and opening lane no longer roll `fakeOpenBelow`.
+- **The order.** A fake call is a two-player `probe`-mode order to the sold site. The team's own lineups and `this.site` stay with the real site. Its value is stored as the order's `strength`.
+- **Fake utility.** Fake flash, smoke and decoy shot exist only for that order's sellers and are scored from that value. The `fakeWindow`, `fakeSmokeAbove`, lurker/caller and archetype conditions are gone. Rotation-exploit windows still open on fake throws, as evidence (preserved).
+- **Responsiveness.** Each team keeps `fakeHistory`: one try per closed fake, plus the strongest rotation read toward the sold site while it ran. Responsiveness is `(answered + 0.5) / (tries + 1)`. A read at confidence 0.3 or more also records the `fake_response` milestone.
+- **The archetype.** `fake_execute` now adds a 0.25 prior to the `fake` option. It is a prior, not a schedule.
+
+**4. Grading (`fpsLivePlaybookExecution.ts`).** A fake earns its +0.3 for `fake_response` (a drawn rotation) instead of `fakeSoldAt` (utility thrown). Pivot and plant credit are unchanged.
+
+**Owner question left open** (gap check §10 item 4). `fakeWindow`, `fakeOpenBelow` and `fakeSmokeAbove` stay in the play schema and lineage. They are now inert. Nothing was retired, and the schema version was not bumped.
+
+**Test** (`src/fpsAdaptiveFakes20261211.test.mjs`, 5/5, one run; TAP in `docs/data/fps-ai-wave4-20261211/inc4/`):
+- *Existence:* the option is offered only for the other site, and is ineligible without time.
+- *Direction:* under an active fake, a read rotation toward the sold site raises the real site's execute and contact. A firmer read converts harder, and the term belongs to a running fake only.
+- *Property:* over 200 seeded contexts the fake is picked no more often as responsiveness falls (0.95 → 0.5 → 0.05), and strictly more at 0.95 than at 0.05. Needed grenades make it dearer, and `fakeCalling` is a preference.
+- *Grading:* a drawn rotation outgrades thrown utility, and thrown utility alone earns nothing.
+- *Source:* no fake roll, window or smoke roll, no unconditional pivot, a rotation read as the response, and no round-start fake site.
+
+**Not checked:**
+- the plan's simulation-level invariant (identical lawful knowledge, different hidden CT positions). The evaluator takes no actor state, and the inputs are the team's forecast and its own history;
+- break tests;
+- regression suites (`fpsLiveOpportunityIntegration` and `fpsLiveCallerDecisions` option counts, playbook fidelity);
+- the probe (fakes per T round, response share, conversion latency);
+- scorecards and T balance. Fakes now need response evidence, so they will be rarer and later than the old round-start ones.
+
+## 42. Wave 5: decision quality, execution quality and impact are scored apart (P16 steps 1, 3 and 5) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §8](fps-ai-wave4-5-gapcheck-20261210.md#8-p16-decision-quality-versus-execution-quality). Before this, the pro review folded the round result, kills, KAST and clutches into one `overall`, and utility grades and their learners counted a teammate's follow-up kill as the thrower's success.
+
+**1. The review (`fpsLiveProEvaluator.ts`).** `LivePlayerProReview` gains three optional fields. `overall`, `grade`, `metrics` and `rewardDelta` are unchanged.
+- **`decisionQuality`** (0–100) = angle isolation × 0.3 + trade positioning × 0.3 + option choice × 0.4.
+  - *Trade positioning:* each time a teammate dies, every living teammate is scored. Sight of the killer scores 1; otherwise `exp(−max(0, d − 6)/8)` by distance to the victim (`recordProTradePosition`). Refrags no longer count here.
+  - *Option choice:* when a decision episode opens in `decide`, the committed action's situational `tacticalValue` is compared with the best one, before personality, orders and retention. The sample is `exp(−regret)` (`recordProDecisionSample`). `decide` now builds its candidates once (`tacticalCandidates`) and adds retention when scoring; the scores are unchanged.
+- **`executionQuality`** (0–100) = crosshair × 0.4 + counter-strafe × 0.3 + utility execution × 0.3. Utility execution is the mean grade `execution` of the player's throws.
+- **`impact`** (0–100) = rating, KAST, kills, a +15 round-win term and the clutch bonus. It is reported only.
+
+Neither process score reads `wonTeam`, the CS2 context, refrags or `playbookExecution` (which still carries the +10 win term inside `overall`).
+
+**3. Utility grades (`fpsUtilityPurpose.ts`).**
+- Every breakdown gains an optional `execution`: the score with conversion held at its neutral value (smoke 7, flash 8, HE 7, incendiary 6). The same execution-based caps apply.
+- **HE.** Its execution prices a kill as the damage dealt; a kill depends on the victim's health, not the throw.
+- **Incendiary.** Its empty-fire cap reads direct effects only, not a teammate's follow-up.
+- **`judgeFpsUtilityOutcome`** returns `executionAchieved`, the same purpose test read on the execution score, beside `achieved`.
+- **Learners.** All three `learnUtilityOutcome` calls feed the utility brain `executionAchieved` and `execution`, so conversion feeds no learner.
+- **What stays on the full score.** Conversion stays in `score`, `achieved`, the HUD tables and the HE cold-streak read.
+- The module still has type imports only.
+
+**5. Strict regression.** The same tracked round, evaluated with either winner, gives identical `decisionQuality` and `executionQuality`, while `impact` differs.
+
+**Owner questions left open** (gap check §10, items 2 and 3):
+- **Setback relief (step 2).** Relief still comes from `rewardDelta` (which includes outcome) and from the round-win boost. Moving relief to `decisionQuality` waits for that decision; P7 step 5 depends on it.
+- **Local playbook learning (step 4).** It still counts trials and wins only, and no process term was added.
+
+**Test** (`src/fpsDecisionVsExecution20261211.test.mjs`, 6/6, one run; TAP in `docs/data/fps-ai-wave5-20261211/inc1/`):
+- *Strict, winner:* either winner gives the same process scores and a different impact; kills and KAST move impact only.
+- *Direction:* regret lowers decision quality and spacing raises it, leaving execution unchanged; utility execution raises execution quality, leaving decision unchanged.
+- *Strict, grades:* follow-up kills, an HE finish and protected crossings leave `execution` unchanged while `score` and `conversion` move.
+- *Strict, judgment:* `executionAchieved` ignores a teammate's conversion, and re-judging a stored outcome recomputes both flags.
+- *Source:* the learners read execution; the process block names no outcome input; `fpsUtilityPurpose.ts` keeps type-only imports.
+- *Serialisation:* reviews without the new fields still format, and the new fields survive JSON.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsLiveProEvaluator`, utility-brain and utility-grading tests, `frontendLoading20261203`);
+- the probe metric (correlation of `decisionQuality` with round wins, share of good-decision/poor-execution rounds);
+- utility-brain learning curves, now that learners read execution;
+- scorecards.
+
+## 43. Wave 5: losses counted once, and a personality-directed mental response (P7 steps 1–4) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §6](fps-ai-wave4-5-gapcheck-20261210.md). Before this, a loss reached decision confidence twice: once through `scorePressure` and once through `− losses·.04`. Every player then moved the same way after setbacks, with only `momentum`'s size differing.
+
+**1. The double count (owner-approved).** `− this.losses[p.team]·.04` is removed from `decide`'s confidence. Losses reach it once, through `scorePressure`.
+
+**2. `fpsMentalResponse(preferences, {setback, confidence, pressure, composure})` (`fpsIdentity.ts`).** This replaces `momentum` inside `scoreTacticalActions`; nothing was added beside it.
+- **Inputs:**
+  - stress = `setback·.8 + max(0, .5 − confidence)·.8`;
+  - buoyancy = `max(0, confidence − .5)·.8 − setback·.4`;
+  - gain = `pressureSensitivity × (pressure ? .7 : .35) × (1 − .6·composure)`;
+  - lean = `(initiative − .5) − (deliberation − .5)`.
+- **Under stress:**
+  - a positive lean (frustration) raises `pressure` and `probe` and lowers `prepare` and `save`;
+  - a negative lean (anxiety) does the reverse;
+  - reassessment moves `improvise`/`react`, and coordination moves `coordinate`.
+- **Unstrained winning players** lean forward, as `momentum` did.
+- **Bounds.** Every bias is bounded to ±0.6. They act on scores only, so the episode draw is unchanged.
+- **Plumbing.** `MatchStateContext` gains optional `setback` and `composure`; `decide` passes `p.mentalState.setback` and the composure channel.
+
+**3. Trust.** Call acceptance reads `leadershipAcceptance × (1 − .35·setback)`. Teammate deaths already raise `setback` (+0.08 each), so trust dips transiently. Nothing is written back to chemistry.
+
+**4. IGL.** `liveTacticWeights` and `chooseLiveTactic` take an optional `LiveCallerMental` (`variation`, `caution`) from the caller's `fpsMentalResponse`, computed between rounds with `pressure: false`.
+- **Variation.** It scales the existing strategy variation by `exp(variation)`: improvisational callers (low deliberation, high reassessment) vary more under strain, and structured callers less.
+- **Caution.** It weights `default_pick` and `mid_control` by `exp(.6·caution)` and the rushes by `exp(−.6·caution)`. Anxious callers turn economical; frustrated callers turn fast.
+
+**Left open: step 5 (relief).** Relief from decision quality only waits for the owner's P16 step 2 decision (gap check §10 item 2). Relief still comes from `rewardDelta` and the round-win boost.
+
+**Test** (`src/fpsMentalResponse20261211.test.mjs`, 6/6; TAP in `docs/data/fps-ai-wave5-20261211/inc2/`):
+- *Strict (source and unit):* both confidences, in `decide` and for the caller, read `scorePressure` and never `losses`.
+- *Direction, 60 seeds:* under the same evidence, the same setback raises a frustrated player's pressure share and lowers their holding share, and the reverse for an anxious player.
+- *Direction:* composure shrinks the response without flipping its sign; a steady temperament responds less than a volatile one. Winning without strain leans forward.
+- *Invariant:* 50 strained scorings leave the player record and team chemistry byte-identical.
+- *Caller:* an anxious caller under strain raises `default_pick` and lowers a rush. An improvisational caller moves further off an answered area than a structured one.
+- *Source:* trust reads setback, and acceptance is never written.
+
+**Run note.** The first run failed one test because of a fixture mistake: the strained case also added the `setback` evidence trigger, which lifts `react` through the existing evidence term. The fixture now holds evidence equal, and the second run passed.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsIdentity` and `fpsHumanAiDecisions20261122`, which may pin `momentum`-era scores; `fpsLiveStrategy` and `fpsTacticalEmergence` tactic shares);
+- the probe (per-personality action share after 2+ lost rounds; save and force rates by score state);
+- identity fidelity;
+- scorecards.
+
+## 44. Wave 5: no flat coins in the fake plant, flash requests or probe fallbacks (P15 steps 3–4) (2026-12-11)
+
+Plan: [Wave 4–5 gap check §7](fps-ai-wave4-5-gapcheck-20261210.md#7-p15-human-like-decision-imperfections). Before this, three decision sites were either a skill gate plus a roll, or a flat coin:
+- the fake plant: `decisionMaking > .48` plus `executionRandom() < …`;
+- the comms flash request: `random() < .65` and a 15 m helper radius;
+- the CT probe area and entry fallbacks: `worldRandom() < .5`.
+
+**3. Fake plant (`fakePlantChoice`).** A two-option choice (`fake-plant` against `plant`, at score 0), drawn from the planter's decision episode at the decision temperature.
+- **Bait value:** `−1.6 + threat × (1.6 + 1.2·judgment) + (fakePlant lean)·.9 + (informationReading − .5)·.5 − 3·exp(−slack/6)`.
+  - Threat = `exp(−age/1.2) × exp(−max(0, d − 6)/8) × (sight 1, sound .6)` from the planter's strongest lawful report.
+  - Slack = `remaining − plant time − 1.4 s hold − progress lost`.
+- **The only rule:** no fake when the clock cannot fit the hold and a restarted plant (slack ≤ 0).
+- **Removed:** the skill gate (judgment is a weight), the 14 m and 1.8 s cut-offs (continuous decay), and the `remaining > plant + 10` cut-off (priced).
+- **Kept:** one fake per round, and the 0.45 s of plant sound before a fake makes sense.
+
+**4a. Comms flash request (`fpsLiveComms.ts`).**
+- **The helper.** It is the flash carrier with the best reach: `exp(−max(0, d(contact) − 0.6·FLASH_USEFUL_RANGE)/6) × exp(−max(0, d(entry) − 8)/10)`, not the first one listed within 15 m.
+- **The request.** It is a scored choice against staying quiet: `P = σ((1.4·reach·(.6 + .4·strength) − .6)/temperature)`.
+- **Kept.** The simulation's physical checks on the throw (22 m, pop spot, exposure) are unchanged.
+- **Diverges from the plan.** The plan asked for a helper-side think-scheduled decision. This is a scored draw inside the comms step; the helper's own think was not wired.
+
+**4b. Probe fallbacks (`probeArgmax`).**
+- **Area.** With no inference and no tendency, the probe area is the argmax of `assessment strength + .5·forecast signal`.
+- **Entry.** It is the one nearest the caller.
+- **Ties.** A draw from the decision stream breaks only exact ties.
+- **The round-start site (added later the same day).** When a play's site is `any`, the site is no longer a world coin. It is the site the opponents have answered less (`−predictability × counter` from `liveOwnPredictability`, as in P8.3 conditioning), and exact ties go to the decision stream. Test 6 in the same file covers it (6/6 on the rerun).
+
+**Steps not taken:**
+- **Step 1 (measurement).** This is a probe; it is left to the reviewers.
+- **Step 2 (skill-scaled noise).** An owner question (gap check §10 item 1); nothing was changed.
+
+**Test** (`src/fpsHumanImperfections20261211.test.mjs`, 5/5, one run; TAP in `docs/data/fps-ai-wave5-20261211/inc3/`):
+- *Property, 400 episode seeds:* fake rate rises from no report to a stale far report to a fresh close sighting, and a sighting baits more than a sound. A good bait is likely but not certain. A clock that cannot fit the fake gives 0, and a tighter clock gives fewer.
+- *Episode:* the same seed and evidence give the same choice on repeated calls.
+- *Property, 300 seeds:* better-placed helpers are asked more (4 m > 16 m > 28 m). A helper past the old 15 m line can still be asked, and the closer carrier is chosen over the first listed.
+- *Source:* no roll or skill gate in the fake-plant line, no probe coin flips, and no flat-probability comms roll or 15 m radius.
+- *Argmax:* evidence decides, and exact ties split across both outcomes.
+
+**Not checked:**
+- break tests;
+- regression suites (comms tests that count flash-request radio, `fpsLiveTactics` probe tests, plant and fake-plant tests);
+- the probe (fake-plant rate, request volume, per-personality entropy);
+- scorecards.
+
+## 45. Wave 4 remainder: one combat model; the range curve is deleted (P5) (2026-12-11)
+
+Follows §38. Six consumers still read the hand-tuned `liveWeaponRangeFit` curve. All six now read the calibrated duel forecast (`liveExpectedEngagement` over the believed enemy mix, through `rangeAdvantage`), and the curve is deleted.
+- **The fit.** `rangeFit(p, range) = clamp(2·win, 0, 1)`: 1 at parity or better against the enemies the player believes they face.
+- **Consumers that read the fit:**
+  - the contact-position evaluator;
+  - the trade response (`weaponRangeFit` of the trader);
+  - the lane-smoke range disadvantage;
+  - the duel-cover tradeoff.
+- **Consumers that read a continuous short-range weight `clamp(2 − 4·win, 0, 1)`, replacing the thresholds `< .55` and `< .62`:**
+  - the opening-lineup drive;
+  - the recon-flash boost.
+- **Removed.** `liveWeaponRangeFit` is gone from `fpsLiveWeapons.ts`. `fpsFightQualityUtilAndSens20261202.test.mjs` now uses the forecast fit against a rifle. Its curve assertions became direction checks (a rifle holds parity at 44 m, a Glock and an MP9 are out-ranged there, and a Nova drops sharply by 24 m). The contact-evaluator cases keep their meaning: rifle at 16 m fights 1.05 vs reset 0.32; Glock at 46 m resets 1.15 vs fight 0.16 (checked by a scratch call, not by running that suite).
+
+**Calibration finding (for gunplay P38–P45, not changed here).** Against rifles, the engine's own lethality keeps SMG win shares roughly flat with range: the MAC-10 is 0.67 at 6 m and 0.72 at 44 m, and the MP9 is 0.80–0.85 from 3 to 44 m.
+- **Why.** Damage falloff is floored at 0.4, and aim error grows for both sides.
+- **The Scout.** Its share is about 0.16 at every range, which also looks off.
+
+The old curve had hidden these. Bots now read the engine as it is; if SMGs should lose at range, the engine must make them lose.
+
+**Test** (`src/fpsRangeFitForecast20261211.test.mjs`, 2/2; TAP in `docs/data/fps-ai-wave4-20261211/inc5/`):
+- *Source:* no engine file names the old curve; four score sites read `this.rangeFit`; no threshold on the advantage remains.
+- *Direction (sim actor with a full-buy economy read):* the fit falls with range for the Nova, MAG-7 and Glock, a rifle out-ranges a Glock at 44 m, and the fit stays within [0, 1].
+
+**Run notes:**
+- The first run failed: at round one the believed enemy mix is pistols, so every weapon sat at or above parity. The fixture now sets a full-buy economy read.
+- The second run failed on the SMG falloff, which the engine does not have (finding above). SMGs were dropped from that property.
+- The third run passed.
+
+**Not checked:**
+- break tests;
+- the edited `fpsFightQualityUtilAndSens20261202` suite;
+- regression suites;
+- the probe;
+- scorecards;
+- cost: the forecast is cached by quantised inputs, but the per-call enemy mix is rebuilt.
+
+## 46. Wave 4 remainder: area, sniper-lane and hold habits as recency-weighted evidence (P8.3) (2026-12-11)
+
+Follows §40. Before this, the remaining top-one readers switched on at a sample count:
+- `knownFpsTendency`: 2 rounds;
+- `knownFpsSniperTendency`: 2 rounds;
+- `knownFpsPattern`: 3 rounds within 25 m.
+
+Their readers gated on `early >= 2`, an information-reading skill > 0.5, or a fixed clock.
+
+**Readers (`fpsOpponentPatterns.ts`).**
+- **Shared weighting.** `fpsPatternRecencyWeight` sums `0.8^(age)` over distinct prior rounds in the 6-round window. Each round counts once, so repeated sightings and echoed reports cannot add. Confidence is `min(.8, w/(w+2))`.
+- **`knownFpsTendency`.** Returns the heaviest area with `weight`, `earlyWeight` and `confidence`; `samples` and `early` stay as counts.
+- **`knownFpsSniperTendency`.** Returns the heaviest lane with `confidence`. Its anchor is the most recently shown spot.
+- **`knownFpsPattern`.** Returns the best hold by `confidence × exp(−max(0, d − 15)/10)`, with no count or radius cut-off.
+- **Deleted.** `knownFpsElevatedTendency` had no engine reader. Elevated sightings still feed `knownFpsDangerSpots`.
+
+**Consumers (`fpsLiveSimulation.ts`).**
+- **Observed hold.** A previously shown hold replaces the watch when `confidence × (.5 + reading) × 2 > .5`, a comparison with the neutral value of the current watch, not a skill gate. The sightline and watch-cone checks stay.
+- **Anti-sniper smoke.** Its score is scaled by `(.5 + 1.25·confidence)` and fades `.06/s` after 20 s, replacing `liveElapsed < 28`.
+- **CT tendency delay smoke.** Its score is scaled by `(.4 + .9·earlyRead)` and fades after 18 s, replacing `early >= 2` and `liveElapsed < 25`.
+- **Early molly and HE choke reads.** These use `earlyRead = clamp(earlyWeight/1.8)` in place of `early >= 2`. The surrounding `liveElapsed` windows and `entries[p.slot % 2]` are untouched (listed for the P4/P9 remainder).
+- **Tests.**
+  - `fpsLiveBrain.test.mjs`: the tendency test now checks properties (one round is weak but present, repeats add nothing, a second round raises confidence, age lowers it, and the window forgets).
+  - `fpsPlayerTendencies.test.mjs`: the `knownFpsElevatedTendency` lines are dropped.
+
+**Not done:** the learned map-knowledge layer (owner, 2026-12-10) remains open.
+
+**Test** (`src/fpsTendencyWeights20261211.test.mjs`, 3/3; TAP in `docs/data/fps-ai-wave4-20261211/inc6/`):
+- *Properties:* confidence rises with distinct rounds, falls with age, ignores repeats and is bounded. One round names a sniper lane, and more rounds raise it. A hold 40 m away is still known but weaker, and fewer rounds give less.
+- *Source:* no count or radius cut-off in the readers, and no `early >= 2`, skill gate or fixed anti-sniper clock in the consumers.
+
+**Run notes.** Two runs failed on the source scan before it passed:
+- the first found the unused elevated reader's cut-off, which was then deleted;
+- the second found the CT tendency smoke's `early >= 2`, which was then converted.
+
+**Not checked:**
+- break tests;
+- the edited `fpsLiveBrain` and `fpsPlayerTendencies` suites;
+- regression suites;
+- the probe (how often tendency utility fires now that one round is weak evidence instead of none);
+- scorecards.
+
+## 47. Wave 2 remainder: generated-list picks by value, not roster slot (P3 step 5) (2026-12-11)
+
+Follows §28 and §37. After the go-here lists were generated from the map, nine sites still picked from them by roster slot:
+- `entries[p.slot % 2]` (three utility gates);
+- `entries[p.slot % n]` (the exhausted-probe advance);
+- `pool[(round + slot) % n]` (the deep anchor hold);
+- the `(round·3 + slot)` rotation of CT holds;
+- the fallback watch over `postPlant` / `holds` / `entries`;
+- the post-plant mate watch.
+
+**`rankGeneratedSpots(p, spots)`** orders a list by what the player values:
+- `−distance/12`;
+- `+0.6·certainty·exp(−d/8)` for each fresh lawful belief near a spot;
+- `−0.8·exp(−d/5)` for each teammate's seen position or told destination (`toldMates`, so P14's delays apply);
+- a stable `±0.25` draw per player, round and spot (`fpsEpisodeUniform`), which separates near-equal spots so teammates spread without an index.
+
+All nine sites read its first entry. The CT hold list reads the whole order, and the existing keep-current and blackboard-claim logic runs over it unchanged.
+
+**Left as is:**
+- slot uses that are not destination picks: tick staggering for corner cuts, strafe phase, and the `staticRoles` ablation;
+
+**The post-plant perch gate.** The rotation gate `(round + slot) % 4 === 1` (or improvising within 11 m) is replaced by `perchBeatsGround`. The perch is taken when its value beats the ground assignment's.
+- Each value is `−danger where the body stands + 0.8·range advantage to the watch − walk/30`.
+- The perch adds `+0.3` for a perch already held, `+0.2` for an improvising player, and a `±0.15` draw per player, round and perch.
+
+**Test** (`src/fpsGeneratedSpotRanking20261211.test.mjs`, 5/5; the perch test was added after the first 4/4 run, then the file was run once more; TAP in `docs/data/fps-ai-wave2-20261211/p3-step5/`):
+- *Invariant:* a permutation, stable within a round.
+- *Property:* equidistant spots vary across 24 rounds; nearer spots rank first in every round; a teammate standing at a spot makes it less chosen (40 rounds); five teammates on one list average more than 1.5 distinct first picks over 20 rounds.
+- *Source:* none of the slot-indexed picks remain.
+- *Perch:* the rotation gate is gone, and over 60 rounds a held perch is kept at least as often and an improvising player leans to the perch.
+
+**Not checked:**
+- break tests;
+- regression suites (the CT hold rotation and post-plant watch tests may pin slot order);
+- the probe (hold spread, clustering);
+- scorecards;
+- per-think cost (beliefs × spots and mates × spots per call).
+
+## 48. Wave 2 remainder: more danger callers read lawful threat pockets (P4) (2026-12-11)
+
+Follows §26, which moved the CT hold selectors to `livePositionDangerWeighted`. Four live callers still measured danger from a single origin: the enemy spawn, or the bomb after the plant. They now read the team's tactical-belief pockets through `liveThreatWeights`.
+- **Hold micro-shift.** A defender's shift must not be more exposed than the anchor, via a new `threatDanger(p, point)`.
+- **Utility selector.** Position exposure feeds the selector's caution.
+- **Moving pre-aim.** `dangerHere` reads the weighted danger. The block already holds the belief; under `staticRoles` the pockets are empty and the weights are uniform.
+- **Hold crouch.** Standing against crouched danger now uses the weighted value.
+- **Removed.** The now-unused `threatOrigin` locals in the last two are deleted.
+
+**Perches (added after the first run).** `livePositionDangerWeighted` and its sector cache take an optional `standY`, which is now part of the sector cache key, following the cache-key rule. `threatDanger` passes it through, and `selectPerchForHold` (watch danger, validity and score) and `perchBeatsGround` now read the weighted danger at the perch's stand height.
+
+**Still on a fixed origin:**
+- the escape-route scoring (`livePositionDanger(this.map, n, danger, true)`, whose origin is the bomb);
+- `fpsLivePlanning` and `fpsSmokePlanner`. These are static planners with no belief.
+
+**Test** (`src/fpsWeightedDangerCallers20261211.test.mjs`, 3/3 after the perch test was added; TAP in `docs/data/fps-ai-wave2-20261211/p4-callers/`):
+- *Source:* none of the four sites reads a spawn origin, and the helper exists.
+- *Property:* with one pocket at each of 8 bearings around site A, `threatDanger` varies with the pocket's bearing and stays finite and non-negative.
+- *Perch:* no spawn-origin danger for perches or the watch point, stand height is in the sector cache key, and a perch value is finite and repeatable.
+
+**Run notes:**
+- The first run failed on a wrong upper bound of 1 in the test; the weighted danger sums sector values and reached 1.65. The bound was dropped.
+- After the perch change, the helper-signature regex was updated, and the file passed 3/3.
+
+**Not checked:**
+- break tests;
+- regression suites (hold-crouch and micro-shift tests);
+- the probe (crouch use, shift rates);
+- scorecards;
+- cost (a cached belief per team, and a sector pass per call).
+
+## 49. Wave 3 remainder: execute utility timed to the entry's forecast arrival (P14 step 4) (2026-12-11)
+
+Follows §31, where `forecastTeammate` fed the entry wait. The execute support block in `fpsLiveSimulation.ts` used distance bands on the entry's position:
+- the molly and the lane HE needed `distance(entry, nearChoke) < 18`;
+- the pop flash needed `entryPushingChoke`.
+
+These bands are replaced by a timing score against the entry's forecast arrival at the choke. The forecast is `forecastTeammate(p, entry, nearChoke).eta`: route time plus visible hold-ups such as reload, draw, blind, channel and a committed duel.
+- **New helper.** `liveArrivalFit(eta, lead, after, soft)` in `fpsLiveSimHelpers.ts` returns 1 when the arrival falls in the window from `lead` to `lead + after`. Outside the window it decays exponentially at the rate `soft`.
+- **Lead.** The grenade's draw time plus 1.5 s of flight.
+- **Windows:**
+  - molly: 5 s after it lands, soft 1.5;
+  - HE: 2.5 s, soft 1.2;
+  - flash: 0.6 s, soft 1.2. Fresh lawful site contact still counts as fully timed.
+- **Score term.** Each term is `fit * 0.9 - 0.45` and is added to the candidate's score. A badly timed throw loses value continuously; nothing is gated off.
+
+**Test** (`src/fpsEntryUtilityTiming20261211.test.mjs`, 3/3; TAP in `docs/data/fps-ai-wave3-20261211/p14-step4/`):
+- *Strict unit tests of `liveArrivalFit`:* it is 1 inside the window, smaller on both sides, monotone with distance from the window, and a softer window forgives more.
+- *Forecast property:* a farther choke gives a later arrival, and a visible reload delays it.
+- *Source scan:* both distance bands are gone, the forecast feeds the block, and all three timing terms reach the scores.
+
+**Not checked:**
+- break tests;
+- regression suites (execute and utility tests);
+- probes of utility timing relative to entry contact;
+- scorecards and the T win band.
+
+**Other open timing consumers:** trader catch-up and retake synchronisation.
+
+## 50. Wave 3 remainder: trader catch-up and retake wait read arrival forecasts (P14) (2026-12-11)
+
+These are the two remaining P14 timing consumers named in §49.
+- **Trader catch-up** (`shouldCreep`).
+  - *Before:* a boolean, true when the entry was 5–26 m away and running, fighting or recently shooting.
+  - *Now:* `traderCatchUp(p)` is the trader's run time behind the entry along the route, beyond a one-second refrag window, saturating after 1.5 s more. It is scaled by `teammateActivity(entry)`. Its `.55` weight on the movement urgency is unchanged.
+  - *Behaviour change:* the 26 m upper bound is gone, so a trader far behind an active entry now hurries.
+- **Retake wait.**
+  - *Before:* teammates' catch-up times were bare path time to the bomb.
+  - *Now:* they come from `forecastTeammate(p, a, bomb).eta`, which includes visible hold-ups such as a reload, a blind, a utility preparation or a committed duel. The defuser's own time is still their own route.
+- **Unchanged.** `pairedNearEntry` (< 14 m) in the knife-versus-gun readiness still uses distance. It is a readiness input, not a timing consumer, and was left alone.
+
+**Test** (`src/fpsTraderRetakeForecast20261211.test.mjs`, 3/3; TAP in `docs/data/fps-ai-wave3-20261211/p14-timing/`):
+- *Catch-up:* zero without a partner, bounded in [0, 1], zero beside the entry, and larger for a trader farther back along the spawn line.
+- *Activity:* an idle entry asks for less catch-up than a moving one.
+- *Source scan:* the band is gone, and the retake wait reads forecasts.
+
+**Not checked:**
+- break tests;
+- regression suites (retake staging, trade and movement-urgency tests);
+- probes (trade rate, retake arrival spread);
+- scorecards, the T win band and the post-plant bands.
+
+## 51. Wave 2 remainder: save spots weigh every lawful threat (P4) (2026-12-11)
+
+This follows §48, which listed the escape-route scoring as still using a fixed origin.
+
+**The change.** `chooseSaveSpot` scored exposure at the shortlist (`posDanger`) and at the final tucked point with `livePositionDanger(map, n, danger, true)`. The only origin was the bomb or site being avoided. Both scores now read `livePositionDangerWeighted` with `liveThreatWeights` over three sets of threats:
+- the danger point, at likelihood 1;
+- the team's belief pockets, at their likelihood;
+- fresh enemy reads (certainty ≥ .3, age < 8 s), at their certainty.
+
+The weights, the crouch flag and the score coefficients are unchanged. The simulation no longer calls `livePositionDanger`, so its import was removed.
+
+**Still on a fixed origin.** `fpsLivePlanning` (route caution, enemy origin) and `fpsSmokePlanner` (`enemyHome`). Both are static planners with no team belief.
+
+**Test** (`src/fpsSaveSpotWeightedDanger20261211.test.mjs`, 3/3; TAP in `docs/data/fps-ai-wave2-20261211/p4-savespot/`):
+- *Invariant:* the spot lies outside the danger radius and is the same for the same evidence.
+- *Direction:* a fresh enemy read 3 m from the chosen spot moves the saver farther from it.
+- *Source scan:* the simulation has no single-origin danger call.
+
+**Not checked:**
+- break tests;
+- regression suites (save-spot and man-down tests);
+- probes (save survival);
+- scorecards and the CT save band;
+- cost, which is one weighted-danger pass per shortlisted node.
+
+The direction test cannot tell the danger change apart from the existing `threatAt` term, which also pushes away from reads.
+
+## 52. Owner decisions of 2026-12-11 (Q1–Q7) and their implementation (Q1–Q4)
+
+The owner answered the seven questions in [the open-items record §1](fps-ai-open-items-20261211.md#1-owner-questions-answer-before-the-work-they-block). Q1–Q4 are implemented below; Q5–Q7 are recorded and need no code now.
+
+| # | Decision | Result |
+|---|---|---|
+| Q1 | P15 step 2: scale estimation noise in the episode draw by decision-making | Done (§52.1) |
+| Q2 | P16 step 2: setback relief comes from decision quality, not the round outcome | Done (§52.2), which also completes P7 step 5 |
+| Q3 | P16 step 4: a process term in local playbook learning | Done (§52.3) |
+| Q4 | P6: retire the inert fake fields with a schema version bump. The owner chose to include `fakeSmokeAbove`, which was also inert. | Done (§52.4) |
+| Q5 | P5 step 4: defer penetrable cover to the gunplay stage (P38–P45) | Deferred |
+| Q6 | T-spawn circling is no longer seen and is treated as fixed | Closed |
+| Q7 | P12: measure duty churn (`diagnose-role-duties.mjs`) before adding any lost-duty term | Open, measure first |
+
+**Not checked for any of the four:**
+- break tests;
+- regression suites;
+- probes;
+- scorecards and the owner's balance bands;
+- timing.
+
+### 52.1 Q1: skill-scaled decision temperature
+
+**The change.**
+- New `fpsDecisionTemperature(decisionMaking)` in `fpsIdentity.ts`: `0.42 × (1 + 0.6 × (0.5 − dm))`, clamped. It gives exactly 0.42 at average skill and 0.294–0.546 across the range.
+- Scaling the Gumbel noise by `s` is the same as drawing at temperature `T·s`.
+- Both live 0.42 draws use it: the tactical-action episode in `decide()` and the fake-plant choice.
+- `FPS_IDENTITY_BALANCE.temperature` is unchanged.
+- **Untouched:** the approach chooser, which has its own deliberation- and judgment-based temperature, and the recorded 2D engine's `evaluatePlayerAction`, which keeps the flat probabilities.
+
+**Test** (`src/fpsSkillScaledDecisionNoise20261211.test.mjs`, 3/3; TAP in `docs/data/fps-ai-owner-20261211/q1/`):
+- *Strict:* 0.42 at 0.5, strictly decreasing with skill, bounded and clamped.
+- *Distribution:* over 2,000 episode seeds per skill level, the best-option rate rises from weak to average to sharp, and stays between 0.1 and 0.95.
+- *Source scan:* no draw uses the flat temperature, and both use the skill-scaled one.
+
+### 52.2 Q2: setback relief is process-only
+
+**The change.**
+- The round-end block that relieved winners (0.15, plus 0.12 for a set piece and 0.13 for a clutch) and added 0.12 to every loser is deleted.
+- The review's relief now reads `decisionQuality`, through `processDelta = clamp((dq − 62)/100, −0.3, 0.4)` times 0.12, instead of `rewardDelta`, which mixes in the outcome.
+- The public score still reaches the mind through confidence and `scorePressure`.
+- `setback` now has exactly two writers: a perceived death (0.3 for the victim, 0.08 for each teammate) and the process review.
+
+**Correction.** The explanation given to the owner said losing added no penalty beyond the score. That was wrong: the same block added 0.12 to the losers. Both halves were removed, which keeps the owner's choice symmetric. AGENTS.md gains a rule for it.
+
+**Risk, unmeasured.** Deaths add roughly 0.4 setback per player per round (0.3 for one's own death, 0.08 per teammate's), and relief is now at most 0.048 per round. Setback may sit near its cap of 1 for most of a match. It probably did before as well, since the old ±0.13 outcome term was smaller than the death term. A probe of setback over rounds should decide whether it needs an outcome-free recovery (owner decision).
+
+**Test** (`src/fpsProcessOnlySetbackRelief20261211.test.mjs`, 3/3; TAP in `q2/`), a source scan:
+- exactly two writers;
+- no writer reads the outcome;
+- the relief reads `decisionQuality`.
+
+### 52.3 Q3: process term in local playbook learning
+
+**The change.**
+- `FpsPlayRecord.process?: {trials, sum}` is optional. `FpsPlaybookRound.processQuality?` (0..1) is recorded into it without touching `trials` or `wins`.
+- `fpsPlayProcessFactor(record, weight)` returns `1 + weight·(mean − 0.5)·t/(t+4)`.
+- `chooseFpsPlay` gains a `processWeight` argument, default 0. The simulation passes `FPS_PLAYBOOK_PROCESS_WEIGHT = 0.6` only for books in `learn` mode; frozen and official books pass 0 and never write the record.
+- The simulation's process quality is execution fidelity times the team's mean `decisionQuality`/100.
+- Both loaders validate the record, requiring `0 ≤ sum ≤ trials`: the TypeScript loader and the PHP `FpsPlaybookValidator`.
+- **Untouched:** the round worker (`infrastructure/automatic-learning/model.mjs`) does not pass `processQuality`, so lineages it learns carry no process record.
+- **Finding, unchanged:** `playExecutionBonuses` (fpsLivePlaybookExecution) still adds 0.1 for a won, faithful play, so some outcome remains in that prior.
+
+**Test** (`src/fpsPlaybookProcessTerm20261211.test.mjs`, 5/5; rerun after Q4; TAP in `q3/`):
+- *Strict:* the record never changes trials or wins.
+- *Serialisation:* books with and without the record load, and an inconsistent record is rejected.
+- *Factor:* neutral without a record or weight, with confidence growing in rounds.
+- *Direction:* with equal outcomes, a learning book calls the well-run play more often, and weight 0 gives choices identical to a book without the record.
+- *Source scan:* only `learn` books pass a weight.
+
+### 52.4 Q4: playbook version 2 retires the inert fake fields
+
+**The change.**
+- `fakeOpenBelow`, `fakeSmokeAbove` and `fakeWindow` are removed from `LiveAttackPlay`, the seed plays, the mutation ranges and the variant labels. `FpsTeamPlaybook.version` is now 2.
+- **Loading.** A version-1 book still loads: its retired fields must be present and in range, as before, and are then dropped. A version-2 book must not carry them. Variant specs in round ledgers are accepted either way, so old ledgers replay.
+- **Variant ids.** New variant ids hash the spec without the retired fields; old ids are kept.
+- **PHP.** `FpsPlaybookValidator` accepts version 1 (fields required) and version 2 (fields refused), plus the optional process record.
+- **Fixture.** The API's learned version-1 fixture is unchanged and still valid.
+
+**Tests:**
+- `src/fpsPlaybookV2RetiredFakeFields20261211.test.mjs`, 4/4 (TAP in `q4/`):
+  - new books are version 2 and reload byte-for-byte;
+  - version 1 migrates, and missing, out-of-range or stale fields reject;
+  - the shared API fixture loads with its stats;
+  - old ledger variants replay, and 400 rounds of innovation never produce a retired field.
+- `FpsPlaybookValidatorTest` in the API container, 4/4: the new version-2 case plus the 3 existing cases (`q4/FpsPlaybookValidatorTest.txt`).
+
+**Deployment note.** The running match-worker image predates this change, and its loader rejects version-2 books. An official match given one would fall back to the approved lineage book. Rebuild the worker image (`Dockerfile.identities`) before version-2 books reach it.
+
+**Existing tests not rerun:** `fpsLivePlaybook.test.mjs` (its range check skips absent fields) and `fpsFreeMovementPlaybookComms20261130.test.mjs` (asserts the loader accepts a created book; the title still says version 1).
+
+### 52.5 Q7: what happens to a dead T's job (measurement, no code)
+
+The owner chose to measure before adding a lost-duty term. The measurement script is `docs/data/fps-ai-owner-20261211/q7/lost-duty.mjs`; it is read-only.
+- **Sample:** four seeds (11, 22, 33, 44) of 20,000 steps on Fontessa, all cards rated 70, giving 26 rounds.
+- **Counted:** pre-plant T deaths with at least one T teammate alive.
+- **Data:** per seed in `seed-*.json` and merged in `merged.json`.
+
+| Job lost | Deaths | Taken over ≤ 2 s | ≤ 5 s | Never | Caller's order changed ≤ 5 s |
+|---|---|---|---|---|---|
+| entry | 25 | 19 | 20 | 5 | 0 |
+| trade | 23 | 20 | 21 | 0 | 1 |
+| lurker | 15 | 3 | 3 | 12 | 7 |
+| support | 13 | 6 | 6 | 7 | 5 |
+| sniper | 5 | 0 | 0 | 5 | 3 |
+
+Job churn is 0.31–0.69 changes per T player-minute across seeds.
+
+**Reading.**
+- **Churn is low.** About one job change per player every two minutes, so there is no churn problem to fix (P12 step 1).
+- **Core jobs refill at once.** The entry and the trader are replaced within about a second (median 0–1.2 s), and the call usually continues. That is the expected execute behaviour.
+- **Optional jobs are not refilled.** That goes for the lurker (12 of 15), support (7 of 13) and sniper (5 of 5). A sniper needs the AWP, which is equipment and not a job choice. Not sending a second lurker after the first dies is ordinary CS play.
+- **Possible gap.** In 8 of the 15 lurker deaths, nobody took the job and the caller kept the same order for at least 5 s. The death is lawful evidence of a defender on the flank, and P2's evidence wake already makes the caller reassess. Whether the unchanged order was a missed reaction or a correct "keep the plan" cannot be told from these counts.
+
+**Decision basis.** The data shows no deficit that a dedicated lost-duty term would fix. No term is added. If more evidence is wanted, the next measurement is the lurker-death rounds: the order's value before and after, from the probe, over more seeds.
+
+**Limits:**
+- 26 rounds;
+- one map;
+- uniform card ratings;
+- T won 57–71% per seed, which is out of the owner's 42–56% band and the known open balance issue (§17), not a new finding;
+- the order-change check compares mode, site and opportunity id only.
+
+## 53. P9 increment: the execute's molotovs and HEs are one scored package (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. CHECK P9's value is PackageValue = coverage + timing + team benefit − inventory − redundancy − friendly interference − execution risk.
+
+**New module `fpsUtilityPackage.ts`** (pure, imports only a type). `nextPackageItem` returns the best next grenade of either kind, or nothing once no grenade adds value. Its value is:
+
+- **Own value.**
+  - **Burn:** `0.45 + 0.5 if planned + the caller's pocket confidence near it`, the same as §34.
+  - **HE:** `1.3 × cue strength + 0.3 × pocket + 0.15 if planned`. Cue strength is a continuous function of a lawful belief's certainty, age (e^−age/1.8), distance (e^−d/4) and precision. Beliefs heard only from grenades are not cues.
+  - Both decay with the execute's age (e^−age/6).
+- **Less redundancy** with this package, live fires and the team's grenades in the air: 1 × e^−d/6 for the same kind, 0.35 for the other kind, since a burn and an HE complement each other.
+- **Less friendly interference:** fire within the fire radius of a generated own entry costs up to 0.9; an HE costs up to 0.15.
+- **Less execution risk:** 0.35 × (throw distance / reach)², using the nearest thrower who carries the kind.
+- **Less the keep value:** §34's for burns, and `(0.2 + 0.3 × clock) × (1 + 0.5/carriers)` for HEs.
+
+Physics stays hard: reach (26 m for a molotov, 21 m for an HE), one throw per thrower per pass, and no fire into a smoke (smoke puts it out).
+
+**Deleted from `updateExecute`:**
+- the separate burn loop;
+- the HE's `burnCount < 2` condition;
+- the HE evidence threshold `age < 2.4 && certainty ≥ 0.5 && radius < 4.5 && within 5.5 m`;
+- the `!burning` exclusions, now a redundancy cost;
+- the odd `burnThrown && burnCount > 0` break.
+
+The trader is still excluded as a thrower, now for HEs too. The HE that clears a smoke blocking the entry is unchanged.
+
+**Test** (`src/fpsUtilityPackageMixed20261211.test.mjs`, 5/5, one run; TAP in `docs/data/fps-ai-wave3-20261211/p9-package/`):
+1. A fresher, more certain cue raises the HE value, and 200 fixtures with a cue choose more HEs than without.
+2. Each pick adds no more than the one before it, and package sizes vary.
+3. Fire costs more the closer it lands to the team's own entry, and an HE costs less than fire.
+4. Physics holds over 300 fixtures: reach, carrier, one throw per thrower, no fire into smoke.
+5. Source: the execute calls `nextPackageItem`, and no `burnCount` or HE threshold remains.
+
+The earlier §34 test's source regex still covers the same block.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsUtilityPackage20261211`, `fpsUtilityBrain`, `fpsUtilityUnderstanding20261206` and others);
+- the probe;
+- execute HE and molotov rates, team-damage rate, plant rate and balance.
+
+The HE now needs no fixed threshold, so its use rate may change; the reviewers should measure it.
+
+**Second step: the call plan uses the same package.** `buildCallUtilityPlan`'s "burn the first uncovered hold, HE the first threat or hold" recipe is replaced by `planUtilityPackage`, which calls `choosePackage` with throwers placed at the entry they will throw from. It covers both the execute and the T lane-control plans; lane control still plans burns only.
+- **Occupancy prior** (`packageRankOccupancy`, e^−rank/2): the map's own hold ranking (geometry, lawful) gives each hold a prior that a defender is there. It adds 0.5 × prior to a burn's value and 0.2 × prior to an HE's.
+- **Ranking among open holds:** the prior ranks the holds left open by planned or live smokes, because a defender who would hold a smoked spot must move. The first version ranked all holds, and since execute smokes cover the top ones, no burn was ever planned in the test fixtures.
+- **Planned HEs:** an HE is now planned only with lawful cues or a strong pocket. Before, one was always planned if carried, but the execute threw it only on a fresh cue.
+
+The test now has 8 cases (8/8, one run). It adds:
+6. The occupancy prior falls with rank, and a likelier hold is worth more fire.
+7. Over 3 seeds × 2 sites × execute/probe, burns are planned, never more than the molotovs carried, and never inside a planned smoke.
+8. Source: the plan calls `planUtilityPackage`, and no first-uncovered-hold recipe remains.
+
+The §34 test `fpsUtilityPackage20261211` was not rerun. Its test 2 expects burns in full-inventory plans.
+
+**Third step: flashes, reactive utility and timing.**
+- **Flashes are sized by value** (`nextPackageFlash`).
+  - **Before:** `maxFlashes` (2 for a prepared execute, 1 otherwise) and `maxForEvidence` (1 without site evidence).
+  - **Now** each flash is thrown while `(0.5 + 0.3 × site evidence) × rank prior + cue strength` exceeds its other terms:
+    - redundancy with flashes up, popping or being prepared;
+    - 0.35 × the package's molotovs and HEs nearby, so flash + HE complement each other;
+    - throw risk: 0.35 × (distance / 29 m)²;
+    - the keep value: `(0.12 + 0.2 × clock) × (1 + 0.5/carriers)`;
+    - for each flash after the first, the swing's wait. The opportunity's `flashDelayCost` (0 when prepared, 0.3 otherwise) replaces `maxFlashes`.
+  - Calibrated so a fast or no-evidence execute still throws its first flash. Over 300 fixtures a prepared execute with evidence throws more.
+  - The 2.5 s flash window, the 29 m reach and the entry-sightline filter for threats without site evidence are kept.
+  - Busy carriers are handled as before. One who will be ready before the window closes is waited for. One who cannot throw now is skipped in favour of the next-best flash in the same pass.
+- **Reactive (step 5).** The package counts molotovs and HEs that teammates are preparing as covering their targets, as the information and post-plant choices already do (`reserved`). Flashes count teammates' prepared flashes the same way.
+- **Timing (step 4).** Each molotov or HE is scaled by `0.55 + 0.45 × fit`, where:
+  - fit = `liveArrivalFit` of the entry's forecast arrival at the target, using §49's leads and windows (molly 5 s, soft 1.5; HE 2.5 s, soft 1.2);
+  - the arrival is `forecastTeammate`'s ETA plus the swing's wait: the remaining 0.55 s release delay, plus an estimated 1.2 s while flashes are still to come.
+  
+  Call plans, made before anyone moves, are not timed. Execute flashes get no timing term, because the swing already waits for the flash phase.
+
+**Fixture move (W3-5, one file).** `fpsLiveExecuteOpportunity.test.mjs` had 4 tests failing on the staged source. The cause was §37, not this increment: the fixture stood the players on the map's old authored B entry, which the bots no longer treat as an entry, so the execute never committed and stayed in `regroup`. The fixture now stands on `generatedTacticalProfile(map)[site].entries[0]`, and its `maxFlashes` assertions read `flashDelayCost > 0`. It passes 16/16 (one run, TAP `executeOpportunity.tap`). The other fixture files that read authored points are still W3-5.
+
+**Test** `fpsUtilityPackageMixed20261211`: 13/13 (one run). It adds:
+9. Flashes are sized by value: evidence and a prepared execute bring more, and a flash already up brings fewer.
+10. Every flash is within reach of a carrier.
+11. Source: no flash count cap remains, and the package reads teammates' prepared grenades.
+12. Bad timing lowers HE and molotov use but never gates it off.
+13. Source: the execute package is timed from the entry's forecast.
+
+**P9 state.** Steps 2–5 are implemented. Left for the reviewers:
+- utility outcome grades and team-flash rate across seeds (CHECK's P9 verification);
+- the execute flash, HE and molotov counts per round against the pre-P9 source;
+- plant rate and balance.
+
+## 54. P8.2 remainder: a changed post-plant call ends held choices; rotation staging by value (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+**What changed (`fpsLiveSimulation.ts`):**
+- **Structure switches end commitments.**
+  - **Before:** when the caller's post-plant call changed (retake ↔ save, or a new retake id, which rebuilds `retakePlan`), every defender kept its held `tacticalChoice` and no end was recorded.
+  - **Now** each member not in a committed duel ends it through `endTacticalChoice(ally, 'order')` and thinks at once. This matches the abandoned-execute path (AGENTS: end a held choice through `endTacticalChoice()`).
+  - A repeated, unchanged call ends nothing.
+- **Rotation staging by value.** A rotate or reinforce responder's staging spot was `retakeStaging[responders.indexOf(p.id) % n]`, a roster-index rotation. It is now `rankGeneratedSpots(p, retakeStaging)[0]`, as in P3 step 5: distance, lawful beliefs, and teammates' told goals.
+
+**Re-grepped "authored retake readers"** (§35's list, whose line numbers had moved). Every one reads `this.tactics`, which has been the generated profile since §37. The engine still reads the map definition directly in only two places:
+- **smoke grading's watcher and exposure points**, kept because CHECK makes grading authoritative;
+- **the underpass movement region**, which is geometry and sends no bot anywhere.
+
+**Per-route utility readiness: no code.** Each member already stages at their own route's point (§35), and the utility phase releases only when nobody is still preparing (`!prepping`). So a route whose utility is not ready holds the hit, up to the phase's 2.2 s cap.
+
+**Delayed supporter: not built.** No measurement shows retakes lose from the lack of one. Measure the bands first.
+
+**Test** (`src/fpsRetakeCommitmentEnds20261211.test.mjs`, 3/3, one run; TAP in `docs/data/fps-ai-wave3-20261211/p82-commitment/`):
+1. Over 3 seeds × 2 sites, a changed post-plant call ends every held choice with reason `order`.
+2. The same call repeated leaves held choices alone.
+3. Source: no responder-index staging, and the planted branch ends choices through `endTacticalChoice`.
+
+**Not checked:**
+- break tests;
+- regression suites (the dead-IGL retake tests, `fpsLiveTactics` post-plant fixtures, `fpsRetakeStructure20261211`);
+- the retake trace;
+- the owner's post-plant bands (T win 50–60%, CT post-plant saves 5–10%), last measured at 85% (fork b).
+
+**P8.2 state.** The code items are done. What remains is the bands, a measurement that belongs to the reviewers.
+
+## 55. P3 steps 2–3: territory tasks priced in the selector; the fall-back switch is gone (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed.
+
+**What changed:**
+- **The task carries its value** (`LiveTerritoryAssignment.value`, `fpsLiveTerritory.ts`).
+  - Composer tasks carry their zone's score. Pair lead, pair trade and the primary info-creep carry the primary zone's score; the secondary creep carries the secondary zone's.
+  - Expansion tasks (`evaluateEmptySpaceExpansion`) carry their check or wrap value.
+- **The selector prices it** (`chooseDefensePosition`).
+  - **Before:** `scores.check + 1.15 + timing`.
+  - **Now:** `scores.check + 0.6 + 0.5 × clamp(value, 0, 2) − 1.5 × max(0, contactRisk − pushDrive) + timing`.
+  - Zone tasks (scores 0.85–1.6) get 1.03–1.4, and opportunistic expansions (about 0.1–0.8) get 0.65–1.0. A task without a value gets 1.15, as before.
+- **The hard switch is deleted.**
+  - **Before:** `if (contactRisk > pushDrive)` deleted the task and sent the player to `task.fallback`.
+  - **Now** the same two quantities, unchanged, feed the task's value as `territoryRisk` (a new `chooseDefensePosition` argument). Where risk exceeds drive, the site holds outscore the task. Nothing is switched off.
+- **Removed unused code.** With the switch gone, `fallback` was read nowhere, so it is deleted from `LiveTerritoryAssignment`, from `LiveControlZone` and from the zone builder. The three test fixtures that copied it are trimmed: `fpsLiveAutonomy`, `fpsLiveTacticalMind20261202` and `fpsSidePriorities20261201` (none asserted on it; they were not rerun).
+
+**Test** (`src/fpsTerritoryTaskValue20261211.test.mjs`, 3/3, one run; TAP in `docs/data/fps-ai-wave2-20261211/p3-territory/`). It calls the real selector over 4 seeds × 5 CTs:
+1. A contact-risk excess of 1.2 makes the territory task less likely than none, and it is still chosen somewhere.
+2. A task valued 1.8 is chosen at least as often as one valued 0.2.
+3. Source: no `+1.15`, no `contactRisk>pushDrive`, and no fallback field.
+
+**Second step: no forced trade offset** (gap check step 3, second half).
+- **Before:** a `pair_trade` CT was placed 2.8 m behind the partner (`(pdx/pd)*2.8`).
+- **Now** the free-flow block offers up to four nav-graph spots on the partner's floor in trading range (about 4–11 m, sorted toward 7.5 m) as `assigned:territory:trade:i` candidates with the task's value.
+- The selector ranks them with the partner as `tradeFor`, which CTs never had. The existing `scoreLiveTeamCoverage` trade ring (5.5–11.5 m, paired mate weighted 1.0) picks the spot. The trader can still prefer a site hold.
+- The shortlist budget grows by the number of offered spots (AGENTS: grow the shortlist with the pool).
+- The two `assigned:territory` equality checks, the task release and committed travel, now match by prefix.
+
+The test grows to 5/5 (one run):
+4. Given an equal task value, the trader picks spots in the partner's trade ring over a decoy 24 m or more away.
+5. Source: no fixed offset, the trade spots exist, and `tradeFor` comes from the pair.
+
+**Not done (P3):**
+- **The pair decision itself.** The composer's `wantsPairPush` still compares team scores against 1.0 and 1.04 before assigning a lead and a trader. Whether each member takes the job is now the selector's choice.
+- **Marginal team coverage** (gap check step 4), which P13 must read and not duplicate.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsScoredSiteGuards20261211`, `fpsLiveAutonomy`, `fpsLiveTacticalMind20261202`, `fpsSidePriorities20261201`, `fpsAdaptationAndChoice20261203` and others);
+- CT lock and rotation probes;
+- T win band.
+
+**Balance risk.** Pushers who meet contact now fall back through the selector, not at once. The 79% lesson applies, so the reviewers should measure it.
+
+## 56. P3 step 4: marginal team coverage in the CT selector (2026-12-11)
+
+Owner workflow, latest: minimal check. Staged, not committed. Plan: [Wave 2 gap check](fps-ai-wave2-gapcheck-20261210.md), step 4.
+
+**What changed:**
+- **Two pure helpers** (`fpsLiveTacticalMind.ts`):
+  - `liveWatchShare(spot, facing, c, sightline)` is how much of approach `c` a body watches: a clear line, weighted `0.5 + 0.5·cos` by facing. This is the form P13 uses.
+  - `liveMarginalCoverage` is the weighted share of the approaches a spot would watch beyond what teammates already watch, from 0 to 1.
+- **A new ranker term.** `rankLiveTacticalPlays` takes an optional `teamCoverage(play)` and adds `0.45 × coverage` in the first-pass score, for plays held in place only. Team-assigned plays are not second-guessed. The pairwise crowding, redundancy, crossfire and trade terms are unchanged, as the gap check says.
+- **What the CT selector supplies** (`chooseDefensePosition`):
+  - **Approaches:** the home site's generated corridors plus the site centre (the plant area).
+  - **Weight per approach:** `0.25 + 0.75 × min(1, forecast pressure)`, so quiet approaches still count.
+  - **Teammates' watch:** each teammate watches from their communicated goal (`knownGoal`), or their seen position, with their seen facing. These are lawful inputs.
+  - Computed once per decision.
+- **No double count with P13.** P13's `responsibilityLoss` prices the lane a player *leaves* and is still not read by the selector. This term prices the lane a held play *adds*.
+
+**Test** (`src/fpsMarginalTeamCoverage20261211.test.mjs`, 4/4, one run; TAP in `docs/data/fps-ai-wave2-20261211/p3-coverage/`):
+1. Over 500 fixtures, a teammate's watch never raises a spot's coverage, stays within 0–1, and lowers it where the spot watched the same approach.
+2. Facing an approach beats facing sideways, which beats facing away, and a blocked line watches nothing.
+3. Over 3 seeds × 5 CTs, the real selector still returns a play for every defender.
+4. Source: the selector supplies the term, the ranker weighs held plays only, and the selector does not read `responsibilityLoss`.
+
+**Not checked:**
+- break tests;
+- regression suites (`fpsLiveTacticalMind20261202`, `fpsRotationHoldVisionCamera20261205`, `fpsAdaptationAndChoice20261203`, `fpsScoredSiteGuards20261211` and others);
+- the CT lock and hold-coverage probes;
+- T win band;
+- step cost.
+
+**Step-cost risk.** Each CT position decision now runs roughly (approaches × teammates) + (approaches × plays) extra sightline queries, about 100–150. It needs a quiet-machine timing run.
+
+**P3 state.** Steps 2–5 are implemented (§28, §47, §54–§56). Left:
+- the composer's `wantsPairPush` score thresholds (1.0 and 1.04);
+- deleting the dead territory `goal`/`intent` writes after a `git grep` and probe confirm nothing reads them (gap check step 5);
+- the reviewers' measurements.
+
+## 57. W3-5: authored go-here points leave the maps; grading and drills read the generated profile (2026-12-11)
+
+**Owner decision (2026-12-11): Option A.** Smoke grading and utility-brain training read the generated profile. The committed `fps-utility-brain.json` is kept as it is: no retrain. The authored point lists are deleted from both maps, and their values move to a test fixture.
+
+**What changed.**
+- **Map type.** `definition.tactical` is now `LiveMapLabels` (`fpsLiveMapTypes.ts`). It holds only labels and physical facts that send no bot anywhere:
+  - `chokes`, `callouts`, `intelClassify`, `spawnDirection`, `surfaceRegions`;
+  - a new `underpassRegion`.
+
+  `LiveTacticalProfile`, the shape the generated profile returns, is unchanged.
+- **Both maps lose their go-here lists.** Fontessa (`fpsLiveMap.ts`) and Spillway (`fpsSpillwayMap.ts`) no longer carry:
+  - the per-site lists (`staging`, `rally`, `entries`, `flash`, `holds`, `postPlant`, `retakeEntrances`, `postPlantCheeky`, `retakeExtras`, `retakeStaging`, `plantChoices`);
+  - `mid`, `assaultExtras`, `anchorPoints` and `lurkPoints`.
+
+  The exports `LIVE_TACTICAL`, `LIVE_MID` and `LIVE_MARKET_PASSAGE` are deleted. A `git grep` found no source reader left; only tests used them.
+- **Smoke grading** (`fpsLiveSimulation.ts`, the sightline-cut evaluation) reads `this.tactics[site]` and `this.tactics.mid`. These are the generated holds, entries and staging. The grading formula is unchanged.
+- **Utility-brain drills.** `fpsUtilityPracticeTargets` builds its flash, fire and HE drills from `generatedTacticalProfile(runtime)`. Smoke drills already came from the smoke planner. `scripts/train-utility-brain.mjs` therefore practises the points bots play from. It was not run, so the committed brain is unchanged.
+- **Underpass label.** The creep score's `inUnderpass` used to be a `map.id === "fontessa"` branch with a fixed box, and the authored underpass points ±3 m on other maps. Each map now states the region as an area label (`underpassRegion`), with the same bounds as before:
+  - Fontessa: x −9..1, z −13..−7;
+  - Spillway: x −27..−13, z −4..2.
+
+  The creep score's use of the label is unchanged.
+- **Diagnostic script.** `scripts/trace-live-loitering.mjs` reads the generated entries.
+- **Test fixture.** `src/testSupport/fpsAuthoredTactics.mjs` holds the old values verbatim:
+  - `LIVE_TACTICAL`, `LIVE_MID` and `LIVE_MARKET_PASSAGE`;
+  - `authoredTactics(runtime)`, which returns the runtime's labels plus the old points for Fontessa (the unified runtime's variant) and Spillway.
+
+  32 test and test-support files were rewritten mechanically: `X.definition.tactical` became `authoredTactics(X)`, and the three constants are imported from the fixture. Reads of labels pass through unchanged.
+- **Allowlist test.** `fpsGeneratedTactics20261211` test 3 now allows only the `underpassRegion` read in `fpsLiveSimulation.ts`, and scans `fpsUtilityBrain.ts` too.
+
+**Behaviour change.** Only three things changed: what smoke grading counts as a watcher or an exposure, and the drill set the trainer would practise. Live decisions already read generated points (§37). The underpass region is the same box.
+
+**Tests that may now fail.** Tests that assert a bot lands on an authored point already compared generated choices with authored lists after §37, for example `fpsLiveAutonomy`'s lurk-point check. The move does not change those outcomes. `fpsUtilityBrain.test.mjs` looks up the drill id `A:staging0>flash1`. That id still exists if the generated profile has a staging point and two entries, but the drill's coordinates differ.
+
+**Test** (`src/fpsAuthoredPointsRetired20261211.test.mjs`, 5/5, one run; TAP in `docs/data/fps-ai-wave3-20261211/w35-authored-retired/`):
+1. Both maps' `definition.tactical` holds labels only.
+2. The underpass labels equal the old regions (strict).
+3. Every flash, fire and HE drill on both maps starts and lands on a generated point (strict).
+4. Smoke grading reads `this.tactics`, and the only `definition.tactical` read left in the simulation is the underpass label (source scan).
+5. `fps-utility-brain.json` is unchanged from the last commit.
+
+The edited allowlist test (`fpsGeneratedTactics20261211` test 3) was run once and passed.
+
+**Checks run.** `tsc -b` is clean. The worker bundle was rebuilt and passes `node --check`.
+
+**Not checked:**
+- break tests;
+- the 32 rewritten test files: they pass `node --check` but were not run;
+- `fpsUtilityBrain.test.mjs`;
+- smoke-grade distributions before and after;
+- the scorecard;
+- a retrain.

@@ -7,6 +7,7 @@ import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts
 import {emptyLiveIntel,rememberLiveIntel} from './fps/fpsLiveIntel.ts';
 import {liveGrenadeSightline} from './fps/fpsLiveGrenades.ts';
 import {liveGroundHeight} from './fps/fpsLiveTerrain.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};
@@ -60,7 +61,7 @@ test('a flash the thrower expects to pop far from anyone is not thrown',()=>{
 
 test('execute flash threats: fresh belief first, smoked holds skipped',()=>{
   const sim=game(),caller=sim.actors.find(a=>a.attacking);
-  const holds=sim.map.definition.tactical.A.holds,entry=sim.map.definition.tactical.A.entries[0];
+  const holds=authoredTactics(sim.map).A.holds,entry=authoredTactics(sim.map).A.entries[0];
   const believed={x:holds[0].x+1,z:holds[0].z+1};
   rememberLiveIntel(caller.intel,{key:'enemy:x',enemyId:'x',observerId:caller.id,source:'sight',...believed,observed:sim.time-1,confidence:.95,uncertainty:.5},sim.time);
   const threats=sim.siteFlashThreats(caller,'A',entry);

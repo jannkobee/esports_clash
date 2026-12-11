@@ -2,7 +2,7 @@ import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
-import {LIVE_FPS_MAP,liveActorSolids,LIVE_TACTICAL,LIVE_MID,LIVE_CHOKES,livePathLength,findLivePath,liveWalkable,liveSightline,liveWallIntersections,liveWallSegmentHit} from './fps/fpsLiveMap.ts';
+import {LIVE_FPS_MAP,liveActorSolids,LIVE_CHOKES,livePathLength,findLivePath,liveWalkable,liveSightline,liveWallIntersections,liveWallSegmentHit} from './fps/fpsLiveMap.ts';
 import {liveRayDirection,traceLiveActorHit} from './fps/fpsLiveBallistics.ts';
 import {segmentHitsWall,moveFpsActor} from './fps/fpsSpatialWorld.ts';
 import {LIVE_KNIFE} from './fps/fpsLiveWeapons.ts';
@@ -11,6 +11,7 @@ import {buyLiveTeam} from './fps/fpsLiveEconomy.ts';
 import {launchLiveGrenade,stepLiveGrenade,liveGrenadeSightline} from './fps/fpsLiveGrenades.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 import {chooseLiveDefenseSetup} from './fps/fpsLiveTactics.ts';
+import {LIVE_TACTICAL,LIVE_MID} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={tempo:.6,rigidity:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8,communication:.7,leadership:.7,adaptability:.7,development:.5};

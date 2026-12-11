@@ -1,0 +1,21 @@
+✔ 1. a fresh, certain cue raises the HE value and HE use (direction, 200 fixtures) (9.047968ms)
+✔ 2. each grenade adds no more than the one before it, and packages vary in size (invariant, 300 fixtures) (4.06821ms)
+✔ 3. fire on the team's own entry is priced, more the closer it lands (direction) (0.285049ms)
+✔ 4. physics holds: reach, one throw per thrower, no fire into smoke (invariant, 300 fixtures) (4.237682ms)
+✔ 5. the execute uses the package and keeps no burn-count or HE gate (source) (4.376454ms)
+✔ 6. a likelier hold is worth more fire, and the prior falls with rank (direction) (0.232797ms)
+✔ 7. the call plan's burns and HEs come from the package: carried, outside planned smokes, sized by value (3 seeds x 2 sites x 2 modes) (3058.367801ms)
+✔ 8. the call plan has no first-uncovered-hold recipe left (source) (4.082879ms)
+✔ 9. flashes are sized by value: evidence and a prepared execute bring more, a flash already up brings fewer (direction, 300 fixtures) (8.812375ms)
+✔ 10. every flash is within reach of a thrower who carries one (invariant, 300 fixtures) (1.777586ms)
+✔ 11. no flash count cap remains, and the execute reads teammates' prepared grenades (source) (5.353531ms)
+✔ 12. badly timed grenades are worth less and thrown less, but are never gated off (direction, 300 fixtures) (9.067616ms)
+✔ 13. the execute package is timed from the entry's forecast arrival (source) (3.460498ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5094.6632

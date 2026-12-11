@@ -1,0 +1,41 @@
+{
+ "preplantTDeathsByDuty": {
+  "entry": 25,
+  "support": 13,
+  "trade": 23,
+  "lurker": 15,
+  "sniper": 5
+ },
+ "dutyRetakenWithin2s": {
+  "entry": 19,
+  "support": 6,
+  "trade": 20,
+  "lurker": 3
+ },
+ "dutyRetakenWithin5s": {
+  "entry": 20,
+  "support": 6,
+  "trade": 21,
+  "lurker": 3
+ },
+ "dutyNeverRetaken": {
+  "support": 7,
+  "lurker": 12,
+  "entry": 5,
+  "sniper": 5
+ },
+ "callerOrderChangedWithin5s": {
+  "support": 5,
+  "lurker": 7,
+  "sniper": 3,
+  "trade": 1
+ },
+ "tRoundWinsAfterLosingDuty": {
+  "trade": 7,
+  "entry": 11,
+  "lurker": 9,
+  "support": 5,
+  "sniper": 2
+ },
+ "rounds": 26
+}

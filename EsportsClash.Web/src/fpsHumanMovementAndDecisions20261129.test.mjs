@@ -12,6 +12,7 @@ import {
   LIVE_RUN_SPEED,
 } from './fps/fpsLiveMovement.ts';
 import { selectClutchIsolationPoint } from './fps/fpsLivePlanning.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.7, leadership: 0.7, adaptability: 0.7, development: 0.5 };
@@ -97,8 +98,8 @@ test('selectClutchIsolationPoint picks a reachable 1v1 position isolated from se
   for (const mapId of ['fontessa', 'spillway']) {
     const rt = getLiveMapRuntime(mapId);
     const siteB = rt.definition.sites.B;
-    const holds = rt.definition.tactical.B.holds;
-    const entries = rt.definition.tactical.B.entries;
+    const holds = authoredTactics(rt).B.holds;
+    const entries = authoredTactics(rt).B.entries;
     const from = rt.safePoint(holds[0]);
     const t1 = rt.safePoint(entries[0]);
     const t2 = rt.safePoint(rt.definition.sites.A);
@@ -116,8 +117,8 @@ test('Contact double-swing triggers synchronously while paired entry teammate is
   const sim = makeSim('fontessa', 3101);
   resetActors(sim);
   const rt = getLiveMapRuntime('fontessa');
-  const bEntry = rt.definition.tactical.B.entries[0];
-  const bHold = rt.definition.tactical.B.holds[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
+  const bHold = authoredTactics(rt).B.holds[0];
   const ts = sim.actors.filter(a => a.attacking);
   const entry = ts[0];
   const trader = ts[1];
@@ -138,8 +139,8 @@ test('Bait-and-switch crossfire arms partner swing when bait player takes contac
   resetActors(sim);
   const rt = getLiveMapRuntime('spillway');
   const siteB = rt.definition.sites.B;
-  const bHolds = rt.definition.tactical.B.holds;
-  const bEntries = rt.definition.tactical.B.entries;
+  const bHolds = authoredTactics(rt).B.holds;
+  const bEntries = authoredTactics(rt).B.entries;
   const cts = sim.actors.filter(a => !a.attacking);
   const bait = cts[0];
   const partner = cts[1];
@@ -195,7 +196,7 @@ test('Save decision clears stale trade context (preventing Trading|save) and dyn
   const ct = simFont.actors.find(a => !a.attacking);
   Object.assign(ct, { hp: 100, x: rtFont.definition.spawns.defenders.x, z: rtFont.definition.spawns.defenders.z });
   Object.assign(tMate, { hp: 100, x: rtFont.definition.spawns.attackers.x, z: rtFont.definition.spawns.attackers.z, bomb: true });
-  const bEnt = rtFont.definition.tactical.B.entries[0];
+  const bEnt = authoredTactics(rtFont).B.entries[0];
   Object.assign(entry, {
     hp: 100, x: bEnt.x, z: bEnt.z - 2, roundDuty: 'entry', nextPeek: 0, weaponReady: 0, ammo: 25,
     goal: rtFont.definition.sites.B, path: [{ ...rtFont.definition.sites.B }],

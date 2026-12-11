@@ -11,6 +11,7 @@ import { FONTESSA_MAP_RUNTIME, distance } from './fps/fpsLiveMap.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { emptyLiveIntel, rememberLiveIntel } from './fps/fpsLiveIntel.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.7, leadership: 0.7, adaptability: 0.7, development: 0.5 };
@@ -57,7 +58,7 @@ test('a defender changes position from received evidence without using opponents
   for(const map of ['fontessa','spillway']){
     const sim=makeSim(48,map);
     const defender=sim.actors.find(p=>!p.attacking);
-    const sites=sim.map.definition.sites,hold=sim.map.definition.tactical.A.holds[0];
+    const sites=sim.map.definition.sites,hold=authoredTactics(sim.map).A.holds[0];
     Object.assign(defender,{...hold,hp:100,intel:emptyLiveIntel(),target:undefined});
     const choose=()=>sim.chooseDefensePosition(defender,'A',[defender],hold,hold,'Hold A');
     assert.equal(choose().kind,'hold');
@@ -115,7 +116,7 @@ test('1. completePlant updates phase state cleanly (clears stale CT territoryTas
   const mateT = sim.actors.find(a => a.attacking && a !== planter);
   Object.assign(planter, { bomb: true, x: -23, z: 20, hp: 100 });
   ct.territoryTask = {
-    zoneId: 'B_DEEP', role: 'deep_flank', point: { x: 20, z: -10 }, fallback: { x: 20, z: 18 },
+    zoneId: 'B_DEEP', role: 'deep_flank', point: { x: 20, z: -10 },
     watch: { x: 0, z: -12 }, until: sim.time + 20, creep: true, reason: 'Deep flank',
   };
   sim.territory[ct.team].assignments.set(ct.id, ct.territoryTask);

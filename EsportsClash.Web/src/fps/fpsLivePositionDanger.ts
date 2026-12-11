@@ -221,15 +221,15 @@ interface SectorExposure { spot: FpsPoint; share: number[]; node: (FpsPoint | un
 const sectorCaches = new WeakMap<LiveMapRuntime, Map<string, SectorExposure>>();
 const sectorOf = (dx: number, dz: number) => Math.min(SECTORS - 1, Math.floor(((Math.atan2(dx, dz) + Math.PI) / (2 * Math.PI)) * SECTORS));
 
-function sectorExposure(map: LiveMapRuntime, point: FpsPoint, crouch: boolean): SectorExposure {
+function sectorExposure(map: LiveMapRuntime, point: FpsPoint, crouch: boolean, standY?: number): SectorExposure {
   const cx = Math.round(point.x / DANGER_CELL), cz = Math.round(point.z / DANGER_CELL), level = point.level ?? 'street';
-  const key = `${cx},${cz},${level}|${crouch ? 1 : 0}`;
+  const key = `${cx},${cz},${level}|${crouch ? 1 : 0}|${standY === undefined ? '' : standY.toFixed(2)}`;
   let cache = sectorCaches.get(map);
   if (!cache) sectorCaches.set(map, cache = new Map());
   const hit = cache.get(key);
   if (hit) return hit;
   const centre: FpsPoint = { x: cx * DANGER_CELL, z: cz * DANGER_CELL, level };
-  const spot: FpsPoint = map.walkable(centre) ? centre : map.safePoint(centre);
+  const spot: FpsPoint = standY !== undefined || map.walkable(centre) ? centre : map.safePoint(centre);
   const nearSq = NEAR * NEAR, farSq = FAR * FAR, nodes = map.navNodes;
   const lists: { i: number; d2: number }[][] = Array.from({ length: SECTORS }, () => []);
   for (let i = 0; i < nodes.length; i++) {
@@ -244,7 +244,7 @@ function sectorExposure(map: LiveMapRuntime, point: FpsPoint, crouch: boolean): 
     let best = 0, bestNode: FpsPoint | undefined;
     for (const item of picks) {
       const n = nodes[item.i];
-      const seen = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch);
+      const seen = bodyShareSeen(map, n, map.terrain.groundHeight(n) + THREAT_EYE, spot, crouch, standY);
       if (seen > 0 && seen >= best) { best = seen; bestNode = n; }
     }
     share.push(best); node.push(bestNode);
@@ -269,8 +269,8 @@ export function liveThreatWeights(pockets: readonly { point: FpsPoint; likelihoo
 
 /** Danger of standing at `point` against threats weighted per bearing sector: `Σ wᵢ · exposureᵢ`, reduced as in
  *  `livePositionDanger` (watched ±40° cone, exposure outside it, a step to cover). Weights come from `liveThreatWeights`. */
-export function livePositionDangerWeighted(map: LiveMapRuntime, point: FpsPoint, weights: readonly number[], crouch = false): LivePositionDanger {
-  const sec = sectorExposure(map, point, crouch), spot = sec.spot;
+export function livePositionDangerWeighted(map: LiveMapRuntime, point: FpsPoint, weights: readonly number[], crouch = false, standY?: number): LivePositionDanger {
+  const sec = sectorExposure(map, point, crouch, standY), spot = sec.spot;
   const seen: { k: number; bearing: number; value: number }[] = [];
   let angles = 0, exposure = 0;
   for (let k = 0; k < SECTORS; k++) {

@@ -60,38 +60,50 @@ export function knownFpsDangerSpots(
   }).sort((a,b)=>b.danger-a.danger||a.area.localeCompare(b.area));
 }
 
+/**
+ * Recency weight of the distinct prior rounds in the window (P8.3): each round counts once, older rounds less.
+ * Repeated sightings within one round cannot add weight.
+ */
+export const FPS_PATTERN_WINDOW=6,FPS_PATTERN_DECAY=.8;
+export function fpsPatternRecencyWeight(rounds:Iterable<number>,round:number):number {
+  let weight=0;
+  for(const r of new Set(rounds))if(r<round&&r>=round-FPS_PATTERN_WINDOW)weight+=FPS_PATTERN_DECAY**(round-1-r);
+  return weight;
+}
+/** Confidence of a recency-weighted habit: 0 with no evidence, rising toward 0.8 as rounds accumulate. */
+export const fpsPatternConfidence=(weight:number)=>Math.min(.8,weight/(weight+2));
+
 /** Lawful observed sniper-lane habit from confirmed sight sightings (never reads hidden enemy profiles). */
 export function knownFpsSniperTendency(patterns:readonly FpsOpponentPattern[],round:number,classifier:LiveIntelClassifier=liveIntelArea) {
   return (['A','B','Mid'] as const).map(area=>{
     const matching=patterns.filter(p=>classifier(p)===area);
-    const rounds=new Set(matching.flatMap(p=>p.sniperRounds??[]).filter(r=>r<round&&r>=round-6));
-    const anchor=matching.find(p=>(p.sniperRounds??[]).some(r=>r<round&&r>=round-6));
-    return {area,samples:rounds.size,point:anchor?{x:anchor.x,z:anchor.z}:undefined};
-  }).filter(p=>p.samples>=2).sort((a,b)=>b.samples-a.samples||a.area.localeCompare(b.area))[0];
+    const all=matching.flatMap(p=>p.sniperRounds??[]);
+    const weight=fpsPatternRecencyWeight(all,round);
+    const anchor=[...matching].sort((a,b)=>fpsPatternRecencyWeight(b.sniperRounds??[],round)-fpsPatternRecencyWeight(a.sniperRounds??[],round))[0];
+    return {area,samples:new Set(all.filter(r=>r<round&&r>=round-FPS_PATTERN_WINDOW)).size,weight,confidence:fpsPatternConfidence(weight),
+      point:anchor&&weight>0?{x:anchor.x,z:anchor.z}:undefined};
+  }).filter(p=>p.weight>0).sort((a,b)=>b.weight-a.weight||a.area.localeCompare(b.area))[0];
 }
 
-/** Lawful observed elevated off-angle habit from confirmed sight sightings. */
-export function knownFpsElevatedTendency(patterns:readonly FpsOpponentPattern[],round:number,classifier:LiveIntelClassifier=liveIntelArea) {
-  return (['A','B','Mid'] as const).map(area=>{
-    const matching=patterns.filter(p=>classifier(p)===area);
-    const rounds=new Set(matching.flatMap(p=>p.elevatedRounds??[]).filter(r=>r<round&&r>=round-6));
-    const anchor=matching.find(p=>(p.elevatedRounds??[]).some(r=>r<round&&r>=round-6));
-    return {area,samples:rounds.size,point:anchor?{x:anchor.x,z:anchor.z}:undefined};
-  }).filter(p=>p.samples>=2).sort((a,b)=>b.samples-a.samples||a.area.localeCompare(b.area))[0];
-}
-
-/** Repeated sightings in one round or echoed reports cannot manufacture a tendency. */
+/**
+ * The area the opponents most showed in recent rounds, as recency-weighted evidence (P8.3): no sample cut-off; one
+ * round's evidence is weak and readers scale by `confidence` and `earlyWeight`. Repeated sightings in one round or
+ * echoed reports cannot manufacture a tendency.
+ */
 export function knownFpsTendency(patterns:readonly FpsOpponentPattern[],round:number,classifier:LiveIntelClassifier=liveIntelArea) {
   return (['A','B','Mid'] as const).map(area=>{
     const matching=patterns.filter(p=>classifier(p)===area);
-    const rounds=new Set(matching.flatMap(p=>p.rounds).filter(r=>r<round&&r>=round-6));
+    const rounds=new Set(matching.flatMap(p=>p.rounds).filter(r=>r<round&&r>=round-FPS_PATTERN_WINDOW));
     const early=new Set(matching.flatMap(p=>p.earlyRounds??[]).filter(r=>rounds.has(r)));
-    return {area,samples:rounds.size,early:early.size,confidence:Math.min(.8,rounds.size/6)};
-  }).filter(p=>p.samples>=2).sort((a,b)=>b.samples-a.samples||b.early-a.early||a.area.localeCompare(b.area))[0];
+    const weight=fpsPatternRecencyWeight(rounds,round);
+    return {area,samples:rounds.size,early:early.size,weight,earlyWeight:fpsPatternRecencyWeight(early,round),confidence:fpsPatternConfidence(weight)};
+  }).filter(p=>p.weight>0).sort((a,b)=>b.weight-a.weight||b.earlyWeight-a.earlyWeight||a.area.localeCompare(b.area))[0];
 }
-export function knownFpsPattern(patterns:readonly FpsOpponentPattern[],from:FpsPoint,round:number):FpsOpponentPattern|undefined {
-  return patterns.filter(p=>p.rounds.filter(r=>r<round&&r>=round-6).length>=3&&Math.hypot(p.x-from.x,p.z-from.z)<25)
-    .sort((a,b)=>b.rounds.length-a.rounds.length||b.lastObserved-a.lastObserved)[0];
+/** The most-shown nearby hold, weighted by recency and by distance from `from` (no count or radius cut-off). */
+export function knownFpsPattern(patterns:readonly FpsOpponentPattern[],from:FpsPoint,round:number):(FpsOpponentPattern&{confidence:number})|undefined {
+  const value=(p:FpsOpponentPattern)=>fpsPatternConfidence(fpsPatternRecencyWeight(p.rounds,round))*Math.exp(-Math.max(0,Math.hypot(p.x-from.x,p.z-from.z)-15)/10);
+  const best=patterns.map(p=>({p,v:value(p)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v||b.p.lastObserved-a.p.lastObserved)[0];
+  return best?{...best.p,confidence:best.v}:undefined;
 }
 /** Poor interpretation can over-weight old anonymous activity; it cannot identify opponents or refresh timestamps. */
 export function interpretFpsInformation(profile:FpsSkillProfile,memory:LiveIntelMemory,now:number,classifier:LiveIntelClassifier=liveIntelArea) {
@@ -134,32 +146,52 @@ export function recordFpsObservedOpponentRound(
 }
 
 export type FpsOpponentExploitKind='anti_rush'|'take_early_space'|'wait_out_utility'|'hunt_saves'|'sniper_smoke';
-export interface FpsOpponentExploit {
+/**
+ * A confidence-weighted expectation of one observed opponent habit (P8.3). `rate` is a recency-decayed Jeffreys
+ * posterior over the rounds of the six-round window before this one (each older round counts 0.8 of the next);
+ * `confidence` grows with how many rounds were observed at all; `weight = rate × confidence`.
+ */
+export interface FpsOpponentExpectation {
   kind:FpsOpponentExploitKind;
-  samples:number;
+  rate:number;
+  confidence:number;
+  weight:number;
   area?:'A'|'B'|'Mid';
   point?:{x:number;z:number};
 }
+const HABIT_WINDOW=6,HABIT_DECAY=.8;
+function habitExpectation(rounds:ReadonlySet<number>,round:number):{rate:number;confidence:number;weight:number} {
+  let hits=0,opportunities=0;
+  for(let r=Math.max(0,round-HABIT_WINDOW);r<round;r++){
+    const w=Math.pow(HABIT_DECAY,round-1-r);
+    opportunities+=w;
+    if(rounds.has(r))hits+=w;
+  }
+  const rate=(hits+.5)/(opportunities+1),confidence=opportunities/(opportunities+2);
+  return {rate,confidence,weight:rate*confidence};
+}
 
-/** Derives lawful tactical counter-suggestions from rolling 6-round observed opponent habits. */
-export function knownFpsOpponentExploit(
+/**
+ * Every lawful opponent habit as a weighted expectation, not a thresholded top pick (P8.3 step 1). Observation stays
+ * as recorded (sight at 0.55 confidence or more, one count per round, the six-round window); only the reading changed.
+ */
+export function fpsOpponentExpectations(
   habits:FpsObservedOpponentHabits|undefined,
   patterns:readonly FpsOpponentPattern[],
   round:number,
   classifier:LiveIntelClassifier=liveIntelArea,
-):FpsOpponentExploit|undefined {
-  const recent=(arr?:readonly number[])=>(arr??[]).filter(r=>r<round&&r>=round-6).length;
-  const candidates:FpsOpponentExploit[]=[];
-  const sniper=knownFpsSniperTendency(patterns,round,classifier);
-  if(sniper&&sniper.samples>=2)candidates.push({kind:'sniper_smoke',samples:sniper.samples,area:sniper.area,point:sniper.point});
-  if(habits){
-    const rush=recent(habits.earlyRushRounds),slow=recent(habits.slowDefaultRounds);
-    const heavyUtil=recent(habits.heavyUtilityRounds),saves=recent(habits.saveRounds);
-    const passive=recent(habits.passiveAnchorRounds);
-    if(rush>=2)candidates.push({kind:'anti_rush',samples:rush});
-    if(heavyUtil>=2)candidates.push({kind:'wait_out_utility',samples:heavyUtil});
-    if(saves>=2)candidates.push({kind:'hunt_saves',samples:saves});
-    if(slow>=2||passive>=2)candidates.push({kind:'take_early_space',samples:Math.max(slow,passive)});
+):FpsOpponentExpectation[] {
+  const out:FpsOpponentExpectation[]=[];
+  for(const area of ['A','B','Mid'] as const){
+    const matching=patterns.filter(p=>classifier(p)===area);
+    const rounds=new Set(matching.flatMap(p=>p.sniperRounds??[]));
+    const anchor=matching.find(p=>(p.sniperRounds??[]).some(r=>r<round&&r>=round-HABIT_WINDOW));
+    out.push({kind:'sniper_smoke',area,point:anchor?{x:anchor.x,z:anchor.z}:undefined,...habitExpectation(rounds,round)});
   }
-  return candidates.sort((a,b)=>b.samples-a.samples||a.kind.localeCompare(b.kind))[0];
+  const set=(...lists:(readonly number[]|undefined)[])=>new Set(lists.flatMap(l=>l??[]));
+  out.push({kind:'anti_rush',...habitExpectation(set(habits?.earlyRushRounds),round)});
+  out.push({kind:'wait_out_utility',...habitExpectation(set(habits?.heavyUtilityRounds),round)});
+  out.push({kind:'hunt_saves',...habitExpectation(set(habits?.saveRounds),round)});
+  out.push({kind:'take_early_space',...habitExpectation(set(habits?.slowDefaultRounds,habits?.passiveAnchorRounds),round)});
+  return out;
 }

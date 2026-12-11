@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {getLiveMapRuntime} from './fps/fpsLiveMapRegistry.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {createFpsIdentityContext} from './fps/fpsIdentityMatch.ts';
-import {LIVE_FPS_MAP,LIVE_MARKET_PASSAGE,findLivePath,distance,liveWalkable,liveMovementSegmentClear,liveWallIntersections} from './fps/fpsLiveMap.ts';
+import {LIVE_FPS_MAP,findLivePath,distance,liveWalkable,liveMovementSegmentClear,liveWallIntersections} from './fps/fpsLiveMap.ts';
 import {LIVE_MID_WINDOW as window,liveGroundHeight} from './fps/fpsLiveTerrain.ts';
 import {LIVE_WINDOW_FURNITURE} from './fps/fpsMidWindowInterior.ts';
+import {LIVE_MARKET_PASSAGE} from './testSupport/fpsAuthoredTactics.mjs';
 
 const cards=Array.from({length:10},(_,i)=>({id:`routing-${i}`,name:`Route ${i}`,stats:{rifling:80,sniping:80,entry:80,utility:80,positioning:80,shotcalling:80}}));
 function game(exhibitionMap=false,seed=1337){

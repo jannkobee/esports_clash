@@ -13,6 +13,7 @@ import {
   rankLiveTacticalPlays,
 } from './fps/fpsLiveTacticalMind.ts';
 import { scoreLiveTeamCoverage } from './fps/fpsSpatialAwareness.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 function quietRound(mapId) {
   const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -77,7 +78,7 @@ test('a lost 3v1 sighting sends a defender to check the crossing while the sites
   const cover = group.find(p => p.id === order.crossing.coverId);
   const before = { ...responder }, coverBefore = { ...cover };
   const zone = sim.mapZones.A_FORWARD;
-  responder.territoryTask = {actorId:responder.id,zoneId:zone.id,role:'info_creep',point:zone.anchor,fallback:zone.fallback,
+  responder.territoryTask = {actorId:responder.id,zoneId:zone.id,role:'info_creep',point:zone.anchor,
     watch:zone.watch,until:sim.time+15,creep:true,reason:'Old A territory assignment'};
   sim.territory[caller.team].assignments.set(responder.id,responder.territoryTask);
   for (let i = 0; i < 120; i++) sim.step();
@@ -97,7 +98,7 @@ test('the 3v1 rotation can stop a live cross-map plant attempt', (t) => {
   const { sim, caller, group, enemy } = lostContactRound();
   const map = sim.map;
   const start = map.safePoint({ x: -4.5, z: 4.5, level: 'canal' });
-  const plant = map.definition.tactical.B.plantChoices.find(point => map.walkable(point) && point.style === 'for main');
+  const plant = authoredTactics(map).B.plantChoices.find(point => map.walkable(point) && point.style === 'for main');
   assert.ok(plant);
   const groundY = map.terrain.groundHeight(start);
   Object.assign(enemy, start, { jumpY: groundY, groundY, hp: 45, bomb: true, weaponReady: 0 });
@@ -126,8 +127,8 @@ test('three non-trading defenders on a quiet site reserve distinct arrival posit
   for (const mapId of ['fontessa', 'spillway']) {
     const { sim, defenders } = quietRound(mapId);
     const home = 'A';
-    const hold = sim.map.safePoint(sim.map.definition.tactical.A.holds[0]);
-    const lane = sim.map.definition.tactical.A.entries[0];
+    const hold = sim.map.safePoint(authoredTactics(sim.map).A.holds[0]);
+    const lane = authoredTactics(sim.map).A.entries[0];
     const group = defenders.slice(0, 3);
     for (const defender of group) Object.assign(defender, hold, { watchPoint: lane, goal: hold });
     const plans = group.map(defender => {

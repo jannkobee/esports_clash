@@ -5,6 +5,7 @@
 //   node --experimental-strip-types scripts/trace-live-loitering.mjs <map> <opp|fixed> <seeds> <rounds>
 //   node --experimental-strip-types scripts/trace-live-loitering.mjs fontessa opp 101,202 8
 import {FpsLiveSimulation} from '../src/fps/fpsLiveSimulation.ts';
+import {generatedTacticalProfile} from '../src/fps/fpsLiveMapCandidates.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from '../src/fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from '../src/fps/fpsIdentity.ts';
 import {generateFpsSkillProfile} from '../src/fps/fpsSkillProfile.ts';
@@ -26,7 +27,7 @@ for(const seed of seedsArg.split(',').map(Number)){
     if(sim.phase!=='live'){if(cur){rounds.push(cur);cur=null;}continue;}
     if(!cur)cur={seed,round:sim.round,firstNear:null,release:null,plant:null,end:null};
     const ts=sim.actors.filter(a=>a.attacking&&a.hp>0);
-    const site=sim.map.definition.sites[sim.site],tac=sim.map.definition.tactical[sim.site];
+    const site=sim.map.definition.sites[sim.site],tac=generatedTacticalProfile(sim.map)[sim.site];
     const near=a=>d(a,site)<30||tac.entries.some(e=>d(a,e)<10);
     if(cur.firstNear===null&&ts.some(near))cur.firstNear=sim.liveElapsed;
     const o=sim.informationOrders[sim.attackTeam];

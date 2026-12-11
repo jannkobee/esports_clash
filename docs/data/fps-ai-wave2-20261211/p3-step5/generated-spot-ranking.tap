@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: the ranking is a permutation, stable within a round, and varies across rounds
+ok 1 - the ranking is a permutation, stable within a round, and varies across rounds
+  ---
+  duration_ms: 2.582492
+  type: 'test'
+  ...
+# Subtest: nearer spots rank first, and a spot by a teammate's position or told goal ranks lower
+ok 2 - nearer spots rank first, and a spot by a teammate's position or told goal ranks lower
+  ---
+  duration_ms: 0.689463
+  type: 'test'
+  ...
+# Subtest: teammates spread over one generated list instead of all taking its first spot
+ok 3 - teammates spread over one generated list instead of all taking its first spot
+  ---
+  duration_ms: 1.077249
+  type: 'test'
+  ...
+# Subtest: no generated-list pick is indexed by roster slot (source scan)
+ok 4 - no generated-list pick is indexed by roster slot (source scan)
+  ---
+  duration_ms: 6.4421
+  type: 'test'
+  ...
+# Subtest: taking a post-plant perch is a scored comparison with the ground spot, not a slot rotation
+ok 5 - taking a post-plant perch is a scored comparison with the ground spot, not a slot rotation
+  ---
+  duration_ms: 12.480735
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5159.187325

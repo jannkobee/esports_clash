@@ -7,6 +7,7 @@ import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 import {emptyLiveIntel,liveIntelBeliefs} from './fps/fpsLiveIntel.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};
@@ -19,7 +20,7 @@ const order=(sim,p,extra={})=>({mode:'reinforce',site:'A',responders:[p.id],unti
 const defender=sim=>sim.actors.find(a=>!a.attacking&&sim.defenseHome(a)==='B'&&a.position!=='CT_ANCHOR_B');
 
 test('a lane is contested by an identified attacker, two separate sounds or a confident sound on site; not by one faint sound',()=>{
-  const sim=game(),tactical=sim.map.definition.tactical,entry=tactical.B.entries[0],site=sim.map.definition.sites.B;
+  const sim=game(),tactical=authoredTactics(sim.map),entry=tactical.B.entries[0],site=sim.map.definition.sites.B;
   assert.equal(sim.laneContact('B',[belief({x:entry.x,z:entry.z,source:'footstep',certainty:.4})]).contested,false);
   assert.equal(sim.laneContact('B',[belief({x:site.x+2,z:site.z,source:'footstep'})]).contested,true,'a confident fresh sound on the site itself');
   assert.equal(sim.laneContact('B',[belief({x:entry.x,z:entry.z,source:'footstep',certainty:.4}),belief({x:entry.x+6,z:entry.z,source:'gunfire',certainty:.4})]).contested,true);
@@ -30,7 +31,7 @@ test('a lane is contested by an identified attacker, two separate sounds or a co
 });
 
 test('a contested home lane holds a responder on a non-firm call, never on a firm one',()=>{
-  const sim=game(),p=defender(sim),entry=sim.map.definition.tactical.B.entries[0];
+  const sim=game(),p=defender(sim),entry=authoredTactics(sim.map).B.entries[0];
   p.tendencies={...p.tendencies,rotationCommitment:20};
   const contact=[belief({x:entry.x,z:entry.z,enemyId:'t1',source:'sight'})];
   assert.match(sim.rotationHesitation(p,order(sim,p),'B',contact),/Own contact at B/);
@@ -58,7 +59,7 @@ test('a call built on sounds alone is verified first; a sighted call is not; ver
 test('a caller does not strip a site whose lane is still contested on a non-firm reinforce',()=>{
   const sim=game(),allies=sim.actors.filter(a=>!a.attacking),caller=allies.find(a=>a.role==='caller');
   for(const a of allies)Object.assign(a,{target:undefined,channel:0,intel:emptyLiveIntel(),intelManaged:true});
-  const siteA=sim.map.definition.sites.A,entryB=sim.map.definition.tactical.B.entries[0];
+  const siteA=sim.map.definition.sites.A,entryB=authoredTactics(sim.map).B.entries[0];
   const report=(id,x,z)=>sim.observeIntel(caller,{key:`enemy:${id}`,enemyId:id,observerId:caller.id,source:'sight',x,z,observed:sim.time,confidence:.98,uncertainty:.45},false);
   report('a1',siteA.x,siteA.z+1);report('a2',siteA.x+1,siteA.z+2);
   sim.callFromInformation(caller,allies);
@@ -84,6 +85,6 @@ test('re-issuing an unchanged call keeps the call time; the static ablation keep
   sim.time+=5.5;for(const id of ['a1','a2'])sim.observeIntel(caller,{key:`enemy:${id}`,enemyId:id,observerId:caller.id,source:'sight',x:siteA.x,z:siteA.z,observed:sim.time,confidence:.98,uncertainty:.45},false);
   sim.callFromInformation(caller,allies);
   assert.equal(sim.informationOrders[caller.team].issuedAt,first);
-  const ablation=game({diagnostics:{staticRoles:true}}),p=defender(ablation),entry=ablation.map.definition.tactical.B.entries[0];
+  const ablation=game({diagnostics:{staticRoles:true}}),p=defender(ablation),entry=authoredTactics(ablation.map).B.entries[0];
   assert.equal(ablation.rotationHesitation(p,order(ablation,p),'B',[belief({x:entry.x,z:entry.z,enemyId:'t1',source:'sight'})]),undefined);
 });

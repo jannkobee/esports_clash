@@ -8,6 +8,12 @@ export const LIVE_MAX_DROP_THROW_DIST = 4.8;
 export const LIVE_INTERACT_PICKUP_DIST = 2.35;
 
 export const other = (team: FpsTeamId): FpsTeamId => (team === 'blue' ? 'red' : 'blue');
+/**
+ * How well a teammate's forecast arrival `eta` (s) suits utility that takes `lead` seconds to land and stays useful
+ * for `after` seconds: 1 inside [lead, lead + after], decaying with `soft` seconds outside it (P14 step 4).
+ */
+export const liveArrivalFit = (eta: number, lead: number, after: number, soft: number): number =>
+  Math.exp(-Math.max(0, lead - eta, eta - (lead + after)) / Math.max(1e-6, soft));
 export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
 export const localHash = (text: string) => {
   let h = 2166136261;

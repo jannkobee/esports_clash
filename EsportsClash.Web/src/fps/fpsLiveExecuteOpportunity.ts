@@ -29,7 +29,8 @@ export interface LiveExecuteOpportunity {
   releaseNow:boolean;
   skipSmokes:boolean;
   skipBurn:boolean;
-  maxFlashes:number;
+  /** What each flash after the first costs in the swing's wait: none for a prepared execute (P9). */
+  flashDelayCost:number;
 }
 
 /** Execution choices use communicated team state and local evidence, never hidden defenders.
@@ -62,6 +63,6 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
   return {
     style:chosen.style,reason:chosen.reason,releaseNow:canCommit&&immediate,
     skipSmokes:chosen.style!=='prepared',
-    skipBurn:chosen.style!=='prepared',maxFlashes:chosen.style==='prepared'?2:1,
+    skipBurn:chosen.style!=='prepared',flashDelayCost:chosen.style==='prepared'?0:.3,
   };
 }

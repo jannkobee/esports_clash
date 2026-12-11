@@ -10,6 +10,7 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { evaluateFollowVsSpread, evaluateTradeResponse } from './fps/fpsLiveSidePriorities.ts';
 import { rankLiveTacticalPlays } from './fps/fpsLiveTacticalMind.ts';
 import { evaluateRetakeCohesion, scoreLiveTeamCoverage } from './fps/fpsSpatialAwareness.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 function makeSim(mapId = 'fontessa', seed = 101) {
   const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -142,7 +143,7 @@ test('3. Lawful motion-led utility targeting leads moving contacts and prepareFl
   Object.assign(sim, { phase: 'live', time: 20, remaining: 90 });
   const thrower = sim.actors[0];
   const ally = sim.actors[1];
-  const origin = map.safePoint(map.definition.tactical.mid.control);
+  const origin = map.safePoint(authoredTactics(map).mid.control);
   Object.assign(thrower, { ...origin, hp: 100, yaw: 0 });
   Object.assign(ally, { x: origin.x + 2.5, z: origin.z, level: origin.level, hp: 100, yaw: 0, watchPoint: { x: 0, z: -20 } });
 
@@ -224,7 +225,7 @@ test('4. Trade-ring geometry, death-call refrags, and retake staging cohesion fa
   const rot2 = { id: 'ct-rot2', slot: 2, ...map.safePoint({ x: bomb.x + 32, z: bomb.z - 4 }), kit: false };
   const stage = evaluateRetakeCohesion({
     actor: near, allies: [near, rot1, rot2], defuserId: rot1.id, bomb, livingEnemies: 3,
-    stagingPoints: map.definition.tactical.A.retakeStaging,
+    stagingPoints: authoredTactics(map).A.retakeStaging,
     traits: { teamCoordination: 0.65, teamStructure: 0.65, callerRegroupPreference: 0.55, playDiscipline: 0.6, soloInitiative: 0.45 },
   }, map);
   assert.equal(stage.shouldStage, true, 'solo CT with ample bomb slack should stage for rotating teammates');
@@ -237,16 +238,16 @@ test('5. Defense commitment retains active plays cleanly and follow-vs-spread co
   for (const a of sim.actors) Object.assign(a, { hp: a.attacking ? 0 : 100, target: undefined, damageAt: -100, stuckFor: 0 });
   sim.actors.find((a) => a.attacking).hp = 100;
   const p = defenders[0];
-  const hold = map.safePoint(map.definition.tactical.A.holds[0]);
+  const hold = map.safePoint(authoredTactics(map).A.holds[0]);
   Object.assign(p, hold, { tacticalChoice: undefined });
   const free = sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A')?.key;
   assert.ok(free, 'a defender on site always has a play');
   // Property, not a pinned hold: commitment can only pull the choice toward the retained play; it keeps at least one
   // other play over the unretained best (a near-tie), and a prolonged physical stall releases every retained play.
-  const keys = map.definition.tactical.A.holds.map((_, i) => `hold:A:${i}`).filter(k => k !== free);
+  const keys = authoredTactics(map).A.holds.map((_, i) => `hold:A:${i}`).filter(k => k !== free);
   const choose = (key, stuckFor) => {
     const i = Number(key.split(':')[2]);
-    Object.assign(p, hold, { stuckFor, tacticalChoice: { key, phase: 'defense', point: map.safePoint(map.definition.tactical.A.holds[i]), until: sim.time + 3 } });
+    Object.assign(p, hold, { stuckFor, tacticalChoice: { key, phase: 'defense', point: map.safePoint(authoredTactics(map).A.holds[i]), until: sim.time + 3 } });
     return sim.chooseDefensePosition(p, 'A', defenders, hold, hold, 'Hold A')?.key;
   };
   const kept = keys.map(k => [k, choose(k, 0)]);
@@ -267,7 +268,7 @@ test('5. Defense commitment retains active plays cleanly and follow-vs-spread co
 test('6. Proactive bot traffic resolution glides around a stationary teammate ahead without freezing', () => {
   const sim = makeSim('fontessa', 101);
   const [p, mate] = sim.actors;
-  const origin = map.safePoint(map.definition.tactical.mid.control);
+  const origin = map.safePoint(authoredTactics(map).mid.control);
   Object.assign(sim, { phase: 'live', time: 30, remaining: 80 });
   for (const a of sim.actors) a.hp = 0;
   Object.assign(p, origin, { hp: 100, target: undefined, peek: undefined, channel: 0, jump: false, utilityPreparation: undefined, speed: 3.8, vx: 0, vz: 3.8, jumpY: map.terrain.groundHeight(origin) });

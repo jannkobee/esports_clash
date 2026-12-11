@@ -330,55 +330,6 @@ export const SPILLWAY_MAP_DEFINITION: LiveMapDefinition = {
   perchIgnorePattern: /outer-|spine-|wall|cliff|parapet|rail|roof|pillar|hut|booth|truck|van|underfill|retaining|divider|bank|jail/,
   resolveAssetStyle: resolveSpillwayAsset,
   tactical: {
-    A: {
-      staging: [{ x: -36, z: 4 }, { x: -26, z: 8 }, { x: -14, z: 4 }],
-      rally: [{ x: -34, z: 16 }, { x: -26, z: 18 }, { x: -12, z: 16 }],
-      entries: [{ x: -27, z: 28 }, { x: -12, z: 24 }],
-      flash: { x: -22, z: 22 },
-      holds: [{ x: -12, z: 38 }, { x: -24, z: 39 }, { x: -7, z: 32 }, { x: -12, z: 46 }],
-      postPlant: [{ x: -25, z: 30 }, { x: -12, z: 30 }, { x: -33, z: 26 }, { x: -20, z: 21 }, { x: -16, z: 41 }, { x: -12, z: 46 }],
-      retakeEntrances: [{ x: -12, z: 45 }, { x: -2, z: 37 }, { x: -12, z: 22 }, { x: -32, z: 29 }],
-      postPlantCheeky: [{ x: -26, z: 39 }, { x: -19, z: 39 }, { x: -38, z: 32 }, { x: -7, z: 37 }],
-      retakeExtras: [{ x: -12, z: 46 }, { x: -4, z: 38 }, { x: -19, z: 41 }, { x: -32, z: 28 }],
-      retakeStaging: [{ x: -8, z: 48 }, { x: 2, z: 40 }, { x: -10, z: 19 }, { x: -35, z: 22 }],
-      plantChoices: [
-        { x: -15, z: 28.2, style: 'open for Kiosk' },
-        { x: -17.5, z: 31, style: 'behind truck' },
-        { x: -12.5, z: 31, style: 'safe telemetry box' },
-        { x: -15, z: 33.8, style: 'for CT gate & Bank' },
-      ],
-    },
-    B: {
-      staging: [{ x: 18, z: 2 }, { x: 28, z: 0 }, { x: 40, z: -2 }],
-      rally: [{ x: 18, z: 11 }, { x: 28, z: 12 }, { x: 40, z: 10 }],
-      entries: [{ x: 20, z: 16 }, { x: 28, z: 16 }, { x: 39, z: 16 }],
-      flash: { x: 26, z: 14 },
-      holds: [{ x: 24, z: 27.1, level: 'upper' }, { x: 35.5, z: 26.8 }, { x: 23.5, z: 22.0 }, { x: 43.2, z: 20.4 }],
-      postPlant: [{ x: 37, z: 21 }, { x: 22, z: 19 }, { x: 20, z: 11 }, { x: 39, z: 11 }, { x: 24.5, z: 27.2, level: 'upper' }, { x: 43.2, z: 20.4 }],
-      retakeEntrances: [{ x: 36, z: 32 }, { x: 23, z: 29, level: 'upper' }, { x: 18, z: 12 }, { x: 13, z: 35, level: 'upper' }],
-      postPlantCheeky: [{ x: 25, z: 31 }, { x: 42, z: 20 }, { x: 35, z: 30 }, { x: 17, z: 28 }],
-      retakeExtras: [{ x: 36, z: 33 }, { x: 23, z: 30, level: 'upper' }, { x: 18, z: 12 }],
-      retakeStaging: [{ x: 36, z: 36 }, { x: 22, z: 36, level: 'upper' }, { x: 24, z: 6 }],
-      plantChoices: [
-        { x: 28.5, z: 20.5, style: 'default Pillar' },
-        { x: 32.5, z: 21.5, style: 'for Main Tunnel' },
-        { x: 26.5, z: 22.0, style: 'safe under Control Deck' },
-        { x: 31.5, z: 18.8, style: 'open Short/Pipe' },
-      ],
-    },
-    mid: {
-      approach: { x: -12, z: -24 },
-      control: { x: -12, z: 4 },
-      underpass: { west: { x: -24, z: -1 }, east: { x: -16, z: -1 } },
-      window: {
-        hold: { x: -12, z: 18 },
-        watch: { x: -12, z: 0 },
-        rearApproach: { x: -12, z: 26 },
-        sideApproach: { x: -20, z: 14 },
-        tApproach: { x: -12, z: 6 },
-      },
-      splits: { A: { x: -26, z: 8 }, B: { x: 14, z: -5 } },
-    },
     chokes: [
       { name: 'Promenade Long', center: { x: -33, z: 28 }, width: 7, axis: 'z' },
       { name: 'Kiosk Short', center: { x: -12, z: 20 }, width: 6, axis: 'x' },
@@ -436,25 +387,8 @@ export const SPILLWAY_MAP_DEFINITION: LiveMapDefinition = {
       if (p.z > 36 && p.x > 4) return 'B';
       return 'Mid';
     },
-    assaultExtras: (site, from) => site === 'A' ? [
-      { key: 'A:promenade-long', point: { x: -34, z: 24 }, purpose: 'flank' },
-      { key: 'A:parkhouse-toilets', point: { x: -26, z: 8 }, purpose: 'control' },
-      { key: 'A:kiosk-center', point: { x: -12, z: 18 }, purpose: 'entry' },
-      ...(from.x > 0 && from.z < 10 ? [{ key: 'A:connector-up', point: { x: 2, z: 4 }, purpose: 'flank' as const }] : []),
-    ] : [
-      { key: 'B:short-canal', point: { x: 18, z: 11 }, purpose: 'entry' },
-      { key: 'B:storm-pipe', point: { x: 28, z: 8 }, purpose: 'entry' },
-      { key: 'B:main-tunnel', point: { x: 40, z: 10 }, purpose: 'entry' },
-      ...(from.x < 4 ? [{ key: 'B:connector-drop', point: { x: 14, z: -6 }, purpose: 'flank' as const }] : []),
-    ],
-    anchorPoints: {
-      A: [{ x: -12, z: 38 }, { x: -24, z: 39 }, { x: -12, z: 46 }],
-      B: [{ x: 24, z: 27.1, level: 'upper' }, { x: 35.5, z: 28.5 }],
-    },
-    lurkPoints: {
-      A: [{ x: -26, z: 8 }, { x: -34, z: 12 }],
-      B: [{ x: 7, z: -6 }, { x: 28, z: 10 }, { x: 14, z: 1 }],
-    },
+    // Area label: the covered Mid passage, read by the creep score.
+    underpassRegion: { minX: -27, maxX: -13, minZ: -4, maxZ: 2 },
     spawnDirection: { defendForwardSign: -1 },
     surfaceRegions: [
       { id: 'lawn-gardens-w', minX: -46, maxX: -24, minZ: -42, maxZ: -21, surface: 'grass' },

@@ -5,6 +5,7 @@ import {distance} from './fps/fpsLiveMap.ts';
 import {rememberLiveIntel} from './fps/fpsLiveIntel.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};
@@ -35,7 +36,7 @@ for(const mapId of ['fontessa','spillway']){
     const all=sim.actors.filter(p=>p.attacking),allies=all.slice(0,4);
     all[4].hp=0;
     for(const p of sim.actors.filter(p=>!p.attacking).slice(0,2)){p.hp=0;sim.confirmedDeaths.add(p.id);}
-    const tactical=sim.map.definition.tactical;
+    const tactical=authoredTactics(sim.map);
     const main=[...tactical.A.entries].sort((a,b)=>distance(b,tactical.mid.splits.A)-distance(a,tactical.mid.splits.A))[0];
     for(const [i,p] of allies.entries())Object.assign(p,main,{x:main.x+i*.7});
     Object.assign(allies[3],tactical.mid.splits.A);
@@ -56,7 +57,7 @@ test('utility noise on A preserves B coverage instead of forcing a full CT rotat
   for(const p of allies)Object.assign(p,sim.map.definition.sites[sim.defenseHome(p)]);
   for(let i=0;i<4;i++)rememberLiveIntel(caller.intel,{
     key:`utility:${i}`,observerId:caller.id,source:'utility',observed:sim.time,confidence:1,uncertainty:2,
-    ...sim.map.definition.tactical.A.entries[0],
+    ...authoredTactics(sim.map).A.entries[0],
   },sim.time);
   sim.callFromInformation(caller,allies);
   const order=sim.informationOrders[caller.team];

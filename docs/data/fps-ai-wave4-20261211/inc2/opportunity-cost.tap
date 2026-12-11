@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: 1. leaving a lane costs less when a teammate already watches it (direction, 3 seeds x site entries)
+ok 1 - 1. leaving a lane costs less when a teammate already watches it (direction, 3 seeds x site entries)
+  ---
+  duration_ms: 3023.472088
+  type: 'test'
+  ...
+# Subtest: 2. the last smoke the plan needs is worth keeping; a spare one is not (direction)
+ok 2 - 2. the last smoke the plan needs is worth keeping; a spare one is not (direction)
+  ---
+  duration_ms: 10.351649
+  type: 'test'
+  ...
+# Subtest: 3. a planted-bomb defender never scavenges when the detour leaves no time to defuse (strict, 3 seeds x 8 headings)
+ok 3 - 3. a planted-bomb defender never scavenges when the detour leaves no time to defuse (strict, 3 seeds x 8 headings)
+  ---
+  duration_ms: 235.316864
+  type: 'test'
+  ...
+# Subtest: 4. lateness is zero with slack and grows second for second past it
+ok 4 - 4. lateness is zero with slack and grows second for second past it
+  ---
+  duration_ms: 8.838736
+  type: 'test'
+  ...
+# Subtest: 5. the costs live inside the existing evaluators, once (source)
+ok 5 - 5. the costs live inside the existing evaluators, once (source)
+  ---
+  duration_ms: 5.473157
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5295.83675

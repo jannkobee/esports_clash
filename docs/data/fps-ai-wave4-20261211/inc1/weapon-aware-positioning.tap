@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: the forecast is the aim model itself: same seconds, armor and an empty magazine cost time
+ok 1 - the forecast is the aim model itself: same seconds, armor and an empty magazine cost time
+  ---
+  duration_ms: 3.378005
+  type: 'test'
+  ...
+# Subtest: direction: a scoped rifle gains with range, a shotgun loses with it, a rifle sits between
+ok 2 - direction: a scoped rifle gains with range, a shotgun loses with it, a rifle sits between
+  ---
+  duration_ms: 0.617026
+  type: 'test'
+  ...
+# Subtest: invariant: worse believed enemy equipment never lowers the advantage at any range
+ok 3 - invariant: worse believed enemy equipment never lowers the advantage at any range
+  ---
+  duration_ms: 2.99712
+  type: 'test'
+  ...
+# Subtest: the enemy mix is weighted by certainty, not cut at a threshold, and a confident AWP read favours closer fights
+ok 4 - the enemy mix is weighted by certainty, not cut at a threshold, and a confident AWP read favours closer fights
+  ---
+  duration_ms: 1.313408
+  type: 'test'
+  ...
+# Subtest: hold choice follows the same forecast: a sniper watches longer lanes than a shotgun on every fixture
+ok 5 - hold choice follows the same forecast: a sniper watches longer lanes than a shotgun on every fixture
+  ---
+  duration_ms: 2.82342
+  type: 'test'
+  ...
+# Subtest: no hand-written range tables remain in positioning
+ok 6 - no hand-written range tables remain in positioning
+  ---
+  duration_ms: 4.335938
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1816.706251

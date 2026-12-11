@@ -1,0 +1,128 @@
+{
+ "raw": {
+  "rounds": 7,
+  "tWins": 5,
+  "tPlayerSeconds": 1870.266666665623,
+  "tHandovers": 19,
+  "deaths": {
+   "entry": 5,
+   "support": 4,
+   "trade": 7,
+   "lurker": 3
+  },
+  "covered2s": {
+   "entry": 3,
+   "support": 3,
+   "trade": 6,
+   "lurker": 1
+  },
+  "covered5s": {
+   "entry": 4,
+   "support": 3,
+   "trade": 7,
+   "lurker": 1
+  },
+  "neverCovered": {
+   "support": 1,
+   "lurker": 2,
+   "entry": 1
+  },
+  "coverDelay": {
+   "entry": [
+    0.8,
+    0.8,
+    0.8,
+    2.8
+   ],
+   "support": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "trade": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1.23,
+    2.27
+   ],
+   "lurker": [
+    0
+   ]
+  },
+  "orderChange5s": {
+   "support": 1,
+   "lurker": 1
+  },
+  "roundWonAfter": {
+   "trade": 5,
+   "entry": 2,
+   "lurker": 1,
+   "support": 1
+  }
+ },
+ "seeds": [
+  11
+ ],
+ "steps": 20000,
+ "rounds": 7,
+ "tWinRate": 0.714,
+ "tHandoversPerPlayerMinute": 0.61,
+ "preplantTDeathsByDuty": {
+  "entry": 5,
+  "support": 4,
+  "trade": 7,
+  "lurker": 3
+ },
+ "dutyRetakenWithin2s": {
+  "entry": 3,
+  "support": 3,
+  "trade": 6,
+  "lurker": 1
+ },
+ "dutyRetakenWithin5s": {
+  "entry": 4,
+  "support": 3,
+  "trade": 7,
+  "lurker": 1
+ },
+ "dutyNeverRetaken": {
+  "support": 1,
+  "lurker": 2,
+  "entry": 1
+ },
+ "retakeDelay": {
+  "entry": {
+   "n": 4,
+   "median": 0.8,
+   "p90": 2.8
+  },
+  "support": {
+   "n": 3,
+   "median": 0.8,
+   "p90": 0.8
+  },
+  "trade": {
+   "n": 7,
+   "median": 0,
+   "p90": 2.27
+  },
+  "lurker": {
+   "n": 1,
+   "median": 0,
+   "p90": 0
+  }
+ },
+ "callerOrderChangedWithin5s": {
+  "support": 1,
+  "lurker": 1
+ },
+ "tRoundWinsAfterLosingDuty": {
+  "trade": 5,
+  "entry": 2,
+  "lurker": 1,
+  "support": 1
+ }
+}

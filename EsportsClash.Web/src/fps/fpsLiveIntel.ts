@@ -1,4 +1,5 @@
 import type { FpsPoint } from './fpsSpatialWorld.ts';
+import { LIVE_SIDE_LOADOUTS, LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
 
 export type LiveIntelSource='sight'|'footstep'|'gunfire'|'melee'|'reload'|'damage'|'utility';
 export type LiveIntelArea='A'|'B'|'Mid';
@@ -140,6 +141,25 @@ export function inferEnemyWeaponProfile(memory:LiveIntelMemory,now:number):{snip
     else if(belief.weaponHint==='rifle')rifleCount++;
   }
   return {sniperCount,ecoSignal,suppressedCount,shotgunCount,heavyCount,rifleCount};
+}
+
+/**
+ * The enemy weapons this player believes in, as weights (P5). The prior is one pseudo-observation of the best
+ * loadout the public economy estimate affords, with one sniper in five when the read expects an AWP. Every
+ * remembered contact with a weapon hint adds its current certainty, which already fades with age; nothing is
+ * cut off at a threshold.
+ */
+export function liveEnemyWeaponMix(memory:LiveIntelMemory,now:number,enemySide:'t'|'ct',economy?:{estimatedAvgCash:number;awpLikely?:boolean}):{weapon:LiveWeapon;weight:number}[] {
+  const side=LIVE_SIDE_LOADOUTS[enemySide];
+  const byHint:Record<LiveWeaponHint,LiveWeapon>={sniper:'sniper',shotgun:side.shotgun,heavy:'negev',eco:side.sidearm,suppressed:enemySide==='ct'?'m4a1_s':side.rifle,rifle:side.rifle};
+  const weights=new Map<LiveWeapon,number>();
+  const add=(weapon:LiveWeapon,weight:number)=>{if(weight>0)weights.set(weapon,(weights.get(weapon)??0)+weight);};
+  const cash=economy?.estimatedAvgCash;
+  const affordable=cash===undefined?side.rifle:([side.rifle,side.budget,side.smg,side.sidearm] as LiveWeapon[]).find(w=>LIVE_WEAPONS[w].cost<=cash)??side.sidearm;
+  const sniperShare=economy?.awpLikely?.2:0;
+  add(affordable,1-sniperShare);add('sniper',sniperShare);
+  for(const belief of liveIntelBeliefs(memory,now))if(belief.weaponHint)add(byHint[belief.weaponHint],belief.certainty);
+  return [...weights].map(([weapon,weight])=>({weapon,weight}));
 }
 
 export function describeLiveIntel(memory:LiveIntelMemory,from:FpsPoint,now:number,classifier?:(p:FpsPoint)=>LiveIntelArea):string {

@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: process quality is recorded beside the outcome and never changes trials or wins
+ok 1 - process quality is recorded beside the outcome and never changes trials or wins
+  ---
+  duration_ms: 17.205614
+  type: 'test'
+  ...
+# Subtest: books with and without a process record load; an inconsistent record is rejected
+ok 2 - books with and without a process record load; an inconsistent record is rejected
+  ---
+  duration_ms: 2.108955
+  type: 'test'
+  ...
+# Subtest: the process factor is neutral without a record or weight, and grows in confidence with rounds
+ok 3 - the process factor is neutral without a record or weight, and grows in confidence with rounds
+  ---
+  duration_ms: 0.463179
+  type: 'test'
+  ...
+# Subtest: with equal outcomes, a learning book calls the well-run play more often; weight 0 ignores the record
+ok 4 - with equal outcomes, a learning book calls the well-run play more often; weight 0 ignores the record
+  ---
+  duration_ms: 24.073218
+  type: 'test'
+  ...
+# Subtest: source: only learning books pass a process weight
+ok 5 - source: only learning books pass a process weight
+  ---
+  duration_ms: 7.459362
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 258.495314

@@ -8,6 +8,7 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { generateFpsSkillProfile } from './fps/fpsSkillProfile.ts';
 import { influenceCellIndex, sampleInfluenceUncertainty } from './fps/fpsLiveInfluenceMap.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: .6, structure: .7, aggression: .5, preparation: .7, freedom: .5, economy: .8 };
 const coach = { ...plan, rigidity: .7, communication: .7, leadership: .7, adaptability: .7, development: .5 };
@@ -19,7 +20,7 @@ function makeSim(seed) {
   return new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), seed, identity, { mapId: 'fontessa', skillProfiles: profiles });
 }
 const toLive = (sim, seconds) => { for (let i = 0; i < 20000 && !(sim.phase === 'live' && sim.liveElapsed >= seconds); i++) { sim.step(); sim.drainAudioCues?.(); } };
-const probePoints = sim => [sim.map.definition.sites.A, sim.map.definition.sites.B, sim.map.definition.tactical.mid.control, ...sim.map.definition.tactical.chokes.map(c => c.center)]
+const probePoints = sim => [sim.map.definition.sites.A, sim.map.definition.sites.B, authoredTactics(sim.map).mid.control, ...sim.map.definition.tactical.chokes.map(c => c.center)]
   .map(p => ({ x: p.x, z: p.z, level: p.level }));
 
 /** Lines of fpsLiveSimulation.ts grouped by the class method they sit in. */

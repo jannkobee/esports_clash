@@ -25,14 +25,8 @@ export interface LiveAttackPlay {
   midOpenBelow:number;
   /** roundVariant above this (with 2+ teammates on a lane): a default pick also probes Mid. */
   defaultMidAbove:number;
-  /** roundVariant below this: the opening goes to the fake site. */
-  fakeOpenBelow:number;
-  /** roundVariant at/above this: the fake also smokes the fake choke. */
-  fakeSmokeAbove:number;
   /** roundVariant below this: the lurker holds its lane during the utility phase. */
   lurkerHoldBelow:number;
-  /** Seconds into the live round during which the fake is sold. */
-  fakeWindow:number;
   /** Selection weight multiplier on pistol rounds. */
   pistolWeight:number;
 }
@@ -59,7 +53,7 @@ export interface LiveDefensePlay {
   midPushBelow:number;
 }
 
-const ATTACK_DEFAULTS={fake:false,rushBelow:0,rushSmokeBelow:0,midOpenBelow:0,defaultMidAbove:2,fakeOpenBelow:0,fakeSmokeAbove:2,lurkerHoldBelow:.65,fakeWindow:26,pistolWeight:1};
+const ATTACK_DEFAULTS={fake:false,rushBelow:0,rushSmokeBelow:0,midOpenBelow:0,defaultMidAbove:2,lurkerHoldBelow:.65,pistolWeight:1};
 /** Seed plays: exactly the constants the archetype branches used. */
 export const LIVE_SEED_ATTACK_PLAYS:Readonly<Record<LiveTacticArchetype,LiveAttackPlay>>=Object.freeze({
   rush_a:{...ATTACK_DEFAULTS,id:'seed:rush_a',name:'Rush A',family:'rush_a',site:'A',rushBelow:.55,rushSmokeBelow:.45,lurkerHoldBelow:0,pistolWeight:2},
@@ -67,7 +61,7 @@ export const LIVE_SEED_ATTACK_PLAYS:Readonly<Record<LiveTacticArchetype,LiveAtta
   default_pick:{...ATTACK_DEFAULTS,id:'seed:default_pick',name:'Default pick',family:'default_pick',site:'any',defaultMidAbove:.78},
   split_a:{...ATTACK_DEFAULTS,id:'seed:split_a',name:'Split A',family:'split_a',site:'A',midOpenBelow:.6},
   split_b:{...ATTACK_DEFAULTS,id:'seed:split_b',name:'Split B',family:'split_b',site:'B',midOpenBelow:.6},
-  fake_execute:{...ATTACK_DEFAULTS,id:'seed:fake_execute',name:'Fake execute',family:'fake_execute',site:'any',fake:true,fakeOpenBelow:.65,fakeSmokeAbove:.65},
+  fake_execute:{...ATTACK_DEFAULTS,id:'seed:fake_execute',name:'Fake execute',family:'fake_execute',site:'any',fake:true},
   mid_control:{...ATTACK_DEFAULTS,id:'seed:mid_control',name:'Mid control',family:'mid_control',site:'any',midOpenBelow:1},
 });
 const DEFENSE_DEFAULTS={stackSlots:4,flexMid:false,flexMidOrientation:false,anchorGallery:false,rotatorDeck:false,aggressivePair:false,midPushPair:false,quietOpenBelow:0,midPushBelow:0};

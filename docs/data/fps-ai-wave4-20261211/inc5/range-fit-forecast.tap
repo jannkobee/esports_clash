@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: no engine source keeps a second range model
+ok 1 - no engine source keeps a second range model
+  ---
+  duration_ms: 13.784221
+  type: 'test'
+  ...
+# Subtest: the forecast fit falls with range for pistols and shotguns and holds for rifles (sim actor, believed enemy mix)
+ok 2 - the forecast fit falls with range for pistols and shotguns and holds for rifles (sim actor, believed enemy mix)
+  ---
+  duration_ms: 2920.486824
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4869.401734

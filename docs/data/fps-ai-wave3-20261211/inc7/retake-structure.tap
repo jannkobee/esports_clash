@@ -1,0 +1,13 @@
+✔ 1. plans use only generated corridor points and assign every member (invariant, 3 seeds x 2 sites x 5 placements) (1837.760447ms)
+✔ 2. no built-in multi-vector bias: players standing together always retake through one corridor (3 seeds x 2 sites) (48.461832ms)
+✔ 3. twins that differ only in the true fuse make the same structure (lawfulness, 3 seeds x 2 sites x 5 placements) (486.650408ms)
+✔ 4. retake staging reads the structure, not authored staging or fixed radii (source) (5.120646ms)
+✔ 5. a split (some save) is rare, rises with the caller's save calling and a tight clock, and never drops the defuser (direction, 3 seeds x 2 sites x 5 placements) (1022.322539ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5440.459119

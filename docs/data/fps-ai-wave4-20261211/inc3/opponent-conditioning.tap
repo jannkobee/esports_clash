@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: 1. more observed rounds of a habit never weaken its expectation (direction, every count and round)
+ok 1 - 1. more observed rounds of a habit never weaken its expectation (direction, every count and round)
+  ---
+  duration_ms: 1.615886
+  type: 'test'
+  ...
+# Subtest: 2. every habit is returned, none is cut off, and an empty record is the prior
+ok 2 - 2. every habit is returned, none is cut off, and an empty record is the prior
+  ---
+  duration_ms: 0.712131
+  type: 'test'
+  ...
+# Subtest: 3. breaking a shown pattern gains only when the opponent answered it (direction)
+ok 3 - 3. breaking a shown pattern gains only when the opponent answered it (direction)
+  ---
+  duration_ms: 1.474304
+  type: 'test'
+  ...
+# Subtest: 4. conditioning reads only what the opponent could see (invariant)
+ok 4 - 4. conditioning reads only what the opponent could see (invariant)
+  ---
+  duration_ms: 0.28079
+  type: 'test'
+  ...
+# Subtest: 5. the counter prior moves with observed rounds, with no five-round step
+ok 5 - 5. the counter prior moves with observed rounds, with no five-round step
+  ---
+  duration_ms: 0.524422
+  type: 'test'
+  ...
+# Subtest: 6. a version-1 opponent model loads unchanged (serialisation)
+ok 6 - 6. a version-1 opponent model loads unchanged (serialisation)
+  ---
+  duration_ms: 0.44255
+  type: 'test'
+  ...
+# Subtest: 7. the thresholded readers are gone (source)
+ok 7 - 7. the thresholded readers are gone (source)
+  ---
+  duration_ms: 6.697757
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 138.782399

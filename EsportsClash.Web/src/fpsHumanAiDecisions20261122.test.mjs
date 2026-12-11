@@ -9,6 +9,7 @@ import {selectSmartDefenseHold} from './fps/fpsSpatialAwareness.ts';
 import {planLivePostPlant} from './fps/fpsLivePlanning.ts';
 import {getLiveMapRuntime} from './fps/fpsLiveMapRegistry.ts';
 import {LIVE_UTILITY_FUSES} from './fps/fpsLiveGrenades.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = {tempo: .6, structure: .7, aggression: .5, preparation: .7, freedom: .5, economy: .8};
 const coach = {...plan, rigidity: .7, communication: .7, leadership: .7, adaptability: .7, development: .5};
@@ -69,7 +70,7 @@ test('T entry + paired trader keep tight ready-weapon spacing and snap/swing ont
 
   // Trader near the entry keeps primary weapon out instead of running with knife.
   const rt = getLiveMapRuntime('spillway');
-  const bEntry = rt.definition.tactical.B.entries[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
   Object.assign(entry, {hp: 100, x: bEntry.x, z: bEntry.z - 6, equipped: entry.weapon, weaponReady: 0, reload: 0});
   Object.assign(trader, {hp: 100, x: bEntry.x, z: bEntry.z - 10, equipped: trader.weapon, weaponReady: 0, reload: 0, goal: {x: bEntry.x, z: bEntry.z}});
   sim.chooseEquipment(trader, undefined);
@@ -102,10 +103,10 @@ test('CT site partner trades contested site death while opposite site anchor rem
   const rt = getLiveMapRuntime('fontessa');
   const cts = sim.actors.filter(a => !a.attacking);
   const ts = sim.actors.filter(a => a.attacking);
-  const bHold0 = rt.definition.tactical.B.holds[0];
-  const bHold1 = rt.definition.tactical.B.holds[1] ?? {x: bHold0.x + 6, z: bHold0.z - 4};
-  const aHold = rt.definition.tactical.A.holds[0];
-  const bEntry = rt.definition.tactical.B.entries[0];
+  const bHold0 = authoredTactics(rt).B.holds[0];
+  const bHold1 = authoredTactics(rt).B.holds[1] ?? {x: bHold0.x + 6, z: bHold0.z - 4};
+  const aHold = authoredTactics(rt).A.holds[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
 
   const bPartner1 = cts[0];
   const bPartner2 = cts[1];
@@ -139,7 +140,7 @@ test('lawful HE discipline rejects blind/noisy throws and spends HEs on lit call
   const ts = sim.actors.filter(a => a.attacking);
   const p = ts[0];
   const mate = ts[1];
-  const bEntry = rt.definition.tactical.B.entries[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
   Object.assign(p, {hp: 100, x: bEntry.x, z: bEntry.z - 12, yaw: 0, he: 1});
   const calls = [];
   const origThrow = sim.throwUtility.bind(sim);
@@ -197,14 +198,14 @@ test('pop-flash discipline blocks CT self-site waste, noisy retreat flashes, and
 
   // 1. CT holding own site with 2 flashes and no probe/territoryTask must NOT recon-flash their own empty site.
   const ct = cts[0];
-  const bHold = rt.definition.tactical.B.holds[0];
+  const bHold = authoredTactics(rt).B.holds[0];
   Object.assign(ct, {hp: 100, x: bHold.x, z: bHold.z, yaw: Math.PI, flash: 2, decision: 'hold', territoryTask: undefined});
   const ctRes = sim.useInformationUtility(ct, [ct]);
   assert.equal(ctRes, undefined, 'CT holding own site must not waste spare flash on empty recon');
 
   // 2. Retreating player with noisy damage cue (not close direct sight) must NOT waste a retreat flash.
   const t0 = ts[0];
-  const bEntry = rt.definition.tactical.B.entries[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
   Object.assign(t0, {hp: 30, x: bEntry.x, z: bEntry.z - 8, yaw: 0, flash: 1, retreatUntil: sim.time + 2, damageAt: sim.time - .5});
   rememberLiveIntel(t0.intel, {key: 'damage:far', observerId: t0.id, source: 'damage', x: bEntry.x, z: bEntry.z + 18, observed: sim.time - .3, confidence: .75, uncertainty: 3.5}, sim.time);
   const escRes = sim.useInformationUtility(t0, [t0]);
@@ -233,8 +234,8 @@ test('low-HP players recover dropped bomb without cover-looping and play human o
   const rt = getLiveMapRuntime('spillway');
   const ts = sim.actors.filter(a => a.attacking);
   const cts = sim.actors.filter(a => !a.attacking);
-  const bEntry = rt.definition.tactical.B.entries[0];
-  const bHold = rt.definition.tactical.B.holds[0];
+  const bEntry = authoredTactics(rt).B.entries[0];
+  const bHold = authoredTactics(rt).B.holds[0];
 
   const hurtT = ts[0];
   const healthyT = ts[1];
@@ -273,8 +274,8 @@ test('post-plant clock discipline plays time under 10s without defuse sound, con
   const t = ts[0];
   const ct = cts[0];
   const bSite = rt.definition.sites.B;
-  const bPost = rt.definition.tactical.B.postPlant[0];
-  const bRetake = rt.definition.tactical.B.retakeStaging[0];
+  const bPost = authoredTactics(rt).B.postPlant[0];
+  const bRetake = authoredTactics(rt).B.retakeStaging[0];
 
   // 1. Post-plant 1v1 with bomb.remaining = 7.5s and NO defuse heard -> play time in cover instead of hunting CT.
   sim.bomb = {status: 'planted', x: bSite.x, z: bSite.z, remaining: 7.5, site: 'B'};
@@ -290,16 +291,16 @@ test('post-plant clock discipline plays time under 10s without defuse sound, con
   assert.ok(/defuse/i.test(t.intent), `heard defuse sound must override clock-hiding and contest immediately, got: ${t.intent}`);
 
   // 3. Anti-repeat off-angle memory via recentDeathSpots: CT hold and T post-plant avoid spots died at recently.
-  const bHolds = rt.definition.tactical.B.holds;
-  const bEntries = rt.definition.tactical.B.entries;
+  const bHolds = authoredTactics(rt).B.holds;
+  const bEntries = authoredTactics(rt).B.entries;
   const baseHold = selectSmartDefenseHold({
-    actor: {id: ct.id, slot: ct.slot, x: bHolds[0].x, z: bHolds[0].z, weaponCategory: 'rifle'},
+    actor: {id: ct.id, slot: ct.slot, x: bHolds[0].x, z: bHolds[0].z},
     site: 'B', round: 4, holds: bHolds, entries: bEntries, mates: [], claimedHolds: [],
     beliefs: [], patterns: [], recentDeathPoints: [],
     traits: {forwardPositioning: .5, crossfirePreference: .5, angleIsolation: .5, opponentAdaptation: .6, positionConcealment: .5, positioningSkill: .7, teamUnderstanding: .6},
   }, rt);
   const adaptedHold = selectSmartDefenseHold({
-    actor: {id: ct.id, slot: ct.slot, x: baseHold.x, z: baseHold.z, weaponCategory: 'rifle'},
+    actor: {id: ct.id, slot: ct.slot, x: baseHold.x, z: baseHold.z},
     site: 'B', round: 4, holds: bHolds, entries: bEntries, mates: [], claimedHolds: [],
     beliefs: [], patterns: [], recentDeathPoints: [{x: baseHold.x, z: baseHold.z, round: 3}],
     traits: {forwardPositioning: .5, crossfirePreference: .5, angleIsolation: .5, opponentAdaptation: .6, positionConcealment: .5, positioningSkill: .7, teamUnderstanding: .6},

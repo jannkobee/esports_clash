@@ -6,9 +6,10 @@ import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA, FPS_GAMEPLANS } from './
 import { emptyLiveIntel, rememberLiveIntel, hasObservedBomb, inferEnemyWeaponProfile } from './fps/fpsLiveIntel.ts';
 import { chooseLiveTactic, chooseLiveDefenseSetup } from './fps/fpsLiveTactics.ts';
 import { planLivePlant, planLivePostPlant } from './fps/fpsLivePlanning.ts';
-import { LIVE_TACTICAL, distance } from './fps/fpsLiveMap.ts';
+import { distance } from './fps/fpsLiveMap.ts';
 import { liveGroundHeight } from './fps/fpsLiveTerrain.ts';
 import { LIVE_UTILITY_RULES } from './fps/fpsLiveGrenades.ts';
+import {LIVE_TACTICAL} from './testSupport/fpsAuthoredTactics.mjs';
 
 function makeIdentity(seedTeamPlan = FPS_GAMEPLANS.structured.plan) {
   const cards = Array.from({ length: 10 }, (_, i) => ({

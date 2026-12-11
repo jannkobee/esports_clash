@@ -129,6 +129,14 @@ export interface LiveTacticalProfile {
   }[];
 }
 
+/** What a map states about itself in `definition.tactical`: labels and physical facts that send no bot anywhere.
+ *  Every go-here point comes from `generatedTacticalProfile` (fpsLiveMapCandidates.ts); W3-5 removed the authored
+ *  point lists (owner, 2026-12-11). */
+export type LiveMapLabels = Pick<LiveTacticalProfile, 'chokes' | 'callouts' | 'intelClassify' | 'spawnDirection' | 'surfaceRegions'> & {
+  /** The covered Mid passage, an area label read by the creep score (sound carries less in the open). */
+  underpassRegion?: { minX: number; maxX: number; minZ: number; maxZ: number };
+};
+
 export interface LiveMapAudioProfile {
   defaultSurface: LiveSurfaceAcoustic;
   reverbWet: number;
@@ -214,7 +222,7 @@ export interface LiveMapDefinition {
   jumpShortcuts?: readonly LiveJumpShortcut[];
   perchIgnorePattern: RegExp;
   resolveAssetStyle: (id: string) => { purpose: string; surface: LiveSurface; color?: string };
-  tactical: LiveTacticalProfile;
+  tactical: LiveMapLabels;
   authoredSmokeLineups: readonly LiveSmokeLineup[];
   nav: LiveMapNavConfig;
   audio: LiveMapAudioProfile;

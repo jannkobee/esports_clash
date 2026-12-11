@@ -96,15 +96,23 @@ test('route choice responds to role, crowded space, knowledge and the objective 
   assert.equal(chooseLiveApproach(spread,{...base,previous:'right',committed:true},()=>0).key,'right');
 });
 
-test('opponent tendencies require separate prior rounds and distinguish early pressure',()=>{
+test('opponent tendencies weigh separate prior rounds by recency and distinguish early pressure',()=>{
+  // P8.3 (2026-12-11): no sample cut-off; one round is weak evidence, repeated sightings in it add nothing.
+  const once=[];recordFpsOpponentPattern(once,contact(1),1,12);
   const patterns=[];
   for(let i=0;i<100;i++)recordFpsOpponentPattern(patterns,contact(1),1,12);
-  assert.equal(knownFpsTendency(patterns,2),undefined);
+  const single=knownFpsTendency(patterns,2);
+  assert.deepEqual(single,knownFpsTendency(once,2),'one round counts once');
+  assert.equal(single.samples,1);assert.ok(single.confidence>0&&single.confidence<.4);
   recordFpsOpponentPattern(patterns,contact(2,{source:'footstep',enemyId:undefined}),2,10);
-  assert.equal(knownFpsTendency(patterns,3),undefined);
+  const afterFootstep=knownFpsTendency(patterns,3);
   recordFpsOpponentPattern(patterns,contact(2,{via:'teammate'}),2,18);
-  assert.deepEqual(knownFpsTendency(patterns,3),{area:'B',samples:2,early:2,confidence:2/6});
-  assert.equal(knownFpsTendency(patterns,10),undefined);
+  const two=knownFpsTendency(patterns,3);
+  assert.equal(two.area,'B');assert.equal(two.samples,2);assert.equal(two.early,2);
+  assert.ok(two.confidence>afterFootstep.confidence,'a second round raises confidence');
+  assert.ok(two.earlyWeight>afterFootstep.earlyWeight);
+  assert.ok(knownFpsTendency(patterns,6).confidence<knownFpsTendency(patterns,3).confidence,'older rounds weigh less');
+  assert.equal(knownFpsTendency(patterns,10),undefined,'rounds outside the window are forgotten');
 });
 
 test('CT information probes keep two site guards and ignore hidden enemy coordinates',()=>{

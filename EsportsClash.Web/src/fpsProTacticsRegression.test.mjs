@@ -3,7 +3,7 @@ import { FpsUtilityLearner, createFpsUtilityBrain } from './fps/fpsUtilityBrain.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
-import { LIVE_FPS_MAP, LIVE_TACTICAL, LIVE_JUMPABLE_PERCHES, distance, findLivePath, liveWalkable, livePathLength } from './fps/fpsLiveMap.ts';
+import { LIVE_FPS_MAP, LIVE_JUMPABLE_PERCHES, distance, findLivePath, liveWalkable, livePathLength } from './fps/fpsLiveMap.ts';
 import { liveGroundHeight } from './fps/fpsLiveTerrain.ts';
 import { liveDrawTime, LIVE_WEAPONS, LIVE_KNIFE, canBuyLiveWeapon } from './fps/fpsLiveWeapons.ts';
 import { buyLiveTeam } from './fps/fpsLiveEconomy.ts';
@@ -14,6 +14,7 @@ import { NullEngine, Scene, StandardMaterial, TransformNode, Vector3, FreeCamera
 import { computeLiveGrenadeTrajectoryPoints, createTacticalOperativeMesh, create3DWeaponMesh, createViewmodelMesh, applyOperativeAnimation } from './fps/fpsLiveViewer.ts';
 import { extractFootstepSlices } from './fps/fpsBroadcastAudio.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
+import {LIVE_TACTICAL} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.7, leadership: 0.7, adaptability: 0.7, development: 0.5 };

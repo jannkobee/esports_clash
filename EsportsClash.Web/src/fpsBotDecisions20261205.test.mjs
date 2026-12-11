@@ -12,6 +12,7 @@ import { readLiveUtilityPressure, recordLiveUtilitySignal } from './fps/fpsLiveU
 import { calculateLiveThrow, fpsThrowExposure, fpsThrowStylesForDistance } from './fps/fpsUtilityBrain.ts';
 import { launchLiveGrenadeFromView, liveThrowViewLift, liveThrowViewPitch } from './fps/fpsLiveGrenades.ts';
 import { evaluateLivePunish, liveTurnAroundRate, liveTurnAwayReaction } from './fps/fpsLivePunish.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 function makeSim(seed = 101) {
   const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -140,7 +141,7 @@ test('5. a detonation becomes team information only for the side that heard or s
 // Open pairs on Fontessa's floors for throw planning (fixed coordinates belong in fixtures).
 function throwPairs() {
   const out = [], { A, B } = map.definition.sites;
-  for (const centre of [A, B, map.definition.tactical.mid.control]) for (let i = 0; i < 10; i++) {
+  for (const centre of [A, B, authoredTactics(map).mid.control]) for (let i = 0; i < 10; i++) {
     const a = i * 2.4, r = 4.8 + (i % 5) * 3.1;
     const from = map.safePoint({ x: centre.x + Math.cos(a) * r, z: centre.z + Math.sin(a) * r });
     const to = map.safePoint({ x: centre.x - Math.cos(a) * 2.4, z: centre.z - Math.sin(a) * 2.4 });

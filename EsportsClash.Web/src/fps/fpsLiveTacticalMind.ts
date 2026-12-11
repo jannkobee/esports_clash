@@ -1,4 +1,5 @@
 import { distance } from './fpsLiveMap.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { liveIntelBeliefs, type LiveIntelArea, type LiveIntelMemory } from './fpsLiveIntel.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
@@ -6,7 +7,7 @@ import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 import type { LiveRoutePlan } from './fpsLivePlanning.ts';
 import { scoreLiveTeamCoverage, type LiveCoverageMate } from './fpsSpatialAwareness.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
-import { liveWeaponRangeFit, type LiveWeapon } from './fpsLiveWeapons.ts';
+import type { LiveWeapon } from './fpsLiveWeapons.ts';
 
 const HORIZONS = [0, 2, 5, 8, 12] as const;
 const CELL = 7;
@@ -351,12 +352,13 @@ export interface LiveTacticalPlay {
   onwardMeters?: number;
 }
 
-const authoredPlays = new WeakMap<LiveMapRuntime, LiveTacticalPlay[]>();
+const generatedPlays = new WeakMap<LiveMapRuntime, LiveTacticalPlay[]>();
 
 function mapTacticalPlays(map: LiveMapRuntime): LiveTacticalPlay[] {
-  const cached = authoredPlays.get(map);
+  const cached = generatedPlays.get(map);
   if (cached) return cached;
-  const { tactical, sites, spawns } = map.definition;
+  // Plays come from the map-generated profile, never authored go-here lists (owner, 2026-12-10).
+  const { sites, spawns } = map.definition, tactical = generatedTacticalProfile(map);
   const result: LiveTacticalPlay[] = [];
   const duplicates = (point: FpsPoint, watch: FpsPoint) => result.some(p => p.point.level === point.level
     && distance(p.point, point) < .8 && distance(p.watch, watch) < 2);
@@ -391,7 +393,7 @@ function mapTacticalPlays(map: LiveMapRuntime): LiveTacticalPlay[] {
   add('mid:east', 'anti_flank', mid.underpass.east, mid.underpass.west, 'Watch the return route through Mid');
   add('save:attack-spawn', 'save', spawns.attackers, mid.control, 'Keep a covered escape route');
   add('save:defend-spawn', 'save', spawns.defenders, mid.control, 'Keep a covered escape route');
-  authoredPlays.set(map, result);
+  generatedPlays.set(map, result);
   return result;
 }
 
@@ -412,6 +414,11 @@ export function liveTacticalPlays(map: LiveMapRuntime, from: FpsPoint, belief: L
 
 export interface LiveTacticalPlayContext {
   actor: FpsPoint & { hp: number; weapon: LiveWeapon };
+  /**
+   * The share of a duel at this range the actor expects to win against the believed enemy weapons
+   * (`liveExpectedEngagement(...).win`, the calibrated shot model). Even (0.5) when omitted.
+   */
+  rangeAdvantage?(range: number): number;
   allies: readonly LiveCoverageMate[];
   belief: LiveTacticalBelief;
   routeTo(point: FpsPoint): LiveRoutePlan;
@@ -445,6 +452,28 @@ export interface LiveTacticalPlayContext {
    * discourages dry coin-flip early exposure while rewarding smoke-covered or protected approaches.
    */
   earlyCaution?: number;
+  /**
+   * 0..1 marginal team coverage (P3 step 4): the pressure-weighted share of the site's approaches and plant area a
+   * held play would watch that teammates' known spots and facing do not. Weighed only for plays held in place; the
+   * pairwise crowding and redundancy terms stay.
+   */
+  teamCoverage?(play: LiveTacticalPlay): number;
+}
+/** How much of approach `c` a body at `spot` facing `facing` watches: a clear line, weighted by facing (0..1). */
+export function liveWatchShare(spot: FpsPoint, facing: number, c: FpsPoint, sightline: (a: FpsPoint, b: FpsPoint) => boolean): number {
+  if (!sightline(spot, c)) return 0;
+  const off = facing - Math.atan2(c.x - spot.x, c.z - spot.z);
+  return Math.max(0, .5 + .5 * Math.cos(Math.atan2(Math.sin(off), Math.cos(off))));
+}
+/**
+ * Marginal team coverage (P3 step 4): the weighted share of the approaches a spot would watch beyond what teammates
+ * already watch (`mateWatch`, 0..1 each). 0..1.
+ */
+export function liveMarginalCoverage(approaches: readonly { point: FpsPoint; weight: number; mateWatch: number }[],
+  spot: FpsPoint, facing: number, sightline: (a: FpsPoint, b: FpsPoint) => boolean): number {
+  const total = approaches.reduce((sum, a) => sum + a.weight, 0);
+  if (total <= 0) return 0;
+  return approaches.reduce((sum, a) => sum + a.weight * Math.max(0, liveWatchShare(spot, facing, a.point, sightline) - a.mateWatch), 0) / total;
 }
 // Held in place by choice. A team-called spot ('assigned') is the team's choice and is not second-guessed here.
 const LIVE_STATIONARY_PLAYS: ReadonlySet<LiveTacticalPlay['kind']> = new Set(['hold', 'off_angle', 'fallback', 'anti_flank']);
@@ -479,9 +508,10 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
     const score = ctx.baseValue(play) - mobility - Math.max(0, eta + 2 - ctx.remaining) * .3
       - coverage.crowding * (1.48 + .35 * injury) - coverage.redundancy * .76
       + coverage.crossfire * crossfireWeight + coverage.trade * tradeValue
-      + (.1 + .25 * watchPressure) * liveWeaponRangeFit(actor.weapon, distance(play.point, play.watch))
+      + (.1 + .25 * watchPressure) * (ctx.rangeAdvantage?.(distance(play.point, play.watch)) ?? .5)
       - pressure * (.16 + .35 * injury)
-      - (ctx.danger && LIVE_STATIONARY_PLAYS.has(play.kind) ? dangerWeight * ctx.danger(play) : 0);
+      - (ctx.danger && LIVE_STATIONARY_PLAYS.has(play.kind) ? dangerWeight * ctx.danger(play) : 0)
+      + (ctx.teamCoverage && LIVE_STATIONARY_PLAYS.has(play.kind) ? .45 * ctx.teamCoverage(play) : 0);
     return { play, eta, score, coverage };
   }).sort((a, b) => b.score - a.score);
 

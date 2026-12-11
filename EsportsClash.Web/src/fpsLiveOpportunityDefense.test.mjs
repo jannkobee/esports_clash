@@ -6,6 +6,7 @@ import {rememberLiveIntel} from './fps/fpsLiveIntel.ts';
 import {evaluateLiveFlankOpportunity} from './fps/fpsLiveFlankOpportunity.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 // Defender-side calls from the tactical opportunity evaluator: who answers, what the call rests on,
 // and that lawful firm events are not delayed by the planning cadence.
@@ -46,7 +47,7 @@ for(const mapId of ['fontessa','spillway']){
     for(const p of attackers.slice(2))kill(sim,p);
     kill(sim,defenders.find(p=>p!==caller));
     const allies=defenders.filter(p=>p.hp>0);
-    const hold=sim.map.definition.tactical.A.holds[0];
+    const hold=authoredTactics(sim.map).A.holds[0];
     for(const enemy of attackers.slice(0,2))seen(sim,caller,enemy,hold);
     sim.callFromInformation(caller,allies);
     const order=sim.informationOrders[caller.team];
@@ -65,7 +66,7 @@ for(const mapId of ['fontessa','spillway']){
 test('a reinforce call moves a player from the other site, never the defender already standing on it',()=>{
   const {sim,defenders}=game(),caller=sim.activeCaller(defenders);
   const attackers=sim.actors.filter(p=>p.attacking);
-  const entry=sim.map.definition.tactical.B.entries[0];
+  const entry=authoredTactics(sim.map).B.entries[0];
   // One identified attacker plus corroborating sounds at B: support, not a full commitment.
   seen(sim,caller,attackers[0],entry);
   for(const [i,source] of ['footstep','gunfire'].entries())rememberLiveIntel(caller.intel,{key:`b-noise:${i}`,

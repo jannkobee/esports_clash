@@ -1,5 +1,6 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {planLiveSmokes, liveSmokeRequest} from './fpsSmokePlanner.ts';
+import {generatedTacticalProfile} from './fpsLiveMapCandidates.ts';
 import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
 import {FLASH_USEFUL_RANGE} from './fpsLiveSimHelpers.ts';
 import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeLaunchMotion, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
@@ -980,7 +981,8 @@ export function practiceFpsUtilityTargets(
 }
 
 /**
- * Practice drills for flashes, fire and HE, taken from the map's own tactical points: attackers
+ * Practice drills for flashes, fire and HE, taken from the map's generated tactical points (the ones bots
+ * play from; W3-5): attackers
  * flash and burn each site from its staging spots, defenders hit post-plant spots from retake
  * staging. Smokes practise the smokes the bots work out for themselves (fpsSmokePlanner), for both sides,
  * every site and Mid, so practice matches what is thrown in matches.
@@ -992,7 +994,7 @@ export function fpsUtilityPracticeTargets(runtime: LiveMapRuntime, kind: LiveGre
       .map(l => ({id: l.id, position: l.position, target: l.target}));
   }
   const out: FpsUtilityPracticeTarget[] = [];
-  const tactical = runtime.definition.tactical;
+  const tactical = generatedTacticalProfile(runtime);
   const add = (id: string, position: FpsPoint, target: FpsPoint) => {
     const d = Math.hypot(target.x - position.x, target.z - position.z);
     if (d < 5 || d > 30 || !runtime.walkable(position)) return;

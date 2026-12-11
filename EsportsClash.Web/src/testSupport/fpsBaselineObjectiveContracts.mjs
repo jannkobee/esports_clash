@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {assignLiveObjective,planLivePlant} from '../fps/fpsLivePlanning.ts';
-import {LIVE_MID,LIVE_TACTICAL,liveWalkable} from '../fps/fpsLiveMap.ts';
+import {liveWalkable} from '../fps/fpsLiveMap.ts';
 import {LIVE_WEAPONS} from '../fps/fpsLiveWeapons.ts';
 import {createBaselineSimulation} from './fpsBaselineFixtures.mjs';
+import {LIVE_MID,LIVE_TACTICAL} from './fpsAuthoredTactics.mjs';
 
 const epsilon=1e-8;
 

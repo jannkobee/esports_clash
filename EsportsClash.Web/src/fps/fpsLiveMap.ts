@@ -1097,33 +1097,6 @@ export const LIVE_FPS_MAP = {
   solids: fontessaSolids,
 };
 
-export const LIVE_TACTICAL = {
-  A: {
-    staging: [{ x: -20, z: -12 }, { x: -30, z: -12 }],
-    rally: [{ x: -19, z: -7 }, { x: -31, z: -7 }],
-    entries: [{ x: -18, z: 9 }, { x: -30, z: 7 }],
-    flash: { x: -21, z: 14 },
-    holds: [{ x: -19.6, z: 26.8 }, { x: -29.7, z: 24.5 }, { x: -17.3, z: 20.0 }],
-    postPlant: [{ x: -20, z: 15 }, { x: -30, z: 14 }, { x: -26, z: 24 }, { x: -13, z: 24 }, { x: -19, z: 9 }],
-  },
-  B: {
-    staging: [{ x: 20, z: -12 }, { x: 31, z: -10 }],
-    rally: [{ x: 19, z: -7 }, { x: 31, z: -7 }],
-    entries: [{ x: 20, z: 10 }, { x: 31, z: 9 }],
-    flash: { x: 21, z: 15 },
-    holds: [{ x: 23, z: 29 }, { x: 32, z: 26 }, { x: 18, z: 24 }, LIVE_B_APARTMENTS.hold],
-    postPlant: [{ x: 20, z: 14 }, LIVE_B_APARTMENTS.hold, { x: 23, z: 28 }, { x: 19, z: 26 }, { x: 19, z: 8 }],
-  },
-};
-
-export const LIVE_MID = {
-  approach: { x: 0, z: -21 },
-  control: { x: 0, z: 1 },
-  underpass: { west: { x: -8.7, z: -10 }, east: { x: 0, z: -10 } },
-  window: LIVE_MID_WINDOW,
-  splits: { A: { x: -19, z: 5 }, B: { x: 19, z: 5 } },
-};
-export const LIVE_MARKET_PASSAGE = { south: { x: 16.9, z: 18 }, center: { x: 16.9, z: 20 }, north: { x: 18, z: 24 } };
 export const LIVE_CHOKES = [
   { name: 'A main', center: { x: -19, z: 7 }, width: 6, axis: 'x' },
   { name: 'A outer', center: { x: -31, z: 7 }, width: 6, axis: 'x' },
@@ -1244,57 +1217,11 @@ const FONTESSA_BASE_DEFINITION: LiveMapDefinition = {
   perchIgnorePattern: /wall|quay|port-|spawn-|canal-|restaurant-table/,
   resolveAssetStyle: (id: string) => liveVillageAsset(id),
   tactical: {
-    A: {
-      ...LIVE_TACTICAL.A,
-      retakeEntrances: [{ x: -17.5, z: 27.8 }, { x: -19.6, z: 29.5 }, { x: -29.7, z: 24.5 }, { x: -19, z: 9 }],
-      postPlantCheeky: [{ x: -29.7, z: 24.5 }, { x: -17.3, z: 20.0 }, { x: -27.8, z: 14.1 }],
-      retakeExtras: [{ x: -29, z: 16 }, { x: -34, z: 16 }, { x: -25.6, z: 25.4 }],
-      retakeStaging: [{ x: -13.5, z: 36 }, { x: -19.6, z: 36 }, { x: -8, z: 31 }],
-      plantChoices: [
-        { x: -23, z: 18.1, style: 'for main' },
-        { x: -20.1, z: 21, style: 'for middle' },
-        { x: -23, z: 23.9, style: 'for guard street' },
-        { x: -24.8, z: 20, style: 'safe civic cover' },
-      ],
-    },
-    B: {
-      ...LIVE_TACTICAL.B,
-      retakeEntrances: [{ x: 20, z: 32 }, { x: 31, z: 29 }, { x: 20, z: 10 }],
-      postPlantCheeky: [{ x: 22, z: 29 }, { x: 29.8, z: 19 }, { x: 19.5, z: 16 }],
-      retakeExtras: [LIVE_MARKET_PASSAGE.north, LIVE_MARKET_PASSAGE.center, { x: 14.5, z: 23 }, { x: 11.5, z: 25 }],
-      retakeStaging: [{ x: 12, z: 36 }, { x: 24, z: 36 }, { x: 17, z: 34 }],
-      plantChoices: [
-        { x: 23, z: 18.1, style: 'for main' },
-        { x: 20.1, z: 21, style: 'for catwalk' },
-        { x: 23, z: 23.9, style: 'for guard street' },
-        { x: 25.9, z: 21, style: 'for gallery' },
-      ],
-    },
-    mid: LIVE_MID,
     chokes: LIVE_CHOKES,
     callouts: LIVE_CALLOUTS,
     intelClassify: (point: FpsPoint) => point.z > -18 && point.x < -10 ? 'A' : point.z > -18 && point.x > 10 ? 'B' : 'Mid',
-    assaultExtras: (site, from) => [
-      ...(from.z >= -18 ? (site === 'A' ? [
-        { key: 'A:west-flank', point: { x: -34, z: 12 }, purpose: 'flank' as const },
-        { key: 'A:pit-pocket', point: { x: -29, z: 16 }, purpose: 'entry' as const },
-        ...(from.z < 4 ? [{ key: 'A:mid-underpass', point: { x: -8.5, z: -8 }, purpose: 'flank' as const }] : []),
-      ] : [
-        { key: 'B:flower-alley', point: { x: 14.5, z: 23 }, purpose: 'flank' as const },
-        { key: 'B:apartments-ramp', point: { x: 32, z: 14 }, purpose: 'entry' as const },
-        ...(from.z < 4 ? [{ key: 'B:banana-car', point: { x: 20, z: -4 }, purpose: 'clear' as const }] : []),
-      ]) : []),
-      ...(site === 'B' && from.z < 19 ? [{ key: 'B:market-passage', point: LIVE_MARKET_PASSAGE.center, purpose: 'flank' as const }] : []),
-      ...(from.z < 3 ? [{ key: `${site}:mid-split`, point: LIVE_MID.splits[site], purpose: 'flank' as const }] : []),
-    ],
-    anchorPoints: {
-      A: [{ x: -29.7, z: 24.5 }, { x: -19.6, z: 26.8 }],
-      B: [{ x: 23, z: 29 }, { x: 32, z: 26 }],
-    },
-    lurkPoints: {
-      A: [{ x: -12.5, z: -4 }, { x: -18, z: 8 }],
-      B: [{ x: 14, z: -11 }, { x: 20, z: 10 }],
-    },
+    // Area label: the covered Mid passage (was a map-id branch in the creep score).
+    underpassRegion: { minX: -9, maxX: 1, minZ: -13, maxZ: -7 },
     spawnDirection: { defendForwardSign: -1 },
   },
   authoredSmokeLineups: LIVE_AUTHORED_SMOKE_LINEUPS,
@@ -1540,12 +1467,6 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
         { name: 'West basin pass', center: { x: westLaneX, z: .3 },
           width: FONTESSA_WEST_LANE.maxX - FONTESSA_WEST_LANE.minX, axis: 'x', routeSite: 'A' },
       ],
-      mid: { ...LIVE_MID, window: {
-        hold: LIVE_MID_WINDOW.hold, watch: LIVE_MID_WINDOW.watch, rearApproach: LIVE_MID_WINDOW.rearApproach,
-        tApproach: LIVE_MID_WINDOW.tApproach,
-      } },
-      assaultExtras: (site, from) => FONTESSA_BASE_DEFINITION.tactical.assaultExtras(site, from)
-        .filter(candidate => !['B:apartments-ramp', 'B:banana-car', 'B:market-passage', 'A:west-flank'].includes(candidate.key)),
       callouts: [
         ...LIVE_CALLOUTS.filter(c => !['Jade Lantern restaurant', 'Firewood store', 'Street kiosk', 'Market approach',
           'Market entrance', 'B apartments stairs', 'Customs port / CT quay', 'Civic passage', 'Town-hall approach', 'Second mid canal'].includes(c.name)),

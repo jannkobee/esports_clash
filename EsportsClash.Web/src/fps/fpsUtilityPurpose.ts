@@ -167,6 +167,8 @@ export interface FpsSmokeGradeBreakdown {
   chokeClearance: number;
   /** 0–15: team conversion (crossings protected, push delayed, fire extinguished, objective covered). */
   conversion: number;
+  /** The score with conversion held at its neutral value: what the thrower controlled. Learners read this, never conversion. */
+  execution?: number;
   selfBlocking: boolean;
   exposedThrow: boolean;
   sightlinesCut: number;
@@ -278,6 +280,10 @@ export function gradeFpsSmokeOutcome(intent: FpsUtilityIntent, input: FpsSmokeGr
   if (selfBlocking) score = Math.min(score, 58);
   if (input.throwerKilled) score = Math.min(score, 45);
   if (!onFloor) score = Math.min(score, 48);
+  let execution = Math.round(clampSmoke(accuracy + safety + sightlineDenial + chokeClearance + 7, 0, 100));
+  if (selfBlocking) execution = Math.min(execution, 58);
+  if (input.throwerKilled) execution = Math.min(execution, 45);
+  if (!onFloor) execution = Math.min(execution, 48);
 
   const grade = fpsSmokeGradeFromScore(score);
   const summary = input.throwerKilled
@@ -308,6 +314,7 @@ export function gradeFpsSmokeOutcome(intent: FpsUtilityIntent, input: FpsSmokeGr
     sightlineDenial,
     chokeClearance,
     conversion,
+    execution,
     selfBlocking,
     exposedThrow,
     sightlinesCut,
@@ -330,8 +337,10 @@ export interface FpsUtilityGradeBreakdown {
   discipline: number;
   /** 0–15: thrower & friendly-fire safety. */
   safety: number;
-  /** 0–15/20: live post-detonation conversion payoff. */
+  /** 0–15/20: live post-detonation conversion payoff. Reported only; it feeds no learner. */
   conversion: number;
+  /** The score with conversion held at its neutral value (and an HE kill priced as its damage): what the thrower controlled. */
+  execution?: number;
   exposedThrow: boolean;
   summary: string;
 }
@@ -399,6 +408,10 @@ export function gradeFpsFlashOutcome(intent: FpsUtilityIntent, input: FpsFlashGr
   if (teamFlashed > 0 && blinded === 0 && turned === 0) score = Math.min(score, 34);
   if (input.throwerKilled) score = Math.min(score, 45);
   if (input.conversionMeasured && blinded === 0 && turned === 0 && (input.enemiesDisplaced ?? 0) === 0) score = Math.min(score, 42);
+  let execution = Math.round(clampSmoke(placement + impact + discipline + safety + 8, 0, 100));
+  if (teamFlashed > 0 && blinded === 0 && turned === 0) execution = Math.min(execution, 34);
+  if (input.throwerKilled) execution = Math.min(execution, 45);
+  if (input.conversionMeasured && blinded === 0 && turned === 0 && (input.enemiesDisplaced ?? 0) === 0) execution = Math.min(execution, 42);
 
   const summary = input.throwerKilled
     ? 'Caught holding flash'
@@ -418,7 +431,7 @@ export function gradeFpsFlashOutcome(intent: FpsUtilityIntent, input: FpsFlashGr
 
   return {
     kind: 'flash', score, grade: fpsSmokeGradeFromScore(score),
-    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+    placement, impact, discipline, safety, conversion, execution, exposedThrow, summary,
   };
 }
 
@@ -489,6 +502,12 @@ export function gradeFpsHeOutcome(intent: FpsUtilityIntent, input: FpsHeGradeInp
   if (allyDmg >= 25 && dmg < 15) score = Math.min(score, 34);
   if (input.throwerKilled) score = Math.min(score, 45);
   if (dmg === 0 && smokeClear === 0 && displaced === 0) score = Math.min(score, 40);
+  // A kill depends on the victim's health, not the throw: execution prices the damage dealt.
+  const damageImpact = Math.round(clampSmoke(Math.min(28, dmg * .46 + (hits >= 2 ? 5 : 0)), 0, 30));
+  let execution = Math.round(clampSmoke(placement + damageImpact + discipline + safety + 7, 0, 100));
+  if (allyDmg >= 25 && dmg < 15) execution = Math.min(execution, 34);
+  if (input.throwerKilled) execution = Math.min(execution, 45);
+  if (dmg === 0 && smokeClear === 0 && displaced === 0) execution = Math.min(execution, 40);
 
   const summary = input.throwerKilled
     ? 'Caught holding HE'
@@ -506,7 +525,7 @@ export function gradeFpsHeOutcome(intent: FpsUtilityIntent, input: FpsHeGradeInp
 
   return {
     kind: 'he', score, grade: fpsSmokeGradeFromScore(score),
-    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+    placement, impact, discipline, safety, conversion, execution, exposedThrow, summary,
   };
 }
 
@@ -575,6 +594,11 @@ export function gradeFpsIncendiaryOutcome(intent: FpsUtilityIntent, input: FpsIn
   if (!input.ignited) score = Math.min(score, 26);
   if (input.throwerKilled) score = Math.min(score, 45);
   if (input.burnMeasured && !hasPayoff) score = Math.min(score, 43);
+  const directEffect = dmg > 0 || displaced > 0 || delayed > 0 || !!input.deniedObjective;
+  let execution = Math.round(clampSmoke(placement + impact + discipline + safety + 6, 0, 100));
+  if (!input.ignited) execution = Math.min(execution, 26);
+  if (input.throwerKilled) execution = Math.min(execution, 45);
+  if (input.burnMeasured && !directEffect) execution = Math.min(execution, 43);
 
   const summary = input.throwerKilled
     ? 'Caught holding fire'
@@ -594,7 +618,7 @@ export function gradeFpsIncendiaryOutcome(intent: FpsUtilityIntent, input: FpsIn
 
   return {
     kind: 'incendiary', score, grade: fpsSmokeGradeFromScore(score),
-    placement, impact, discipline, safety, conversion, exposedThrow, summary,
+    placement, impact, discipline, safety, conversion, execution, exposedThrow, summary,
   };
 }
 
@@ -618,9 +642,24 @@ export interface FpsUtilityOutcome {
   utilityGrade?: FpsUtilityGradeBreakdown;
   /** Whether the throw achieved what its purpose needs. */
   achieved: boolean;
+  /** The same test on the execution score: what learners read, so a teammate's follow-up never trains the thrower. */
+  executionAchieved?: boolean;
 }
 
-export function judgeFpsUtilityOutcome(intent: FpsUtilityIntent, o: Omit<FpsUtilityOutcome, 'achieved'>): FpsUtilityOutcome {
+export function judgeFpsUtilityOutcome(intent: FpsUtilityIntent, input: Omit<FpsUtilityOutcome, 'achieved' | 'executionAchieved'>): FpsUtilityOutcome {
+  const achieved = judgeFpsUtilityPurpose(intent, input, false);
+  const executionAchieved = judgeFpsUtilityPurpose(intent, input, true);
+  return {...input, achieved, executionAchieved};
+}
+
+/** The purpose test, read either from the full score or from the execution score (conversion held neutral). */
+function judgeFpsUtilityPurpose(intent: FpsUtilityIntent, input: Omit<FpsUtilityOutcome, 'achieved' | 'executionAchieved'>, execution: boolean): boolean {
+  const scoreOf = (g: {score: number; execution?: number}) => execution ? g.execution ?? g.score : g.score;
+  const o = {
+    ...input,
+    ...(input.smokeGrade ? {smokeGrade: {...input.smokeGrade, score: scoreOf(input.smokeGrade)}} : {}),
+    ...(input.utilityGrade ? {utilityGrade: {...input.utilityGrade, score: scoreOf(input.utilityGrade)}} : {}),
+  };
   let achieved: boolean;
   switch (intent.grenade) {
     case 'smoke':
@@ -652,7 +691,7 @@ export function judgeFpsUtilityOutcome(intent: FpsUtilityIntent, o: Omit<FpsUtil
           : (o.enemyDamage ?? 0) >= 12 || (o.enemiesDisplaced ?? 0) > 0;
   }
   if ((o.alliesBlinded ?? 0) > 0 && intent.grenade === 'flash' && !(o.enemiesBlinded ?? 0) && !(o.enemiesTurnedAway ?? 0)) achieved = false;
-  return {...o, achieved};
+  return achieved;
 }
 
 export const FPS_UTILITY_PURPOSE_LABELS: Partial<Record<FpsUtilityPurpose, string>> = {

@@ -8,7 +8,9 @@ import {
   evaluateRetakeCohesion,
 } from './fps/fpsSpatialAwareness.ts';
 import { chooseLiveApproach } from './fps/fpsLiveBrain.ts';
+import { liveExpectedEngagement } from './fps/fpsLiveGunplay.ts';
 import { FONTESSA_MAP_RUNTIME, distance } from './fps/fpsLiveMap.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 test('canPeripherallyNotice detects salient peripheral targets and respects awareness, attentionDebt, walls, and smoke', () => {
   // Open plaza / mid corridor on Fontessa with clear sightline
@@ -98,7 +100,7 @@ test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids cro
   const partnerAtLeft = [{ id: 'ct-1', slot: 0, x: holdCloseLeft.x, z: holdCloseLeft.z, goal: holdCloseLeft }];
   const pickedWithPartner = selectSmartDefenseHold(
     {
-      actor: { id: 'ct-2', slot: 1, x: 2, z: 12, weaponCategory: 'rifle' },
+      actor: { id: 'ct-2', slot: 1, x: 2, z: 12 },
       site: 'A',
       round: 3,
       holds,
@@ -113,7 +115,8 @@ test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids cro
   // 2. Sniper prefers long sightline (>= 20m) whereas shotgun prefers close hold (<= 13m)
   const sniperChoice = selectSmartDefenseHold(
     {
-      actor: { id: 'ct-awp', slot: 0, x: 0, z: 14, weaponCategory: 'sniper' },
+      actor: { id: 'ct-awp', slot: 0, x: 0, z: 14 },
+      rangeAdvantage: r => liveExpectedEngagement(r, { weapon: 'sniper' }, [{ weapon: 'ak47', weight: 1 }]).win,
       site: 'A',
       round: 1,
       holds: [holdCloseLeft, holdFarBack],
@@ -126,7 +129,8 @@ test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids cro
 
   const shotgunChoice = selectSmartDefenseHold(
     {
-      actor: { id: 'ct-shotgun', slot: 0, x: 0, z: 14, weaponCategory: 'shotgun' },
+      actor: { id: 'ct-shotgun', slot: 0, x: 0, z: 14 },
+      rangeAdvantage: r => liveExpectedEngagement(r, { weapon: 'mag7' }, [{ weapon: 'ak47', weight: 1 }]).win,
       site: 'A',
       round: 1,
       holds: [holdCloseLeft, holdFarBack],
@@ -144,7 +148,7 @@ test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids cro
   ];
   const afterDeath = selectSmartDefenseHold(
     {
-      actor: { id: 'ct-adapt', slot: 0, x: 0, z: 10, weaponCategory: 'rifle' },
+      actor: { id: 'ct-adapt', slot: 0, x: 0, z: 10 },
       site: 'A',
       round: 4,
       holds: TwinHolds,
@@ -242,7 +246,7 @@ test('evaluateTeammateCombatOrientation turns idle nearby teammates toward an ac
 
 test('evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately', () => {
   const bomb = { x: -23, z: 21, remaining: 28, site: 'A' };
-  const stagingPoints = FONTESSA_MAP_RUNTIME.definition.tactical.A.retakeStaging;
+  const stagingPoints = authoredTactics(FONTESSA_MAP_RUNTIME).A.retakeStaging;
   const nearActor = { id: 'ct-near', slot: 1, x: -12, z: 24, kit: true };
   const rotatingAlly = { id: 'ct-rotator', slot: 2, x: 6, z: 24, kit: false }; // ~29m away (in 19..42m rotating band)
 

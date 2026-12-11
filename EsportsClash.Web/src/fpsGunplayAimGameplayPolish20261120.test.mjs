@@ -22,6 +22,7 @@ import { getLiveMapRuntime } from './fps/fpsLiveMapRegistry.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
@@ -168,8 +169,8 @@ test('Gameplay Polish 6: anticipateLiveContact and liveC4Damage respect Spillway
   assert.ok(dmg > 100, `Spillway close C4 blast must compute real damage on Spillway elevation (got ${dmg})`);
 
   // Sound near Spillway A entry should resolve against Spillway's A entries (not Fontessa's coordinates)
-  const aEntry = spillway.definition.tactical.A.entries[0];
-  const observer = spillway.definition.tactical.A.holds.find(h => spillway.sightline(h, aEntry)) ?? spillway.definition.sites.A;
+  const aEntry = authoredTactics(spillway).A.entries[0];
+  const observer = authoredTactics(spillway).A.holds.find(h => spillway.sightline(h, aEntry)) ?? spillway.definition.sites.A;
   const mem = {
     contacts: [{
       key: 'sound:footstep:1',

@@ -28,6 +28,7 @@ import { FONTESSA_MAP_RUNTIME, getFontessaExhibitionRuntime, distance } from './
 import { getLiveMapRuntime } from './fps/fpsLiveMapRegistry.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 test('1. 5-factor smoke grading rewards deep sightline cuts and penalizes self-blocks, exposure and wrong floors', () => {
   const execIntent = classifyFpsUtilityThrow({
@@ -114,7 +115,7 @@ test('2. planned smokes across Fontessa, Exhibition and Spillway are physically 
 
   // Fontessa Exhibition T A smokes: deep past T's Garden Bridge / entry mouths, never self-smoking own entries.
   const ex = getFontessaExhibitionRuntime();
-  const aEntries = ex.definition.tactical.A.entries;
+  const aEntries = authoredTactics(ex).A.entries;
   for (const purpose of ['opening', 'execute']) {
     const lineups = planLiveSmokes(ex, liveSmokeRequest(ex, true, purpose, 'A'));
     if (purpose === 'execute') assert.ok(lineups.length >= 2, `Exhibition T execute A should plan >=2 non-overlapping smokes (got ${lineups.length})`);
@@ -199,7 +200,7 @@ test('5. FpsLiveSimulation emits LiveSmokeGradeRecord into snapshot, player impa
   const [lineup] = planLiveSmokes(sim.map, liveSmokeRequest(sim.map, true, 'opening', 'A'));
   // Place a CT defender on A site so the smoke cuts a real sightline.
   const defender = sim.actors.find(a => !a.attacking);
-  const hold = sim.map.definition.tactical.A.holds[0];
+  const hold = authoredTactics(sim.map).A.holds[0];
   Object.assign(defender, { hp: 100, x: hold.x, z: hold.z, level: hold.level, groundY: sim.map.terrain.groundHeight(hold), jumpY: sim.map.terrain.groundHeight(hold), nextSense: Infinity, nextThink: Infinity });
   Object.assign(thrower, {
     hp: 100, smoke: 1, x: lineup.position.x, z: lineup.position.z, level: lineup.position.level,

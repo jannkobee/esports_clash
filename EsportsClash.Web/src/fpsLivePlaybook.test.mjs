@@ -75,7 +75,7 @@ test('the opponent model holds only lawful observations and biases decisions onl
   assert.deepEqual(Object.keys(profile).sort(),['attackRounds','earlyRush','firstBlood','heavyUtility','passiveAnchors','plants','rounds','saves','slowDefault']);
   assert.ok(!JSON.stringify(model).includes('seed:'),'no opponent play identifiers are stored');
   assert.ok(fpsCounterPrior(profile,'defense',LIVE_SEED_DEFENSE_PLAYS.stack_b)>fpsCounterPrior(profile,'defense',LIVE_SEED_DEFENSE_PLAYS.stack_a));
-  assert.equal(fpsCounterPrior({...profile,rounds:3},'defense',LIVE_SEED_DEFENSE_PLAYS.stack_b),1,'no bias before five observed rounds');
+  assert.ok(Math.abs(fpsCounterPrior({...profile,rounds:3},'defense',LIVE_SEED_DEFENSE_PLAYS.stack_b)-1)<Math.abs(fpsCounterPrior(profile,'defense',LIVE_SEED_DEFENSE_PLAYS.stack_b)-1),'fewer observed rounds pull the prior toward neutral (P8.3: no five-round cut-off)');
 });
 
 function match(seed,teamLearning,steps=9000){

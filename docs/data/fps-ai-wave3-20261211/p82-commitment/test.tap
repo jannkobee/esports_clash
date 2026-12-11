@@ -1,0 +1,11 @@
+✔ 1. a changed post-plant call ends every held choice with reason "order" (invariant, 3 seeds x 2 sites) (2953.080893ms)
+✔ 2. the same call repeated leaves held choices alone (only a change ends them; 3 seeds x 2 sites) (60.507037ms)
+✔ 3. rotation staging is picked by value, not by roster index (source) (4.59294ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4934.638283

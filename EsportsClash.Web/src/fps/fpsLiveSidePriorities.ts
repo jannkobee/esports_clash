@@ -824,24 +824,36 @@ export function evaluatePostPlantPosture(ctx: {
   return { posture, scores };
 }
 
+export type LiveGrenadeKind = 'smoke' | 'flash' | 'he' | 'incendiary';
 export interface LiveUtilityCandidate {
   readonly id: string;
   readonly score: number;
+  /** The grenade the candidate spends; candidates that serve the team's own plan (lineup assignments) leave it out. */
+  readonly kind?: LiveGrenadeKind;
   readonly execute: () => string | undefined;
 }
 
 /**
  * Replaces top-to-bottom utility waterfalls: compares all generated lawful utility candidates
- * against keeping the primary weapon ready, executing the highest-value action.
+ * against keeping the primary weapon ready, executing the highest-value action. P13: a candidate that spends a
+ * grenade is charged `reserve(kind)`, what that grenade is worth kept for the team's pending plan.
  */
 export function selectBestUtilityCandidate(
   candidates: readonly LiveUtilityCandidate[],
   keepWeaponScore: number,
+  reserve?: (kind: LiveGrenadeKind) => number,
 ): string | undefined {
   if (!candidates.length) return undefined;
-  const sorted = [...candidates].sort((a, b) => b.score - a.score);
-  for (const cand of sorted) {
-    if (cand.score <= keepWeaponScore) return undefined;
+  const charges = new Map<LiveGrenadeKind, number>();
+  const net = (cand: LiveUtilityCandidate) => {
+    if (!cand.kind || !reserve) return cand.score;
+    let charge = charges.get(cand.kind);
+    if (charge === undefined) { charge = reserve(cand.kind); charges.set(cand.kind, charge); }
+    return cand.score - charge;
+  };
+  const sorted = candidates.map(cand => ({ cand, score: net(cand) })).sort((a, b) => b.score - a.score);
+  for (const { cand, score } of sorted) {
+    if (score <= keepWeaponScore) return undefined;
     const result = cand.execute();
     if (result) return result;
   }

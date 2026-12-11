@@ -28,6 +28,16 @@ export interface LivePlayerProReview {
   adr?: number;
   utilAdr?: number;
   clutchOpponents?: number;
+  /**
+   * 0–100 process score of the choices made, from what the player knew when choosing: angle isolation, trade
+   * spacing when a teammate died, and the chosen action's situational value against the best one at commit.
+   * No round result, kill or KAST term enters it.
+   */
+  decisionQuality?: number;
+  /** 0–100 score of how the choices were carried out: crosshair placement, counter-strafing and utility execution. */
+  executionQuality?: number;
+  /** 0–100 outcome: rating, KAST, kills, clutch and the round result. Reported; relief and learners read the two scores above. */
+  impact?: number;
 }
 
 export interface LiveProRoundCs2Context {
@@ -56,6 +66,12 @@ interface PlayerProAccumulator {
   refrags: number;
   utilityThrows: number;
   utilitySuccess: number;
+  utilityExecutionSamples: number;
+  utilityExecutionSum: number;
+  tradePositionSamples: number;
+  tradePositionSum: number;
+  choiceSamples: number;
+  choiceSum: number;
   teamFlashes: number;
   objectivePlays: number;
   sideGoalScore: number;
@@ -92,6 +108,12 @@ export function createProRoundTracker(
       refrags: 0,
       utilityThrows: 0,
       utilitySuccess: 0,
+      utilityExecutionSamples: 0,
+      utilityExecutionSum: 0,
+      tradePositionSamples: 0,
+      tradePositionSum: 0,
+      choiceSamples: 0,
+      choiceSum: 0,
       teamFlashes: 0,
       objectivePlays: 0,
       sideGoalScore: 0,
@@ -166,12 +188,45 @@ export function recordProUtilitySample(
   actorId: string,
   achieved: boolean,
   alliesBlinded = 0,
+  /** The grade's execution score (conversion held neutral), when graded. */
+  executionScore?: number,
 ): void {
   const acc = tracker?.players.get(actorId);
   if (!acc) return;
   acc.utilityThrows++;
+  if (executionScore !== undefined && Number.isFinite(executionScore)) {
+    acc.utilityExecutionSamples++;
+    acc.utilityExecutionSum += Math.max(0, Math.min(100, executionScore));
+  }
   if (achieved && alliesBlinded === 0) acc.utilitySuccess++;
   acc.teamFlashes += alliesBlinded;
+}
+
+/** A teammate died: how well this living player was placed to trade (1 = sight of the killer, falling off with distance). */
+export function recordProTradePosition(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  quality: number,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc || !Number.isFinite(quality)) return;
+  acc.tradePositionSamples++;
+  acc.tradePositionSum += Math.max(0, Math.min(1, quality));
+}
+
+/**
+ * A tactical action was committed. `regret` is the best situational value among the options minus the chosen one's,
+ * in the engine's own score units, at the moment of choice.
+ */
+export function recordProDecisionSample(
+  tracker: LiveProRoundTracker | undefined,
+  actorId: string,
+  regret: number,
+): void {
+  const acc = tracker?.players.get(actorId);
+  if (!acc || !Number.isFinite(regret)) return;
+  acc.choiceSamples++;
+  acc.choiceSum += Math.exp(-Math.max(0, regret));
 }
 
 export function recordProObjectivePlay(
@@ -240,6 +295,12 @@ export function evaluateProRound(
         acc.sideGoalScore + setPieceContribution,
     );
 
+    const tradePositioning = acc.tradePositionSamples > 0 ? (acc.tradePositionSum / acc.tradePositionSamples) * 100 : 60;
+    const optionChoice = acc.choiceSamples > 0 ? (acc.choiceSum / acc.choiceSamples) * 100 : 70;
+    const decisionQuality = clamp100(angleIsolation * 0.3 + tradePositioning * 0.3 + optionChoice * 0.4);
+    const utilityExecution = acc.utilityExecutionSamples > 0 ? acc.utilityExecutionSum / acc.utilityExecutionSamples : 65;
+    const executionQuality = clamp100(crosshairPlacement * 0.4 + counterStrafe * 0.3 + utilityExecution * 0.3);
+
     const metrics: LivePlayerProMetrics = {
       crosshairPlacement,
       counterStrafe,
@@ -268,6 +329,13 @@ export function evaluateProRound(
               0.28 + clutchBonus + setPieceContribution * .18,
         )
       : craftOverall;
+
+    const impact = clamp100(
+      (cs2Ctx
+        ? cs2Ctx.cs2.score100 * 0.45 + (cs2Ctx.roundKast ? 82 : 34) * 0.25 + Math.min(100, cs2Ctx.roundKills * 35) * 0.15
+        : 50 * 0.85) +
+        (acc.team === wonTeam ? 15 : 0) + clutchBonus,
+    );
 
     const grade: LivePlayerProReview['grade'] =
       overall >= 84 ? 'S' : overall >= 72 ? 'A' : overall >= 58 ? 'B' : overall >= 44 ? 'C' : 'D';
@@ -310,6 +378,9 @@ export function evaluateProRound(
       strengths: strengths.slice(0, 2),
       advice: advice.slice(0, 2),
       rewardDelta: Math.round(rewardDelta * 1000) / 1000,
+      decisionQuality,
+      executionQuality,
+      impact,
       ...(clutchOpponents ? { clutchOpponents } : {}),
       ...(cs2Ctx
         ? {

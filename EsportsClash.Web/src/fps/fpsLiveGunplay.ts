@@ -3,6 +3,7 @@ import type { LiveWeapon, LiveWeaponCone } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
 import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
 import { LIVE_HITBOX } from './fpsLiveBallistics.ts';
+import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 
 /**
  * Counter-Strike-style gunplay for the live exhibition.
@@ -382,6 +383,62 @@ export function chooseLiveAimPoint(input: LiveAimPointInput): LiveAimPointChoice
   }
   const zone = (['head', 'neck', 'body'] as const).reduce((best, z) => seconds[z] < seconds[best] ? z : best, 'body' as LiveAimZone);
   return { zone, seconds };
+}
+
+/** A weighted belief over the weapons an opponent carries (weights need not sum to 1). */
+export type LiveWeaponMix = readonly { weapon: LiveWeapon; weight: number; armored?: boolean; precision?: number }[];
+export interface LiveEngagementSide { weapon: LiveWeapon; hp?: number; armored?: boolean; precision?: number; ammo?: number; reaction?: number }
+/** Reaction time of a player with middling skills and no pressure (`liveReactionTime` at 0.5). */
+const LIVE_NEUTRAL_REACTION = .63 - .5 * .29 - .5 * .145;
+/** Expected seconds to a kill each way, and the share of the duel this side is expected to win. */
+export interface LiveEngagementForecast { ours: number; theirs: number; win: number }
+
+const ENGAGEMENT_SECONDS = new Map<string, number>();
+/**
+ * The calibrated time-to-kill of `chooseLiveAimPoint` at quantised inputs. The inputs are rounded before the
+ * estimate is computed, so the key determines the value (1 m, 0.05 precision, 10 HP).
+ */
+function liveEngagementSeconds(weapon: LiveWeapon, range: number, precision: number, targetHp: number, targetArmored: boolean, reaction: number): number {
+  const d = Math.max(1, Math.round(range)), p = Math.round(clamp01(precision) * 20) / 20;
+  const hp = Math.max(10, Math.min(100, Math.round(targetHp / 10) * 10));
+  const react = Math.round(Math.max(.05, reaction) * 50) / 50;
+  const key = `${weapon}|${d}|${p}|${hp}|${targetArmored ? 1 : 0}|${react}`;
+  let seconds = ENGAGEMENT_SECONDS.get(key);
+  if (seconds === undefined) {
+    // The duel's geometry, the same for both shooters: the target crosses at the engine's transverse running speed
+    // (as the punish estimate assumes), and the crosshair starts as far behind as it moved during one reaction.
+    // Measured in metres, that start error is the same at every range; tracking lag and spread are what grow.
+    const crossing = LIVE_RUN_SPEED * Math.SQRT1_2;
+    const choice = chooseLiveAimPoint({ weapon, distance: d, precision: p, targetHp: hp, armored: targetArmored,
+      targetSpeed: crossing, crosshairOffset: Math.atan(crossing * react / d) });
+    const best = Math.min(choice.seconds.head, choice.seconds.neck, choice.seconds.body);
+    seconds = Number.isFinite(best) ? best : 60;
+    if (ENGAGEMENT_SECONDS.size > 50000) ENGAGEMENT_SECONDS.clear();
+    ENGAGEMENT_SECONDS.set(key, seconds);
+  }
+  return seconds;
+}
+
+/**
+ * Weapon-aware positioning (P5): the same calibrated shot model the shooter aims with, run both ways at `range`
+ * over the same crossing geometry (the enemy's reaction is unknown, so the player's own stands for both).
+ * Our side kills each believed enemy weapon in `ours` seconds and is killed in `theirs`; `win` is the
+ * belief-weighted share theirs / (ours + theirs). An empty magazine adds the reload. No second weapon model.
+ */
+export function liveExpectedEngagement(range: number, self: LiveEngagementSide, enemies: LiveWeaponMix): LiveEngagementForecast {
+  const total = enemies.reduce((sum, e) => sum + Math.max(0, e.weight), 0);
+  if (!(total > 0)) return { ours: 0, theirs: 0, win: .5 };
+  const reload = (self.ammo ?? 1) <= 0 ? LIVE_WEAPONS[self.weapon].reload : 0;
+  let ours = 0, theirs = 0, win = 0;
+  for (const enemy of enemies) {
+    const weight = Math.max(0, enemy.weight) / total;
+    if (!weight) continue;
+    const reaction = self.reaction ?? LIVE_NEUTRAL_REACTION;
+    const o = liveEngagementSeconds(self.weapon, range, self.precision ?? .5, 100, enemy.armored ?? true, reaction) + reload;
+    const t = liveEngagementSeconds(enemy.weapon, range, enemy.precision ?? .5, self.hp ?? 100, self.armored ?? true, reaction);
+    ours += weight * o; theirs += weight * t; win += weight * t / Math.max(1e-6, o + t);
+  }
+  return { ours, theirs, win };
 }
 
 /**

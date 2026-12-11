@@ -1,0 +1,12 @@
+✔ 1. a teammate watching an approach never raises a spot's marginal coverage, and lowers it where the spot watched (direction, 500 fixtures) (4.015676ms)
+✔ 2. facing an approach watches more of it than facing away, and a blocked line watches none (direction and invariant) (0.248356ms)
+✔ 3. the CT selector still chooses a play for every defender with the term in place (invariant, 3 seeds x 5 CTs) (3330.120819ms)
+✔ 4. the selector supplies the term, the ranker weighs it for held plays only, and P13's leave cost stays out of the selector (source) (4.899305ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5446.206271

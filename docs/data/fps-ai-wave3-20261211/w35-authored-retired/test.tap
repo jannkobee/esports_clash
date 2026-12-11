@@ -1,0 +1,13 @@
+✔ 1. each map states labels only: no authored point lists in definition.tactical (strict) (1.024718ms)
+✔ 2. the underpass label covers exactly the regions the creep score used before (strict) (0.863593ms)
+✔ 3. flash, fire and HE drills start and land on generated points (strict, both maps) (4807.46003ms)
+✔ 4. smoke grading reads the generated profile (source scan) (7.594162ms)
+✔ 5. the committed utility brain is kept as it was (no retrain) (14.430857ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6780.033132

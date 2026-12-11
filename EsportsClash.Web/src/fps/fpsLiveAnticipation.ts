@@ -1,4 +1,5 @@
 import {distance,FONTESSA_MAP_RUNTIME} from './fpsLiveMap.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
 import {liveIntelBeliefs,liveIntelArea,type LiveIntelContact,type LiveIntelMemory} from './fpsLiveIntel.ts';
 import {projectLiveMotionRoute,type LiveTacticalMotion} from './fpsLiveTacticalMind.ts';
@@ -50,7 +51,7 @@ export function anticipateLiveContact(memory:LiveIntelMemory,motion:ReadonlyMap<
         reason:'Use the heard reload as a short timing window; clear the uncertain angle',shots:0};
     }
     if(contact.source==='footstep'||contact.source==='gunfire'){
-      const area=liveIntelArea(contact,runtime.intelArea),tactical=runtime.definition.tactical;
+      const area=liveIntelArea(contact,runtime.intelArea),tactical=generatedTacticalProfile(runtime);
       const entries=area==='Mid'?[tactical.mid.control,tactical.mid.approach,tactical.mid.underpass.west,tactical.mid.underpass.east]
         :[...tactical[area].entries,...tactical[area].retakeEntrances];
       const gate=entries.sort((a,b)=>distance(a,contact)-distance(b,contact))[0];

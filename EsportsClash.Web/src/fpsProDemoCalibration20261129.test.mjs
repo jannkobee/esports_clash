@@ -5,6 +5,7 @@ import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.t
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { emptyLiveIntel, rememberLiveIntel } from './fps/fpsLiveIntel.ts';
 import { startLiveManualAim, stepLiveManualAim } from './fps/fpsLiveGunplay.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.55, preparation: 0.75, freedom: 0.5, economy: 0.85 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.75, leadership: 0.75, adaptability: 0.7, development: 0.5 };
@@ -77,7 +78,7 @@ test('Track 1: nearby attacker without explicit tradeFor wakes for refrag on all
 
   // Paired trader > 5.0 m behind advancing entry sprints instead of creeping
   const entry = sim.actors[7];
-  const bMain = sim.map.definition.tactical.B.entries[0];
+  const bMain = authoredTactics(sim.map).B.entries[0];
   Object.assign(entry, { hp: 100, attacking: true, speed: 4.0, x: bMain.x, z: bMain.z - 2 });
   Object.assign(nearbyMate, { tradeFor: entry.id, x: bMain.x, z: bMain.z - 7.8 });
   const creep = sim.shouldCreep(nearbyMate, bMain, 3, true, false, false, false, false, false, false);

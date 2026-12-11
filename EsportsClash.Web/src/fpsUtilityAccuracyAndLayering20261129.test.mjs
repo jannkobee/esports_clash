@@ -7,6 +7,7 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { emptyLiveIntel, rememberLiveIntel } from './fps/fpsLiveIntel.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.55, preparation: 0.75, freedom: 0.5, economy: 0.85 };
 const coach = { ...plan, rigidity: 0.7, communication: 0.75, leadership: 0.75, adaptability: 0.7, development: 0.5 };
@@ -102,7 +103,7 @@ test('3. CT early choke delay smoke uses 0.56 strength threshold and CT counter-
   const ct0 = sim.actors[0];
   const ct1 = sim.actors[1];
   const attacker = sim.actors[5];
-  const bEntry = sim.map.definition.tactical.B.entries[0];
+  const bEntry = authoredTactics(sim.map).B.entries[0];
 
   Object.assign(ct0, { hp: 100, attacking: false, position: 'CT_ANCHOR_B', x: bEntry.x, z: bEntry.z + 10, yaw: Math.PI, flash: 1, smoke: 1 });
   Object.assign(ct1, { hp: 100, attacking: false, position: 'CT_ANCHOR_B', x: bEntry.x - 1, z: bEntry.z + 4, yaw: 0, target: attacker.id }); // facing +z away from pop

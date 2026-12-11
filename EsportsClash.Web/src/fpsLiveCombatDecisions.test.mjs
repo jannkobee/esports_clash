@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {LIVE_WEAPONS,liveDrawTime} from './fps/fpsLiveWeapons.ts';
-import {LIVE_MID,liveSightline} from './fps/fpsLiveMap.ts';
+import {liveSightline} from './fps/fpsLiveMap.ts';
 import {liveGroundHeight} from './fps/fpsLiveTerrain.ts';
 import {LIVE_AUTHORED_SMOKE_LINEUPS} from './fps/fpsSmokeLineupDefinitions.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
+import {LIVE_MID} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};
 const coach={...plan,rigidity:.7,communication:.7,leadership:.7,adaptability:.7,development:.5};

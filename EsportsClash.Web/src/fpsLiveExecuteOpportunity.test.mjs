@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {evaluateLiveExecuteOpportunity} from './fps/fpsLiveExecuteOpportunity.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
+import {generatedTacticalProfile} from './fps/fpsLiveMapCandidates.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 
@@ -30,7 +31,7 @@ test('winning a public numbers advantage opens a fast conversion even under a pr
     utilityCount:4,smokeCount:2,advantage:2,prior:'prepared'});
   assert.equal(decision.style,'fast');
   assert.equal(decision.skipSmokes,true);
-  assert.equal(decision.maxFlashes,1);
+  assert.ok(decision.flashDelayCost>0);
 });
 
 test('credible defenders and available equipment favor prepared utility over a speculative contact',()=>{
@@ -53,7 +54,7 @@ test('an already covered entry uses remaining utility without repeating its full
   assert.ok(['partial','fast'].includes(decision.style));
   assert.equal(decision.releaseNow,true);
   assert.equal(decision.skipSmokes,true);
-  assert.equal(decision.maxFlashes,1);
+  assert.ok(decision.flashDelayCost>0);
 });
 
 test('a supported front group can stage a take while the remaining player joins',()=>{
@@ -77,7 +78,8 @@ function assembledEntry(mapId,site='B'){
   const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),101,identity,{mapId});
   Object.assign(sim,{phase:'live',time:40,remaining:70,site,roundVariant:.8,tacticArchetype:'default_pick',roundAttackPlay:undefined});
   const allies=sim.actors.filter(p=>p.attacking),[entry,support,carrier]=allies;
-  for(const p of allies)Object.assign(p,sim.map.definition.tactical[site].entries[0],{hp:0,bomb:false,
+  // The bots read the map-generated profile (audit §37), so the fixture stands on a generated entry.
+  for(const p of allies)Object.assign(p,generatedTacticalProfile(sim.map)[site].entries[0],{hp:0,bomb:false,
     smoke:0,flash:0,incendiary:0,he:0,target:undefined,lastShot:-100,damageAt:-100,reload:0,
     ammo:20,equipped:p.weapon,weaponReady:0,channel:0,utilityPreparation:undefined});
   for(const p of [entry,support,carrier])p.hp=100;

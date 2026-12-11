@@ -1,0 +1,12 @@
+✔ 1. every generated point is walkable and reachable from both spawns; each site has holds, entries and plant spots (strict, both maps) (4362.509471ms)
+✔ 2. the profile depends only on the map: identical in two fresh processes (strict) (8760.782546ms)
+✔ 3. bot behaviour reads no authored go-here lists (source scan, both quote styles) (7.508073ms)
+✔ 4. a seeded round plays to its end on generated tactics (crash guard, both maps) (38165.036066ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 53402.041469

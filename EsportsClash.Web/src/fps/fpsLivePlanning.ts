@@ -1,4 +1,5 @@
 import { nearbyCoverGap, livePositionDanger } from './fpsLivePositionDanger.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import {LIVE_C4_RULES} from './fpsLiveBomb.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
@@ -20,7 +21,7 @@ export function livePlantSite(point:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP
 export interface LivePlantPlan {site:LivePlantSite;point:FpsPoint;route:LiveRoutePlan;seconds:number;style:string}
 /** Choose an actual open plant and its defensible direction using only personal evidence. */
 export function planLivePlant(from:FpsPoint,site:LivePlantSite,beliefs:readonly LiveIntelBelief[]=[],previous?:FpsPoint,coverage:readonly FpsPoint[]=[],runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,routePlanner?:(point:FpsPoint)=>LiveRoutePlan,openStyleBias=0):LivePlantPlan|undefined {
- const siteChoices=runtime.definition.tactical[site].plantChoices;
+ const siteChoices=generatedTacticalProfile(runtime)[site].plantChoices;
  const routeTo=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime),valid=(p:FpsPoint)=>livePlantSite(p,runtime)===site&&runtime.walkable(p);
  const saved=previous&&valid(previous)?siteChoices.find(p=>distance(p,previous)<.2):undefined;
  const choices=saved?[saved]:siteChoices.filter(valid);
@@ -39,18 +40,18 @@ export function planLivePlant(from:FpsPoint,site:LivePlantSite,beliefs:readonly 
 /** Minimum distance from the device for a post-plant hold (metres). */
 export const LIVE_POST_PLANT_OFF_DEVICE=3.5;
 export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint,slot:number,beliefs:readonly LiveIntelBelief[],occupied:readonly FpsPoint[],quality:number,cheeky=false,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,routePlanner?:(point:FpsPoint)=>LiveRoutePlan,recentDeathPoints:readonly FpsPoint[]=[]):{point:FpsPoint;watch:FpsPoint;reason:string} {
- const entrances=runtime.definition.tactical[site].retakeEntrances;
+ const entrances=generatedTacticalProfile(runtime)[site].retakeEntrances;
  const evidence=beliefs.filter(b=>b.age<8&&b.certainty>.4);
  const pressure=entrances.map((p,i)=>({p,i,w:evidence.reduce((n,b)=>n+b.certainty*Math.max(0,1-distance(b,p)/24),0)})).sort((a,b)=>b.w-a.w||a.i-b.i);
  // Every lane has a cover player before extra players reinforce the evidence-led lane.
  let watch=slot<3&&entrances.length?entrances[(pressure[0].i+slot)%entrances.length]:(pressure[0]?.p??runtime.definition.sites[site]);
- const extras=runtime.definition.tactical[site].postPlantCheeky;
+ const extras=generatedTacticalProfile(runtime)[site].postPlantCheeky;
  // Standing on the device is not a post-plant position: the planter's own spot (zero travel, perfect
  // view of the bomb) would otherwise always win and the planter would never leave it.
  // Include complementary off-angles when a standard post-plant spot was recently died in.
- const adaptOffAngle=cheeky||recentDeathPoints.some(d=>runtime.definition.tactical[site].postPlant.some(p=>distance(d,p)<4.8));
+ const adaptOffAngle=cheeky||recentDeathPoints.some(d=>generatedTacticalProfile(runtime)[site].postPlant.some(p=>distance(d,p)<4.8));
  const includeFrom=distance(from,bomb)<=22;
- const allCandidates=[...runtime.definition.tactical[site].postPlant,...(adaptOffAngle?extras:[]),...(includeFrom?[from]:[])].map(p=>runtime.safePoint(p));
+ const allCandidates=[...generatedTacticalProfile(runtime)[site].postPlant,...(adaptOffAngle?extras:[]),...(includeFrom?[from]:[])].map(p=>runtime.safePoint(p));
  const offDevice=allCandidates.filter(p=>distance(p,bomb)>=LIVE_POST_PLANT_OFF_DEVICE);
  const candidates=offDevice.length?offDevice:allCandidates;
  const route=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime);
@@ -82,8 +83,8 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
   const alternate=altPool.flatMap(p=>entrances.filter(e=>runtime.sightline(p,e,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(e)+1.55)&&Number.isFinite(route(p).seconds)).map(e=>({p,e,cost:route(p).seconds+occupied.filter(a=>distance(a,p)<2.5).length*6}))).sort((a,b)=>a.cost-b.cost)[0];
   if(alternate){point=alternate.p;watch=alternate.e;}
  }
- const fallbackPool=runtime.definition.tactical[site].postPlant.filter(p=>recentDeathPoints.every(d=>distance(d,p)>=4.8));
- const pickPool=fallbackPool.length?fallbackPool:runtime.definition.tactical[site].postPlant;
+ const fallbackPool=generatedTacticalProfile(runtime)[site].postPlant.filter(p=>recentDeathPoints.every(d=>distance(d,p)>=4.8));
+ const pickPool=fallbackPool.length?fallbackPool:generatedTacticalProfile(runtime)[site].postPlant;
  point??=runtime.safePoint(pickPool[slot%pickPool.length]);
  const personal=evidence.find(b=>runtime.sightline(point,b)&&distance(point,b)<30);
  return {point,watch:personal?{x:personal.x,z:personal.z,level:personal.level}:watch,reason:personal?'Cover the reported retake approach from a separated crossfire':`Cover ${slot<3?'a separate retake lane':'the likely retake lane'}; ${runtime.sightline(point,bomb)?'keep the device visible':'trade the device peek'}`};
@@ -222,7 +223,7 @@ export function planLiveBombEscape(from:FpsPoint,bomb:FpsPoint,slot=0,runtime:Li
  if(distance(from,bomb)>=LIVE_C4_RULES.safeDistance)return {point:{...from},path:[],distance:0,seconds:0,exposure:0};
  const baseEscapes:FpsPoint[]=runtime.id==='fontessa'
   ?[{x:-32,z:40},{x:-14,z:40},{x:18,z:40},{x:32,z:40},{x:-20,z:-16},{x:20,z:-16},{x:-32,z:-16},{x:32,z:-16},{x:-20,z:-24},{x:20,z:-24},{x:0,z:-26},{x:-30,z:-26},{x:30,z:-26}]
-  :[runtime.definition.spawns.attackers,runtime.definition.spawns.defenders,runtime.definition.sites.A,runtime.definition.sites.B,runtime.definition.tactical.mid.approach,runtime.definition.tactical.mid.control,...runtime.definition.tactical.A.staging,...runtime.definition.tactical.B.staging,...runtime.definition.tactical.A.holds,...runtime.definition.tactical.B.holds];
+  :[runtime.definition.spawns.attackers,runtime.definition.spawns.defenders,runtime.definition.sites.A,runtime.definition.sites.B,...((t)=>[t.mid.approach,t.mid.control,...t.A.staging,...t.B.staging,...t.A.holds,...t.B.holds])(generatedTacticalProfile(runtime))];
  const ringPts:FpsPoint[]=[];
  for(const r of [LIVE_C4_RULES.safeDistance+1.2,LIVE_C4_RULES.safeDistance+6.5]){
   for(let i=0;i<12;i++)ringPts.push({x:bomb.x+Math.sin(i*Math.PI/6)*r,z:bomb.z+Math.cos(i*Math.PI/6)*r});

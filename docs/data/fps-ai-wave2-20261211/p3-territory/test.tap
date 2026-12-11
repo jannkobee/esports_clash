@@ -1,0 +1,13 @@
+✔ 1. more contact risk than drive makes the territory task less likely, never forbidden by a switch (direction) (3053.352556ms)
+✔ 2. a more valuable task is chosen at least as often (direction) (119.963812ms)
+✔ 3. no flat bonus, no hard fall-back switch and no unused fallback field remain (source) (5.398165ms)
+✔ 4. a paired trader is drawn to spots in trading range of the partner, not to an equal spot far from them (direction) (81.956297ms)
+✔ 5. the fixed 2.8 m trade offset is gone; trade spots go through the selector (source) (3.681094ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5237.388169

@@ -1,7 +1,14 @@
-import {fpsBehaviorPreferences, type FpsPersonality, type FpsAssignments, type FpsPosition, type FpsObservedBehavior} from './fpsPlayerArchitecture.ts';
+import {fpsBehaviorPreferences, type FpsBehaviorPreferences, type FpsPersonality, type FpsAssignments, type FpsPosition, type FpsObservedBehavior} from './fpsPlayerArchitecture.ts';
 export * from './fpsPlayerArchitecture.ts';
 export * from './fpsPlayerTendencies.ts';
 export const FPS_IDENTITY_BALANCE={instructionWeight:.3,temperature:.42,familiarityBase:.002,familiarityAdaptability:.003} as const;
+/** Skill-scaled estimation noise (P15 step 2, owner 2026-12-11): a player's draw temperature is the documented 0.42
+ *  at average decision-making (0.5), lower for sharp deciders and higher for weak ones (about 0.7x–1.3x). Scaling the
+ *  Gumbel noise by s is the same as drawing at temperature T·s, so the global contract is unchanged on average. */
+export const FPS_DECISION_SKILL_NOISE=.6;
+export function fpsDecisionTemperature(decisionMaking:number):number {
+  return FPS_IDENTITY_BALANCE.temperature*(1+FPS_DECISION_SKILL_NOISE*(.5-Math.max(0,Math.min(1,decisionMaking))));
+}
 export interface FpsScoutingProfile {player_id:string;personality:FpsPersonality;assignments?:Partial<FpsAssignments>|null;observed?:FpsObservedBehavior;mapping:string;confidence:string;appearances?:number;gameplan_fit?:string|null;coach_fit?:string|null;team_chemistry?:string;familiarity?:string;role_familiarity?:Partial<Record<FpsPosition,number>>;recent_observations?:string[];igl_identity?:{label:string;summary:string;potentialWeakness?:string};top_tendencies?:{key:string;label:string;value:number;level:string}[];derived_tendencies?:Record<string,{value:number;label:string}>;consistency?:{value:number;label:string};observations:{risk:string;adaptability:string;preparation:string;team_orientation:string;pressure_response?:string;economy_discipline?:string}}
 export type FpsDnaKey = 'riskTolerance' | 'emotionalStability' | 'coachability' | 'tacticalDiscipline' | 'adaptability' | 'creativity' | 'confidenceVolatility' | 'socialTrust' | 'leadershipInitiative' | 'competitiveDrive' | 'teamOrientation' | 'preparationPreference';
 export type FpsPlayerDNA = Record<FpsDnaKey, number>;
@@ -37,7 +44,9 @@ export interface FpsTeamIdentity { tempo: number; structure: number; aggression:
 export interface FpsTeamChemistry { trust: number; communication: number; understanding: number; leadershipAcceptance: number; roleCompetition: number }
 export type FpsPrimaryRole = 'entry'|'caller'|'sniper'|'support'|'lurker'|'anchor'|'trade';
 export interface FpsPlayer {id:string;personality:FpsPersonality;assignments?:FpsAssignments;observed?:FpsObservedBehavior;dna:FpsPlayerDNA;roleSuitability:number;familiarity:number;roleFamiliarity?:Partial<Record<FpsPosition,number>>;instruction?:'balanced'|'hold'|'initiative'|'support';tendencyOverrides?:Record<string,number>}
-export interface MatchStateContext {triggers:ReadonlySet<PersonalityTrigger>;confidence:number;fatigue:number;teamIdentity?:FpsTeamIdentity}
+export interface MatchStateContext {triggers:ReadonlySet<PersonalityTrigger>;confidence:number;fatigue:number;teamIdentity?:FpsTeamIdentity;
+  /** Transient mental strain (`FpsMentalState.setback`, 0–1) and the composure channel (0–1). Never written back to attributes. */
+  setback?:number;composure?:number}
 export interface PlayerTacticalFit {coachFit:number;gameplanFit:number;roleFit:number;teamChemistry:number;familiarity:number;overall:number}
 export interface ScoredTacticalAction {action:TacticalAction;legal:boolean;tacticalValue:number;instruction:number}
 export interface PlayerDecisionResult {action:TacticalAction;scores:{action:TacticalAction;score:number;probability:number}[];triggers:PersonalityTrigger[];instructionAdherence:number}
@@ -56,17 +65,45 @@ export function evaluateTacticalCompatibility(player:FpsPlayer,coach:FpsCoach,pl
  return {coachFit,gameplanFit,teamChemistry,familiarity,roleFit,overall:(coachFit+gameplanFit+teamChemistry+familiarity+roleFit)/5};
 }
 /** Scores intentions using legal, observed opportunities. No numerical attributes or outcome stats enter here. */
+export interface FpsMentalInput {setback:number;confidence:number;pressure:boolean;composure?:number}
+export interface FpsMentalResponse {
+  /** Bounded additive biases per action (±0.6). */
+  actions:Record<TacticalAction,number>;
+  /** Log-scale shift of a caller's strategy variation: improvisational callers vary more under strain, structured ones less. */
+  variation:number;
+  /** Log-scale lean of a caller toward cautious, economical plays under strain (negative: toward fast ones). */
+  caution:number;
+}
+/**
+ * Transient, personality-directed response to the match state (P7). Strain from setbacks and a falling score pushes a
+ * low-deliberation, high-initiative player toward pressing (frustration) and a deliberate, passive one toward holding and
+ * saving (anxiety); a winning, unstrained player leans forward. Composure shrinks both. Biases act on scores only.
+ */
+export function fpsMentalResponse(p:FpsBehaviorPreferences,input:FpsMentalInput):FpsMentalResponse {
+  const bound=(v:number)=>Math.max(-.6,Math.min(.6,v));
+  const stress=clamp01(input.setback*.8+Math.max(0,.5-input.confidence)*.8);
+  const buoyancy=clamp01(Math.max(0,input.confidence-.5)*.8-input.setback*.4);
+  const gain=p.pressureSensitivity*(input.pressure?.7:.35)*(1-.6*clamp01(input.composure??.5));
+  const lean=(p.initiative-.5)-(p.deliberation-.5),s=stress*gain,b=buoyancy*gain;
+  return {
+    actions:{pressure:bound(b+s*lean*1.2),prepare:bound(-b*.4-s*lean*.8),save:bound(-b*.25-s*lean*.5),
+      probe:bound(s*lean*.4),improvise:bound(s*(p.reassessment-.5)*.6),react:bound(s*(p.reassessment-.5)*.3),
+      coordinate:bound(s*(p.coordination-.5)*.5),invest:0,equip:0,force:0},
+    variation:bound(s*((.5-p.deliberation)+(p.reassessment-.5))*1.5),
+    caution:bound(-s*lean*1.5),
+  };
+}
 export function scoreTacticalActions(player:FpsPlayer,state:MatchStateContext,coach:FpsCoach,plan:FpsGameplan,chemistry:FpsTeamChemistry,candidates:readonly ScoredTacticalAction[]):PlayerDecisionResult['scores'] {
   const p=fpsBehaviorPreferences(player.personality),fit=evaluateTacticalCompatibility(player,coach,plan,chemistry);
   const pressure=state.triggers.has('pressure')||state.triggers.has('desperate');
-  const momentum=(clamp01(state.confidence)-.5)*p.pressureSensitivity*(pressure?.7:.35);
+  const mental=fpsMentalResponse(p,{setback:state.setback??0,confidence:clamp01(state.confidence),pressure,...state.composure!==undefined?{composure:state.composure}:{}}).actions;
   const evidence=state.triggers.has('contradictedCall')||state.triggers.has('setback')||state.triggers.has('enemyCommitment');
   const adherence=clamp01(.25+.2*fit.familiarity+.15*coach.communication+.15*fit.teamChemistry+.15*coach.leadership);
-  const preference:Record<TacticalAction,number>={pressure:(p.initiative-.5)*1.4+(1-p.deliberation)*.12+momentum,
-    prepare:(.5-p.initiative)*.65+(p.deliberation-.5)*.4-momentum*.4,
-    coordinate:(p.coordination-.5)*.85+(p.deliberation-.5)*.15,
-    react:(p.reassessment-.5)*.3+(evidence?.22:0),improvise:(1-p.deliberation)*.35+(evidence?p.reassessment*.25:0)-p.coordination*.1,
-    probe:(p.initiative-.5)*.65+(1-p.deliberation)*.1,save:(.5-p.initiative)*.3-momentum*.25,invest:(p.coordination-.5)*.3,equip:0,force:(p.initiative-.5)*.3};
+  const preference:Record<TacticalAction,number>={pressure:(p.initiative-.5)*1.4+(1-p.deliberation)*.12+mental.pressure,
+    prepare:(.5-p.initiative)*.65+(p.deliberation-.5)*.4+mental.prepare,
+    coordinate:(p.coordination-.5)*.85+(p.deliberation-.5)*.15+mental.coordinate,
+    react:(p.reassessment-.5)*.3+(evidence?.22:0)+mental.react,improvise:(1-p.deliberation)*.35+(evidence?p.reassessment*.25:0)-p.coordination*.1+mental.improvise,
+    probe:(p.initiative-.5)*.65+(1-p.deliberation)*.1+mental.probe,save:(.5-p.initiative)*.3+mental.save,invest:(p.coordination-.5)*.3,equip:0,force:(p.initiative-.5)*.3};
   const scores=candidates.filter(c=>c.legal).map(c=>({action:c.action,score:Math.max(-4,Math.min(4,c.tacticalValue+preference[c.action]+adherence*Math.max(-1,Math.min(1,c.instruction))*FPS_IDENTITY_BALANCE.instructionWeight)),probability:0}));
   if(!scores.length)throw Error('No legal tactical action');
   const max=Math.max(...scores.map(c=>c.score)),weights=scores.map(c=>Math.exp((c.score-max)/FPS_IDENTITY_BALANCE.temperature)),sum=weights.reduce((a,b)=>a+b,0);

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LIVE_COLLISION_SOLIDS,LIVE_TACTICAL,LIVE_MID} from './fps/fpsLiveMap.ts';
+import {LIVE_COLLISION_SOLIDS} from './fps/fpsLiveMap.ts';
 import {segmentHitsWall} from './fps/fpsSpatialWorld.ts';
 import {liveGroundHeight,liveFloorAt,liveCanalArea} from './fps/fpsLiveTerrain.ts';
 import {LIVE_UTILITY_RULES,LIVE_THROW_PHYSICS,launchLiveGrenade,stepLiveGrenade,liveGrenadeSightline} from './fps/fpsLiveGrenades.ts';
+import {LIVE_TACTICAL,LIVE_MID} from './testSupport/fpsAuthoredTactics.mjs';
 
 // Frozen pre-index narrow phase from fpsLiveGrenades.ts, 14 November 2026.
 // Keep the complete ordered solid scan as an independent broad-phase reference.

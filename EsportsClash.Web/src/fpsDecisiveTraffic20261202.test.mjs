@@ -27,7 +27,7 @@ test('traffic considers exposure and learned outcomes without exploring poor cho
   assert.equal(chooseFpsTrafficAction(model,'opposing:open',alternatives.map(o=>o.action),()=>.8,false,values),'back');
 });
 test('an active route remains evaluated when cheap destination scores fall below the shortlist',()=>{
-  const point=map.safePoint(map.definition.tactical.mid.control);
+  const point=map.safePoint(authoredTactics(map).mid.control);
   const belief={pockets:[],pressureAt:()=>0};
   const plays=Array.from({length:8},(_,i)=>({key:`route:${i}`,kind:'control',point,watch:map.definition.sites.A,area:'Mid',intent:'test'}));
   // Distinct points make all candidates eligible for the bounded shortlist.
@@ -42,6 +42,7 @@ test('an active route remains evaluated when cheap destination scores fall below
 import {chooseLiveApproach} from './fps/fpsLiveBrain.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {createFpsIdentityContext} from './fps/fpsIdentityMatch.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 test('small tactical score changes retain a route, stalls and new evidence release it',()=>{
   const candidates=[{key:'active',point:{x:0,z:0},purpose:'entry'},{key:'alternative',point:{x:10,z:0},purpose:'entry'}];
   const ctx={position:{x:0,z:0},role:'entry',remaining:80,judgment:.7,allies:[],beliefs:[],previous:'active',committed:true,visited:new Set(),execute:false,
@@ -56,7 +57,7 @@ test('a physically blocked follower chooses space and moves away from a stationa
   for(const mapId of ['fontessa','spillway']){
     const sim=new FpsLiveSimulation(blue,red,101,createFpsIdentityContext(blue,red),{mapId});
     const [p,mate]=sim.actors;
-    const origin=sim.map.safePoint(sim.map.definition.tactical.mid.control);
+    const origin=sim.map.safePoint(authoredTactics(sim.map).mid.control);
     Object.assign(sim,{phase:'live',time:30,remaining:80});
     for(const a of sim.actors)a.hp=0;
     Object.assign(p,origin,{hp:100,target:undefined,peek:undefined,channel:0,jump:false,utilityPreparation:undefined,speed:0,vx:0,vz:0,jumpY:sim.map.terrain.groundHeight(origin)});

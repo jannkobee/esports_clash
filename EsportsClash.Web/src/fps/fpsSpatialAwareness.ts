@@ -183,9 +183,13 @@ export interface SmartDefenseHoldContext {
     x: number;
     z: number;
     level?: FpsPoint['level'];
-    weaponCategory?: string;
     currentGoal?: FpsPoint;
   };
+  /**
+   * The share of a duel at this range the actor expects to win against the believed enemy weapons
+   * (`liveExpectedEngagement(...).win`). Without it the hold's ranges are not weighed by weapon.
+   */
+  rangeAdvantage?: (range: number) => number;
   site: 'A' | 'B';
   round: number;
   holds: readonly FpsPoint[];
@@ -235,6 +239,19 @@ export function selectSmartDefenseHold(
   let bestHold = holds[0];
   let bestScore = -Infinity;
 
+  // Which entries each hold sees, and (P5) the calibrated duel share there, centred on the mean over the holds
+  // that see any: a weapon's own best ranges score above its worst, whatever its share against the enemy mix.
+  const sight = holds.map(hold => {
+    const eye = runtime.terrain.groundHeight(hold) + 1.58;
+    return entries.filter(e => runtime.sightline(hold, e, eye, runtime.terrain.groundHeight(e) + 1.58));
+  });
+  // Log-odds of the duel share, so a shotgun's 0.17 against 0.02 weighs like the long odds it is.
+  const logOdds = (w: number) => Math.log(Math.max(1e-3, w) / Math.max(1e-3, 1 - w));
+  const holdWin = sight.map((visible, i) => context.rangeAdvantage && visible.length
+    ? visible.reduce((sum, e) => sum + logOdds(context.rangeAdvantage!(distance(holds[i], e))), 0) / visible.length : undefined);
+  const wins = holdWin.filter((w): w is number => w !== undefined);
+  const meanWin = wins.length ? wins.reduce((a, b) => a + b, 0) / wins.length : 0;
+
   for (let i = 0; i < holds.length; i++) {
     const hold = holds[i];
     let score = 0;
@@ -244,26 +261,14 @@ export function selectSmartDefenseHold(
     if (isCurrentGoal) score += .45;
     score -= claimedHolds.reduce((penalty, c) => Math.max(penalty, Math.max(0, 1 - distance(c, hold) / 5.5)), 0);
 
-    const holdEyeY = runtime.terrain.groundHeight(hold) + 1.58;
-    const visibleEntries = entries.filter(e =>
-      runtime.sightline(hold, e, holdEyeY, runtime.terrain.groundHeight(e) + 1.58),
-    );
+    const visibleEntries = sight[i];
     const exposedCount = visibleEntries.length;
 
     if (exposedCount > 0) {
-      const ranges = visibleEntries.map(e => distance(hold, e));
-      const maxRange = Math.max(...ranges);
-      const minRange = Math.min(...ranges);
-      const cat = actor.weaponCategory;
-
-      if (cat === 'sniper') {
-        score += maxRange >= 20 ? 0.8 + Math.min(0.35, (maxRange - 20) * 0.02) : -0.35;
-      } else if (cat === 'shotgun' || cat === 'smg') {
-        score += minRange <= 13 ? 0.7 + Math.max(0, (13 - minRange) * 0.03) : -0.35;
-      } else {
-        const hasMidRange = ranges.some(r => r >= 12 && r <= 26);
-        score += hasMidRange ? 0.4 : 0.15;
-      }
+      // P5: the calibrated duel forecast at the watched entries' ranges. One model for every weapon: a long lane
+      // suits a scoped rifle because the shot model says so, not because of a range threshold.
+      const win = holdWin[i];
+      if (win !== undefined) score += win - meanWin;
     } else {
       score -= 0.45;
     }

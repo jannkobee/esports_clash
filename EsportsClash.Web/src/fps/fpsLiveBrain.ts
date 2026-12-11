@@ -1,4 +1,5 @@
 import type { FpsPoint } from './fpsSpatialWorld.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import type { FpsPrimaryRole } from './fpsIdentity.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
 import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
@@ -41,7 +42,9 @@ export interface LiveApproachPlanInput {
   previous?:string;committed:boolean;visited:ReadonlySet<string>;execute:boolean;
   routeTo?:(point:FpsPoint)=>LiveRoutePlan;alliedGoals?:readonly FpsPoint[];
   objective?:FpsPoint;health?:number;entrySkill?:number;utilitySkill?:number;
-  firepower?:number;preferredRange?:number;
+  firepower?:number;
+  /** Share of a duel won at a range against the believed enemy weapons (P5, calibrated shot model). */
+  rangeAdvantage?:(range:number)=>number;
   phase?:'regroup'|'breach'|'retake';
   heatAt?:(point:FpsPoint)=>number;
   uncertaintyAt?:(point:FpsPoint)=>number;
@@ -61,8 +64,8 @@ export interface LiveApproachPlanInput {
 
 /** Map affordances, not a sequence: each actor evaluates the reachable options, including map-derived corridors. */
 export function liveAssaultApproaches(site:'A'|'B',from:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,wide=false):LiveApproach[] {
-  const positions=runtime.definition.tactical[site];
-  const extras=runtime.definition.tactical.assaultExtras(site,from).map(c=>({key:c.key,point:c.point,purpose:c.purpose}));
+  const positions=generatedTacticalProfile(runtime)[site];
+  const extras=generatedTacticalProfile(runtime).assaultExtras(site,from).map(c=>({key:c.key,point:c.point,purpose:c.purpose}));
   const base:LiveApproach[]=[
     ...positions.entries.map((point,i)=>({key:`${site}:entry:${i}`,point,purpose:'entry' as const})).filter(c=>wide||c.point.z>=from.z+2),
     ...positions.holds.map((point,i)=>({key:`${site}:clear:${i}`,point,purpose:'clear' as const})),
@@ -81,7 +84,7 @@ export function liveAssaultApproaches(site:'A'|'B',from:FpsPoint,runtime:LiveMap
 }
 
 export function liveRetakeApproaches(site:'A'|'B',bomb:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,from?:FpsPoint):LiveApproach[] {
-  const positions=runtime.definition.tactical[site];
+  const positions=generatedTacticalProfile(runtime)[site];
   const points=[...positions.holds,...positions.postPlant,
     ...positions.retakeExtras,
     ...Array.from({length:6},(_,i)=>({x:bomb.x+Math.sin(i*Math.PI/3)*7,z:bomb.z+Math.cos(i*Math.PI/3)*7,level:bomb.level}))];
@@ -167,6 +170,12 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const dangerChanged=retained&&context.beliefs.some(b=>b.age<3&&b.certainty>=.55)
     &&pool.some(c=>dangerAt(c)+.5<dangerAt(retained));
   const retainBonus=retained&&context.committed&&!dangerChanged&&(previous?true:false)?1.35:0;
+  const clearAdvantage=context.objective&&context.rangeAdvantage?(()=>{
+    const objective=context.objective!,advantage=context.rangeAdvantage!,memo=new Map<number,number>();
+    const at=(range:number)=>{const key=Math.round(range);let v=memo.get(key);if(v===undefined){v=advantage(key);memo.set(key,v);}return v;};
+    const ranges=pool.filter(c=>c.purpose==='clear').map(c=>at(distance(c.point,objective)));
+    return ranges.length?{best:Math.max(...ranges),at}:undefined;
+  })():undefined;
   const scored=pool.map(candidate=>{
     const detour=candidate.purpose==='control'||candidate.purpose==='flank';
     const isCorridor=candidate.key.includes(':corridor:');
@@ -212,8 +221,9 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     const progress=context.objective?distance(candidate.point,context.objective)*(isRetakePinch?.035:.08):0;
     const distWeight=context.phase==='retake'&&multiLaneBudget?.085:.12;
     const risk=.5+context.judgment+(1-health/100)*1.4+(behavior?(1-initiative)*.7:0)+(1-(context.firepower??1))*.5+(t?(tUnit('exposureMinimization')-tUnit('economicRisk'))*.4:0);
-    const rangeFit=context.objective&&context.preferredRange!==undefined&&candidate.purpose==='clear'
-      ?Math.abs(distance(candidate.point,context.objective)-context.preferredRange)*(.04+context.judgment*.04):0;
+    // P5: the duel share given up by clearing from this range instead of the best clearing range on offer.
+    const rangeFit=context.objective&&clearAdvantage&&candidate.purpose==='clear'
+      ?(clearAdvantage.best-clearAdvantage.at(distance(candidate.point,context.objective)))*(1+context.judgment):0;
     const reconBonus=!context.execute&&context.remaining>28
       ?unc*(context.role==='lurker'||context.role==='support'||context.role==='caller'||context.role==='anchor'?1.8:.85)*(t?.75+(t.activeInformation??50)/200:1)
       :0;

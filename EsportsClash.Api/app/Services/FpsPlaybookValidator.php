@@ -14,16 +14,19 @@ final class FpsPlaybookValidator
     public const MAX_OPPONENTS = 2000;
     private const ATTACK_FAMILIES = ['rush_a', 'rush_b', 'default_pick', 'split_a', 'split_b', 'fake_execute', 'mid_control'];
     private const DEFENSE_FAMILIES = ['standard', 'stack_a', 'stack_b', 'aggressive_banana', 'mid_push', 'retake_setup'];
-    private const ATTACK_RANGES = ['rushBelow' => [0, 1], 'rushSmokeBelow' => [0, 1], 'midOpenBelow' => [0, 1], 'defaultMidAbove' => [.5, 2], 'fakeOpenBelow' => [0, 1],
-        'fakeSmokeAbove' => [0, 2], 'lurkerHoldBelow' => [0, 1], 'fakeWindow' => [14, 36], 'pistolWeight' => [.5, 3]];
+    private const ATTACK_RANGES = ['rushBelow' => [0, 1], 'rushSmokeBelow' => [0, 1], 'midOpenBelow' => [0, 1], 'defaultMidAbove' => [.5, 2],
+        'lurkerHoldBelow' => [0, 1], 'pistolWeight' => [.5, 3]];
+    /** Retired with playbook version 2 (owner, 2026-12-11): required in version-1 books, refused in version 2. */
+    private const RETIRED_ATTACK_RANGES = ['fakeOpenBelow' => [0, 1], 'fakeSmokeAbove' => [0, 2], 'fakeWindow' => [14, 36]];
     private const DEFENSE_RANGES = ['stackSlots' => [3, 4], 'quietOpenBelow' => [0, .6], 'midPushBelow' => [0, 1]];
     private const DEFENSE_FLAGS = ['flexMid', 'flexMidOrientation', 'anchorGallery', 'rotatorDeck', 'aggressivePair', 'midPushPair'];
 
     public function validPlaybook(array $book): bool
     {
-        if (($book['version'] ?? null) !== 1 || ! is_string($book['map'] ?? null) || ! preg_match('/^[a-z0-9-]{1,40}$/D', $book['map'])) return false;
+        $version = $book['version'] ?? null;
+        if (($version !== 1 && $version !== 2) || ! is_string($book['map'] ?? null) || ! preg_match('/^[a-z0-9-]{1,40}$/D', $book['map'])) return false;
         foreach (['rounds', 'innovations', 'promotions', 'archived'] as $key) if (! $this->number($book[$key] ?? null, 0, 1e9)) return false;
-        if (! $this->plays($book['attack'] ?? null, 'attack') || ! $this->plays($book['defense'] ?? null, 'defense')) return false;
+        if (! $this->plays($book['attack'] ?? null, 'attack', $version) || ! $this->plays($book['defense'] ?? null, 'defense', $version)) return false;
         foreach (self::ATTACK_FAMILIES as $family) if (! isset($book['attack']['seed:'.$family])) return false;
         foreach (self::DEFENSE_FAMILIES as $family) if (! isset($book['defense']['seed:'.$family])) return false;
         return true;
@@ -44,7 +47,7 @@ final class FpsPlaybookValidator
         return true;
     }
 
-    private function plays(mixed $plays, string $side): bool
+    private function plays(mixed $plays, string $side, int $version): bool
     {
         if (! is_array($plays) || count($plays) > self::MAX_PLAYS_PER_SIDE) return false;
         foreach ($plays as $id => $record) {
@@ -54,6 +57,11 @@ final class FpsPlaybookValidator
             if (! in_array($record['status'] ?? null, ['active', 'candidate', 'archived'], true)) return false;
             if (! $this->number($record['trials'] ?? null, 0, 1e9) || ! $this->number($record['wins'] ?? null, 0, $record['trials'])) return false;
             foreach (['generation', 'bornAt', 'statusAt'] as $key) if (! $this->number($record[$key] ?? null, 0, 1e9)) return false;
+            // Optional process record (owner, 2026-12-11): summed per-round process quality, 0 <= sum <= trials.
+            if (array_key_exists('process', $record)) {
+                $process = $record['process'];
+                if (! is_array($process) || ! $this->number($process['trials'] ?? null, 0, 1e9) || ! $this->number($process['sum'] ?? null, 0, $process['trials'])) return false;
+            }
             if (isset($record['parent']) && (! is_string($record['parent']) || ! preg_match('/^(seed|v):[a-z0-9_]{1,40}$/D', $record['parent']))) return false;
             $vs = $record['vs'] ?? null;
             if (! is_array($vs) || count($vs) > self::MAX_VS_OPPONENTS) return false;
@@ -63,6 +71,9 @@ final class FpsPlaybookValidator
             if ($side === 'attack') {
                 if (! in_array($spec['family'] ?? null, self::ATTACK_FAMILIES, true) || ! in_array($spec['site'] ?? null, ['A', 'B', 'any'], true) || ! is_bool($spec['fake'] ?? null)) return false;
                 foreach (self::ATTACK_RANGES as $key => [$lo, $hi]) if (! $this->number($spec[$key] ?? null, $lo, $hi)) return false;
+                foreach (self::RETIRED_ATTACK_RANGES as $key => [$lo, $hi]) {
+                    if ($version === 2 ? array_key_exists($key, $spec) : ! $this->number($spec[$key] ?? null, $lo, $hi)) return false;
+                }
             } else {
                 if (! in_array($spec['family'] ?? null, self::DEFENSE_FAMILIES, true) || (isset($spec['stack']) && ! in_array($spec['stack'], ['A', 'B'], true))) return false;
                 foreach (self::DEFENSE_RANGES as $key => [$lo, $hi]) if (! $this->number($spec[$key] ?? null, $lo, $hi)) return false;

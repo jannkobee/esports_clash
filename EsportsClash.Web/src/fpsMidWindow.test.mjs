@@ -2,10 +2,11 @@ import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LIVE_MID_WINDOW,liveGroundHeight,liveTerrainPathClear,liveOnStairs} from './fps/fpsLiveTerrain.ts';
-import {LIVE_FPS_MAP,LIVE_MID,LIVE_TACTICAL,findLivePath,liveWalkable,liveSightline,liveWallIntersections,distance,livePathLength} from './fps/fpsLiveMap.ts';
+import {LIVE_FPS_MAP,findLivePath,liveWalkable,liveSightline,liveWallIntersections,distance,livePathLength} from './fps/fpsLiveMap.ts';
 import {LIVE_RUN_SPEED} from './fps/fpsLiveMovement.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
+import {LIVE_MID,LIVE_TACTICAL} from './testSupport/fpsAuthoredTactics.mjs';
 
 function isolatedActor(){
   const plan={tempo:.6,structure:.7,aggression:.5,preparation:.7,freedom:.5,economy:.8};

@@ -2,7 +2,7 @@ import type { LiveIntelAssessment } from './fpsLiveIntel.ts';
 import { evaluateAttackVsSaveEV, evaluateRetakeVsSaveEV, liveOutnumbered } from './fpsLiveSidePriorities.ts';
 import type { LiveRotationRead, LiveTacticalBelief } from './fpsLiveTacticalMind.ts';
 
-export type LiveTacticalOption = 'continue'|'contact'|'execute'|'split'|'rotate'|'regroup'|'probe'|'contain'|'reinforce'|'retake'|'save';
+export type LiveTacticalOption = 'continue'|'contact'|'execute'|'split'|'rotate'|'regroup'|'probe'|'contain'|'reinforce'|'retake'|'save'|'fake';
 export interface LiveOpportunitySite {
   site:'A'|'B';
   near:number;
@@ -93,12 +93,19 @@ export interface LiveOpportunityContext {
   /** Share of living teammates with another within trade range, 0..1 (default 1). */
   paired?:number;
   /**
+   * T pre-plant (P6): how the defenders have answered this team's fakes, read from its own lawful forecasts
+   * ((answered + 0.5) / (tries + 1), 0.5 with no history).
+   */
+  fakeResponsiveness?:number;
+  /** T pre-plant (P6/P13): what the grenades a fake would spend are worth kept for the team's plan. */
+  fakeUtilityCost?:number;
+  /**
    * Team plan and caller tendencies, 0..1. The optional caller tendencies default to 0.5, where
    * they leave the score unchanged.
    */
   identity:{aggression:number;structure:number;adaptation:number;information:number;patience:number;economy:number;
     rotation?:number;uncertainty?:number;advantageProtection?:number;lateRound?:number;timeManagement?:number;
-    saveCalling?:number;regroup?:number;risk?:number};
+    saveCalling?:number;regroup?:number;risk?:number;deception?:number};
   priorSite?:'A'|'B';
   priorKind?:LiveTacticalOption;
   priorBonus?:Partial<Record<string,number>>;
@@ -194,11 +201,15 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const conversion=ctx.exploitSite===s.site?1.3:0;
       const readyConvert=ctx.bombCarried&&s.near>=2&&s.supported&&s.carrierSeconds<7.5&&!s.delayed&&evidence.confirmed<3;
       const urgency=ctx.remaining<urgentBelow?1.5:0;
+      // P6 conversion: while a fake sells the other site, a rotation the team reads toward it opens this one. No
+      // read, no conversion: the fake decays on its own. Only defender movement counts, never our own utility.
+      const fakeHere=ctx.current?.active&&ctx.current.id===`fake:${otherSite}`;
+      const fakeConversion=fakeHere?2.6*(oppositeIncoming?.confidence??0)*singleContactWeight:0;
       const unsupportedRisk=!s.supported&&ctx.alive>1?(1.35-identity.aggression*.65):0;
-      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency-resistance-stackHere-Number(s.delayed)*1.3-unsupportedRisk-manDownContact,
+      add('contact',s.site,2.1+local+identity.patience*.6+conversion+(readyConvert&&(s.utility===0||evidence.strength<.35)?.45:0)+urgency+fakeConversion-resistance-stackHere-Number(s.delayed)*1.3-unsupportedRisk-manDownContact,
         'Nearby entry and trade support can take contact without waiting for a full set',
         infeasible??(s.ready===0?'No armed player near the entry':undefined),s.travelSeconds);
-      add('execute',s.site,2+local+Math.min(1.5,s.utility*.25)+identity.structure*.7+conversion+(readyConvert?.55:0)+urgency-resistance*.65-stackHere*.8+outnumbered*identity.structure*.35,
+      add('execute',s.site,2+local+Math.min(1.5,s.utility*.25)+identity.structure*.7+conversion+(readyConvert?.55:0)+urgency+fakeConversion-resistance*.65-stackHere*.8+outnumbered*identity.structure*.35,
         s.delayed?'Use available utility to reopen the delayed approach':'Use available utility and support on the current threats',
         infeasible??(s.near===0?'No nearby group to support an entry':undefined),s.travelSeconds);
       add('split',s.site,2.4+local+Number(ctx.midControlled)*.8+identity.adaptation*.6+conversion+(readyConvert?.55:0)-resistance*.6-stackHere*.6-manDownSplit,
@@ -217,6 +228,23 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
           :oppositeIncoming&&crossingRead>.15?`Defender last seen ${oppositeIncoming.fromLane}; possible move toward ${otherSite}. Pivot toward ${s.site}`
           :`${opposite.identified} last seen ${ctx.currentSite}; redirect toward ${s.site}`,
         infeasible??(s.site===ctx.currentSite?'Already working this site':undefined),s.carrierSeconds);
+      // P6: sell this site to open the other. Value = expected defender response (defenders believed at the real
+      // target × how they have answered our fakes × someone free to rotate) + what the real site offers − the
+      // grenades it spends (P13) − the clock to sell and still hit − the sellers' isolation.
+      if(s.site!==ctx.currentSite){
+        const real=ctx.sites.find(x=>x.site===ctx.currentSite);
+        const believedReal=Math.min(1.5,(forecast?forecast.signal[ctx.currentSite]*.8:0)+ctx.assessment[ctx.currentSite].strength*.6);
+        const response=believedReal*(ctx.fakeResponsiveness??.5)*Math.min(1,Math.max(0,ctx.enemies-1)/2);
+        const realReach=real?Math.max(real.carrierSeconds,real.travelSeconds):Infinity;
+        const sellMargin=ctx.remaining-s.travelSeconds-realReach-planting-clockBuffer;
+        const fakeTimeCost=Math.max(0,-sellMargin)*.3+s.travelSeconds*.04;
+        const isolation=(1-(ctx.paired??1))*.8+(s.ready<1?.6:0);
+        add('fake',s.site,1.4+2.4*response+Math.min(1,(real?.utility??0)*.15)+lean(identity.deception)*.9
+          -(ctx.fakeUtilityCost??0)-fakeTimeCost-isolation-manDownSplit,
+          `Sell ${s.site} to draw rotations, then hit ${ctx.currentSite}`,
+          !ctx.bombCarried?'Recover the device before calling an attack'
+            :!Number.isFinite(sellMargin)||sellMargin<0?'No time to sell and still hit':s.ready===0?'No armed player to sell the fake':undefined,s.travelSeconds);
+      }
       const probeCooldownCost=ctx.probeReady===false?2.1-identity.information*.35:0;
       const probeClockCost=margin<10?2.4:0;
       const probeSoloCost=s.ready<2?1.25-identity.aggression*.4:0;

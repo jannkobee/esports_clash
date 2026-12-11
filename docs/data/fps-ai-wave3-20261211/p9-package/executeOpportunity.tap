@@ -1,0 +1,24 @@
+✔ a supported quiet entry can become a contact take under any opening prior (1.316544ms)
+✔ unarmed entries and unsupported players cannot convert quiet uncertainty into an entry (0.275361ms)
+✔ winning a public numbers advantage opens a fast conversion even under a prepared prior (0.2748ms)
+✔ credible defenders and available equipment favor prepared utility over a speculative contact (0.16835ms)
+✔ a failed or unavailable smoke need not force a healthy supported team to abandon its entry (0.155646ms)
+✔ an already covered entry uses remaining utility without repeating its full smoke setup (0.149062ms)
+✔ a supported front group can stage a take while the remaining player joins (0.150195ms)
+✔ a planned execute flash stays available through a short thrower cooldown (3000.476639ms)
+✔ the live fontessa A entry routes the carrier to legal plant positions (15.019637ms)
+✔ the live fontessa entry converts to contact without a smoke/flash script (10.219667ms)
+✔ the live fontessa entry can proceed while distant support prepares unrelated utility (9.962031ms)
+✔ the live fontessa contact conversion waits for active equipment and the called flash pop (10.71539ms)
+✔ the live spillway A entry routes the carrier to legal plant positions (2153.333113ms)
+✔ the live spillway entry converts to contact without a smoke/flash script (10.066626ms)
+✔ the live spillway entry can proceed while distant support prepares unrelated utility (7.955733ms)
+✔ the live spillway contact conversion waits for active equipment and the called flash pop (8.596631ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7213.46626

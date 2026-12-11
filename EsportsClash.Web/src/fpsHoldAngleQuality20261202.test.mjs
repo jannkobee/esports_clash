@@ -6,6 +6,7 @@ import { distance, FONTESSA_MAP_RUNTIME as map } from './fps/fpsLiveMap.ts';
 import { ENABLED_LIVE_MAP_IDS, isLiveMapEnabled, listLiveMaps } from './fps/fpsLiveMapRegistry.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_OFFICIAL_LIVE_MAPS, officialLiveMapForSeed } from './fps/fpsOfficialLiveMatch.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 function makeSim(seed = 101) {
   const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -26,8 +27,8 @@ test('1. preAim immediately leaves stale route focus when holding while renewing
   Object.assign(sim, { phase: 'live', time: 25, remaining: 90 });
   for (const a of sim.actors) a.hp = 0;
   const ct = sim.actors.find(a => !a.attacking);
-  const holdPos = map.safePoint(map.definition.tactical.A.holds[0]);
-  const aEntry = map.definition.tactical.A.entries[0];
+  const holdPos = map.safePoint(authoredTactics(map).A.holds[0]);
+  const aEntry = authoredTactics(map).A.entries[0];
   Object.assign(ct, holdPos, {
     hp: 100,
     target: undefined,
@@ -203,7 +204,7 @@ test('4. Seeded Fontessa live rounds eliminate route-focus deadlock and keep wal
     'Holding', 'Crouch-holding', 'Settling', 'Holding flank timing', 'Holding trade spacing',
     'Watching smoke edge', 'Timing smoke fade', 'Waiting for support flash', 'Waiting for lane utility',
   ]);
-  const tac = map.definition.tactical;
+  const tac = authoredTactics(map);
   const threatNodes = [
     ...tac.A.entries, ...tac.B.entries, ...tac.A.holds, ...tac.B.holds,
     ...tac.A.retakeEntrances, ...tac.B.retakeEntrances,

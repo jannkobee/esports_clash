@@ -6,6 +6,7 @@ import {createLiveRoutePlanner} from './fps/fpsLivePlanning.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 import {distance} from './fps/fpsLiveMap.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const actor={id:'flanker',x:0,z:0,duty:'trade',hp:100,ammo:25,bomb:false};
 const carrier={id:'carrier',x:20,z:0,duty:'support',hp:100,ammo:25,bomb:true};
@@ -62,8 +63,8 @@ for(const mapId of ['fontessa','spillway']){
     Object.assign(sim,{phase:'live',time:40,liveElapsed:25,remaining:55,site:'A',roundVariant:.5,tacticArchetype:'default_pick',roundAttackPlay:undefined});
     for(const p of sim.actors)Object.assign(p,{hp:0,bomb:false,target:undefined,damageAt:-100,lastShot:-100,retreatUntil:0,channel:0,utilityPreparation:undefined,smokeLineupId:undefined});
     const allies=sim.actors.filter(p=>p.attacking).slice(0,3),[p,carrier,cover]=allies;
-    Object.assign(p,sim.map.definition.tactical.mid.control,{hp:100,ammo:25});
-    for(const mate of [carrier,cover])Object.assign(mate,sim.map.definition.tactical.A.entries[0],{hp:100,ammo:25});
+    Object.assign(p,authoredTactics(sim.map).mid.control,{hp:100,ammo:25});
+    for(const mate of [carrier,cover])Object.assign(mate,authoredTactics(sim.map).A.entries[0],{hp:100,ammo:25});
     carrier.bomb=true;
     sim.duty=a=>a===p?'trade':a===cover?'entry':'support';
     sim.informationOrders[p.team]={mode:'execute',executePhase:'utility',site:'A',until:70,readyAt:0,responders:allies.map(a=>a.id)};

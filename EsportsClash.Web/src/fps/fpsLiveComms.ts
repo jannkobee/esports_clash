@@ -3,6 +3,8 @@ import type { LiveAttackPlay, LiveDefensePlay } from './fpsLivePlays.ts';
 import type { LivePlayerProReview } from './fpsLiveProEvaluator.ts';
 import type { LivePlaybookExecutionEvaluation } from './fpsLivePlaybookExecution.ts';
 import { formatProCoachingCue } from './fpsLiveProEvaluator.ts';
+import { FLASH_USEFUL_RANGE } from './fpsLiveSimHelpers.ts';
+import { FPS_IDENTITY_BALANCE } from './fpsIdentity.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 
 export interface LiveCommsState {
@@ -217,11 +219,16 @@ export function evaluateMidRoundComms(ctx: {
   // 2. Entry / point player requests a flash from a nearby support with flashes before taking space.
   const entry = allies.find((a) => !a.bomb && (a.duty === 'entry' || a.duty === 'trade'));
   if (entry && (orderMode === 'execute' || assessment[site].strength >= 0.4)) {
-    const helper = allies.find(
-      (a) => a.id !== entry.id && a.flash > 0 && Math.hypot(a.x - entry.x, a.z - entry.z) < 15,
-    );
     const contactPt = assessment[site].point ?? assessment.Mid.point;
-    if (helper && contactPt && now - state.proposalAt[team] >= 9.5 && random() < 0.65) {
+    // The best-placed flash carrier: reach to the contact within useful flash range, and nearness to the entry (P15).
+    const reach = (a: LiveCommsActorSummary) => contactPt
+      ? Math.exp(-Math.max(0, Math.hypot(a.x - contactPt.x, a.z - contactPt.z) - FLASH_USEFUL_RANGE * .6) / 6)
+        * Math.exp(-Math.max(0, Math.hypot(a.x - entry.x, a.z - entry.z) - 8) / 10)
+      : 0;
+    const helper = allies.filter((a) => a.id !== entry.id && a.flash > 0).sort((a, b) => reach(b) - reach(a))[0];
+    // Asking is a scored choice against staying quiet, drawn at the decision temperature; not a flat coin.
+    const ask = helper ? (1.4 * reach(helper) * (.6 + .4 * Math.min(1, assessment[site].strength)) - .6) / FPS_IDENTITY_BALANCE.temperature : -Infinity;
+    if (helper && contactPt && now - state.proposalAt[team] >= 9.5 && random() < 1 / (1 + Math.exp(-ask))) {
       state.lastConversationAt[team] = now;
       state.proposalAt[team] = now;
       return {

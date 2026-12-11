@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
-import { findLivePath, findLiveCover, liveWalkable, LIVE_MID, LIVE_TACTICAL } from './fps/fpsLiveMap.ts';
+import { findLivePath, findLiveCover, liveWalkable } from './fps/fpsLiveMap.ts';
 import { chooseLiveApproach, liveAssaultApproaches } from './fps/fpsLiveBrain.ts';
 import { detailedAimYaw } from './fps/fpsDetailedExecution.ts';
 import { pinFpsSkillProfile, fpsSkillProfileFromAttributes } from './fps/fpsSkillProfile.ts';
@@ -33,6 +33,7 @@ import {
   createUtilityPrepBt,
   createDuelMicroBt,
 } from './fps/fpsBehaviorTree.ts';
+import {LIVE_MID,LIVE_TACTICAL} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
 const coach = {

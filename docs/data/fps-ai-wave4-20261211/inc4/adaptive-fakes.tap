@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: 1. a fake option exists for the site not being taken, and only there
+ok 1 - 1. a fake option exists for the site not being taken, and only there
+  ---
+  duration_ms: 2.58691
+  type: 'test'
+  ...
+# Subtest: 2. a read rotation toward the sold site raises the real site's execute; no read does not (direction)
+ok 2 - 2. a read rotation toward the sold site raises the real site's execute; no read does not (direction)
+  ---
+  duration_ms: 1.641812
+  type: 'test'
+  ...
+# Subtest: 3. the fake is called less when the defenders have not answered our fakes (property, 200 contexts)
+ok 3 - 3. the fake is called less when the defenders have not answered our fakes (property, 200 contexts)
+  ---
+  duration_ms: 15.724392
+  type: 'test'
+  ...
+# Subtest: 4. a fake is graded by the response it drew, not by utility thrown
+ok 4 - 4. a fake is graded by the response it drew, not by utility thrown
+  ---
+  duration_ms: 0.740342
+  type: 'test'
+  ...
+# Subtest: 5. the round-start schedule is gone and the response is read from the team's own forecast (source)
+ok 5 - 5. the round-start schedule is gone and the response is read from the team's own forecast (source)
+  ---
+  duration_ms: 5.563802
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 157.831478

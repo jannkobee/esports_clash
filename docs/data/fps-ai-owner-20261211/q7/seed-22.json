@@ -1,0 +1,104 @@
+{
+ "raw": {
+  "rounds": 6,
+  "tWins": 4,
+  "tPlayerSeconds": 1654.6999999991524,
+  "tHandovers": 14,
+  "deaths": {
+   "lurker": 3,
+   "entry": 7,
+   "support": 2,
+   "trade": 2,
+   "sniper": 4
+  },
+  "covered2s": {
+   "entry": 5,
+   "trade": 1
+  },
+  "covered5s": {
+   "entry": 5,
+   "trade": 1
+  },
+  "neverCovered": {
+   "lurker": 3,
+   "support": 2,
+   "sniper": 4,
+   "entry": 2
+  },
+  "coverDelay": {
+   "entry": [
+    0,
+    0.7,
+    0.7,
+    0.7,
+    0.7
+   ],
+   "trade": [
+    1.1,
+    17.7
+   ]
+  },
+  "orderChange5s": {
+   "sniper": 2,
+   "lurker": 1,
+   "support": 1
+  },
+  "roundWonAfter": {
+   "lurker": 2,
+   "entry": 3,
+   "support": 2,
+   "sniper": 1
+  }
+ },
+ "seeds": [
+  22
+ ],
+ "steps": 20000,
+ "rounds": 6,
+ "tWinRate": 0.667,
+ "tHandoversPerPlayerMinute": 0.51,
+ "preplantTDeathsByDuty": {
+  "lurker": 3,
+  "entry": 7,
+  "support": 2,
+  "trade": 2,
+  "sniper": 4
+ },
+ "dutyRetakenWithin2s": {
+  "entry": 5,
+  "trade": 1
+ },
+ "dutyRetakenWithin5s": {
+  "entry": 5,
+  "trade": 1
+ },
+ "dutyNeverRetaken": {
+  "lurker": 3,
+  "support": 2,
+  "sniper": 4,
+  "entry": 2
+ },
+ "retakeDelay": {
+  "entry": {
+   "n": 5,
+   "median": 0.7,
+   "p90": 0.7
+  },
+  "trade": {
+   "n": 2,
+   "median": 17.7,
+   "p90": 17.7
+  }
+ },
+ "callerOrderChangedWithin5s": {
+  "sniper": 2,
+  "lurker": 1,
+  "support": 1
+ },
+ "tRoundWinsAfterLosingDuty": {
+  "lurker": 2,
+  "entry": 3,
+  "support": 2,
+  "sniper": 1
+ }
+}

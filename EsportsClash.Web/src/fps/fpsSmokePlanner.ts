@@ -1,4 +1,5 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
+import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
 import type {LiveSmokeLineup} from './fpsSmokeLineupDefinitions.ts';
 import {LIVE_THROW_PHYSICS, LIVE_UTILITY_RULES, liveGrenadeLaunchMotion, type LiveThrowStyle} from './fpsLiveGrenades.ts';
@@ -396,7 +397,7 @@ export function planLiveSmokes(runtime: LiveMapRuntime, request: LiveSmokePlanRe
  */
 export function liveSmokeRequest(runtime: LiveMapRuntime, attacking: boolean, purpose: LiveSmokePurpose, area: 'A' | 'B' | 'Mid',
   evidence: readonly LiveSmokeDangerPoint[] = []): LiveSmokePlanRequest {
-  const t = runtime.definition.tactical, spawns = runtime.definition.spawns, home = attacking ? spawns.attackers : spawns.defenders;
+  const t = generatedTacticalProfile(runtime), spawns = runtime.definition.spawns, home = attacking ? spawns.attackers : spawns.defenders;
   const w = (points: readonly FpsPoint[], weight: number) => points.map(p => ({...p, weight}));
   let watchers: LiveSmokeDangerPoint[] = [], exposures: LiveSmokeDangerPoint[] = [], corridor: FpsPoint[] = [], count = 1;
   if (area === 'Mid') {
@@ -413,13 +414,13 @@ export function liveSmokeRequest(runtime: LiveMapRuntime, attacking: boolean, pu
           .filter(h => !site.entries.some(e => dist(h, e) < 4.5))
       : [];
     if (attacking && purpose === 'execute') {
-      watchers = [...w(site.holds, 1.15), ...w(derivedHolds.slice(0, 5), 1.05), ...w(runtime.definition.tactical.anchorPoints[area], 1.1), ...w(ctRetakes, 1.25)];
+      watchers = [...w(site.holds, 1.15), ...w(derivedHolds.slice(0, 5), 1.05), ...w(t.anchorPoints[area], 1.1), ...w(ctRetakes, 1.25)];
       exposures = [...w(site.entries, 1.2), ...w(site.postPlant.slice(0, 2), .8)];
       corridor = buildApproachCorridor(runtime, site.rally.length ? site.rally : site.staging, site.entries);
       count = 3;
     } else if (attacking) {
       // Opening T smoke blocks deep defender holds/chokes watching the approach so Ts can cross safely without self-smoking.
-      watchers = [...w(site.holds.slice(0, 3), 1.3), ...w(derivedHolds.slice(0, 3), 1.05), ...w(runtime.definition.tactical.anchorPoints[area], 1.1), ...w(ctRetakes.slice(0, 2), 1.0)];
+      watchers = [...w(site.holds.slice(0, 3), 1.3), ...w(derivedHolds.slice(0, 3), 1.05), ...w(t.anchorPoints[area], 1.1), ...w(ctRetakes.slice(0, 2), 1.0)];
       exposures = [...w(site.entries, 1.2), ...w(site.staging, .85)];
       corridor = buildApproachCorridor(runtime, site.staging, site.entries);
     } else {

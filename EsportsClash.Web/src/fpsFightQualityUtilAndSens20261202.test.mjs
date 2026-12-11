@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
-import { liveWeaponRangeFit } from './fps/fpsLiveWeapons.ts';
+import { liveExpectedEngagement } from './fps/fpsLiveGunplay.ts';
+// Range fit is the calibrated duel forecast (P5, 2026-12-11) against a rifle: 1 at parity or better.
+const liveWeaponRangeFit = (weapon, range) => Math.min(1, 2 * liveExpectedEngagement(range, { weapon, hp: 100, armored: true, precision: .5 }, [{ weapon: 'ak47', weight: 1 }]).win);
 import {
   evaluateLiveContactPosition,
   evaluateLiveLanePosition,
@@ -26,6 +28,7 @@ import {
   livePredictedSprayPull,
   liveSprayOffset,
 } from './fps/fpsLiveGunplay.ts';
+import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 function makeSim(seed = 20261202, mapId = 'fontessa') {
   const cards = Array.from({ length: 10 }, (_, i) => ({
@@ -55,11 +58,11 @@ function makeSim(seed = 20261202, mapId = 'fontessa') {
 }
 
 test('1. Fight quality: out-ranged pistol whiff with nearby cover resets instead of staying exposed, while favorable mid-range rifle stays committed', () => {
-  // Ballistic range fit separates rifles from pistols/SMGs/shotguns at long range.
-  assert.ok(liveWeaponRangeFit('ak47', 44) >= 0.78, 'rifle stays effective at 44m');
-  assert.ok(liveWeaponRangeFit('glock', 44) <= 0.25, 'glock drops sharply at 44m');
-  assert.ok(liveWeaponRangeFit('mp9', 44) <= 0.25, 'smg drops sharply at 44m');
-  assert.ok(liveWeaponRangeFit('nova', 24) <= 0.20, 'shotgun drops sharply at 24m');
+  // The engine's own lethality separates rifles from pistols/SMGs/shotguns at long range.
+  assert.ok(liveWeaponRangeFit('ak47', 44) >= 0.9, 'rifle holds parity at 44m');
+  assert.ok(liveWeaponRangeFit('glock', 44) < liveWeaponRangeFit('ak47', 44) - .3, 'glock is out-ranged at 44m');
+  assert.ok(liveWeaponRangeFit('mp9', 44) < liveWeaponRangeFit('ak47', 44), 'smg is out-ranged at 44m');
+  assert.ok(liveWeaponRangeFit('nova', 24) < liveWeaponRangeFit('nova', 6) * .3, 'shotgun drops sharply by 24m');
 
   // Continuous contact evaluator keeps mid-range rifle fighting and flips out-ranged fading pistol to reset.
   const base = {
@@ -177,8 +180,8 @@ test('2. Quiet angle loses value when actually checked while an unchecked lane s
   // Live simulation on Spillway: a defender actively watching a clear A lane shifts off static hold once checked quiet.
   const sim = makeSim(202, 'spillway');
   const defender = sim.actors.find(a => !a.attacking);
-  const hold = sim.map.definition.tactical.A.holds[0];
-  const entry = sim.map.definition.tactical.A.entries[0];
+  const hold = authoredTactics(sim.map).A.holds[0];
+  const entry = authoredTactics(sim.map).A.entries[0];
   Object.assign(defender, {
     ...hold,
     hp: 100,
@@ -204,7 +207,7 @@ test('3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly, and
   const tSmg = simSmoke.actors.find(a => a.attacking);
   const ctAlive = simSmoke.actors.find(a => !a.attacking);
   ctAlive.hp = 100;
-  const aEntry = simSmoke.map.definition.tactical.A.entries[0];
+  const aEntry = authoredTactics(simSmoke.map).A.entries[0];
   Object.assign(tSmg, {
     hp: 100,
     x: aEntry.x,
@@ -234,7 +237,7 @@ test('3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly, and
   const simMolly = makeSim(302, 'fontessa');
   const tMolly = simMolly.actors.find(a => a.attacking);
   simMolly.actors.find(a => !a.attacking).hp = 100;
-  const hold = simMolly.map.definition.tactical.A.holds[0];
+  const hold = authoredTactics(simMolly.map).A.holds[0];
   Object.assign(tMolly, {
     hp: 100,
     x: aEntry.x,
@@ -496,7 +499,7 @@ test('7. Real CS spray recoil eliminates mid-spray crosshair tracking and requir
   const sim = makeSim(702, 'fontessa');
   const shooter = sim.actors.find(a => a.attacking);
   const enemy = sim.actors.find(a => !a.attacking);
-  const aEntry = sim.map.definition.tactical.A.entries[0];
+  const aEntry = authoredTactics(sim.map).A.entries[0];
   Object.assign(shooter, {
     hp: 100, weapon: 'ak47', equipped: 'ak47', ammo: 30,
     x: aEntry.x, z: aEntry.z - 5, jumpY: 0, yaw: 0, pitch: 0,
@@ -550,7 +553,7 @@ test('8. Non-proximity utility & trades: solo pop-flash works behind cover, dist
   const sim = makeSim(801, 'fontessa');
   const ts = sim.actors.filter(a => a.attacking);
   const entry = ts[0], support = ts[1];
-  const threat = sim.map.definition.tactical.A.holds[0];
+  const threat = authoredTactics(sim.map).A.holds[0];
   Object.assign(entry, { hp: 100, x: threat.x - 10, z: threat.z - 6, jumpY: 0, flash: 0, bomb: false });
   Object.assign(support, { hp: 100, x: threat.x + 11, z: threat.z - 14, jumpY: 0, flash: 1, bomb: false });
   assert.ok(Math.hypot(entry.x - support.x, entry.z - support.z) > 18, 'support starts >18m away from entry');
