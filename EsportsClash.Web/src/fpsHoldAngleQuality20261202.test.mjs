@@ -75,7 +75,7 @@ test('2. Wall-blocked contact projects onto a visible emergence corner while dir
   for (const a of sim.actors) a.hp = 0;
   const ct = sim.actors.find(a => !a.attacking);
   const pos = map.safePoint({ x: 24.6, z: 28.2 });
-  const hiddenContact = { x: 12.0, z: 18.0 };
+  const hiddenContact = { x: 20, z: 10 };
   const eyeY = 1.6 + map.terrain.groundHeight(pos);
   assert.ok(distance(pos, hiddenContact) < 24, 'fixture sanity: hiddenContact must be within preAim contact range (<24m)');
   assert.equal(

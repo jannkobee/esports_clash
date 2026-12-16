@@ -30,7 +30,7 @@ function game(mapId='fontessa',seed=1337,exhibitionMap=false){
   return sim;
 }
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   test(`a positioned 4v3 group converts Mid into an improvised split on ${mapId}`,()=>{
     const sim=game(mapId),team=sim.attackTeam;
     const all=sim.actors.filter(p=>p.attacking),allies=all.slice(0,4);

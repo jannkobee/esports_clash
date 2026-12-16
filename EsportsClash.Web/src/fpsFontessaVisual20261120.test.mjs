@@ -13,7 +13,11 @@ import { auditVisualCollision } from './fps/fpsVisualCollisionAudit.ts';
 import { liveVillageAsset } from './fps/fpsVillageDesign.ts';
 import { fontessaSlabRoofs, villageRoofShape } from './fps/fpsVillageLayout.ts';
 import { LIVE_JUMP_GRAVITY, LIVE_JUMP_VELOCITY } from './fps/fpsLiveMovement.ts';
-import { FONTESSA_TERRAIN_RUNTIME, liveGroundHeight } from './fps/fpsLiveTerrain.ts';
+import { FONTESSA_TERRAIN_RUNTIME, LIVE_MID_WINDOW, liveGroundHeight } from './fps/fpsLiveTerrain.ts';
+import { FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_FLOOR_Y } from './fps/fpsFontessaExpansion.ts';
+import { buildFontessaMidScenery } from './fps/fpsFontessaMidScenery.ts';
+import { buildMidWindowScenery } from './fps/fpsMidWindowScenery.ts';
+import { buildVillageArchitecture } from './fps/fpsVillageArchitecture.ts';
 
 // CPU stand-ins verify geometry and data; they do not claim GPU or visual acceptance.
 function fixture() {
@@ -31,6 +35,70 @@ function fixture() {
   return { scene, material, box, detail, dispose: () => { scene.dispose(); engine.dispose(); } };
 }
 const bounds = mesh => { mesh.computeWorldMatrix(true); const b = mesh.getBoundingInfo().boundingBox; return { min: b.minimumWorld, max: b.maximumWorld }; };
+
+test('the Doganale drawings keep the door and firing window open to their masonry edges', () => {
+  const f = fixture(), w = LIVE_MID_WINDOW;
+  try {
+    buildMidWindowScenery(f.scene, f, true);
+    const leaf = f.scene.getMeshByName('mid-window-t-open-door-board');
+    assert.ok(bounds(leaf).max.x < w.doorMinX, 'The held-open leaf rests behind the jamb');
+    for (const mesh of f.scene.meshes) mesh.computeWorldMatrix(true);
+
+    for (const opening of [
+      { from: w.doorMinX, to: w.doorMaxX, bottom: 0, top: w.doorTopY },
+      { from: w.windowMinX, to: w.windowMaxX, bottom: w.sillY, top: w.lintelY },
+    ]) {
+      for (const x of [opening.from + .04, (opening.from + opening.to) / 2, opening.to - .04]) {
+        for (const y of [opening.bottom + .014, (opening.bottom + opening.top) / 2, opening.top - .014]) {
+          for (const side of [-1, 1]) {
+            const ray = new Ray(new Vector3(x, y, w.frontZ + side * .81), new Vector3(0, 0, -side), 1.62);
+            const obstruction = f.scene.meshes.find(mesh => ray.intersectsMesh(mesh).hit);
+            assert.equal(obstruction?.name, undefined, `Opening blocked at ${x}, ${y} from side ${side}`);
+          }
+        }
+      }
+    }
+    const ceiling = f.scene.meshes.filter(mesh => mesh.name.startsWith('mid-window-house-timber-'));
+    assert.ok(ceiling.length > 8 && ceiling.every(mesh => mesh.metadata?.cutawayRoof));
+  } finally { f.dispose(); }
+});
+
+test('the annex party wall presents a plain interior face to the Doganale stair and archive', () => {
+  const f = fixture();
+  try {
+    const annex = FONTESSA_MAP_DEFINITION.solids.find(solid => solid.id === 'civic-annex-upper');
+    assert.ok(annex);
+    buildVillageArchitecture(f.scene, f, f.material, undefined, true, [annex], FONTESSA_MAP_RUNTIME.terrain);
+    assert.ok(f.scene.meshes.some(mesh => mesh.position.x < annex.minX + .12 && mesh.name.startsWith('civic-annex-upper--1-3.5-')),
+      'The exterior window bays still have their trim');
+    const interior = f.scene.meshes.filter(mesh => mesh.position.x > annex.maxX - .12
+      && /^(civic-annex-upper-1-3\.5-|civic-annex-upper-side-footing-1|civic-annex-upper-rain-(pipe|hopper)-1)/.test(mesh.name));
+    assert.deepEqual(interior.map(mesh => mesh.name), [], 'Outside fixtures must stay off the party wall');
+  } finally { f.dispose(); }
+});
+
+test('the rendered Uffici arches match the standing aperture and the canopy supports roof cutaway', () => {
+  const f = fixture();
+  try {
+    buildFontessaMidScenery(f.scene, f, new LiveSurfaceLibrary(f.scene));
+    for (const arch of FONTESSA_OFFICE_ARCHES) {
+      const trim = f.scene.meshes.filter(mesh => mesh.name.startsWith(`uffici-${arch.id}-arch`)
+        || mesh.name.startsWith(`uffici-${arch.id}-jamb-`));
+      assert.ok(trim.length > 3, `${arch.id} needs a drawn arch and jambs`);
+      for (const mesh of trim) mesh.computeWorldMatrix(true);
+      const center = (arch.from + arch.to) / 2;
+      for (const side of [-1, 1]) for (const [y, blocked] of [[FONTESSA_OFFICE_FLOOR_Y + 1.6, false], [arch.spring + arch.rise + .25, true]]) {
+        const approach = side < 0 ? arch.face - .55 : arch.face + arch.depth + .55;
+        const origin = arch.along === 'x' ? new Vector3(center, y, approach) : new Vector3(approach, y, center);
+        const direction = arch.along === 'x' ? new Vector3(0, 0, -side) : new Vector3(-side, 0, 0);
+        const ray = new Ray(origin, direction, arch.depth + 1.1);
+        assert.equal(trim.some(mesh => ray.intersectsMesh(mesh).hit), blocked, `${arch.id} y=${y} side=${side}`);
+      }
+    }
+    const canopy = f.scene.meshes.filter(mesh => /^(uffici-canopy-|uffici-rafter-)/.test(mesh.name));
+    assert.ok(canopy.length > 4 && canopy.every(mesh => mesh.metadata?.cutawayRoof));
+  } finally { f.dispose(); }
+});
 
 test('surface boxes map metre-scale UVs on all six faces, so treads and decks are not stretched into planks', () => {
   const f = fixture();

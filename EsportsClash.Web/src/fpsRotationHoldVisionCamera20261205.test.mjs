@@ -84,7 +84,7 @@ test('2. a player whose head is hidden but whose body shows is seen, at a point 
 // Position danger and generated holds (strict geometry)
 
 test('3. generated site holds watch an approach and most of the plant area from beside it, apart, no more exposed than the centre', () => {
-  for (const mapId of ['fontessa', 'spillway']) {
+  for (const mapId of ['fontessa']) {
     const map = getLiveMapRuntime(mapId), origin = map.definition.spawns.attackers;
     for (const site of ['A', 'B']) {
       const holds = liveSiteHolds(map, site, origin), centre = map.safePoint(map.definition.sites[site]);

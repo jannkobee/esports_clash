@@ -38,8 +38,8 @@ export function detailedAimYaw(yaw:number,desired:number,p:FpsSkillProfile,phase
   const error=liveAimAngle(targetYaw-yaw),key=phase==='flick'?'flicking':phase==='track'?'tracking':'precision',skill=ability(p,key,sniper);
   const sens=mouseSensitivityFromFactor(sensitivityFactor);
   const speedScale=phase==='flick'?sens.turnScale:phase==='track'?sens.trackPanScale:1;
-  const maxStep=(phase==='flick'?2.5+skill*5:phase==='track'?2+skill*4:1.5+skill*3)*speedScale*dt;
-  const eased=error*(1-Math.exp(-(phase==='fine'?7+skill*17:(10+skill*8)*speedScale)*dt));
+  const maxStep=(phase==='flick'?5.2+skill*6.8:phase==='track'?3.8+skill*5.2:2.4+skill*3.8)*speedScale*dt;
+  const eased=error*(1-Math.exp(-(phase==='fine'?11+skill*20:(15+skill*11)*speedScale)*dt));
   return Math.abs(error)<.001?targetYaw:liveAimAngle(yaw+Math.max(-maxStep,Math.min(maxStep,eased)));
 }
 /** Symmetric input error has zero mean. No clipping of latent skill or favorable-outcome selection. */

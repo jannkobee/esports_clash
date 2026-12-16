@@ -1,8 +1,8 @@
 // Reproducible Real-CS2 Match Realism Scorecard runner.
-// Benchmarks the live 3D simulation on Fontessa and Spillway against PARIVISION vs. FlyQuest
+// Benchmarks the live 3D simulation on Fontessa against PARIVISION vs. FlyQuest
 // (de_inferno pro demo) + HLTV 2.1/3.0 & Leetify Tier-1 CS2 LAN distributions.
 // Usage (from EsportsClash.Web):
-//   node --experimental-strip-types scripts/score-cs2-realism.mjs [--maps=fontessa,spillway] [--seeds=101,202] [--rounds=8] [--json]
+//   node --experimental-strip-types scripts/score-cs2-realism.mjs [--maps=fontessa] [--seeds=101,202] [--rounds=8] [--json]
 //     [--exhibition]       use the Exhibition layout when scoring Fontessa
 //     [--fidelity] [--fidelity-seeds=303,404]   adds the Player Identity Fidelity pillar (extra seeds widen the player sample)
 //     [--retake-trace=FILE]   appends one JSON record per completed planted round

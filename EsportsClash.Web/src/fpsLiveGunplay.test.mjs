@@ -1,9 +1,10 @@
 import test from 'node:test';
+import { recognitionSeconds } from './fps/fpsLiveSimulationCore.ts';
 import assert from 'node:assert/strict';
 import {
   startLiveManualAim, stepLiveManualAim, liveAimTargetSize, chooseLiveAimPoint, liveSprayOffset, recoverLiveSpray,
   liveRecoilResidual, liveSpamInaccuracy, liveTriggerReady, liveBoltAction,
-  computeLiveAnticipationReadiness, applyLiveAimPunch, evaluateLiveSprayCadence,
+  computeLiveAnticipationReadiness, applyLiveAimPunch, evaluateLiveSprayCadence, liveTriggerIntent,
 } from './fps/fpsLiveGunplay.ts';
 import { LIVE_WEAPONS } from './fps/fpsLiveWeapons.ts';
 import { liveViewmodelKick } from './fps/fpsOperativeMotion.ts';
@@ -143,8 +144,8 @@ function spyShots(sim) {
 }
 
 /** One live, quiet scene: shooter and one enemy on open ground with a clear sightline. */
-function scene(weapon = 'ak47') {
-  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 4242, identity);
+function scene(weapon = 'ak47', mapId, seed = 4242) {
+  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), seed, identity, {mapId});
   Object.assign(sim, {phase: 'live', time: 20, roundLiveAt: 0, liveElapsed: 5, remaining: 90});
   sim.pendingBuys.clear();
   const shooter = sim.actors[0], enemy = sim.actors.find(a => a.team !== shooter.team);
@@ -192,7 +193,7 @@ test('firing credits the chosen zone at the trigger and frozen matches skip feed
 });
 
 test('seeded matches on both maps: every shot is fired from the manual crosshair, never a snapped view', () => {
-  for (const [mapId, seed] of [['fontessa', 777], ['spillway', 1337]]) {
+  for (const [mapId, seed] of [['fontessa', 777]]) {
     const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), seed, identity, {mapId});
     const shots = spyShots(sim);
     for (let i = 0; i < 6000; i++) sim.step();
@@ -495,20 +496,19 @@ test('per-weapon recoil signatures differentiate kick pitch, roll, decay and pis
   assert.ok(negev.chatter > ak.chatter && ak.chatter > m4.chatter, 'heavy full-auto platforms vibrate harder than suppressed rifles');
 });
 
-test('settled shots follow the weapon cone in both firing paths and widen while moving and airborne', () => {
+test('settled shots follow the weapon cone in duels and predictive fire and widen while moving and airborne', () => {
   // Valve primary/suppressed/scoped mode radii. The generic rifle is fitted to the AK/M4 trace curves.
   const radii = { ak47:[.00641,.0006], m4a1_s:[.0049,.0005], rifle:[.0056,.00055],
     usp_s:[.0049,.0015], glock:[.0056,.002], deagle:[.0042,.002], cz75:[.01043,.003],
     mp9:[.009,.0006], mac10:[.0133,.0006], nova:[.007,.04], mag7:[.007,.04],
     negev:[.01017,.002], scout:[.003,.00023], sniper:[.002,.0002] };
   const {sim, shooter, enemy} = scene();
-  sim.human = {punch:0, punchYaw:0};
   sim.executionRandom = rng(1272);
   // Unit mechanical multiplier for the legacy profile. Detailed input error belongs to the duel audit.
   shooter.profile = undefined;
   shooter.skills = {...shooter.skills, mechanics:.8/1.1};
   Object.assign(shooter, {yaw:0, pitch:0, pressure:0, exertion:0, panicUntil:0, acquired:sim.time});
-  enemy.id = 'prediction:cone-test';
+  const duelId = enemy.id;
   const endTrace = Symbol('sampled');
   let x, y;
   sim.traceShot = (_actor, yaw, pitch) => {
@@ -516,14 +516,16 @@ test('settled shots follow the weapon cone in both firing paths and widen while 
     y = Math.tan(pitch) / Math.cos(yaw);
     throw endTrace;
   };
-  function measure(weapon, human, speed, jump, scope, radius) {
+  function measure(weapon, duel, speed, jump, scope, radius) {
+    enemy.id = duel ? duelId : 'prediction:cone-test';
+    shooter.target = duel ? duelId : undefined;
     const n = 3000;
     let sum = 0, centre = 0, max = 0;
     for (let i = 0; i < n; i++) {
       Object.assign(shooter, {weapon, equipped:weapon, ammo:5, sprayIndex:0, burst:0, engagementShots:0,
         speed, jump, scopeState:scope, scopedAt:0, nextShot:0, stillSince:0, glockBurstRemaining:0});
       x = y = NaN;
-      try { if (human) sim.fireHuman(shooter); else sim.fire(shooter, enemy); }
+      try { sim.fire(shooter, enemy); }
       catch (error) { if (error !== endTrace) throw error; }
       assert.equal(shooter.ammo, 4, 'the trigger fired');
       const r = Math.hypot(x, y);
@@ -533,22 +535,22 @@ test('settled shots follow the weapon cone in both firing paths and widen while 
     }
     return {moment:sum/n, central:centre/n, max};
   }
-  for (const [weapon, [a,b]] of Object.entries(radii)) for (const human of [true,false]) {
+  for (const [weapon, [a,b]] of Object.entries(radii)) for (const duel of [true,false]) {
     const scope = liveBoltAction(weapon) ? 'scoped' : 'unscoped';
     const scale = weapon === 'negev' ? 1-2/9+1/17 : 1/3;
     const expected = scale*(a*a+b*b);
-    const actual = measure(weapon,human,0,false,scope,a+b);
-    const label = weapon+' '+(human?'human':'bot');
+    const actual = measure(weapon,duel,0,false,scope,a+b);
+    const label = weapon+' '+(duel?'duel':'prediction');
     assert.ok(Math.abs(actual.moment/expected-1) < .075, label+' radial second moment '+actual.moment/expected);
     assert.ok(actual.max <= (a+b)*1.000001, label+' support');
     if (weapon === 'ak47') assert.ok(actual.central > .21 && actual.central < .32, label+' centre density '+actual.central);
-    const run = measure(weapon,human,4,false,scope,a+b);
-    const air = measure(weapon,human,0,true,scope,a+b);
+    const run = measure(weapon,duel,4,false,scope,a+b);
+    const air = measure(weapon,duel,0,true,scope,a+b);
     assert.ok(run.moment > 1.35*actual.moment && air.moment > 4*actual.moment, label+' movement/jump');
   }
   Object.assign(enemy, {x:shooter.x, z:shooter.z+4});
-  for (const [weapon,a,b] of [['sniper',.0808,.0002], ['scout',.0317,.00028]]) for (const human of [true,false]) {
-    const hip = measure(weapon,human,0,false,'unscoped',a+b);
+  for (const [weapon,a,b] of [['sniper',.0808,.0002], ['scout',.0317,.00028]]) for (const duel of [true,false]) {
+    const hip = measure(weapon,duel,0,false,'unscoped',a+b);
     assert.ok(Math.abs(3*hip.moment/(a*a+b*b)-1) < .075, weapon+' unscoped width');
   }
 });
@@ -582,4 +584,170 @@ test('a change of chosen point passes its height to the manual aim without blend
   assert.notEqual(shooter.sampledAimZone, prior, 'the fixture crosses a choice transition');
   const actual = shooter.sampledHeadY - enemy.jumpY;
   assert.ok(Math.abs(actual-heights[shooter.sampledAimZone]) < 1e-7, 'height passed to the hand '+actual);
+});
+
+test('input timing varies with cue, attention, style and composure', () => {
+  for (const awareness of [.2, .55, .9]) {
+    const delay = (source, pressure = 0, attention = 0) => recognitionSeconds(source, .2, awareness, .4, pressure, attention);
+    assert.ok(delay('sound') > 0 && delay('sound') < delay('fall'));
+    assert.ok(delay('fall') < delay('feed') && delay('call') < delay('feed'));
+    assert.ok(delay('feed', .8, .3) > delay('feed'));
+    assert.ok(delay('fall', .8) > delay('fall'));
+    assert.ok(delay('fall', 0, .6) > delay('fall'));
+    for (const sample of [.1, .5, .9]) {
+      const input = (shots, tap, burst, spray, composure) => liveTriggerIntent(shots, tap, burst, spray, .8, composure, awareness, sample);
+      assert.ok(input(1, .2, .6, .8, .7).preference > input(1, .8, .6, .2, .7).preference);
+      assert.ok(input(1, .5, .9, .5, .7).preference > input(4, .5, .9, .5, .7).preference);
+      assert.ok(input(2, .5, .6, .5, .2).releaseSeconds > input(2, .5, .6, .5, .8).releaseSeconds);
+    }
+  }
+});
+
+for (const mapId of ['fontessa']) {
+  test(mapId + ' public deaths unlock movement while private recognition needs a cue', () => {
+    for (const [round, size, weapon, area, source] of [[1, 1, 'glock', 'A', 'fall'], [2, 2, 'deagle', 'Mid', 'sound'],
+      [6, 3, 'ak47', 'B', 'feed'], [31, 5, 'mp9', 'A', 'feed']]) {
+      const {sim, shooter: p, enemy: v} = scene(weapon, mapId, 100 + round);
+      const pt = sim.map.navNodes.find(n => sim.map.intelArea(n) === area && sim.map.walkable(n));
+      const near = sim.map.navNodes.find(n => n.level === pt.level && Math.hypot(n.x - pt.x, n.z - pt.z) > 2
+        && Math.hypot(n.x - pt.x, n.z - pt.z) < 12 && sim.map.walkable(n) && sim.map.sightline(n, pt));
+      assert.ok(near, area);
+      sim.round = round;
+      v.bomb = false; // A visible objective drop independently wakes tactical planning.
+      for (const actor of [p, v]) for (const a of sim.actors.filter(a => a.team === actor.team).slice(0, size)) a.hp = 100;
+      for (const actor of sim.actors) if (!actor.hp) sim.confirmedDeaths.add(actor.id);
+      for (const [a, node] of [[v, pt], [p, near]]) {
+        const ground = sim.map.terrain.groundHeight(node);
+        Object.assign(a, {x: node.x, z: node.z, level: node.level, groundY: ground, jumpY: ground});
+      }
+      Object.assign(p, {target: v.id, yaw: headingTo(p, v), blinded: source === 'fall' ? 0 : 1, nextSense: sim.time + .19,
+        nextThink: sim.time + .01, shotCommitUntil: sim.time + .3, peek: {until: sim.time + 1}});
+      const mate = size === 5 && sim.actors.find(a => a !== p && a.team === p.team);
+      if (mate) Object.assign(mate, {x:p.x, z:p.z, level:p.level, jumpY:p.jumpY, groundY:p.groundY, yaw:p.yaw, blinded:0, target:v.id});
+      sim.damage(p, v, 200, source === 'sound', weapon);
+      assert.ok(sim.confirmedDeaths.has(v.id));
+      assert.equal(p.target, undefined);
+      assert.equal(p.peek, undefined);
+      assert.ok(p.shotCommitUntil <= sim.time);
+      if (size > 1) assert.equal(p.nextThink, sim.time + .01);
+      assert.equal(p.nextSense, sim.time + .19);
+      const cue = p.killCues[0];
+      assert.equal(cue.source, source);
+      assert.ok(cue.at > sim.time);
+      sim.recognizeKills(p);
+      assert.equal(p.lastKillAt, undefined);
+      if (mate) {
+        sim.time = mate.killCues[0].at;
+        sim.recognizeKills(mate);
+        assert.equal(cue.source, 'call');
+        assert.ok(cue.at > sim.time);
+      }
+      sim.time = cue.at;
+      sim.recognizeKills(p);
+      if (cue.source === 'feed') {
+        assert.equal(p.lastKillAt, undefined, 'cannot see the feed while blinded');
+        p.blinded = 0;
+        sim.recognizeKills(p);
+      }
+      assert.equal(p.lastKillAt, sim.time);
+      assert.equal(p.killCues.length, 0);
+    }
+  });
+
+  test(mapId + ' incidental kills preserve a different ongoing duel', () => {
+    const {sim, shooter: p, enemy: v} = scene('ak47', mapId);
+    const current = sim.actors.find(a => a.team === v.team && a !== v);
+    current.hp = 100;
+    const peek = {until: sim.time + 1};
+    Object.assign(p, {target: current.id, nextSense: sim.time + .19, shotCommitUntil: sim.time + .3, peek});
+    const sense = p.nextSense, commit = p.shotCommitUntil;
+    sim.damage(p, v, 200, false, 'he');
+    sim.time = p.killCues[0].at;
+    sim.recognizeKills(p);
+    assert.equal(p.target, current.id);
+    assert.equal(p.peek, peek);
+    assert.equal(p.nextSense, sense);
+    assert.equal(p.shotCommitUntil, commit);
+  });
+
+  test(mapId + ' damage beliefs ignore hidden health and unseen impacts', () => {
+    const {sim, shooter: p, enemy: v} = scene('ak47', mapId);
+    p.yaw = headingTo(p, v);
+    p.target = v.id;
+    sim.damage(p, v, 37, false, 'ak47');
+    const estimate = p.observedDamage?.get(v.id);
+    assert.ok(estimate > 0 && estimate !== 37);
+    p.observedDamage.clear();
+    Object.assign(v, {hp: 50, armor: 100});
+    sim.damage(p, v, 37, false, 'ak47');
+    assert.equal(p.observedDamage.get(v.id), estimate);
+    p.blinded = 1;
+    sim.damage(p, v, 5, false, 'ak47');
+    assert.equal(p.observedDamage.get(v.id), estimate);
+    assert.ok(!sim.teamReports.some(r => /lit \d+/.test(r.message)));
+    sim.observeIntel(p, {via: 'mate', lit: true, enemyId: v.id, key: 'enemy:' + v.id, x:v.x, z:v.z,
+      source:'sight', observed:sim.time, confidence:.9, uncertainty:.5}, false);
+    assert.ok(p.observedDamage.get(v.id) > estimate);
+  });
+}
+
+test('held input precedes the trace and expires without tracking a lost target', () => {
+  let held = 0;
+  for (const mapId of ['fontessa']) for (const seed of [101, 202, 303]) {
+    const {sim, shooter: p, enemy: v} = scene('mp9', mapId, seed);
+    p.target = v.id;
+    p.yaw = headingTo(p, v);
+    p.manualAim = {targetId:v.id, lastDesiredYaw:p.yaw, lastDesiredPitch:p.pitch, errYaw:0, errPitch:0};
+    p.nextSense = sim.time + .08;
+    const sampleAt = Math.min(p.nextSense, sim.time + sim.senseInterval(p));
+    const trace = sim.traceShot.bind(sim);
+    let before;
+    sim.traceShot = (...args) => {
+      before = p.heldInput && {...p.heldInput};
+      return trace(...args);
+    };
+    sim.applyShotHit = () => sim.damage(p, v, 200, false, p.weapon);
+    sim.fire(p, v);
+    assert.deepEqual(p.heldInput, before);
+    if (!before || before.releaseAt <= p.nextShot) continue;
+    held++;
+    assert.ok(before.releaseAt > sampleAt, 'motor release follows the scheduled visual check');
+    assert.equal(p.target, undefined);
+    const ammo = p.ammo;
+    sim.time = p.nextShot;
+    const shots = spyShots(sim);
+    v.x += 10;
+    sim.applyShotHit = () => {};
+    for (const change of [{reload:1}, {ammo:0}, {channel:.5}, {weaponReady:.2}, {equipped:'knife'}, {hp:0}, {yaw:p.yaw+.5}]) {
+      const key = Object.keys(change)[0], old = p[key];
+      Object.assign(p, change);
+      assert.equal(sim.continueInput(p), false);
+      assert.equal(p.heldInput, undefined);
+      p[key] = old;
+      p.heldInput = {...before};
+    }
+    const end = before.releaseAt;
+    const subject = scene('mp9', mapId, seed);
+    const other = subject.shooter;
+    Object.assign(other, {target:subject.enemy.id, yaw:before.yaw, manualAim:{...p.manualAim}, nextSense:subject.sim.time});
+    subject.sim.applyShotHit = () => {};
+    subject.sim.fire(other, subject.enemy);
+    assert.ok(other.heldInput);
+    assert.ok(Math.abs(end - other.heldInput.releaseAt - (sampleAt - 20)) < 1e-8);
+    assert.deepEqual({...other.heldInput, releaseAt:end}, before, 'the outcome cannot alter the intended input');
+    subject.sim.visible = () => false;
+    subject.sim.time = other.nextShot;
+    const expected = subject.sim.time < other.heldInput.releaseAt;
+    assert.equal(subject.sim.continueInput(other, subject.enemy), expected);
+    assert.equal(sim.continueInput(p), true);
+    assert.equal(p.ammo, ammo - 1);
+    assert.equal(p.shotCommitUntil <= sim.time, true);
+    assert.equal(shots.length, 1);
+    assert.ok(shots[0].manual);
+    assert.equal(p.heldInput.releaseAt, end);
+    sim.time = end + .01;
+    assert.equal(sim.continueInput(p), false);
+    assert.equal(p.ammo, ammo - 1);
+  }
+  assert.ok(held > 0, 'at least one held input outlived the next eligible shot');
 });

@@ -23,7 +23,7 @@ function makeSim(seed) {
   return new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), seed, identity, { mapId: 'fontessa' });
 }
 /** A planted site with three defenders at the given nav nodes; `trueFuse` is the engine clock, the caller perceives 30 s. */
-function plantedRetake(seed, site, nodeIdx, trueFuse = 30, perceived = 30, saveCalling, defuserId) {
+function plantedRetake(seed, site, nodeIdx, trueFuse = 30, perceived = 30, saveCalling, defuserId, weapon = 'usp_s') {
   const sim = makeSim(seed);
   if (saveCalling !== undefined) { const tv = sim.tVal.bind(sim); sim.tVal = (p, k) => k === 'saveCalling' ? saveCalling : tv(p, k); }
   Object.assign(sim, { phase: 'live', time: 60, roundLiveAt: 10, liveElapsed: 50, remaining: 0 });
@@ -34,7 +34,13 @@ function plantedRetake(seed, site, nodeIdx, trueFuse = 30, perceived = 30, saveC
   const cts = sim.actors.filter(a => !a.attacking).slice(0, 3);
   cts.forEach((a, i) => { const n = sim.map.navNodes[nodeIdx[i]]; Object.assign(a, { hp: 100, x: n.x, z: n.z, level: n.level,
     bombClockEstimate: { estimatedRemaining: perceived, updatedAt: sim.time, uncertaintyStd: 2, heardUrgentBeep: false, heardFinalBeep: false, sawBomb: false } }); });
+  Object.assign(cts[0], { weapon, equipped: weapon });
+  sim.round = 9;
   const t = sim.actors.find(a => a.attacking); Object.assign(t, { hp: 100, x: s.x + 2, z: s.z + 2, level: s.level });
+  for (const a of sim.actors.filter(a => a.attacking && a !== t)) {
+    if (saveCalling !== undefined) a.hp = 100;
+    else sim.confirmedDeaths.add(a.id);
+  }
   return { sim, cts, plan: sim.planRetakeStructure(cts[0], cts, site, 10, defuserId?.(cts)) };
 }
 const nodeSets = sim => { const n = sim.map.navNodes.length; return [[1, 1, 1], [3, n >> 1, n - 4], [n >> 2, (3 * n) >> 2, n >> 3], [7, 11, 13], [n - 9, n - 21, n >> 1]]; };
@@ -69,27 +75,30 @@ test('3. twins that differ only in the true fuse make the same structure (lawful
 
 test('4. retake staging reads the structure, not authored staging or fixed radii (source)', () => {
   const src = readFileSync(new URL('./fps/fpsLiveSimulation.ts', import.meta.url), 'utf8');
-  const update = src.match(/private updateRetake\(\)[\s\S]*?\n  }\n/)[0];
-  assert.ok(!/<=28\)|<=32\)/.test(update), 'updateRetake still stages by fixed radii');
+  const update = src.match(/private updateRetake\(\):void\s*\{[\s\S]*?\n  }/);
+  assert.ok(update, 'could not locate updateRetake');
+  assert.doesNotMatch(update[0], /<=28\)|<=32\)/, 'updateRetake still stages by fixed radii');
   const decideRetake = src.match(/const stagePt=wait\?[\s\S]*?IGL retake staging — group up/)[0];
   assert.ok(!/retakeStaging/.test(decideRetake), 'retake staging still reads authored points');
   assert.match(decideRetake, /retakeStagePoint\(p,/);
 });
 
 test('5. a split (some save) is rare, rises with the caller\'s save calling and a tight clock, and never drops the defuser (direction, 3 seeds x 2 sites x 5 placements)', () => {
-  const splits = (perceived, saveCalling) => {
+  const splits = (perceived, saveCalling, weapon) => {
     let n = 0, total = 0;
     for (const seed of [101, 202, 303]) for (const site of ['A', 'B']) for (const nodes of nodeSets(makeSim(seed))) {
-      const { cts, plan } = plantedRetake(seed, site, nodes, perceived, perceived, saveCalling, cts => cts[1].id);
+      const { cts, plan } = plantedRetake(seed, site, nodes, perceived, perceived, saveCalling, cts => cts[1].id, weapon);
       if (!plan) continue;
       total++;
       if (plan.saving?.length) { n++; assert.ok(!plan.saving.includes(cts[1].id), 'the designated defuser was told to save'); }
     }
     return { n, total };
   };
-  const neutral = splits(30, .5), keen = splits(30, .95), shy = splits(30, .05), tight = splits(13, .5);
+  const neutral = splits(30, .5, 'sniper'), keen = splits(30, .95, 'sniper');
+  const shy = splits(30, .05, 'sniper'), tight = splits(13, .5, 'sniper'), cheap = splits(13, .5, 'usp_s');
   assert.ok(neutral.n * 2 < neutral.total, `splits are not rare: ${neutral.n}/${neutral.total}`);
   assert.ok(keen.n >= neutral.n && neutral.n >= shy.n, `save calling did not raise splits: ${shy.n}, ${neutral.n}, ${keen.n}`);
   assert.ok(tight.n >= neutral.n, `a tight clock lowered splits: ${tight.n} vs ${neutral.n}`);
+  assert.ok(tight.n > cheap.n, 'expensive gear makes a split more attractive than saving a pistol');
   assert.ok(keen.n + tight.n > 0, 'no split ever chosen');
 });

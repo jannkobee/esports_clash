@@ -856,12 +856,12 @@ function bakeAmbientOcclusion(builders) {
 // ---------------------------------------------------------------------------
 const PALETTES = {
   ct: {
-    fabric: '#374a63',        // navy combat shirt
-    fabricDark: '#29384c',
-    trousers: '#2e3a4a',      // dark slate trousers
-    rig: '#525d42',           // ranger-green plate carrier
-    pouch: '#616d4e',         // lighter cordura pouches
-    webbing: '#454f38',
+    fabric: '#365472',        // navy combat shirt
+    fabricDark: '#203449',
+    trousers: '#303f51',      // dark slate trousers
+    rig: '#4b5c53',           // ranger-green plate carrier
+    pouch: '#637363',         // lighter cordura pouches
+    webbing: '#35463f',
     trim: '#191f27',          // polymer, straps, holster, pads
     boot: '#20252c',
     sole: '#14171b',
@@ -869,19 +869,19 @@ const PALETTES = {
     knuckle: '#465568',
     skin: '#c99772',
     balaclava: '#222b36',
-    helmet: '#4d6377',        // slate-blue helmet cover, clearly lighter than the hood under it
+    helmet: '#536f89',        // slate-blue helmet cover, clearly lighter than the hood under it
     helmetTrim: '#26313d',
     hardware: '#8794a3',
-    lens: '#3f7d9c',
+    lens: '#3689a6',
     accent: '#a9bac9',
     secondaryAccent: '#c8393c',
   },
   t: {
-    fabric: '#834638',        // russet field jacket
-    fabricDark: '#63332a',
-    trousers: '#5d5d47',      // olive-khaki cargo trousers
-    rig: '#6e5c43',           // coyote chest rig
-    pouch: '#7f6c50',
+    fabric: '#994632',        // russet field jacket
+    fabricDark: '#612f27',
+    trousers: '#68624e',      // olive-khaki cargo trousers
+    rig: '#715438',           // coyote chest rig
+    pouch: '#93714c',
     webbing: '#51442f',
     trim: '#26282c',
     boot: '#9a7f58',
@@ -892,10 +892,10 @@ const PALETTES = {
     balaclava: '#33373d',
     helmet: '#3a3f46',        // knit cap
     helmetTrim: '#2b2f35',
-    shemagh: '#a2413a',
+    shemagh: '#a33428',
     shemaghAccent: '#d9ccb0',
     hardware: '#a09684',
-    lens: '#39506b',
+    lens: '#514039',
     accent: '#b32f2c',
     secondaryAccent: '#d2cbbb',
   },
@@ -1014,6 +1014,48 @@ function buildBoot(body, gear, side, pal) {
   addBox(gear, [lx, 0.168, -0.072], [0.007, 0.015, 0.0045], { color: lace, skin, group, bevel: 0.002 });
 }
 
+// Follow the outside of each upper arm with the same skin weights as the sleeve.
+function buildShoulderPanel(gear, side, pal, isCT) {
+  const arm = armSurf(side, () => 0);
+  const a = side > 0 ? 0 : Math.PI;
+  const skin = skinArmOf(side);
+  const group = side > 0 ? 'armL' : 'armR';
+  const panel = { a, skin, group };
+  if (isCT) {
+    // Stacked blue-grey shoulder cap with a recessed double-chevron flash.
+    const cut = (u, v) => [-.019 * u * v * v, .010 * u * u, .003 * (1 - u * u)];
+    addPatch(gear, arm, { ...panel, y: 1.297, w: .144, h: .115, t: .010, bevel: .005,
+      nu: 6, nv: 4, color: pal.helmetTrim, map: cut });
+    addPatch(gear, offsetSurface(arm, .010), { ...panel, y: 1.306, w: .134, h: .082,
+      t: .007, bevel: .004, nu: 6, nv: 3, color: pal.helmet, map: cut,
+      colorAt: (u, v, c) => scaleRgb(c, .86 + .15 * v + .11 * (1 - u * u)) });
+    addPatch(gear, arm, { ...panel, y: 1.202, w: .080, h: .074, t: .005, bevel: .002,
+      nu: 4, nv: 4, color: pal.trim, map: (u, v) => [-.009 * u * Math.max(0, -v), .009 * Math.abs(u), 0] });
+    for (const y of [1.194, 1.213]) {
+      addPatch(gear, offsetSurface(arm, .005), { ...panel, y, w: .057, h: .009, t: .0024,
+        nu: 4, nv: 1, color: pal.accent, map: u => [0, .008 - .014 * Math.abs(u), 0] });
+    }
+  } else {
+    // Reinforced canvas yoke with scalloped channels, raised piping and stitched edging.
+    addPatch(gear, arm, { ...panel, y: 1.302, w: .156, h: .104, t: .007, bevel: .003,
+      nu: 8, nv: 8, color: pal.fabricDark,
+      map: (u, v) => [-.018 * u * v * v, .012 * u * u, .003 * Math.cos(v * Math.PI * 4)],
+      colorAt: (u, v, c) => scaleRgb(c, 1 + .17 * Math.cos(v * Math.PI * 4) - .12 * Math.abs(u)) });
+    addPatch(gear, offsetSurface(arm, .006), { ...panel, y: 1.257, w: .121, h: .007, t: .0035,
+      nu: 6, nv: 1, color: '#c28558', map: u => [0, .011 * u * u, 0] });
+  }
+}
+
+// A dark lower half, sky band and narrow rim glint give the curved glass depth
+// even in the shade. All tones bake into the existing hardware primitive.
+function lensTint(u, v, base, sky) {
+  const edge = smoothstep(.70, 1, Math.max(Math.abs(u), Math.abs(v)));
+  const horizon = v + .32 * u - .16 * u * u;
+  const band = bump(horizon, .24, .24) * (.42 + .58 * bump(u, -.28, .55));
+  const tint = scaleRgb(base, .25 + .72 * smoothstep(-.44, .45, horizon));
+  return scaleRgb(mixRgb(tint, sky, .42 * band), 1 - .56 * edge);
+}
+
 function buildBody(body, gear, force, pal) {
   const isCT = force === 'ct';
   const cFabric = hexToLinear(pal.fabric), cDark = hexToLinear(pal.fabricDark), cTrousers = hexToLinear(pal.trousers);
@@ -1069,10 +1111,14 @@ function buildBody(body, gear, force, pal) {
     const surf = armSurf(side, sleeve);
     const ys = [0.812, 0.830, 0.848, 0.868, 0.889, 0.912, 0.940, 0.972, 1.002, 1.024, 1.042, 1.058, 1.074, 1.090, 1.108, 1.132, 1.162, 1.196, 1.232, 1.268, 1.300, 1.328, 1.350, 1.366, 1.377, 1.383];
     addSkinSurface(body, surf, ys, 14, (_a, y, p) => {
-      if (isCT) return cloth(cFabric, p);
+      if (isCT) {
+        const panel = smoothstep(.96, 1.12, y) * smoothstep(1.30, 1.18, y);
+        return cloth(mixRgb(cFabric, cDark, panel * .73), p);
+      }
       if (y > 0.858 && y < 0.905) return cWrap;
       return y < 1.062 ? scaleRgb(cSkin, 0.97 + 0.05 * noise3(p[0] * 40, p[1] * 40, p[2] * 40)) : cloth(cFabric, p);
     }, { skin: skinArmOf(side), group, crease: 80, capTop: 0.001, capBottom: -0.001 });
+    buildShoulderPanel(gear, side, pal, isCT);
     buildHand(body, side, force, pal);
 
     const lgroup = side > 0 ? 'legL' : 'legR';
@@ -1087,7 +1133,11 @@ function buildBody(body, gear, force, pal) {
       const seam = Math.abs(Math.sin(a)) < 0.08 && y > 0.19 && y < 0.84;
       const rearCrease = Math.sin(a) < -0.55 && (bump(y, 0.43, 0.045) > 0.35 || bump(y, 0.20, 0.03) > 0.35);
       const reinforce = y > 0.76 && Math.sin(a) < -0.35;
-      return cloth(scaleRgb(cTrousers, seam ? 0.82 : rearCrease ? 0.86 : reinforce ? 0.90 : 1), p);
+      const outer = Math.max(0, Math.cos(a) * side);
+      const knee = bump(y, .455, .135) * (.65 + .35 * Math.sin(a));
+      const fold = bump(y, .24, .13) * Math.sin(y * 87 + side * Math.sin(a) * 2.5);
+      const fade = outer * .17 + .10 * fold - .29 * knee;
+      return cloth(scaleRgb(cTrousers, (1 + fade) * (seam ? .70 : rearCrease ? .72 : reinforce ? .83 : 1)), p);
     }, { skin: skinLegOf(side), group: lgroup, crease: 80, capTop: 0.002, capBottom: 0.004 });
     buildBoot(body, gear, side, pal);
   }
@@ -1212,9 +1262,6 @@ function buildCtGear(gear, hw, pal) {
     const armGroup = side > 0 ? 'armL' : 'armR';
     addPatch(gear, armSurf(side, () => 0), { a: back, y: 1.062, w: 0.074, h: 0.112, t: 0.012, bevel: 0.007, nu: 2, nv: 3, color: pal.trim, skin: skinArmOf(side), group: armGroup, map: (u, v) => [-u * 0.012 * v * v, 0, 0.004 * (1 - u * u) * (1 - v * v)] });
     for (const y of [1.122, 0.996]) addBand(gear, armSurf(side, () => 0), { y, h: 0.018, t: 0.0042, bevel: 0.002, color: pal.trim, skin: skinArmOf(side), group: armGroup, segs: 16 });
-    // Sleeve flash: dark field with one bar
-    addPatch(gear, armSurf(side, () => 0), { a, y: 1.236, w: 0.056, h: 0.046, t: 0.0042, bevel: 0.0015, nu: 4, nv: 4, color: pal.helmetTrim, skin: skinArmOf(side), group: armGroup, colorAt: (_u, v, c) => (v > 0.05 && v < 0.75 ? hexToLinear(pal.secondaryAccent) : c) });
-
     // Trousers: cargo pocket, knee pad with cap and straps
     const legGroup = side > 0 ? 'legL' : 'legR', leg = legSurf(side);
     buildCargoPocket(gear, side, pal, { y: side > 0 ? 0.625 : 0.560, h: side > 0 ? 0.135 : 0.100, w: 0.118, color: scaleRgb(hexToLinear(pal.trousers), 1.14), flap: scaleRgb(hexToLinear(pal.trousers), 0.95) });
@@ -1227,7 +1274,13 @@ function buildCtGear(gear, hw, pal) {
   addPatch(gear, backFace, { a: back, y: 1.168, w: 0.168, h: 0.238, t: 0.034, bevel: 0.016, nu: 3, nv: 4, color: pouch, skin, group, map: (u, v) => [-u * 0.014 * smoothstep(0.35, 1, v), 0, 0.008 * (1 - u * u) * (1 - v * v)] });
   for (const y of [1.222, 1.180, 1.138]) addPatch(gear, offsetSurface(torsoSurf, 0.0705), { a: back, y, w: 0.122, h: 0.014, t: 0.004, bevel: 0.0015, nu: 3, nv: 1, color: web, skin, group });
   // Rear callsign patch & twin chem-lights on hydration pack
-  addPatch(gear, offsetSurface(torsoSurf, 0.071), { a: back, y: 1.258, w: 0.084, h: 0.030, t: 0.0035, bevel: 0.0015, nu: 2, nv: 1, color: pal.helmetTrim, skin, group, colorAt: (u, v, c) => (Math.abs(u) < 0.72 && Math.abs(v) < 0.45 ? hexToLinear(pal.accent) : c) });
+  addPatch(gear, offsetSurface(torsoSurf, .071), { a: back, y: 1.258, w: .100, h: .041,
+    t: .0035, bevel: .0015, nu: 4, nv: 2, color: pal.helmetTrim, skin, group });
+  for (const x of [-.025, 0, .025]) {
+    addPatch(gear, offsetSurface(torsoSurf, .0745), { a: torsoAngleAtX(x, 1.258, true),
+      y: 1.258, w: .015, h: .024, t: .0018, nu: 1, nv: 2, color: pal.accent,
+      skin, group, map: (_u, v) => [.004 * v, 0, 0] });
+  }
   for (const [cx, col] of [[0.056, '#4fa36b'], [0.072, '#3d8fa8']]) {
     const cl = surfPoint(offsetSurface(torsoSurf, 0.070), torsoAngleAtX(cx, 1.158, true), 1.158, 0.006);
     addTube(hw, [vec3Add(cl.p, [0, -0.044, 0]), vec3Add(cl.p, [0, 0.044, 0])], 0.0048, { segs: 5, color: col, skin: rigidAt(skin, cl.p), group });
@@ -1326,6 +1379,14 @@ function buildTGear(gear, hw, pal) {
     addPatch(gear, offsetSurface(torsoSurf, 0.060), { a, y: 1.182, w: 0.018, h: 0.184, t: 0.0045, bevel: 0.002, nu: 1, nv: 3, color: web, skin, group });
     const bk = surfPoint(offsetSurface(torsoSurf, 0.066), a, 1.196);
     addBox(hw, bk.p, [0.012, 0.009, 0.0045], { color: pal.hardware, skin: rigidAt(skin, bk.p), group, bevel: 0.002, rot: [0, Math.atan2(bk.n[0], bk.n[2]), 0] });
+  }
+  // Leather lash tab between the two straps, with two inset slots.
+  addPatch(gear, offsetSurface(torsoSurf, .064), { a: back, y: 1.241, w: .054, h: .052,
+    t: .004, bevel: .0015, nu: 6, nv: 4, color: '#b37948', skin, group,
+    map: (u, v) => [-.022 * u * Math.abs(v), 0, 0] });
+  for (const x of [-.007, .007]) {
+    addPatch(gear, offsetSurface(torsoSurf, .068), { a: torsoAngleAtX(x, 1.241, true),
+      y: 1.241, w: .005, h: .022, t: .0012, nu: 1, nv: 1, color: '#36251e', skin, group });
   }
   // Rolled bedroll / cordage under the pack & rear harness cross-ring
   addTube(gear, [[-0.082, 1.050, -0.140], [0, 1.046, -0.148], [0.082, 1.050, -0.140]], [0.020, 0.022, 0.020], { segs: 8, color: scaleRgb(hexToLinear(pal.trousers), 0.85), skin, group });
@@ -1464,12 +1525,13 @@ function buildCtHeadgear(head, hw, pal) {
   }
   addTube(hw, [[0.104, 1.536, 0.010], [0.095, 1.500, 0.064], [0.060, 1.484, 0.104], [0.032, 1.480, 0.118]], [0.0034, 0.0032, 0.0032, 0.0052], { segs: 5, color: '#20262e', skin, group });
 
+  const sky = hexToLinear('#aee3f1');
   // Single-lens ballistic goggles on a strap
   const eye = 1.5595;
   const goggle = (w, h) => (u, v) => [0, (v < 0 ? (h / 2) * 0.42 * bump(u, 0, 0.30) : 0) - v * (h / 2) * 0.30 * smoothstep(0.62, 1, Math.abs(u)), 0];
   addBand(head, faceForm, { y: (a) => 1.562 + 0.004 * Math.sin(a), h: 0.026, t: 0.0055, bevel: 0.0025, color: '#39434f', skin, group, segs: 22 });
   addPatch(head, faceForm, { a: front, y: eye, w: 0.172, h: 0.068, t: 0.0185, bevel: 0.008, nu: 8, nv: 3, color: pal.trim, skin, group, map: goggle(0.168, 0.068), sink: 0.010 });
-  addPatch(hw, offsetSurface(faceForm, 0.0180), { a: front, y: eye, w: 0.154, h: 0.047, t: 0.0040, bevel: 0.0025, nu: 8, nv: 3, color: pal.lens, skin, group, map: goggle(0.154, 0.047), colorAt: (u, v, c) => scaleRgb(c, 0.42 + 0.58 * smoothstep(-0.9, 1.1, v + 0.45 * u)) });
+  addPatch(hw, offsetSurface(faceForm, 0.0180), { a: front, y: eye, w: 0.154, h: 0.047, t: 0.0040, bevel: 0.0025, nu: 14, nv: 7, color: pal.lens, skin, group, map: goggle(0.154, 0.047), colorAt: (u, v, c) => lensTint(u, v, c, sky) });
 
   // Half-face respirator: sealed mask, exhale valve, twin filters
   addPatch(head, faceForm, { a: front, y: 1.484, w: 0.136, h: 0.098, t: 0.0155, bevel: 0.008, nu: 6, nv: 4, color: '#2b323b', skin, group, sink: 0.010, map: (u, v) => [-u * 0.066 * (0.46 * smoothstep(0.0, 1, v) + 0.20 * smoothstep(0, 1, -v)), 0, 0.020 * (1 - u * u) * (1 - v * v * 0.8)] });
@@ -1493,6 +1555,11 @@ function buildTHeadgear(head, hw, pal) {
   const ev = 0.02;
   addBand(head, cap, { y: (a) => 0.105 + 0.008 * Math.sin(a * 3), h: 0.235, t: 0.0082, bevel: 0.030, color: pal.helmetTrim, skin, group, segs: 32, ev });
 
+  // Stitched leather tab follows the ribbed, folded cuff.
+  addPatch(head, offsetSurface(cap, .008, ev), { a: 56 * DEG, y: .117, w: .042, h: .024,
+    t: .003, bevel: .0015, nu: 4, nv: 3, color: '#a36d43', skin, group, ev,
+    colorAt: (u, v, c) => scaleRgb(c, Math.abs(v) > .75 || Math.abs(u) > .8 ? .55 : 1) });
+
   // Scarf: one wrapped cloth from the collar up over the nose, in four uneven turns
   const red = hexToLinear(pal.shemagh), cream = hexToLinear(pal.shemaghAccent);
   const scarf = (a, v) => {
@@ -1508,14 +1575,19 @@ function buildTHeadgear(head, hw, pal) {
     const d = (0.009 + 0.013 * (1 - k)) * roll + 0.005 + 0.004 * noise3(Math.cos(a) * 4, v * 7, s * 4);
     return [lerp(neck[0], h[0], k) + Math.cos(a) * d, y, lerp(neck[2], h[2], k) + s * d];
   };
-  const part = new Part(), segs = 30;
+  const part = new Part(), segs = 40;
   const weave = (a, v) => {
-    const on = (Math.round((a / (Math.PI * 2)) * segs) + Math.round(v * 16)) % 2 === 0;
+    const column = Math.round(a * segs / (2 * Math.PI));
+    const row = Math.round(v * 20);
+    const on = (column + row) % 2 === 0;
+    const border = row === 2 || row === 18;
+    const diamond = (column + row) % 5 === 0 || (column - row) % 5 === 0;
     const turn = v * 4 + 0.35 * Math.sin(a + 0.6) + 0.12 * Math.sin(a * 3);
     const crease = 0.72 + 0.28 * Math.abs(Math.sin(turn * Math.PI));
-    return scaleRgb(on ? mixRgb(red, cream, 0.13) : red, crease * (0.94 + 0.12 * noise3(a * 5, v * 20, 2)));
+    const thread = border ? .62 : diamond ? .19 : on ? .045 : 0;
+    return scaleRgb(mixRgb(red, cream, thread), crease * (.94 + .12 * noise3(a * 5, v * 20, 2)));
   };
-  const rowsV = range(0, 1, 14);
+  const rowsV = range(0, 1, 20);
   const rows = rowsV.map((v) => ringAngles(segs).map((a) => part.v(scarf(a, v), weave(a, v))));
   const tuck = ringAngles(segs).map((a) => { const p = scarf(a, 1); return part.v([p[0] - Math.cos(a) * 0.016, p[1] - 0.004, p[2] - Math.sin(a) * 0.016], scaleRgb(red, 0.6)); });
   part.grid([...rows, tuck], true);
@@ -1527,10 +1599,11 @@ function buildTHeadgear(head, hw, pal) {
     map: (u, v) => [-u * 0.1075 * (1 - v) * 0.44 + 0.006 * Math.sin(v * 4), -0.012 * (1 - Math.abs(u)) * (1 - v), 0.012 * (0.5 + 0.5 * Math.sin(u * 8 + v * 2.2)) * (0.45 + 0.55 * (1 - v) / 2) + 0.012 * smoothstep(-0.2, 1, v)],
     colorAt: (u, v, c) => scaleRgb(v < -0.80 ? mixRgb(c, cream, 0.75) : (Math.round(u * 8) + Math.round(v * 8)) % 2 === 0 ? mixRgb(c, cream, 0.13) : c, 0.84 + 0.16 * Math.sin(u * 8 + v * 2.2)) });
 
+  const sky = hexToLinear('#f3ae6c');
   // Wraparound shades: one curved lens under a brow bar, temples to the ears
   const eye = 1.5555;
   const wrap = (h) => (u, v) => [0, (v < 0 ? (h / 2) * 0.55 * bump(u, 0, 0.22) : 0) - v * (h / 2) * 0.45 * smoothstep(0.5, 1, Math.abs(u)), 0];
-  addPatch(hw, faceForm, { a: front, y: eye, w: 0.180, h: 0.034, t: 0.0125, bevel: 0.003, nu: 10, nv: 2, color: pal.lens, skin, group, map: wrap(0.034), sink: -0.006, colorAt: (u, v, c) => scaleRgb(c, 0.55 + 0.6 * smoothstep(-1, 1, v)) });
+  addPatch(hw, faceForm, { a: front, y: eye, w: 0.180, h: 0.034, t: 0.0125, bevel: 0.003, nu: 14, nv: 6, color: pal.lens, skin, group, map: wrap(0.034), sink: -0.006, colorAt: (u, v, c) => lensTint(u, v, c, sky) });
   addStrap(head, range(27, 153, 12).map((d) => surfPoint(faceForm, d * DEG, eye + 0.0170, 0.0060)), { w: 0.0085, t: 0.0090, color: pal.trim, skin, group });
   for (const side of [1, -1]) addStrap(head, range(30, -8, 4).map((d, i) => surfPoint(faceForm, side > 0 ? d * DEG : (180 - d) * DEG, lerp(eye + 0.0165, 1.552, i / 4), 0.005)), { w: 0.0085, t: 0.0045, color: pal.trim, skin, group });
 }
@@ -1798,8 +1871,12 @@ function buildAllAnimationClips() {
   // 9. Jump (non-loop, 0.8 s) — takeoff crouch, airborne knee tuck, landing prep
   bakeClip('Jump', 0.8, false, (u) => {
     const takeoff = u < 0.16 ? Math.sin((u / 0.16) * Math.PI) : 0;
-    const air = smoothstep(0.10, 0.28, u) * (1 - smoothstep(0.68, 0.86, u));
-    const land = u > 0.72 ? Math.sin(((u - 0.72) / 0.28) * Math.PI) : 0;
+    // The root already follows the simulated arc. Coil the legs under the
+    // pelvis, then reach with the leading foot before weight transfers.
+    const air = smoothstep(.10, .43, u) * (1 - smoothstep(.50, .83, u));
+    const lift = smoothstep(.10, .31, u) * (1 - smoothstep(.38, .65, u));
+    const reach = smoothstep(.43, .69, u) * (1 - smoothstep(.70, .87, u));
+    const land = u > .80 ? Math.sin(((u - .80) / .20) * Math.PI) : 0;
     const arms = readyArmsPose(0, 0);
     arms.LeftUpperArm[0] -= air * 0.16;
     arms.RightUpperArm[0] -= air * 0.14;
@@ -1812,14 +1889,14 @@ function buildAllAnimationClips() {
       Chest:      [ 0.04 * takeoff + 0.02 * air + 0.06 * land,  0.04, 0],
       Neck:       [-0.06 * air - 0.10 * land, 0, 0],
       Head:       [-0.06 * air - 0.10 * land, 0, 0],
-      LeftUpLeg:  [-0.36 * takeoff - 0.68 * air - 0.52 * land, 0.06,  0.06],
-      LeftLeg:    [ 0.68 * takeoff + 1.18 * air + 0.96 * land, 0, 0],
-      LeftFoot:   [-0.30 * takeoff + 0.28 * air - 0.42 * land, 0, -0.04],
-      RightUpLeg: [-0.30 * takeoff - 0.48 * air - 0.46 * land, -0.06, -0.06],
-      RightLeg:   [ 0.62 * takeoff + 1.04 * air + 0.90 * land, 0, 0],
-      RightFoot:  [-0.28 * takeoff + 0.26 * air - 0.40 * land, 0,  0.04],
+      LeftUpLeg:  [-0.36 * takeoff - .69 * air - .18 * lift - .23 * reach - .52 * land, 0.06,  0.06],
+      LeftLeg:    [ 0.68 * takeoff + 1.08 * air + .15 * lift + .21 * reach + .96 * land, 0, 0],
+      LeftFoot:   [-0.30 * takeoff + .08 * air - .12 * reach - .42 * land, 0, -0.04],
+      RightUpLeg: [-0.30 * takeoff - .52 * air + .14 * lift - .12 * reach - .46 * land, -0.06, -0.06],
+      RightLeg:   [ 0.62 * takeoff + 1.08 * air + .16 * lift + .38 * reach + .90 * land, 0, 0],
+      RightFoot:  [-0.28 * takeoff + .12 * air + .14 * lift - .16 * reach - .40 * land, 0,  0.04],
       ...arms,
-    }, [0, -0.08 * takeoff + 0.14 * air - 0.14 * land, 0], air < 0.05);
+    }, [0, -.08 * takeoff + .018 * air - .10 * land, 0], u < .12 || u > .84);
   });
 
   // 10. Reload (one-shot, 2.2 s) — mag strip, pouch fetch, mag insert, bolt rack

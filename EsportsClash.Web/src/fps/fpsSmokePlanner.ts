@@ -4,6 +4,7 @@ import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
 import type {LiveSmokeLineup} from './fpsSmokeLineupDefinitions.ts';
 import {LIVE_THROW_PHYSICS, LIVE_UTILITY_RULES, liveGrenadeLaunchMotion, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 import {livePositionDanger, liveSiteHolds} from './fpsLivePositionDanger.ts';
+import {smokePlanCacheKey} from './fpsLiveSimulationCore.ts';
 
 /**
  * Smokes the players work out for themselves.
@@ -359,9 +360,7 @@ const staticCache = new WeakMap<LiveMapRuntime, Map<string, {lines: DangerLine[]
 
 /** Work out the smokes for one purpose. Static map knowledge is cached; lawful round evidence is added per call. */
 export function planLiveSmokes(runtime: LiveMapRuntime, request: LiveSmokePlanRequest, random?: () => number): LiveSmokeLineup[] {
-  const cacheKey = JSON.stringify([request.attacking, request.purpose, request.area, request.watchers.map(w => [Math.round(w.x * 2), Math.round(w.z * 2), w.level ?? '', w.weight ?? 1]),
-    request.exposures.map(e => [Math.round(e.x * 2), Math.round(e.z * 2), e.level ?? '', e.weight ?? 1]),
-    (request.corridor ?? []).length]);
+  const cacheKey = smokePlanCacheKey(request);
   let mapCache = staticCache.get(runtime);
   if (!mapCache) {mapCache = new Map();staticCache.set(runtime, mapCache);}
   let entry = mapCache.get(cacheKey);

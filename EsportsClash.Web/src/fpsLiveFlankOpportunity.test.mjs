@@ -57,7 +57,7 @@ const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{
   personality:FPS_IDENTITY_PERSONALITIES[i],dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5,
 }])),teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   test(`a three-player team can exploit an already occupied Mid route on ${mapId}`,()=>{
     const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity,{mapId});
     Object.assign(sim,{phase:'live',time:40,liveElapsed:25,remaining:55,site:'A',roundVariant:.5,tacticArchetype:'default_pick',roundAttackPlay:undefined});

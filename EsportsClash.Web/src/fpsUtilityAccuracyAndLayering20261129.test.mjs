@@ -58,24 +58,14 @@ function resetActors(sim) {
   }
 }
 
-test('1. Multi-elevation readPath sees intermediate walls across cliffs while still throwing cleanly off Control Deck', () => {
-  const spillway = getLiveMapRuntime('spillway');
-  // Throwing off Control Deck (18.2, 24) to B site (20, 16) still clears the deck floor and lands within 2m
-  const deckFrom = { x: 18.2, z: 24, level: 'upper' };
-  const deckTarget = { x: 20, z: 16 };
-  const deckH = spillway.terrain.groundHeight(deckFrom) + 1.55;
-  const deckPlan = calculateLiveThrow('smoke', deckFrom, deckTarget, deckH, spillway);
-  assert.ok(deckPlan, 'must still throw off Control Deck onto lower B');
-  const deckGrenade = launchLiveGrenade(1, 'smoke', 't', 'blue', deckFrom, deckPlan.aimTarget, 0, false, deckPlan.style, deckH, { x: 0, z: 0 }, deckPlan.flightTime, spillway);
-  const deckLand = predictLiveGrenade(deckGrenade, 0, spillway);
-  assert.ok(Math.hypot(deckLand.x - deckTarget.x, deckLand.z - deckTarget.z) < 2.2, `deck smoke landing error ${(Math.hypot(deckLand.x - deckTarget.x, deckLand.z - deckTarget.z)).toFixed(2)}m must be < 2.2m`);
-
+test('1. Multi-elevation readPath sees intermediate walls across cliffs', () => {
+  const fontessa = getLiveMapRuntime('fontessa');
   // Mocked cross-elevation obstacle shorter than fromFloor (4.5 m < 6 m) must be seen by readPath, not ignored as floor
   const from = { x: 0, z: 20 }, to = { x: 0, z: 0 };
   const cliffWall = { id: 'mid-cliff-wall', minX: -4, maxX: 4, minZ: 8, maxZ: 12, height: 4.5, baseY: 0 };
   const mockRuntime = {
-    ...spillway,
-    terrain: { ...spillway.terrain, groundHeight: p => (p.z > 15 ? 6 : 0), floorAt: p => (p.z > 15 ? 6 : 0) },
+    ...fontessa,
+    terrain: { ...fontessa.terrain, groundHeight: p => (p.z > 15 ? 6 : 0), floorAt: p => (p.z > 15 ? 6 : 0) },
     collisionSolidsAt: () => [cliffWall],
   };
   const crossPlan = calculateLiveThrow('incendiary', from, to, 6 + 1.55, mockRuntime);

@@ -54,7 +54,7 @@ test('small tactical score changes retain a route, stalls and new evidence relea
 test('a physically blocked follower chooses space and moves away from a stationary teammate',()=>{
   const cards=Array.from({length:10},(_,i)=>({id:`traffic-${i}`,name:`P${i}`,stats:{rifling:72,sniping:72,entry:72,utility:72,positioning:72,shotcalling:72}}));
   const blue=cards.slice(0,5),red=cards.slice(5);
-  for(const mapId of ['fontessa','spillway']){
+  for(const mapId of ['fontessa']){
     const sim=new FpsLiveSimulation(blue,red,101,createFpsIdentityContext(blue,red),{mapId});
     const [p,mate]=sim.actors;
     const origin=sim.map.safePoint(authoredTactics(sim.map).mid.control);

@@ -3,14 +3,15 @@ import {planLiveSmokes, liveSmokeRequest} from './fpsSmokePlanner.ts';
 import {generatedTacticalProfile} from './fpsLiveMapCandidates.ts';
 import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
 import {FLASH_USEFUL_RANGE} from './fpsLiveSimHelpers.ts';
-import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeLaunchMotion, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
+import {liveWallBankAims, previewLiveWallBank} from './fpsLiveLineups.ts';
+import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_GRENADE_WALL_RETENTION, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeLaunchMotion, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 
 /**
  * Utility brain: bots calculate their own throws and remember what happened.
  *
- * Nothing here simulates the future. A throw is planned the way a player would plan it: judge the
+ * Direct throws use geometric clearance to judge the
  * distance and height, look at the buildings and objects in the way, pick a throw that can clear
- * them, and aim. Bounces and rolls are not predicted, so throws can and do fail. After each throw
+ * them, and aim. Optional wall banks preview a few nominal arcs, with execution error left to release. After each throw
  * the actual landing is compared with the intended spot and stored; the next throw from the same
  * spot to the same target starts from that correction. Repeated successes are discovered lineups.
  */
@@ -257,6 +258,13 @@ export interface FpsThrowPlan {
   /** What the thrower judged about the path: open line, arcing over cover, or under an overhang. */
   path: 'open' | 'over-cover' | 'under-overhang';
   distance: number;
+  bank?: {wallId: string; axis: 'x' | 'z'; face:number; referenceAim: FpsPoint; origin: FpsPoint; arrivalY: number; estimate: LiveGrenade};
+}
+
+export interface FpsUtilityBankOptions {
+  /** The same hand placement the live release uses when facing the chosen aim point. */
+  releaseFrom(aim: FpsPoint): FpsPoint;
+  accepts?(effect: LiveGrenade): boolean;
 }
 
 /** Throw types a player reaches for at each distance. Blocked paths fall through to higher arcs. */
@@ -447,6 +455,54 @@ export function calculateLiveThrow(
   }
 }
 
+function chooseWallBank(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime,
+  brain: FpsUtilityBrain, options: FpsUtilityBankOptions, urgency: number, direct?: FpsThrowPlan): FpsThrowPlan | undefined {
+  const floor = runtime.terrain.groundHeight(target);
+  const arrivalY = floor + arrivalHeight(kind, 'banked');
+  const limits = FPS_UTILITY_KIND_RULES[kind];
+  const pressure = Math.max(0, Math.min(1, urgency));
+  const directStyle = direct && fpsThrowStylesForDistance(direct.distance).indexOf(direct.style);
+  let bestCost = direct ? Math.max(0, directStyle ?? 0) * .4 + pressure * fpsThrowExposure(direct)
+    + (direct.path === 'over-cover' ? .65 : 0) - (direct.source === 'remembered' ? .5 : 0) : Infinity;
+  let best = direct;
+  const key = fpsUtilityThrowKey(runtime.id, kind, from, target);
+  for (const face of liveWallBankAims(from, target, height, runtime)) {
+    const bankKey = `${key}:bank:${face.wallId}:${face.axis}:${face.face}`;
+    const memory = fpsUtilityMemory(brain, bankKey);
+    const reliability = ((memory?.successes ?? 0) + 1) / ((memory?.attempts ?? 0) + 2);
+    const bankCost = .55 + (.5 - reliability) * 1.1;
+    if (bankCost - .18 >= bestCost) continue;
+    const rawDistance = Math.hypot(face.aim.x - from.x, face.aim.z - from.z);
+    const natural = Math.max(.55, Math.min(1.8, naturalFlight('banked', rawDistance)));
+    const nominal = kind === 'flash' ? LIVE_UTILITY_FUSES.flashFuse
+      : kind === 'he' ? LIVE_UTILITY_FUSES.heFuse - .08 : natural;
+    const attempts = [
+      ...(memory && !memory.rejected.includes('banked') ? [{aim: {...face.aim, x: face.aim.x + memory.aimDx, z: face.aim.z + memory.aimDz}, flight: memory.flight, source: 'remembered' as const}] : []),
+      ...[nominal, nominal * .9, nominal * 1.1].map(flight => ({aim: face.aim, flight, source: memory ? 'exploring' as const : 'calculated' as const})),
+    ];
+    for (const {aim, flight, source} of attempts) {
+      const origin = options.releaseFrom(aim);
+      const range = Math.hypot(aim.x - origin.x, aim.z - origin.z);
+      if (range > LIVE_THROW_PHYSICS.banked.maxRange + Math.max(0, (height - arrivalY) * 1.6)) continue;
+      const motion = liveGrenadeLaunchMotion(kind, origin, aim, 'banked', height, {x: 0, z: 0}, flight, runtime, arrivalY);
+      const estimate = previewLiveWallBank(kind, origin, aim, height, flight, face, runtime, arrivalY);
+      if (!estimate) continue;
+      const sight = kind !== 'flash' || liveGrenadeSightline(estimate, {...target, y: floor + 1.55}, runtime);
+      const effect = scoreFpsThrow(kind, {intended: target, landing: estimate, targetFloor: floor + .09, sight});
+      if (!effect.onTargetFloor || effect.error > limits.successRadius * 1.5) continue;
+      const {yaw, pitch} = computeLiveThrowAngles(motion);
+      const plan: FpsThrowPlan = {key: bankKey, style: 'banked', aimTarget: aim, flightTime: flight,
+        launchYaw: yaw, launchPitch: pitch, source, path: 'open', distance: range,
+        bank: {wallId: face.wallId, axis: face.axis, face:face.face, referenceAim: face.aim, origin, arrivalY, estimate}};
+      // Experience moves the odds gradually. A miss on one wall never rejects a direct throw or a different wall.
+      const cost = bankCost + effect.error / limits.successRadius * .8 + pressure * fpsThrowExposure(plan)
+        - (source === 'remembered' ? .18 : 0);
+      if (cost < bestCost && (options.accepts?.(estimate) ?? true)) {best = plan; bestCost = cost;}
+    }
+  }
+  return best;
+}
+
 /**
  * What a throw costs a player who is under pressure: the crosshair is off the fight while they look up at the
  * arc, the grenade takes time to arrive, and a jump or a run-up commits the body. A flash sent to land first pops
@@ -562,6 +618,7 @@ export interface FpsThrowOutcome {
    * behind a wall or roof is not a working flash even when it is close.
    */
   sight?: boolean;
+  bankHit?: boolean;
   /**
    * Whether the grenade achieved its tactical purpose when judged against real match enemies
    * (e.g., blinded/turned an enemy on a combat flash, cut real sightlines without self-blocking
@@ -578,21 +635,24 @@ export interface FpsThrowLesson { success: boolean; error: number; onTargetFloor
  * touched the floor, or where a flash popped. `onTargetFloor` means it reached the intended level
  * (for a flash: popped in the air window above the spot with sight to it).
  */
-export function scoreFpsThrow(kind: LiveGrenadeKind, outcome: Pick<FpsThrowOutcome, 'intended' | 'landing' | 'targetFloor' | 'sight'>): FpsThrowLesson {
+export function scoreFpsThrow(kind: LiveGrenadeKind, outcome: Pick<FpsThrowOutcome, 'intended' | 'landing' | 'targetFloor' | 'sight' | 'bankHit'>): FpsThrowLesson {
   const {intended, landing} = outcome;
   const error = Math.hypot(intended.x - landing.x, intended.z - landing.z), dy = landing.y - outcome.targetFloor;
   const onTargetFloor = kind === 'flash'
     ? dy >= FPS_FLASH_POP_WINDOW.min && dy <= FPS_FLASH_POP_WINDOW.max && outcome.sight !== false
     : Math.abs(dy) <= FPS_UTILITY_BRAIN_LIMITS.floorTolerance + .2;
-  return {success: onTargetFloor && error <= FPS_UTILITY_KIND_RULES[kind].successRadius, error, onTargetFloor};
+  return {success: outcome.bankHit !== false && onTargetFloor && error <= FPS_UTILITY_KIND_RULES[kind].successRadius, error, onTargetFloor};
 }
 
 /** Learn from where a throw actually landed. Mutates the brain; returns what was learned. */
 export function learnFpsThrowOutcome(brain: FpsUtilityBrain, outcome: FpsThrowOutcome): FpsThrowLesson {
   const L = FPS_UTILITY_BRAIN_LIMITS, {plan, intended, landing} = outcome;
   const kind = kindOfKey(outcome.key);
-  const ex = intended.x - landing.x, ez = intended.z - landing.z;
-  const {success, error, onTargetFloor} = scoreFpsThrow(kind, outcome);
+  const ex = (intended.x - landing.x) * (plan.bank?.axis === 'x' ? -1 / LIVE_GRENADE_WALL_RETENTION : 1);
+  const ez = (intended.z - landing.z) * (plan.bank?.axis === 'z' ? -1 / LIVE_GRENADE_WALL_RETENTION : 1);
+  const lesson = scoreFpsThrow(kind, outcome);
+  const {success, error} = lesson;
+  const onTargetFloor = lesson.onTargetFloor && outcome.bankHit !== false;
   const successRadius = FPS_UTILITY_KIND_RULES[kind].successRadius;
   let entry = brain.entries[outcome.key];
   if (!entry && brain.archive?.[outcome.key]) {
@@ -601,7 +661,8 @@ export function learnFpsThrowOutcome(brain: FpsUtilityBrain, outcome: FpsThrowOu
     delete brain.archive[outcome.key];
     if (!Object.keys(brain.archive).length) delete brain.archive;
   }
-  const aimDx = plan.aimTarget.x - intended.x, aimDz = plan.aimTarget.z - intended.z;
+  const aimBase = plan.bank?.referenceAim ?? intended;
+  const aimDx = plan.aimTarget.x - aimBase.x, aimDz = plan.aimTarget.z - aimBase.z;
   if (!entry || entry.style !== plan.style) {
     const rejected = entry ? [...new Set([...entry.rejected, ...(entry.style !== plan.style && entry.successes / entry.attempts < L.exploreBelowSuccessRate ? [entry.style] : [])])] : [];
     entry = {style: plan.style, flight: plan.flightTime, aimDx, aimDz, attempts: 0, successes: 0, lastError: 99, rejected};
@@ -723,7 +784,7 @@ export function learnFpsThrowOutcome(brain: FpsUtilityBrain, outcome: FpsThrowOu
         entry.aimDz = clampOffset(aimDz + (entry.anchor.missZ || 0) * nextStep);
       }
     }
-  } else if (outcome.tacticalAchieved === true) {
+  } else if (outcome.tacticalAchieved === true && outcome.bankHit !== false) {
     entry.stale = 0;
     entry.lastError = Math.min(entry.lastError, 1.2);
     entry.prevAimDx = aimDx;
@@ -770,8 +831,11 @@ export class FpsUtilityLearner {
     this.options = options;
     this.brain = loadFpsUtilityBrain(options.model) ?? createFpsUtilityBrain();
   }
-  plan(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime, avoid?: readonly LiveThrowStyle[], prefer?: LiveThrowStyle, urgency = 0): FpsThrowPlan | undefined {
-    return calculateLiveThrow(kind, from, target, height, runtime, this.brain, avoid, prefer, urgency);
+  plan(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime, avoid?: readonly LiveThrowStyle[],
+    prefer?: LiveThrowStyle, urgency = 0, bank?: FpsUtilityBankOptions): FpsThrowPlan | undefined {
+    const direct = calculateLiveThrow(kind, from, target, height, runtime, this.brain, avoid, prefer, urgency);
+    if (!bank || avoid?.includes('banked')) return direct;
+    return chooseWallBank(kind, from, target, height, runtime, this.brain, bank, urgency, direct);
   }
   /** Score the throw; in learn mode the correction is stored immediately so the next throw benefits. */
   record(outcome: FpsThrowOutcome): FpsThrowLesson {
@@ -807,6 +871,7 @@ function scoreOnly(outcome: FpsThrowOutcome): FpsThrowLesson {
  * Used for teammate-safety checks, which therefore share the thrower's blind spots about bounces.
  */
 export function fpsBelievedDetonation(kind: LiveGrenadeKind, plan: FpsThrowPlan, from: FpsPoint, intended: FpsPoint, height: number, runtime: LiveMapRuntime): LiveGrenade {
+  if (plan.bank) return {...plan.bank.estimate};
   const floorAt = runtime.terrain.groundHeight(intended);
   let x = intended.x, z = intended.z, y = floorAt + .09;
   if (kind === 'flash') {

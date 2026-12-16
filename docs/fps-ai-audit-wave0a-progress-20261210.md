@@ -2462,3 +2462,491 @@ The edited allowlist test (`fpsGeneratedTactics20261211` test 3) was run once an
 - smoke-grade distributions before and after;
 - the scorecard;
 - a retrain.
+
+## 58. P18 / P10: a held choice ends only on evidence relevant to it (2026-12-11)
+
+Owner workflow: minimal check only. Built on commit `563ff463`; staged, not committed.
+
+**Gap.** Three held choices ended on any change of the actor's evidence revision. That revision changes on any changed belief anywhere on the map, a duty change, a delivered report, a smoke or a team request.
+- **The carrier's advance** (§19.4). `evidence` was its largest end reason (147 of 357), and the carrier then flipped back to the pack.
+- **CT holds** (`retainedKey`). Retention past the hold window lapsed on any revision change, so a sighting at the other site reopened a hold at this one (§23 "Open").
+- **Replacement reasons.** `replaceTacticalChoice` labelled every replacement after a revision change `evidence`, even when the change was irrelevant and the choice was simply outscored.
+
+The T approach already used per-kind relevance, inline: beliefs observed since the choice near its point.
+
+**What changed (`fpsLiveSimulation.ts`, `fpsLiveActorTypes.ts`).**
+- `tacticalChoice` gains optional `anchors` and `relevance`. `relevantChoice()` stamps them with `at`.
+- `commitmentInvalidated(p, choice)` is the one relevance test. A choice is invalidated by either:
+  - a belief observed after `at` within its radius + 8 m of an anchor (the approach's old rule);
+  - a change in its kind's signature (`commitmentSignature`).
+
+  Choices without anchors (bomb guard, the live approach in `selectTacticalApproach`) keep the revision rule.
+- **Anchors and signatures per kind:**
+
+  | Kind | Anchors | Signature |
+  |---|---|---|
+  | Carrier advance | its point, the site | living teammates; being hit |
+  | CT hold | its point, its watched lane, the home site | living teammates; being hit; the round job; the plant as defenders learn it; known smokes near the anchors |
+  | T approach | its point | spatial only (as before) |
+- **Users.** The carrier's `evidence` end, the CT `retainedKey` past-window clause and `replaceTacticalChoice`'s reason all read `commitmentInvalidated`. The approach's inline belief scan is replaced by it.
+- **Unchanged.** Commitment is still counted once (the selector's `commitBonus` and pack retention are untouched). Team calls still end choices with `order`, and enemy, arrival, stall, range and age ends are unchanged.
+
+**Test** (`src/fpsCommitmentRelevance20261211.test.mjs`, 5/5, one run):
+1. Every new carrier advance, CT hold and T approach in live play carries anchors and a signature. Seeds 101/202, 2 rounds: 773 holds, 100 approaches, 10 advances.
+2. Twins for each kind. A fresh certain sighting at least 30 m from every anchor, with the revision bumped too, leaves the choice valid. One at its point invalidates it.
+3. A teammate's death invalidates a CT hold.
+
+The first run failed in the fixture: it picked a choice made in the same tick, so the injected sighting was not newer than it. The fixture now waits for an older choice. The engine keeps "observed after the choice".
+
+**Checks run.** `tsc -b` is clean. The worker bundle was rebuilt and passes `node --check`.
+
+**Not checked:**
+- break tests;
+- regression suites: `fpsCommitment20261210`, `fpsApproachCommitment20261210`, `fpsDecisionEpisodes20261210`, `fpsEvidenceOwnership20261210`, `fpsSidePriorities20261201`, `fpsLiveRouting`;
+- the probe (`--commitment`): end-reason mix, carrier flips per carrier-minute, quiet goal changes;
+- plants and balance.
+
+**Risk.** A choice now survives evidence far from it, so a CT may hold a little longer after a call elsewhere. Team calls still end held choices with `order`.
+
+**Open for P18.** Measure `decisionRetention` against the episodes. Record ends for the territory task.
+
+## 59. P3 remainder: the opening CT plan is scored; the task's intent is no longer a dead write (2026-12-11)
+
+Owner workflow: minimal check. Staged, not committed.
+
+**Gap.** `composeFreeDefenseTerritory` still decided by gates:
+- a pair push only if the zone score ≥ 1.0 and the team lean ≥ 1.04;
+- otherwise an info-creep only if the zone score ≥ 0.9 or information demand ≥ 0.55, and the scout's lean > −0.35 (or demand ≥ 0.62, or a play call);
+- no tasks below four living CTs;
+- HP filters of 60 (pushers) and 65 (the second creep);
+- no second creep at all against a likely AWP.
+
+The territory block also wrote `p.intent` seven times, and the chosen position overwrote every one of them.
+
+**What changed (`fpsLiveTerritory.ts`, `fpsLiveSimulation.ts`).**
+- **Each option has a value.** The pair's value is `min(zone margin, team-lean margin)`, plus 0.8 when the play calls a pair, minus the short-handed cost and the pair's mean HP cost. The creep's value is `max(zone margin, information-demand margin)`, plus a non-positive scout-lean term, minus the same costs.
+- **The choice.** The pair goes when its value is positive, otherwise the creep when its value is positive, otherwise nobody.
+  - The pair keeps its priority, and its margins are unchanged. A first version took the higher of the two values, which let the creep win every time: no squad paired over 60 seeds. That would have dropped paired pushes, so it was not kept.
+- **Costs instead of gates:**
+  - HP: `clamp((65 − hp) / 25, 0, 2)`, also in each player's drive;
+  - headcount: `max(0, 4.5 − alive) × 0.5`;
+  - a likely AWP: 0.45 on the second creep.
+  - The second creep's role filter (flex, rotator or forward > 0.58) is now a fit term, and the best-valued spare goes if its value is positive.
+- **Intent.** The territory block writes a local `taskIntent`, which reaches the selector as the task candidate's label. If the selector returns no position, the intent is written as before.
+- **Writes that stay.** The block's `goal` writes are the task candidate's point, so they are not dead. Its `p.watchPoint` writes are read by the later `!p.watchPoint` fallback, so they stay.
+
+**Test** (`src/fpsTerritoryComposerScored20261211.test.mjs`, 4/4; the run that recorded the final numbers is after the fixes below):
+1. Source scan: none of the old gates remain.
+2. Over 60 seeds, a CT is sent forward 60 / 24 / 24 / 0 times at HP 100 / 64 / 59 / 25: monotone, with no step at the old 60 HP line.
+3. Three CTs still send someone forward (86 tasks against 180 for five), fewer per player.
+4. A bold caller and squad pair 60 times, a timid one 0.
+
+**First run, failures in the test.** The source scan matched a comment, and test 2 watched a CT the plan never sends forward; both were fixed in the test. The pair-priority failure above was in the engine and was fixed there.
+
+**Not checked:**
+- break tests;
+- the existing composer tests (`fpsScoredSiteGuards20261211`, `fpsUtilityUnderstanding20261206`, `fpsGunplayAimGameplayPolish20261120`, `fpsEngineUpgrades20261119`);
+- the probe;
+- balance.
+
+The composer runs at round start, when every CT is normally alive at full HP, so the HP and headcount costs rarely act there.
+
+## 60. P4 budget: the site sector exposure is prewarmed in freeze time (2026-12-11)
+
+Owner workflow: minimal check. Staged, not committed.
+
+**Gap.** The weighted danger's sector cache (§26) was filled on demand, so the first CT hold choice of a map paid for it mid-match. One sector pass is about 0.8 ms per node on Fontessa.
+
+**What changed (`fpsLivePositionDanger.ts`, `fpsLiveSimulation.ts`).**
+- `prepareLiveSectorExposure(map, origin, nodes)` advances a standing sector-exposure survey over the same site-node queue as the hold survey, a fixed count per step.
+- The simulation runs it at 4 nodes per freeze step after the hold survey completes, so the two surveys do not stack.
+- `liveSectorCacheSize(map)` gives the probe a budget count; the probe itself is not wired yet.
+- Sector exposure is geometry measured at the cell centre named by the key, so a prewarmed entry equals the on-demand one, and no choice changes.
+
+**Test** (`src/fpsSectorPrewarm20261211.test.mjs`, 2/2):
+1. Seed 101: the survey is complete before round 1 goes live, with 371 cells cached.
+2. Danger at every 17th site node with uneven weights is identical with and without prewarming, in fresh child processes.
+
+The first run failed on a guessed minimum of 400 cells. The survey covers the site nodes within the survey radius, not all 631 site nodes, so the bound was replaced with a non-empty check.
+
+**Not checked:** step timing on a quiet machine (the first CT decide before and after), and the probe count.
+
+## 61. P11 step 2 and P8.1 step 4: reach- and floor-aware map-control uncertainty (2026-12-11)
+
+Owner workflow: minimal check. Staged, not committed.
+
+**Gap.**
+- A cleared cell grew uncertain on a fixed clock: 0 for 8 s, then 1 at 20 s, wherever the enemies were believed to be.
+- The grid was two-dimensional, so a look from the street cleared the balcony above it and the sewer below it.
+
+**What changed (`fpsLiveInfluenceMap.ts`, `fpsLiveSimulation.ts`).**
+- `sampleInfluenceUncertainty(grid, point, now, {reach, clearedAt})`.
+  - `reach` shortens the 8 s grace to no less than 2 s. It never lengthens it, because enemies nobody accounted for can come from anywhere.
+  - The 12 s ramp after the grace is unchanged.
+  - Without a context, the result is the old fixed ramp.
+  - The grid gains `resetAt`, the floor for clear times kept elsewhere.
+- `uncertaintySampler(viewer)` replaces `uncertaintySampler(team)`.
+  - **Reach:** the nearest edge of a belief the viewer holds (`distance − radius`), at running speed. The viewer's own beliefs only.
+  - **Floors:** off the street, the clear time is the one on the point's own floor (`tacticalClears`), floored at the grid reset.
+- **Callers.** All nine direct callers in the simulation read it through `uncertaintyFor(p, point)`. The two route-planner samplers pass the actor. The two `preAim` loops build the sampler once. Two `grid` locals left unused by the migration were deleted.
+- **Not migrated:** the territory and timing modules' own calls (`zoneTimingGapCaution`, the territory refresh's fallback). The refresh takes the sampler since §62.
+
+**Test** (`src/fpsReachUncertainty20261211.test.mjs`, 3/3, one run):
+1. Strict unit: reach shortens the grace, a far reach changes nothing, the fixed ramp holds without a context, and the floor is 2 s.
+2. A street clear leaves the upper floor above it uncertain, and an upper-floor look clears it.
+3. Twins: unseen enemies standing at the point leave the result unchanged; a believed enemy 3 m away makes a 4 s-old clear uncertain.
+
+**Not checked:** break tests; the suites that read uncertainty (`fpsLiveInfluenceBlackboardBt`, `fpsLiveTacticalMind20261202`, the hold-angle and pre-aim tests); the probe; re-checks late in rounds.
+
+## 62. P11 step 4 and the score readers of `confirmed`: zone status from continuous evidence (2026-12-11)
+
+Owner workflow: minimal check. Staged, not committed.
+
+**Zone status (`refreshTeamTerritoryZones`).**
+- `LiveZoneRecord` gains `contact` and `uncertainty` (0..1), updated on every refresh.
+  - **Contact:** a belief's certainty, which already fades by age and source, at full weight within 10 m of the anchor beyond its spread and fading to 0 at 18 m; or the damage heat scaled so heat 0.45 is the old cut-off.
+  - **Uncertainty:** the refreshing player's sampler from §61.
+- **Contested** when contact is at least 0.35.
+  - The old 4.5 s age window is gone: a certain sighting now renews the contest for about 6.3 s, until its certainty passes 0.35.
+  - As before, the label stays until someone clears the zone.
+- **Cleared** when the team looked this round and uncertainty is under 0.08 (was also a 5.5 s window), or an ally stands there with contact under 0.2 (was 4 s since the last contest).
+- **Stale** when uncertainty reaches 0.5. On the fixed ramp that is the old 14 s; it comes sooner where enemies are believed near.
+- **Reader migrated:** the opportunities evaluator's forward-zone uncertainty reads `0.2 + 0.6 × uncertainty` (was 0.2 if cleared, else 0.8).
+
+**Score readers of `confirmed`** (sight, age < 3 s, certainty ≥ 0.6) moved to `sightMass`, with the count as the fixture fallback:
+- execute resistance;
+- the rotate value and its evidence cost, which now fades between two and three sighted attackers instead of stepping at three;
+- the expansion trade-off's opposite-site input;
+- the CT selector's opposite-site term.
+
+**Count readers kept** (they mean a count or an observation): the comms text (`fpsLiveComms`), the evidence signature, `readyConvert`, and the call-chain comparisons in `fpsLiveSimulation` (sighted/firm, the alternate-site checks, the stack pattern, the decoy and called-evidence checks).
+
+**Tests** (one run each):
+- `src/fpsZoneStatusContinuous20261211.test.mjs`, 4/4:
+  1. No fixed window remains (source).
+  2. Contact fades without steps and stops renewing the contest after 6.3 s.
+  3. Contact falls with distance and contests only near the anchor.
+  4. A cleared zone goes stale at 16 s on the prior and at 10 s with an enemy believed near.
+- `src/fpsSightMassReaders20261211.test.mjs`, 1/1: source scan of the four readers. A second test that could not fail was deleted before staging.
+
+**First runs.** The test pinned "under 0.35 at 6 s", and then measured the label (which, as before, stays contested until a clear). It also checked continuity below the belief store's 0.12 forgetting floor. All three were corrected in the test; the engine was unchanged.
+
+**Not checked:** break tests; `fpsEngineUpgrades20261119` (its fake-clear guard), `fpsLiveOpportunityIntegration`, `fpsLiveCallerDecisions`; the probe; balance. CTs contest zones about 1.8 s longer after a sighting.
+
+## 63. P8.1 steps 3 and 5: height priced by its consequences (2026-12-11)
+
+Owner workflow: minimal check. Staged, not committed.
+
+**What changed (`fpsLiveSimulation.ts`).**
+- `floorAt(point)` reads an upper or canal height only where `terrain.levelAllowed` holds, and the street height otherwise (the AGENTS rule).
+- `elevationCost(p, point, watch, standY?, grenades?)`:
+  - **Vertical aim:** `clamp((pitch − 0.1) / 0.45, 0, 1) × (0.15 + 0.25 × (1 − precision))`, where the pitch runs from the stand eye to a head at the watched point.
+  - **With `grenades`:** the team's two likeliest threat pockets within 28 m, by likelihood × 0.2 where a grenade line reaches the body, capped at 0.4.
+- **Users.**
+  - The perch score and both sides of `perchBeatsGround` (perch and ground) use both terms, so height earns nothing for itself.
+  - The CT selector's `baseValue` uses the aim term for every play, upper-floor holds included. It skips the grenade traces, which would mean about 50 per decision; that cost is unmeasured.
+
+**Test** (`src/fpsElevationConsequences20261211.test.mjs`, 5/5, one run):
+1. Strict: `floorAt` of a disallowed upper point is the street height.
+2. No pitch costs nothing at any height, and the cost grows with the pitch.
+3. A less precise player pays more for the same pitch.
+4. A pocket with a grenade line adds cost, and no pocket adds none.
+5. Source: the perch, both sides of perch-vs-ground and the selector read it.
+
+**Not checked:** break tests; perch and AWP off-angle suites (`fpsOperativeGaitHoldAndCrouch20261206`, `fpsPerchDanger20261210`, `fpsWeightedDangerCallers20261211`); perch use by tendency; upper-floor hold share.
+
+## 64. P11 step 5: a lifecycle view in the probe (2026-12-11)
+
+`scripts/probe-decision-lifecycle.mjs --lifecycle` (observation only) records, per live actor-second:
+- beliefs by information type: confirmed (own sight under 3 s), communicated (`via`), last-known (older own sight), suspected (other sources);
+- live angle clears;
+- zone status seconds per team with their mean uncertainty;
+- per seed, the sector-exposure cache size (the P4 budget count).
+
+**Smoke run** (seed 101, 2 rounds): per actor, confirmed 0.21, communicated 1.55, last-known 0.21, suspected 0.12; angle clears 0.26. Zones: contested 1,201 s (mean uncertainty 0.69), cleared 812 s (0.05), unknown 342 s, stale 278 s (0.93). Sector cache: 3,388 entries, under its 20,000 bound.
+
+**Not run:** `--check-determinism` with the flag.
+
+## 65. P18: the territory task's ends carry a reason (2026-12-11)
+
+A CT territory task (the opening forward, deep or flank zone job) ended in four places with no record. All four now go through `endTerritoryTask(p, reason)` in `fpsLiveSimulation.ts`, which writes `p.territoryEnd = {role, zoneId, reason, at}` and frees the zone assignment:
+
+| Where | Reason |
+|---|---|
+| The task's zone is cleared on arrival and a new zone task replaces it | `arrived` |
+| The task's time runs out (replaced by an expansion or dropped) | `overdue` |
+| The device is planted (public announcement) | `evidence` |
+| The freeze-time composer replaces an existing task | `order` |
+
+When an expansion replaces a cleared or expired task, the end does not free the assignment, because the expansion has just written its own. A cleared zone whose task still has time and gets no expansion keeps its task, so nothing ends. The round reset still clears the task without a record; `territoryEnd` is reset there too.
+
+`territoryEnd` is a separate field from `commitmentEnd`. In one think the territory block runs before the CT selector, so a held choice ending afterwards would overwrite a shared slot. The probe counts these ends as `territory:<reason>` in `commitmentEnds`.
+
+**Test:** `fpsTerritoryTaskEnds20261211` 2/2. (1) The source scan finds no clear outside the helper and the round reset. (2) Over 3 seeds × 2 rounds, every change of a living CT's task records an end with the old task's role and zone in the same tick: 19 overdue, 2 arrived, 2 evidence, none silent.
+
+**Not run:** break tests, suites, the probe, balance.
+
+## 66. P2: the evaluator bypass reads a team evidence revision, not area counts (2026-12-11)
+
+**Gap.** The team signature (§22) held each area's `confirmed` count: opponents seen within 3 s. The count falls when a sighting ages, so the evaluator ran an early pass with nothing new observed. CHECK §15 says not to deduplicate solely by count or position.
+
+**What changed (`fpsLiveSimulation.ts`).** `teamEvidenceRevision(p)` keeps, per team, the caller's contacts as last checked: last observation, intel area and floor, and the observers. The revision advances when a contact is:
+- gained or lost (expiry or clear);
+- seen again after `LIVE_REAPPEAR_GAP` (2 s, longer than any report delay plus a think, so continuous sight or its relays stay one observation);
+- seen in another area or on another floor;
+- seen by an observer who had not reported it.
+
+A duplicate report and unchanged continuous sight change nothing. A new caller starts from an empty record. `teamEvidenceSignature(p, allies)` now carries this revision in place of the per-area keys and counts. Its other terms are unchanged: the device as the team knows it, public counts, utility, a heard defuse and requests. As before, the answered signature is stored only when a pass runs, so evidence that arrives in a pause still answers.
+
+**Test:** `fpsTeamEvidenceRevision20261211` 4/4 (3 seeds each):
+1. Source: the signature reads no area count.
+2. A sighting aged past 3 s (count 1 → 0) leaves the revision unchanged.
+3. Continuous sight and a duplicate leave it unchanged; a reappearance, a second observer (once) and a move to another area each advance it.
+4. Through `callFromInformation`: the aged count waits for the cadence and a reappearance answers.
+
+The first run of test 3 failed on its fixture: it emptied the caller's contacts without a check, so the record still held a teammate's sighting from play.
+
+**Not run:** `fpsEvidenceReassessment20261210` (its test 4 passes a now-unused third argument), break tests, suites, the probe, pass counts per caller-minute.
+
+## 67. P10 RC6: a held T approach is re-ranked only on a relevant change (2026-12-11)
+
+**Gap.** With tactical scores, the T default path took the top-scoring approach each think (`selectLivePosition`, an argmax). Its terms drift with every think: teammates' sectors, fading uncertainty, route exposure. A held approach was ended as `outscored` whenever another candidate edged past it, with nothing new observed. "Outscored" was the largest approach end (§23).
+
+**What changed (`fpsLiveSimulation.ts`).**
+- After `chooseLiveApproach` runs, a held approach is kept in place of its pick unless one of these ends applies, checked in this order:
+  - `overdue`: its bounded age;
+  - `stall`: stuck 1.5 s or more;
+  - `evidence`: `commitmentInvalidated`, meaning a belief observed near its point since it was made, or a signature change;
+  - `target-lost`: the route is no longer offered, or was already visited.
+
+  The selector still runs, so the decision stream draws as before.
+- The approach's commitment signature, which was empty, now lists the teammates who have told the team they are going within 6 m of its point (`knownGoal`, as heard). A teammate heading to the same spot is relevant crowding; one going elsewhere is not.
+- When a relevant end applies and the re-rank picks the same approach again, the commitment is ended and re-stamped from now, so the same evidence does not keep reopening it.
+- `outscored` now marks only an approach replaced by another kind of choice (for example the carrier's advance through `replaceTacticalChoice`), and any re-rank the old path still reaches.
+
+**Test:** `fpsApproachRelevantRerank20261211` 3/3:
+1. Source scan.
+2. Live play, 3 seeds, first round: no approach was replaced by another approach, or dropped, as `outscored`. There were 213 approach commitments, ending enemy 118, order 31, evidence 30, overdue 4 and outscored 14; the 14 are replacements by another kind of choice.
+3. Twins: a teammate's call to a point 2 m away reopens the approach once heard; a call not yet heard, or one 57 m away, does not.
+
+**Seen, not investigated:** no approach ended `arrived` in these first rounds; nearly all ended on enemy contact or a call. Whether the arrival end in the probe block is reached belongs with the reviewers' probe.
+
+**Not run:** `fpsApproachCommitment20261210`, `fpsCommitmentRelevance20261211` and the other commitment suites, break tests, the probe (`decisionRetention`, goal reversals per minute), balance.
+
+## 68. P14: forecast confidence (2026-12-11)
+
+**Gap.** `forecastTeammate` (§31) returned an ETA with no measure of how far the viewer can rely on it. A teammate who called the destination a moment ago, one who called nothing, and one fighting a duel of unknown length were all timed with the same certainty.
+
+**What changed.**
+- `forecastTeammate(viewer, mate, point)` also returns `confidence` in (0, 1], the product of:
+  - intent: 1 if the latest heard call is within 8 m of the point, 0.7 with no heard call, 0.45 if the call names somewhere else;
+  - freshness of that call: `.55 + .45·exp(−age/8)`;
+  - a committed duel: × 0.6;
+  - spread: `.6 + .4·exp(−eta/8)`.
+
+  The ETA itself is unchanged. A call not yet heard counts as no call.
+- The two utility timing fits widen their softness by 1/confidence (confidence floored at 0.2):
+  - the execute package (§53, P9 step 4);
+  - the entry support grenades.
+
+  An unreliable forecast flattens the timing term; it neither forbids nor forces a throw.
+- `evaluateEntryWaitTradeoff` takes an optional `partnerConfidence` (default 1) and scales the trader-wait value by it. Waiting for a trader whose arrival cannot be predicted is worth less. Fixtures without it are unchanged.
+- The bomb-recovery ETA comparison (`etaTo`) does not read the confidence.
+
+**Test:** `fpsForecastConfidence20261211` 3/3:
+1. On 3 seeds, confidence ranks: told here > no call > told elsewhere. An old call scores below a fresh one, an unheard call equals no call, a farther point and a fight both lower it, and the call never moves the ETA.
+2. The entry wait value is monotone in `partnerConfidence`, and the default equals 1.
+3. Source scan of the three consumers.
+
+**Not run:** `fpsSmokeGradingAndAttackSync20261206`, `fpsTeammateIntent20261211`, other suites, break tests, the probe, balance.
+
+## 69. P14: smoke-lineup claims are heard after a delay, with a conflict rule (2026-12-11)
+
+**Gap.** Blackboard claims were visible to every teammate the moment they were posted (§30, open). A smoke-lineup claim is an exclusive coordination lock, so delaying it needs a rule for two players who claim the same lineup before hearing each other.
+
+**What changed.**
+- `fpsLiveBlackboard.ts`:
+  - A claim gains `at` (when it was made) and an optional `heardAt`. Readers other than the claimant see it only from `heardAt`: `hasBlackboardClaim`, `countBlackboardClaims` and `blackboardClaimedPoints` all filter on it.
+  - An unheard rival does not block a new exclusive claim.
+  - A refresh by the same actor on the same key keeps its `at` and `heardAt`, as in the thrower's preparation claim.
+  - New `heardBlackboardRivals(...)` returns the rival claims an actor has heard.
+  - New `blackboardClaimOutranks(a, b)` ranks claims by higher priority, then the earlier claim, then the actor id. This is a strict, antisymmetric order.
+  - Claims without `heardAt` behave as before. Only the smoke-lineup assignment sets it.
+- `fpsLiveSimulation.ts`:
+  - `assignSmokeLineup` posts its claim with `heardAt = now + teamCallDelay(p)` (the speaker's comms delay, §30).
+  - `smokeLineupYields(p, lineup)` is the conflict rule, checked at the start of `workSmokeLineup`. A player not yet preparing the throw yields to a heard rival who is preparing (a visible state, §31) or whose claim outranks theirs. A player already preparing keeps the lineup.
+  - The one who yields clears the lineup, retries after 2 s and records why in its intent.
+
+**Test:** `fpsSmokeClaimDelay20261211` 4/4:
+1. Blackboard unit: an unheard claim is invisible to readers and counts, does not block a rival, and is seen once heard. A refresh keeps `at`/`heardAt`. Other kinds are seen at once.
+2. The rank is strict and antisymmetric.
+3. On 3 seeds, two attackers claim one lineup in the same tick. Once both are heard, exactly the outranking one keeps it.
+4. A claimant already preparing keeps the lineup, and the outranking rival yields to them.
+
+**Not run:** smoke-planning and utility suites (`fpsUtilityUnderstanding20261206`, `fpsSmokeLineupIntegration` and others), break tests, the probe (duplicate smokes per round), balance.
+
+## 70. P13 step 4: the opportunity-cost decomposition in the probe (2026-12-11)
+
+`scripts/probe-decision-lifecycle.mjs --opportunity` is observation only; the engine is unchanged. It wraps the three opportunity-cost terms of §39 by pure delegation: `responsibilityLoss`, `objectiveLateness` and `utilityReserveValue`. For every live call it records the side and the consumer line that charged it (`method:line` in `fpsLiveSimulation.ts`, the same stack helper as the wake sources). Per term × side × consumer it reports calls, the share non-zero, the mean when non-zero and the maximum.
+
+**Smoke run** (seed 101, 1 round; no missing hooks):
+
+| Term | Side | Consumer | Calls | Non-zero | Mean non-zero | Max |
+|---|---|---|---|---|---|---|
+| responsibilityLoss | T | `decide` | 615 | 99.2% | 0.13 | 1 |
+| responsibilityLoss | CT | `decide` | 440 | 98.6% | 0.28 | 1 |
+| objectiveLateness | T | `decide` | 518 | 0% | — | 0 |
+| objectiveLateness | CT | `decide` | 384 | 6.3% | 2.22 s | 6.97 s |
+| utilityReserveValue | T | `reassessTacticalOpportunity` | 98 | 83.7% | 1.18 | 1.18 |
+
+Other consumers had one or two calls each. One round is not a measurement. The responsibility loss is non-zero on almost every T think, at a low mean, which the reviewers may want to compare with the options it is charged to.
+
+**Not run:** `--check-determinism` with the flag, more seeds and rounds.
+
+## 71. P24: teammate ETA error in the probe; the listed P24 items were already present (2026-12-11)
+
+**Already present.** The record's P24 items exist in the probe from earlier increments:
+- commitment-end reasons: `--commitment` and `--commit-ends`, now also counting territory ends (§65);
+- observation → order → first response latency: `--reassessment` (Wave 1).
+
+The open-items row is closed on that basis.
+
+**Added: `--forecast`** (observation only; the engine is unchanged). This is CHECK §17's "teammate ETA error" coordination metric, and now measurable with §68's confidence.
+- Every live `forecastTeammate()` call is wrapped by pure delegation. The forecast is then followed until the teammate is within 2.5 m of the forecast point. The error is actual minus forecast seconds.
+- Other outcomes: the teammate dies, the round ends, or the teammate has not arrived by 2 × ETA + 6 s.
+- Results are reported per side and confidence band: forecasts, reached share, died share, and error and absolute-error summaries.
+- Bounded: one pending forecast per teammate and rounded point, at most 300 pending (`dropped` counts the overflow), and `pendingAtEnd`.
+
+**Smoke run** (seed 101, 3 rounds; no missing hooks, none dropped):
+
+| Band (T) | Forecasts | Reached | Mean error | Median absolute error |
+|---|---|---|---|---|
+| 0.75–1 | 12 | 92% | −0.00 s | 0.41 s |
+| 0.50–0.75 | 4 | 50% | −1.08 s | 1.63 s |
+| 0.30–0.50 | 11 | 27% | −0.56 s | 0.47 s |
+| under 0.30 | 2 | 0% | — | — |
+
+CT had 2 forecasts, under 0.30, and neither was reached. The reached share rises with confidence, a first sign that §68's confidence is calibrated. 31 forecasts are not a measurement.
+
+**Not run:** `--check-determinism` with the flag, more seeds and rounds.
+
+## 72. Enemy memory that lasts past the fight (owner, 2026-12-11)
+
+**Report.** Bots fought someone and a few seconds later walked out as if nobody was there.
+
+**Cause (`fpsLiveIntel.ts`).**
+- Sightings faded on a 6 s time constant (gunfire 3.6 s, damage 3.5 s) and everything was dropped at 14 s.
+- `clearLiveIntel` cut confidence to 20% as soon as the bot could see the empty spot. An enemy who stepped back behind the corner was therefore "cleared".
+- Same scenario on HEAD: certainty 0.14 at 2 s, forgotten by 5 s, at every skill level.
+
+**Change.**
+- Presence fades slowly. Time constants: sight 24 s, damage 16 s, gunfire 14 s, melee 10 s, reload 8 s, footstep 6 s, utility 6 s. Hard limit 45 s.
+- The believed area spreads at walking pace and levels off at about 12–14 m (`liveIntelSpread`).
+- Each player's memory span is `0.75 + 0.55 × informationReading` (`LiveIntelMemory.span`).
+- Seeing the spot empty moves the belief to the nearest walkable point within reach that the player's sight does not cover (`hiddenIntelSpot`: blocked line of sight or smoke, not merely outside the view cone), keeping 90% of its confidence. Only when no such point exists does confidence fall to 35%.
+- Dead enemies still leave every memory at once (public kill feed).
+
+**Measured (scratch probe, same scenario).** Certainty at average memory: 0.81 at 2 s, 0.58 at 10 s, 0.38 at 20 s, with the belief behind the corner.
+
+**Checks.** `tsc -b`, the worker build and `node --check`. No suites, match probes or balance runs; the owner asked to skip tests.
+
+**Risk to measure (reviewers).**
+- Bots play slower and more carefully around recent fights.
+- Area evidence lasts longer, so team calls react to older information. Watch T timing and side balance.
+
+## 73. CT holds and approach checks face where attackers arrive (owner, 2026-12-12)
+
+**Report.** CTs held angles facing the wrong way or a wall.
+
+**Cause (`fpsLiveTacticalMind.ts`).** `liveSiteHolds` generates each hold with a watch point it can see. `mapTacticalPlays` dropped it and paired hold `i` with entry `i`. `chooseDefensePosition` then skipped its own copies with the right watch point (`hold:gen:*`), because a play already stood at each spot. Approach checks (`info:*`) used the attackers' view, into the site, for both sides.
+
+**Change.**
+- A hold keeps its generated watch, moved to the deepest point in sight within 15 degrees (at most 30 m) that attackers walk through before they reach the hold (`laneWatch`).
+- A defender checking an approach looks at the place where walking attackers first come into view (`approachWatch`). Attackers still look into the site. Plays are cached per map and side.
+- The `hold:gen` block in `chooseDefensePosition` could no longer add a play and is deleted.
+
+**Measured (Fontessa, defenders).**
+
+| | Before | After |
+|---|---|---|
+| Holds that see their watch point | 3 of 10 | 10 of 10 |
+| Approach checks that see their watch point | 1 of 8 | 8 of 8 |
+
+Attackers reach all 18 watch points before the hold or check itself. Building the plays takes about 11 ms, once per map.
+
+**Checks.** `fpsHoldWatchLines20261212` 2/2, `tsc -b`, the worker build and `node --check`. No deliberate break, suites, match probes or balance runs. Other plays that watch the first entry (`fallback`, `retake`, `split`, `anti_flank`) were not changed or measured.
+
+**Risk to measure (reviewers).** CT holds should win more first duels, so T win rate may fall.
+
+## 74. Teams flooding through smoke (owner, 2026-12-12)
+
+**Request.** A group of teammates should go through a smoke together and flood what they attack. Before the change, players walked round smokes near the site: 7% of sampled paths and 6% of goals lay in one (seed 202).
+
+**Change.**
+- Going through a smoke near the site is one more scored approach (`flood:<smoke>`): the point behind the cloud, worth what `evaluateSmokeFloodValue` adds over the best other approach. Cover on the walk, the team's flood drive, teammates known to be going, health and gun readiness all count.
+- At the breach the caller names the smoke that best covers the entry's walk (`callSmokeWave`). Teammates hear it with their own comms delay and weigh it once. It is not an order.
+- At the edge of a smoke, the pull to cross grows with teammates going through (`evaluateSmokeEdgeTradeoff`).
+
+**Measured (Fontessa, 8 rounds a seed).**
+
+| | Seed 202 before | Seed 202 after | Seed 101 after |
+|---|---|---|---|
+| Paths through a smoke near the site | 7% | 23% | 15% |
+| Goals in a smoke near the site | 6% | 35% | 20% |
+| T players who crossed a smoke | 0 | 1 | 2 |
+| Waves called / flood approaches chosen | - | 2 / 2 | 20 / 3 |
+| Two or more crossing together | 0 | 0 | 0 |
+
+**Not achieved yet.** No team flood happened in 16 rounds. Breaches often start with no smoke near the site (4 of 8 on seed 202, 4 of 14 on seed 101) and with attackers 5 to 66 m away, so there is nothing to flood and nobody beside the entry. The release timing in `evaluateLiveExecuteOpportunity` and `updateExecute` would have to weigh the smoke's remaining life against the group's arrival. That changes when every execute starts, so it waits for the owner.
+
+**Checks.** `fpsSmokeFlood20261212` 2/2 (directions only), `tsc -b`, the worker build and `node --check`. No suites, deliberate breaks or balance runs. These counts were taken before the final garden edits.
+
+## 75. Weapon matchups at live contact (2026-12-12)
+
+The P5 positioning pass already used `liveExpectedEngagement` for holds and approaches. Live contact compressed the team-wide forecast to a range penalty, and duel commitment still gave generic bonuses at short distances. With the neutral MP9 and AK forecast, the MP9's expected time to kill rose from 1.16 s at 6 m to 2.11 s at 44 m. Its relative share rose from 0.356 to 0.388 because the AK's forecast also slowed.
+
+- Personal sight records the gun actually visible in the opponent's hands. An identified weapon carries its own observation clock through memory and delayed reports. A fresh read dominates that matchup and fades into the team estimate as it ages.
+- The contact evaluator uses the same forecast's relative share and the amount of work the shooter can do before expected return fire ends the fight or the bot can reach cover. A cover probe contributes only with a clear movement segment and a broken sightline. Duel commitment uses the forecast to value a visible opening.
+- Objective urgency and live trade timing contribute to the fight-versus-reset comparison. In the 34 m Fontessa fixture on seeds 101, 202 and 303, the original MP9 bots stayed in the open. The updated bots move toward reachable cover more often with the MP9 than with an AK, and more often with time to spare than during an urgent objective or live trade.
+
+**Baseline.** Initial snapshot was `563ff4639afe3695303520cfc265d960b7e2b35b` with the owner's staged changes. The three engine inputs were frozen before editing. From `EsportsClash.Web`, run `node --experimental-strip-types scripts/audit-live-polish.mjs --map=fontessa --seeds=101,202 --rounds=4`. Before the fix, T won 5/8 rounds, planted in 4/8, and recorded 317 engagements, zero long whiff duels, and zero stuck episodes.
+
+An initial comparison under concurrent load reached a 15-minute wall limit. The isolated rerun completed all eight rounds with the baseline command.
+
+| Fontessa, seeds 101 and 202 | Before | After |
+| --- | ---: | ---: |
+| T wins | 5/8 | 5/8 |
+| Plants | 4/8 | 6/8 |
+| Defuses | 0 | 1 |
+| Engagements | 317 | 303 |
+| Long whiff duels | 0 | 2 |
+| T deaths traded | 5/28 | 1/20 |
+| CT deaths traded | 0/21 | 1/28 |
+| Stuck episodes | 0 | 0 |
+| Live step p50 / p99 | 7.69 / 62.00 ms | 6.63 / 51.63 ms |
+
+Both versions also completed a two-round pilot with `--rounds=1 --max-steps=9000` on the same seeds. The larger run gives the available paired data. The observed change in trade count and whiff count merits a larger sample before any conclusion about those rates or competitive balance.
+
+**Focused checks.** `fpsFightQualityUtilAndSens20261202`, `fpsRangeFitForecast20261211`, `fpsWeaponAwarePositioning20261211`, `fpsLiveCombatDecisions`, and `fpsLiveIntel` went from 42/54 to 45/57. The same twelve test names failed on both snapshots. The three new tests all passed. Deliberately removing the focused opponent read, safe exposure duration, objective urgency, or live trade value triggered the corresponding test. Each source hash matched after restoration. The worker bundle was rebuilt and passed `node --check`.
+
+## 76. Stage B core review (2026-12-12)
+
+The review used the pre-change snapshot from §75 on Windows with Node 22.18.0. The production build, architecture and design checks, worker syntax, and Chrome page render passed on the updated tree.
+
+**Regression suite.** The architecture and design checks passed on the frozen snapshot. The root `npm run check:game` reached its external 20-minute limit with 19 reported failure entries. Seventeen matched the owner's list of 140 by filename and test name. The incomplete run cannot account for the remaining names. The two other entries were the retired utility brain check and the synchronized CT retake staging test. The utility brain check passed a Windows file URL pathname as the subprocess working directory and failed with `spawnSync git ENOENT`. The normal repository comparison confirmed the tracked brain equals HEAD.
+
+The retake fixture put one CT 36.74 m from the device by walking path. Their generated staging point was 33.44 m away, so the CT missed the 2 m arrival tolerance and the group kept regrouping. Both CTs had routes to their assigned staging points. A scratch rerun placed both CTs at those points and passed the utility, breach and tight-clock assertions. Seven later-listed suites ran separately on the frozen source and passed 82/88. One failure expects the retired CT home-borrow rule.
+
+The updated root suite reached its external eight-minute limit with 18 reported failure entries. Seventeen also appeared in the partial frozen run. The other worker utility-learning check failed to emit a completed utility record during its 120 s match budget in the concurrent suite. The isolated rerun passed in 55 s. The focused failures in §75 remained the same by name.
+
+**Decision frequency and determinism.** The existing three-seed quiet decision churn test and the same-seed replay test passed. A separate opening probe observed 540 live ticks per seed at each think scale. It wrapped the existing think interval and counted goal or label changes after consecutive decisions on the same evidence revision. A fresh process ran the same seeds in reverse order. Each seed reproduced its trace hash at scale 1.
+
+| Think interval scale | Decisions | Quiet label changes | Quiet goal changes |
+| --- | ---: | ---: | ---: |
+| 0.5 | 1,113 | 25 | 102 |
+| 1 | 652 | 22 | 81 |
+| 2 | 437 | 11 | 45 |
+
+The opening probe covered seeds 101 and 202. Quiet goal changes still responded to think frequency, so this sample does not clear P21's condition. The updated P5 source also produced identical per-seed opening traces across fresh processes with reversed seed order. The full lifecycle probe with same-seed replay and the longer think-scale run reached their external limits. The eight-round baseline in §75 had 7.69 ms live step time at p50 and 62 ms at p99.
+
+**Balance.** The official scorecard run with 16 rounds reached a 25-minute wall limit. A two-round scorecard smoke check on the same seeds completed. T won 2/2 rounds and the one planted round, and CT saved in 0/1 planted rounds. This confirms the CLI and its counters run on the frozen source. The owner bands and the full core revision remain unqualified.

@@ -1,11 +1,18 @@
-import { FONTESSA_MAP_RUNTIME, distance } from './fpsLiveMap.ts';
-import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
+import { FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
+import type { LiveMapRuntime, LiveSolid } from './fpsLiveMapTypes.ts';
+import { resolveGrenadeWallFace } from './fpsLiveSimulationCore.ts';
 import { segmentHitsWall, type FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 
 /** Shared gameplay facts consumed by both physics and the local utility planner. */
 export const LIVE_UTILITY_RULES=Object.freeze({smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:40,flashRadius:26,flashFacingDuration:2.35,flashTurnedDuration:.45,gravity:18});
 export const LIVE_GRENADE_GROUND_BOUNCE=Object.freeze({verticalRetention:.3,horizontalRetention:.68});
+export const LIVE_GRENADE_WALL_RETENTION=.45;
+export interface LiveGrenadeWallContact {id:string;axis:'x'|'z';face:number}
+export function sameLiveGrenadeWallFace(a:Pick<LiveGrenadeWallContact,'axis'|'face'>,b:Pick<LiveGrenadeWallContact,'axis'|'face'>):boolean {
+  // Trim and the underlying solid can differ slightly while representing the same bounce surface.
+  return a.axis===b.axis&&Math.abs(a.face-b.face)<=.22;
+}
 
 /** Verified Counter-Strike 2 utility detonation timers and rest thresholds (in seconds). */
 export const LIVE_UTILITY_FUSES=Object.freeze({
@@ -58,13 +65,13 @@ export interface LiveGrenade extends FpsPoint {
 /** The initial motion shared by release and geometric clearance calculations. */
 export function liveGrenadeLaunchMotion(
   kind: LiveGrenadeKind, from: FpsPoint, to: FpsPoint, throwStyle: LiveThrowStyle, height: number,
-  momentum: FpsPoint, authoredFlightTime: number | undefined, runtime: LiveMapRuntime,
+  momentum: FpsPoint, authoredFlightTime: number | undefined, runtime: LiveMapRuntime, arrivalY?:number,
 ) {
   const phys = LIVE_THROW_PHYSICS[throwStyle] ?? LIVE_THROW_PHYSICS.standard;
   const isJump = throwStyle === 'jump' || throwStyle === 'crouch-jump' || throwStyle === 'walk-jump' || throwStyle === 'run-jump';
   const floor = runtime.terrain.groundHeight(from);
   const y = throwStyle === 'underhand' ? Math.max(floor + .35, height - .45) : throwStyle === 'medium' ? Math.max(floor + .45, height - .22) : throwStyle === 'crouch' ? Math.max(floor + .1, height - .53) : isJump ? Math.max(height + .35, floor + 1.9) : height;
-  const targetY = runtime.terrain.groundHeight(to) + (kind === 'flash' ? (throwStyle === 'underhand' ? .95 : 1.6) : .12);
+  const targetY = arrivalY ?? runtime.terrain.groundHeight(to) + (kind === 'flash' ? (throwStyle === 'underhand' ? .95 : 1.6) : .12);
   const rawDx = to.x - from.x, rawDz = to.z - from.z, rawDist = Math.hypot(rawDx, rawDz);
   const dropBonus = Math.max(0, (y - targetY) * 1.6);
   const momentumBoost = Math.hypot(momentum.x, momentum.z) * phys.momentumScale * 1.4;
@@ -96,9 +103,9 @@ export function launchLiveGrenade(
   from: FpsPoint, to: FpsPoint, now: number, coordinated = false,
   throwStyle: LiveThrowStyle = 'standard', height = 1.55,
   momentum: FpsPoint = { x: 0, z: 0 }, authoredFlightTime?: number,
-  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME, arrivalY?:number,
 ): LiveGrenade {
-  const { y, vx, vy, vz, flight } = liveGrenadeLaunchMotion(kind, from, to, throwStyle, height, momentum, authoredFlightTime, runtime);
+  const { y, vx, vy, vz, flight } = liveGrenadeLaunchMotion(kind, from, to, throwStyle, height, momentum, authoredFlightTime, runtime, arrivalY);
   const base: LiveGrenade = {
     id, kind, actorId, team, x: from.x, y, z: from.z, level: from.level, vx, vz,
     vy, releaseAt: now, detonateAt: now + flight, coordinated, throwStyle,
@@ -211,16 +218,28 @@ export function computeLiveThrowAngles(grenade: Pick<LiveGrenade, 'vx' | 'vy' | 
   };
 }
 /** Authoritative ballistic flight with deterministic wall/roof/ground bounces. */
-export function stepLiveGrenade(g: LiveGrenade, dt: number, runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME): void {
+export function stepLiveGrenade(
+  g: LiveGrenade,
+  dt: number,
+  runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+  extraSolids: readonly LiveSolid[] = [],
+): LiveGrenadeWallContact | undefined {
   const before = { x: g.x, y: g.y, z: g.z };
+  let wall: LiveGrenadeWallContact | undefined;
   g.x += g.vx * dt; g.y += g.vy * dt - .5 * LIVE_UTILITY_RULES.gravity * dt * dt; g.z += g.vz * dt; g.vy -= LIVE_UTILITY_RULES.gravity * dt;
-  for (const w of runtime.collisionSolidsAt(before, g, .09)) {
+  const solids = extraSolids.length
+    ? [...runtime.collisionSolidsAt(before, g, .09), ...extraSolids]
+    : runtime.collisionSolidsAt(before, g, .09);
+  for (const w of solids) {
     if (Math.min(before.y, g.y) > w.height + .09 || Math.max(before.y, g.y) < (w.baseY ?? 0) - .09 || !segmentHitsWall(before, g, w, .09)) continue;
     const inside = g.x > w.minX - .09 && g.x < w.maxX + .09 && g.z > w.minZ - .09 && g.z < w.maxZ + .09;
     if (before.y >= w.height + .089 && g.y <= w.height + .09 && inside) { g.y = w.height + .09; g.vy = Math.abs(g.vy) * .3; g.vx *= .7; g.vz *= .7; }
     else if (w.baseY !== undefined && before.y <= (w.baseY ?? 0) - .089 && g.y >= (w.baseY ?? 0) - .09 && inside) { g.y = (w.baseY ?? 0) - .09; g.vy = -Math.abs(g.vy) * .3; g.vx *= .7; g.vz *= .7; }
     else if (before.y < w.height + .09) {
-      if (before.x <= w.minX - .089 || before.x >= w.maxX + .089) g.vx *= -.45; else g.vz *= -.45;
+      const { axis, face } = resolveGrenadeWallFace(before, w, .09);
+      if (axis === 'x') g.vx *= -LIVE_GRENADE_WALL_RETENTION;
+      else g.vz *= -LIVE_GRENADE_WALL_RETENTION;
+      wall ??= { id: w.id, axis, face };
       g.x = before.x; g.z = before.z;
     }
   }
@@ -239,6 +258,7 @@ export function stepLiveGrenade(g: LiveGrenade, dt: number, runtime: LiveMapRunt
   } else {
     g.level = undefined;
   }
+  return wall;
 }
 
 /** Forecast our own throw against known static geometry, without moving the real grenade. */

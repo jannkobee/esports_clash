@@ -1,11 +1,11 @@
-import { FONTESSA_ANNEX_DOORS, FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_PARAPETS, FONTESSA_BALCONY_STAIRS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_HOUSE, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS } from './fpsFontessaExpansion.ts';
+import { FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_PARAPETS, FONTESSA_BALCONY_STAIRS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_MARKET_HOUSE, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_VERANDA, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS } from './fpsFontessaExpansion.ts';
 import { FONTESSA_B_MARKET_GATE_COLUMN, FONTESSA_SPAWN_FLOOR_Y, fontessaShopFloor } from './fpsFontessaExpansion.ts';
 import { FONTESSA_EXHIBITION_SOLIDS } from './fpsLiveMap.ts';
-import { FONTESSA_EXHIBITION_TERRAIN } from './fpsLiveTerrain.ts';
+import { FONTESSA_CT_ENTRANCE, FONTESSA_EXHIBITION_TERRAIN } from './fpsLiveTerrain.ts';
 import { buildFontessaExpansionScenery } from './fpsFontessaExpansionScenery.ts';
 import { MeshBuilder, Mesh, Vector3, StandardMaterial, Color3, DynamicTexture, type Scene } from '@babylonjs/core';
 import { liveBoxSurfaceUV, LIVE_SURFACE_BOX_WRAP, LIVE_SURFACE_METRES, type LiveSurface, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
-import { LIVE_B_APARTMENTS, LIVE_BRIDGE, LIVE_RIVER, LIVE_CANAL_BANK, liveCutPavingRect } from './fpsLiveTerrain.ts';
+import { LIVE_B_APARTMENTS, LIVE_BRIDGE, LIVE_RIVER, LIVE_CANAL_BANK, LIVE_MID_WINDOW, liveCutPavingRect } from './fpsLiveTerrain.ts';
 import { buildVillageArchitecture } from './fpsVillageArchitecture.ts';
 import { buildCanalWaterfront } from './fpsCanalWaterfront.ts';
 import { buildMidWindowScenery } from './fpsMidWindowScenery.ts';
@@ -36,8 +36,8 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     mesh.material=material(color);mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
   };
   const box=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>{
-    const kind:LiveSurface|undefined=/tile-roof|terracotta-eave|ridge|chimney-pot|coping/.test(name)?'clay':/door-board|crossbar|crate|gallery|balcony|side-shutter|side-slat|shutter-\d|shutter--1|rafter|corbel|door-leaf/.test(name)?'timber'
-      :/arch-|loggia-|plinth|capital|side-sill|side-frame|mortar|quoin|stringcourse|cornice|pilaster|window-frame|door-jamb|door-header|door-cornice|door-step|window-sill|edicola|chimney-shaft|chimney-cap/.test(name)?'stone':undefined;
+    const kind:LiveSurface|undefined=/tile-roof|terracotta-eave|ridge|chimney-pot|coping/.test(name)?'clay':/door-board|crossbar|crate|gallery|balcony|side-shutter|side-slat|shutter-\d|shutter--1|rafter|corbel|door-leaf|^(mid-window|uffici)-.*-timber-/.test(name)?'timber'
+      :/arch-|loggia-|plinth|capital|side-sill|side-frame|mortar|quoin|stringcourse|cornice|pilaster|window-frame|door-jamb|door-header|door-cornice|door-step|window-sill|edicola|chimney-shaft|chimney-cap|^mid-window-(?:.*-)?stone-/.test(name)?'stone':undefined;
     const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d,...(kind?{faceUV:liveBoxSurfaceUV(w,h,d,LIVE_SURFACE_METRES[kind]),wrap:LIVE_SURFACE_BOX_WRAP}:{})},scene);
     mesh.position.set(x,y,z);mesh.material=kind&&surfaces?surfaces.material(kind,color):material(color);
     mesh.isPickable=false;mesh.receiveShadows=true;details.push(mesh);return mesh;
@@ -145,34 +145,35 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
   nizioleto('dogana','RIVA  DELLA  DOGANA',16.55,2.55,38.465,1.1);
   if(!options.exhibition)paintedSign('b-canal-shop-valance-sign','FRUTTA  E  VERDURA',24.45,2.43,6.511,1.9,.12,'#efe3c6','#7a3128');
   // Names over the inn wings either side of the attackers' square, and the civic guardhouse's plaques.
-  paintedSign('inn-west-name','LOCANDA  DEL  PONTE',options.exhibition?-27.965:-17.965,3.05,-27,2.6,.34,'#2f4b3f','#e8d7ae').rotation.y=Math.PI/2;
+  if(!options.exhibition)paintedSign('inn-west-name','LOCANDA  DEL  PONTE',-17.965,3.05,-27,2.6,.34,'#2f4b3f','#e8d7ae').rotation.y=Math.PI/2;
   paintedSign('inn-east-name','OSTERIA  DEL  MERCATO',options.exhibition?28.965:17.965,3.05,-27,2.6,.34,'#7a3128','#efe3c6').rotation.y=Math.PI/2;
   if (options.exhibition) {
     const names = { ceramics: 'CERAMICHE RIVA', grocer: 'ALIMENTARI', tailor: 'SARTORIA', cafe: 'CAFF? DEL PORTO' };
     for (const shop of FONTESSA_SPAWN_SHOPS) paintedSign(`arrival-${shop.id}-name`, names[shop.id], shop.x,
       2.44 + fontessaShopFloor(shop.id), shop.face + .085, shop.width - 2, .25, shop.timber, '#e8d8b8');
     for (const restaurant of FONTESSA_SPAWN_RESTAURANTS) {
+      if (restaurant.id === 'trattoria') {
+        paintedSign('arrival-restaurant-trattoria-sign', restaurant.name, restaurant.maxX + .035, 3.58, -46.0, 2.55, .26, '#785645', '#e6d8b5').rotation.y = Math.PI / 2;
+        continue;
+      }
       const { id, name, facing, minX, maxX, minZ, maxZ } = restaurant;
       const side = facing !== 'south';
-      const x = facing === 'east' ? maxX + .069 : facing === 'west' ? minX - .069 : (minX + maxX) / 2;
+      const x = side ? minX - .069 : (minX + maxX) / 2;
       const z = side ? (minZ + maxZ) / 2 : minZ - .067;
       paintedSign(`arrival-restaurant-${id}-sign`, name, x, 2.61 + FONTESSA_SPAWN_FLOOR_Y, z, side ? 3.32 : 2.37, .26,
-        id === 'trattoria' || id === 'pasticceria' ? '#785645' : '#4a6458', '#e6d8b5').rotation.y = side ? Math.PI / 2 : 0;
+        id === 'pasticceria' ? '#785645' : '#4a6458', '#e6d8b5').rotation.y = side ? Math.PI / 2 : 0;
     }
+    paintedSign('garden-conservatory-gate-sign', 'SERRA  DEL  GIARDINO', -16.16, 2.52, -35.1, 1.85, .24, '#2d4a3d', '#e8dbb8').rotation.y = Math.PI / 2;
     const exchangeX=(FONTESSA_EXCHANGE.minX+FONTESSA_EXCHANGE.maxX)/2;
     paintedSign('exchange-trade-name','LOGGIA DELLE MERCI',exchangeX,3.62,FONTESSA_EXCHANGE.minZ-.145,3.54,.45,'#5c6d58','#e7d3ab');
     paintedSign('bridge-customs-booth-name','DOGANA',(FONTESSA_CUSTOMS_BOOTH.minX+FONTESSA_CUSTOMS_BOOTH.maxX)/2,
       2.135,FONTESSA_CUSTOMS_BOOTH.minZ-.102,1.26,.205,'#436056','#e3d1ad');
-    for(const door of FONTESSA_ANNEX_DOORS){
-      const interior=door.id==='office';
-      const x=interior?door.face-.075:door.face+door.depth+.09;
-      const z=(door.from+door.to)/2;
-      paintedSign(`market-annex-${door.id}-name`,interior?'SERVIZI PUBBLICI':'SERVIZI  /  MERCATO',
-        x,3.16,z,2.18,.25,'#476259','#e9d7b4').rotation.y=Math.PI/2;
-    }
-    paintedSign('public-office-rear-entrance','UFFICI COMUNALI',2.775,2.98,26.684,1.82,.28,'#476259','#e9d7b4');
-    paintedSign('public-office-archive-sign','ARCHIVIO',8.474,2.365,24.051,1.05,.215,'#ded0ad','#55664f').rotation.y=Math.PI/2;
-    paintedSign('public-office-reception-sign','ACCOGLIENZA',7.64,.84,22.935,1.37,.20,'#4d695b','#efddbe');
+    const ct = FONTESSA_CT_ENTRANCE, veranda = FONTESSA_OFFICE_VERANDA, stair = FONTESSA_OFFICE_ARCHES[0];
+    paintedSign('public-office-rear-entrance','UFFICI COMUNALI',(ct.minX+ct.maxX)/2,2.98,ct.z+.184,1.82,.28,'#476259','#e9d7b4');
+    paintedSign('uffici-veranda-sign','SERVIZI  /  MERCATO',veranda.maxX+.042,FONTESSA_OFFICE_FLOOR_Y-.43,
+      (veranda.minZ+veranda.maxZ)/2,2.18,.25,'#476259','#e9d7b4').rotation.y=Math.PI/2;
+    paintedSign('uffici-landing-sign','SERVIZI PUBBLICI',stair.face-.046,stair.spring+stair.rise+.36,
+      (stair.from+stair.to)/2,1.66,.23,'#476259','#e9d7b4').rotation.y=Math.PI/2;
     paintedSign('arrival-west-wayfinding','GIARDINO  /  A',-9.51,1.94,-43.291,1.12,.23,'#e3d3b2','#52665a');
     paintedSign('arrival-mid-wayfinding','DOGANA  /  MID',2.13,2.96,-43.766,1.17,.22,'#e3d3b2','#52665a');
     paintedSign('arrival-east-wayfinding','MERCATO  /  B',9.49,1.94,-43.311,1.19,.23,'#e3d3b2','#52665a');
@@ -187,7 +188,10 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     paintedSign('garden-cottage-plaque','GIARDINO DEL FALEGNAME',-35.31,2.72,-20.1,1.7,.26,'#ded1b1','#485c4a').rotation.y=Math.PI/2;
     paintedSign('mid-bridge-name','PONTE DEL FORNO',-2.718,1.18,.43,1.36,.19,'#dac7a2','#43584a').rotation.y=Math.PI/2;
   }
-  paintedSign('mid-window-dogana-sign','UFFICIO  DOGANALE',-3.1,2.98,16.8425,1.25,.24,'#e8e0ca','#3c4a45');
+  const dogana = LIVE_MID_WINDOW;
+  paintedSign('mid-window-dogana-sign','UFFICIO DOGANALE',(dogana.doorMinX+dogana.doorMaxX)/2,
+    dogana.doorTopY+.608,dogana.frontZ-.158,1.78,.30,'#485e51','#f0debb');
+  paintedSign('mid-window-archive-name','ARCHIVIO',-2.8,3.91,dogana.maxZ-.164,1.06,.19,'#e4d0a7','#4f5b4b');
   paintedSign('guardhouse-plaque-north','GUARDIA  CIVICA',0,3.32,36.035,2.3,.3,'#e8e0ca','#3c4a45');
   paintedSign('guardhouse-plaque-south','GUARDIA  CIVICA',0,3.32,29.965,2.3,.3,'#e8e0ca','#3c4a45');
   if(!options.exhibition)paintedSign('trattoria-chalkboard','MENU  DEL  GIORNO',-6,1.85,-39.8,1.05,.36,'#1f2421','#e9e4d6');
@@ -512,14 +516,15 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     glass.emissiveColor = glass.diffuseColor.scale(.52);
     return glass;
   });
+  const verandaPier = FONTESSA_OFFICE_PIERS[3];
   const marketSpans: LiveFestoonSpan[] = options.exhibition ? [
     { id: 'mercato-fountain', from: { x: FONTESSA_MARKET_HOUSE.maxX, y: 5.35, z: 27.7 }, to: { x: 33.6, y: 5.35, z: 21 }, sag: .78 },
-    { id: 'mercato-court', from: { x: FONTESSA_MARKET_HOUSE.minX + 1.55, y: 5.2, z: FONTESSA_MARKET_HOUSE.minZ }, to: { x: FONTESSA_MARKET_ANNEX.maxX, y: 4.3, z: 23.5 }, sag: .42 },
+    { id: 'mercato-court', from: { x: FONTESSA_MARKET_HOUSE.minX + 1.55, y: 5.2, z: FONTESSA_MARKET_HOUSE.minZ }, to: { x: verandaPier.x + .084, y: 4.3, z: verandaPier.z }, sag: .42 },
   ] : [];
   for(const source of [...LIVE_FESTOON_SPANS, ...marketSpans]) {
     if(options.exhibition&&source.id.startsWith('banana-'))continue;
     const span:LiveFestoonSpan=options.exhibition&&source.id==='fountain-gallery'
-      ?{...source,from:{...source.from,x:FONTESSA_MARKET_ANNEX.maxX+.035,z:18},to:{...source.to,z:18}}
+      ?{...source,from:{...source.from,x:FONTESSA_OFFICE_PIERS[0].x+.084,z:FONTESSA_OFFICE_PIERS[0].z},to:{...source.to,z:18}}
       :options.exhibition&&source.id==='mid-pizzeria'?{...source,to:{...source.to,x:5}}:source;
     const cable=detailMesh(MeshBuilder.CreateTube(`festoon-cable-${span.id}`,{path:Array.from({length:33},(_,i)=>liveFestoonCablePoint(span,i/32)),radius:.012,tessellation:4},scene),'#303731');
     cable.freezeWorldMatrix();

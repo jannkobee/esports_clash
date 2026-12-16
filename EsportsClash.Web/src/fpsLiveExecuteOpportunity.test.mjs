@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {evaluateLiveExecuteOpportunity} from './fps/fpsLiveExecuteOpportunity.ts';
 import {FpsLiveSimulation} from './fps/fpsLiveSimulation.ts';
 import {generatedTacticalProfile} from './fps/fpsLiveMapCandidates.ts';
+import {liveAssaultApproaches} from './fps/fpsLiveBrain.ts';
+import {createLiveRoutePlanner} from './fps/fpsLivePlanning.ts';
 import {FPS_T_POSITIONS,FPS_CT_POSITIONS} from './fps/fpsPlayerArchitecture.ts';
 import {FPS_IDENTITY_PERSONALITIES,generatePlayerDNA} from './fps/fpsIdentity.ts';
 
@@ -74,8 +76,8 @@ const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,
   dna:generatePlayerDNA(p.id),intensity:.6,roleSuitability:.6,familiarity:.5}])),
   teams:{blue:{coach,plan,chemistry},red:{coach,plan,chemistry}}};
 
-function assembledEntry(mapId,site='B'){
-  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),101,identity,{mapId});
+function assembledEntry(mapId,site='B',seed=101){
+  const sim=new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),seed,identity,{mapId});
   Object.assign(sim,{phase:'live',time:40,remaining:70,site,roundVariant:.8,tacticArchetype:'default_pick',roundAttackPlay:undefined});
   const allies=sim.actors.filter(p=>p.attacking),[entry,support,carrier]=allies;
   // The bots read the map-generated profile (audit §37), so the fixture stands on a generated entry.
@@ -90,6 +92,107 @@ function assembledEntry(mapId,site='B'){
   sim.informationOrders[entry.team]=order;
   return {sim,order,entry,support};
 }
+
+function regroupWithContact(seed) {
+  const scenario = assembledEntry('fontessa', 'B', seed);
+  const { sim, order, entry, support } = scenario;
+  const allies = sim.actors.filter(p => p.attacking && p.hp > 0);
+  const origin = sim.map.safePoint({ x: entry.x + 2, z: entry.z - 2, level: entry.level });
+  const floor = sim.map.terrain.groundHeight(origin);
+  Object.assign(support, origin, {
+    groundY: floor, jumpY: floor, tradeFor: entry.id,
+    contact: { x: entry.x, z: entry.z + 5, level: entry.level }, contactAt: sim.time - .1,
+  });
+  order.issuedAt = sim.time - .5;
+  order.callerId = entry.id;
+  return { ...scenario, allies, origin };
+}
+
+test('regroup traders keep making physical progress through repeated reports of the same threat', () => {
+  let movingTraders = 0;
+  for (const seed of [101, 202, 303]) {
+    const { sim, support, allies, origin } = regroupWithContact(seed);
+    const random = sim.decisionRandom;
+    let decisions = 0;
+    let plannedGoal;
+    let routeLength;
+    for (let think = 0; think < 8; think++) {
+      // A new observation time and small changes in the estimated position describe the same threat.
+      support.contactAt = sim.time;
+      support.contact.x += .1;
+      sim.decisionRandom = () => { decisions++; return random(); };
+      const goal = sim.executeGoal(support, allies);
+      sim.decisionRandom = random;
+      assert.ok(goal, 'the trader has a destination during regroup');
+      if (!plannedGoal) {
+        plannedGoal = goal;
+        routeLength = sim.map.pathLength(origin, goal);
+        assert.ok(Number.isFinite(routeLength) && routeLength > .5, 'the initial goal calls for a walkable move');
+      }
+      assert.ok(Math.hypot(goal.x - plannedGoal.x, goal.z - plannedGoal.z) <= 1,
+        'the same threat keeps the trader on the regroup route');
+      if (!support.goal) {
+        support.goal = goal;
+        support.path = sim.routeGoalPath(support, goal);
+      }
+      for (let tick = 0; tick < 7; tick++) {
+        sim.time += 1 / 30;
+        sim.move(support, 1 / 30);
+      }
+    }
+    assert.equal(decisions, 1, 'one response draw for the same call and threat');
+    if (sim.map.pathLength(support, plannedGoal) < routeLength - .5) movingTraders++;
+  }
+  assert.ok(movingTraders > 1, 'the trader advances along the route in most seeded runs');
+});
+
+test('a material threat change and a replacement execute reopen the trader response once', () => {
+  const { sim, order, support, allies } = regroupWithContact(202);
+  let decisions = 0;
+  const random = sim.decisionRandom;
+  sim.decisionRandom = () => { decisions++; return random(); };
+  const answer = () => assert.ok(sim.executeGoal(support, allies));
+  answer();
+
+  sim.time += 2.3;
+  answer();
+  support.contactAt = sim.time;
+  answer();
+  assert.equal(decisions, 1, 'a gap and a renewed report of the same threat preserve the answer');
+
+  support.contact = { ...support.contact, x: support.contact.x + 8 };
+  answer();
+  answer();
+  assert.equal(decisions, 2, 'a substantially different threat opens one new answer');
+
+  order.issuedAt = sim.time;
+  answer();
+  answer();
+  assert.equal(decisions, 3, 'an order reissued in place opens one new answer');
+
+  sim.informationOrders[support.team] = { ...order };
+  answer();
+  answer();
+  assert.equal(decisions, 4, 'a replacement order opens one answer even on the same tick');
+});
+
+test('an independent execute response can use a reachable split and keeps a regroup route if the split is blocked', () => {
+  const { sim, support, allies } = regroupWithContact(101);
+  sim.executeGoal(support, allies);
+  support.callResponse = 'pursue_independent';
+  const split = liveAssaultApproaches('B', support, sim.map, true).filter(c => c.purpose === 'flank' || c.purpose === 'control');
+  const routeTo = createLiveRoutePlanner(support, [], 0, undefined, sim.map);
+  const matchesSplit = point => split.some(({point:p}) => p.x === point.x && p.z === point.z && p.level === point.level);
+  const independent = sim.executeGoal(support, allies, routeTo);
+  assert.ok(independent && matchesSplit(independent) && Number.isFinite(routeTo(independent).distance),
+    'autonomy can produce a physically reachable split');
+
+  const blocked = point => matchesSplit(point)
+    ? { path: [], distance: Infinity, seconds: Infinity, exposure: Infinity }
+    : routeTo(point);
+  const fallback = sim.executeGoal(support, allies, blocked);
+  assert.ok(fallback && Number.isFinite(blocked(fallback).distance), 'a blocked split returns to a reachable route');
+});
 
 test('a planned execute flash stays available through a short thrower cooldown',()=>{
   const {sim,order,entry,support}=assembledEntry('fontessa');
@@ -111,7 +214,24 @@ test('a planned execute flash stays available through a short thrower cooldown',
   assert.deepEqual(attempts,[{actorId:support.id,kind:'flash'}]);
 });
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
+  test(`the live ${mapId} supported 4v1 entry can release with a spare HE`,()=>{
+    const {sim,order,entry,support}=assembledEntry(mapId);
+    const extra=sim.actors.filter(actor=>actor.attacking)[3];
+    extra.hp=100;
+    const defenders=sim.actors.filter(actor=>!actor.attacking);
+    for(const defender of defenders.slice(1)){
+      defender.hp=0;
+      sim.confirmedDeaths.add(defender.id);
+    }
+    assert.equal(sim.knownEnemyCount(entry.team),1);
+    assert.equal(sim.actors.filter(actor=>actor.attacking&&actor.hp>0).length,4);
+    support.he=1;
+    sim.updateExecute();
+    assert.equal(order.executePhase,'breach');
+    assert.equal(support.he,1);
+  });
+
   test(`the live ${mapId} A entry routes the carrier to legal plant positions`,()=>{
     const {sim,order}=assembledEntry(mapId,'A');
     sim.updateExecute();
@@ -150,5 +270,40 @@ for(const mapId of ['fontessa','spillway']){
     entry.weaponReady=0;sim.time=41.25;
     sim.updateExecute();
     assert.equal(order.executePhase,'breach');
+  });
+}
+
+for (const mapId of ['fontessa']) {
+  test(mapId + ' a switched execute uses the called site for assembly and the release call', () => {
+    for (const site of ['A', 'B']) for (const seed of [101, 202]) {
+      const {sim, order, entry} = assembledEntry(mapId, site, seed);
+      sim.site = site === 'A' ? 'B' : 'A';
+      const control = assembledEntry(mapId, site, seed);
+      control.sim.updateExecute();
+      sim.updateExecute();
+      assert.equal(order.executePhase, control.order.executePhase);
+      assert.equal(order.executeStyle, control.order.executeStyle);
+      if (order.executePhase === 'breach') {
+        assert.ok(sim.teamReports.some(r => r.team === entry.team && r.message.startsWith('Execute ' + site + '.')));
+      }
+    }
+  });
+
+  test(mapId + ' a near support can catch up before breach without blocking a time-critical entry', () => {
+    for (const site of ['A', 'B']) {
+      const {sim, order, entry, support} = assembledEntry(mapId, site);
+      order.executePhase = 'breach';
+      const allies = sim.actors.filter(a => a.hp > 0 && a.attacking);
+      support.reload = .5;
+      const before = sim.executeGoal(entry, allies);
+      assert.equal(sim.map.pathLength(entry, before), 0);
+      support.reload = 0;
+      assert.ok(sim.entrySupportTimes(entry, allies).includes(0));
+      const advancing = sim.executeGoal(entry, allies);
+      assert.ok(advancing && sim.map.pathLength(entry, advancing) > .1);
+      support.reload = .5;
+      sim.remaining = 10;
+      assert.equal(sim.executeGoal(entry, allies), undefined);
+    }
   });
 }

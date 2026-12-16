@@ -494,15 +494,15 @@ test('first-person grenade is held until the rendered projectile release and sta
 });
 
 test('the first-person grenade braces before a sideways tug and the pin travels with the free hand', () => {
-  for (const show of THROWN) for (const human of [false, true]) {
+  for (const show of THROWN) {
     const root = build(show, false), pin = root.metadata.pinArm;
     const palm = (side) => root.getChildMeshes().find(mesh => mesh.name.includes(`-${side}-`) && mesh.name.endsWith('-palm'));
     const rightPalm = palm('r'), leftPalm = palm('l');
-    const draw = liveDrawTime(show), start = 10, duration = .24;
+    const start = 10, duration = .24;
     const frame = progress => {
       const time = start + duration * progress;
-      const utilityPrep = human ? undefined : { kind: show, phase: progress === 1 ? 'ready' : 'pin', releaseAt: start + duration + .20 };
-      poseViewmodel(root, { player: player({ equipped: show, humanControlled: human, weaponReady: human ? (1 - progress) * draw : 0, utilityPrep }),
+      const utilityPrep = { kind: show, phase: progress === 1 ? 'ready' : 'pin', releaseAt: start + duration + .20 };
+      poseViewmodel(root, { player: player({ equipped: show, weaponReady: 0, utilityPrep }),
         time, view: { show, pose: SWITCH_HELD, switching: false, empty: false }, sway: STILL, pinAt: start });
       root.computeWorldMatrix(true);
       for (const node of root.getDescendants()) node.computeWorldMatrix(true);
@@ -533,7 +533,7 @@ test('the first-person overhand throw winds back, drives past the shoulder and f
   for (const lead of [.08, .12]) {
     const releaseAt = start + lead;
     const frame = (time) => {
-      poseViewmodel(root, { player: player({ equipped: show, humanControlled: true, throwAt: start, throwKind: show, throwStyle: 'standard' }),
+      poseViewmodel(root, { player: player({ equipped: show, throwAt: start, throwKind: show, throwStyle: 'standard' }),
         time, releaseAt, view: { show, pose: SWITCH_HELD, switching: false, empty: false }, sway: STILL, pinAt: -9 });
       root.computeWorldMatrix(true);
       for (const node of root.getDescendants()) node.computeWorldMatrix(true);

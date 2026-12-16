@@ -116,3 +116,27 @@ New official Fontessa allocations pin this runtime and measure takes and retakes
 The navigation graph joins fractional sewer nodes to nearby canal grid nodes wherever the body can travel, and route searches consider both sets when attaching to the stairs. The bot can rebuild a route to a goal on a different floor even when the two positions are close on the minimap.
 
 Calculated and remembered utility arcs check overhead clearance. Release repeats the calculation from the actual hand using the same launch motion as the grenade. A blocked bot can try another arc, and a smoke lineup can look for a nearby launch spot. The owner requested that baseline runs, tests, and builds be skipped for this follow-up.
+
+## Wider vaulted Chiavica, valve-room cubby and the closed Market House passage (2026-12-11)
+
+The owner asked for a wider, better-looking sewer whose collision matches what is drawn, after bots killed players through the concrete; for the Market House (`b-screen`) passage to be filled; and for a small cubby with a feature.
+
+- **Market House.** `withFontessaMarketHousePassage` and `FONTESSA_MARKET_HOUSE_DOOR` are deleted. `b-screen` is one solid house in movement, traces and the viewer, and its facade shows the ordinary closed door. The house through-walk from (14.93, 33.2) to (14.93, 24.8) grew from 8.4 m to 21.6 m. CT spawn to B (32.6 m) and T spawn to B (113.1 m) did not change, because neither route used the passage. No callout or choke named it.
+- **Size.** Both tunnels and both manhole pits are 3.0 m clear (were 1.6–1.8 m). The floor is at −2.45 m and each pit has 11 treads of 0.223 m. The market stair now starts level with the tunnel floor, mirroring the Mid stair. That keeps head room under the vault mouth.
+- **Shape.** Each straight run is a brick barrel vault. It springs from the side walls at −0.85 m and reaches the street slab's underside (−0.24 m). Its collision is `sewer-vault-fill-*`: 24 slices per vault, cut from the same circle the scenery draws and extended 0.105 m past both faces to cover the voussoir rings. The viewer skips these slices. The bend is a flat-ceiled chamber with two stone beams. Ribs stand on pilasters, which are solids.
+- **Tops.** Walls, vault fill and slabs end at street grade. The pit cheeks are 0.25 m thick and rise to 0.68 m. Each is drawn as its solid with a coping slab (0.05 m) and a drip moulding.
+- **No coping on sewer solids.** Sewer solids are classified as plain masonry in `liveVillageAsset`. The village wall coping is no longer added on top of them, because it stood 9 cm wider and 6 cm proud of the colliders.
+- **Cubby.** It opens east off the bend at x 10.6–11.9, z 13.9–15.7, opposite the west run. A cast-iron pump stands on a plinth there, with a red hand wheel facing the bend, a pressure gauge, a rising main and a caged lamp. Its outline is the `sewer-cubby-pump` solid. The pump can be seen from every sampled standing point in the west run (49/49). A navigation link joins the cubby to the bend.
+- **Dressing.**
+  - Damp bands at the wall feet, grated drain channels and a round sump grate.
+  - Puddles with a specular water material, and iron mains on brackets.
+  - Flush stone kerbs at the tunnel ends of both pits. The lifted covers lie flat on the paving.
+  - Lighting: the same three point lights (one per run and one in the cubby), behind emissive caged lamp glass.
+- **Navigation.**
+  - The connectors stay at x 4.62 and 15.58. The manhole chokes take their width from the shafts (3.0 m).
+  - Mid to the B Market top through the sewer: 22.5 m before, 21.6 m after. Tunnel west to east: 7.0 m.
+  - CT to A (31.0 m) and T to A (82.7 m) did not change.
+- **Traces.** These are scratchpad probes, not tests.
+  - Street to tunnel, lines that cross solid street: 13 of 26,804 passed before (all at the market mouth, x 15.0–15.5). After the change, 0 of 25,289 pass with the four chambers sampled and the probe's eye heights corrected.
+  - Mouth planes: of 5,364 lines through a mouth below grade, 0 pass above the arch.
+- **Not checked.** On the owner's instruction, no suites, break tests, match probes, balance or scorecards were run. The updated `fpsLiveGraphics` Market House test and `fpsFontessaSewerAndRoutes20261206` were not run. Renders used SwiftShader through `fontessa-review.html`.

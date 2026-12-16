@@ -106,7 +106,7 @@ test('retake cover follows reachable evidence-led choices rather than player slo
   assert.deepEqual(run(1),run(4));
 });
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   test(`a CT flank advances past its wrap waypoint on ${mapId}`,()=>{
     const sim=game(mapId),allies=sim.actors.filter(p=>!p.attacking),p=allies[0];
     const home=sim.defenseHome(p),zone=sim.mapZones[home==='A'?'A_DEEP':'B_DEEP'];

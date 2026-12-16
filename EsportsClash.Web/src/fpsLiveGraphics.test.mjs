@@ -11,7 +11,7 @@ import { buildFontessaExpansionScenery } from './fps/fpsFontessaExpansionScenery
 import { MeshBuilder } from '@babylonjs/core';
 import { createTacticalOperativeMesh } from './fps/fpsLiveViewer.ts';
 import { getFontessaExhibitionRuntime, LIVE_FPS_MAP } from './fps/fpsLiveMap.ts';
-import { FONTESSA_MARKET_HOUSE, FONTESSA_MARKET_HOUSE_DOOR } from './fps/fpsFontessaExpansion.ts';
+import { FONTESSA_MARKET_HOUSE } from './fps/fpsFontessaExpansion.ts';
 
 // CPU canvas stand-in verifies texture data and scene structure; it does not claim GPU/visual acceptance.
 function fixture() {
@@ -156,54 +156,18 @@ test('italian village architecture builds distinct landmarks without facade coll
   } finally { f.dispose(); }
 });
 
-test('B-site screen entrance is centred on the current market-house facade', () => {
-  const f = fixture(), materials = new Map();
-  const material = hex => {
-    if (!materials.has(hex)) materials.set(hex, new StandardMaterial(hex, f.scene));
-    return materials.get(hex);
-  };
-  const detail = (mesh, color) => { mesh.material = material(color); mesh.isPickable = false; return mesh; };
-  const box = (name, x, y, z, w, h, d, color) => {
-    const mesh = detail(MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, f.scene), color);
-    mesh.position.set(x, y, z);
-    return mesh;
-  };
-  try {
-    buildVillageArchitecture(f.scene, { box, detail }, material, f.library, true, FONTESSA_EXPANDED_SOLIDS);
-    const wall = FONTESSA_EXPANDED_SOLIDS.find(solid => solid.id === 'b-screen');
-    assert.ok(wall, 'The market-house footprint is present');
-    const expected = (wall.minX + wall.maxX) / 2;
-    const { halfWidth, height } = FONTESSA_MARKET_HOUSE_DOOR;
-    for (const face of [-1, 1]) {
-      const prefix = `b-screen-${face}-door-`;
-      for (const side of [-1, 1]) {
-        const jamb = f.scene.getMeshByName(`${prefix}jamb-${side}`);
-        assert.ok(jamb, 'Each end of the passage has two jambs');
-        jamb.computeWorldMatrix(true);
-        const bounds = jamb.getBoundingInfo().boundingBox;
-        const innerEdge = side < 0 ? bounds.maximumWorld.x : bounds.minimumWorld.x;
-        assert.ok(Math.abs(innerEdge - (expected + side * halfWidth)) < .01);
-        assert.ok(!f.scene.getMeshByName(`${prefix}board-${side}`), 'No door leaf closes the passage');
-      }
+test('the market house is one solid block: its retired B passage is closed in collision and traces (owner, 2026-12-11)', () => {
+  const map = getFontessaExhibitionRuntime(), z = FONTESSA_MARKET_HOUSE;
+  const centre = (z.minX + z.maxX) / 2;
+  assert.ok(map.definition.solids.some(solid => solid.id === 'b-screen'), 'The market-house footprint is present');
+  assert.ok(!map.collisionSolids.some(solid => solid.id.startsWith('b-screen-door-')), 'No passage split remains');
+  for (const x of [centre, centre - 1.3, centre + 1.3]) {
+    const south = { x, z: z.minZ - .8 }, north = { x, z: z.maxZ + .8 };
+    assert.ok(!map.movementSegmentClear(south, north, .42) && !map.movementSegmentClear(north, south, .42), `No walk through at x=${x}`);
+    for (const y of [1.08, 1.6, 2.6]) {
+      assert.ok(!map.sightline(south, north, y, y) && !map.sightline(north, south, y, y), `No trace through at x=${x}, y=${y}`);
     }
-    const map = getFontessaExhibitionRuntime(), z = FONTESSA_MARKET_HOUSE;
-    assert.ok(map.movementSegmentClear({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }, .42),
-      'The collision passage runs through the rendered B entrance');
-    assert.ok(map.movementSegmentClear({ x: expected, z: z.maxZ + .8 }, { x: expected, z: z.minZ - .8 }, .42),
-      'The passage is traversable from the courtyard side too');
-    assert.ok(!map.movementSegmentClear({ x: expected + 1.3, z: z.minZ - .8 }, { x: expected + 1.3, z: z.maxZ + .8 }, .42),
-      'The wall beside the entrance remains solid');
-    assert.ok(map.sightline({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }),
-      'The rendered passage is also open to traces');
-    assert.ok(map.sightline({ x: expected, z: z.maxZ + .8 }, { x: expected, z: z.minZ - .8 }),
-      'The opening remains clear to traces in the return direction');
-    assert.ok(!map.sightline({ x: expected + 1.3, z: z.minZ - .8 }, { x: expected + 1.3, z: z.maxZ + .8 }),
-      'The wall beside the entrance still blocks traces');
-    for (const y of [height + .1, z.height - .1]) {
-      assert.ok(!map.sightline({ x: expected, z: z.minZ - .8 }, { x: expected, z: z.maxZ + .8 }, y, y),
-        'Masonry above the doorway still blocks traces');
-    }
-  } finally { f.dispose(); }
+  }
 });
 
 test('Exhibition oven-lane arch meets the B loggia column in render and collision', () => {

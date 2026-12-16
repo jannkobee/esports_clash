@@ -1,4 +1,4 @@
-import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, withFontessaMarketHousePassage } from './fpsFontessaExpansion.ts';
+import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES } from './fpsFontessaExpansion.ts';
 import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose} from './fpsLiveRagdoll.ts';
 import { Engine, Scene, FreeCamera,
   Constants, FresnelParameters, Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
@@ -36,7 +36,7 @@ import { createViewmodelSwitch, stepViewmodelSwitch } from './fpsViewmodelSwitch
 import type {Vec} from './fpsMeshSculpt.ts';
 import {liveDeathCamPose,liveHeadshotRattle,liveShotSide,setLiveViewRoll} from './fpsCameraKick.ts';
 import {addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, ACTION_TRAVEL, buildReceiver, buildWeaponMagazine, SCULPTED_RECEIVERS, weaponHandling } from './fpsWeaponDetail.ts';
-import {createViewmodelMotion,liveViewmodelKick,operativeDrawPose,operativeGaitPose,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
+import {createViewmodelMotion,liveViewmodelKick,operativeDrawPose,operativeGaitPose,operativeLandingSpeed,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
 import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,operativeTorsoFrontAt,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
 
 /**
@@ -176,7 +176,9 @@ export interface OperativeView {
   inertia?: OperativeVelocityInertiaState;
   variantIndex?: number;
   variantStyle?: OperativeStyleProfile;
-  landSquash?: number;
+  impactAt?: number;
+  impactStrength?: number;
+  jumpLead?: 1 | -1;
   wasAirborne?: boolean;
   prevJumpY?: number;
   lastAirVel?: number;
@@ -684,22 +686,29 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   const wasAirborne = view.operative.wasAirborne ?? false;
   const previousY = view.operative.prevJumpY ?? jumpY;
   const derivedVel = (jumpY - previousY) / sampleDt;
-  const airVel = player.jumpVy !== undefined && Math.abs(player.jumpVy) > 1e-4 ? player.jumpVy : derivedVel;
-  if (airborne) {
-    view.operative.lastAirVel = airVel;
-  } else if (wasAirborne) {
-    const impactSpeed = Math.max(Math.abs(derivedVel), Math.abs(view.operative.lastAirVel ?? 0));
-    const impactScale = Math.max(.85, Math.min(1.12, impactSpeed / 4.4));
-    view.operative.landSquash = Math.min(1, (view.operative.landSquash ?? 0) + .85 * impactScale);
-    view.operative.lastAirVel = 0;
+  const airVel = player.jumpVy ?? derivedVel;
+  const descent = rig.lastAirVel ?? 0;
+  const impact = operativeLandingSpeed(wasAirborne, airborne, jumpY - groundY, descent, airVel);
+  if (impact > 0) {
+    rig.impactAt = currentTime;
+    rig.impactStrength = Math.min(1, impact / 4.4) * (airborne ? .62 : 1);
   }
+  if (airborne && (!wasAirborne || impact > 0)) {
+    // Pick up the foot leaving stance, then change lead on each immediate rebound.
+    const phase = rig.rigged?.feet.phase ?? rig.stridePhase / (2 * Math.PI);
+    rig.jumpLead = wasAirborne ? (rig.jumpLead === 1 ? -1 : 1) : Math.cos(phase * 2 * Math.PI) >= 0 ? 1 : -1;
+  }
+  rig.lastAirVel = airborne ? Math.min(0, impact > 0 ? 0 : descent, airVel) : 0;
+  // Knee compression builds after contact and eases back out on the display clock.
+  const impactAge = currentTime - (rig.impactAt ?? -1);
+  const compression = impactAge / .061;
+  const landSquash = impactAge >= 0 && impactAge < .5
+    ? (rig.impactStrength ?? 0) * compression * Math.exp(1 - compression) : 0;
   // The upper body's crouch: in the air the rig plays its jump pose (legs tucked, torso at standing height), so the
   // gun, hands and torso anchors follow that pose instead of the ground crouch, blended like the rig's clips.
   const torsoCrouch = view.operative.torsoCrouch = mix(view.operative.torsoCrouch ?? crouchPose, airborne ? 0 : crouchPose, 1 - Math.exp(-sampleDt * 14));
   view.operative.wasAirborne = airborne;
   view.operative.prevJumpY = jumpY;
-  view.operative.landSquash = (view.operative.landSquash ?? 0) * Math.exp(-sampleDt * 15);
-  const landSquash = view.operative.landSquash;
 
   let idSeed = 0;
   for (let i = 0; i < player.id.length; i++) idSeed = (idSeed * 31 + player.id.charCodeAt(i)) & 0xff;
@@ -968,6 +977,18 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     gunRotZ = player.equipped === 'knife'
       ? Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / .35)) * Math.PI)
       : reloadWeight * .34 + pouchReach * .16 - magSlap * .18 + rackPhase * .08 + boltCycling * .38 + draw.cant + (tpKick ? recoilImpulse * tpKick.roll * .65 * shotBurstSign : 0) + holdBreatheZ + strideRoll;
+    if (player.equipped === 'knife' && !airborne) {
+      // Move the carried prop first. Both the hand target and the visible prop follow it.
+      const phase = (rig.rigged?.feet.phase ?? rig.stridePhase / (Math.PI * 2)) * Math.PI * 2;
+      const carry = runAmount * walkAmount * (1 - torsoCrouch) * (1 - Math.min(1, player.weaponReady * 4))
+        * ease01((currentTime - player.lastSwing - .35) / .18);
+      const armSwing = Math.cos(phase) * carry;
+      gunFwd += .041 * armSwing;
+      localGunY -= .040 * carry + .023 * armSwing;
+      gunRight += .019 * carry;
+      gunRotX += .085 * armSwing;
+      gunRotZ -= .095 * carry;
+    }
     const stock = longGunHold ? profile.stock : undefined;
     const rigged = view.operative.rigged;
     if (stock && shoulderJoint && rigged) {
@@ -1288,7 +1309,11 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       lateral: motion.lateral,
       airborne,
       airVel,
+      jumpLead: rig.jumpLead,
       landSquash,
+      accelForward: inertia.accelFwd,
+      accelSide: inertia.accelLat,
+      slopeGrade: inertia.slopeGrade,
       flinch,
       totalPitch,
       scopedAds,
@@ -2308,13 +2333,13 @@ export class FpsLiveViewer {
       }
       const flow=new DynamicTexture('river-flow-lines',{width:256,height:128},this.scene,false),flowContext=flow.getContext() as unknown as CanvasRenderingContext2D;flowContext.fillStyle='#3b756c';flowContext.fillRect(0,0,256,128);for(let i=0;i<22;i++){flowContext.strokeStyle=i%3?'#5a8d7d':'#83a493';flowContext.lineWidth=i%3?1:2;flowContext.beginPath();flowContext.moveTo((i*71)%256,(i*37)%128);flowContext.bezierCurveTo((i*71)%256+10,(i*37)%128+4,(i*71)%256+22,(i*37)%128-4,(i*71)%256+34,(i*37)%128);flowContext.stroke();}flow.update();flow.uScale=40;flow.vScale=1;riverMat.diffuseTexture=flow;
       this.waterFlows.push(flow);this.mapTextures.push(flow);
-      for(const wall of withFontessaMarketHousePassage([...runtime.definition.solids,...runtime.terrain.terrainSolids])) {
-        if(wall.id==='garden-tree-trunk'||wall.id==='garden-boulder'||wall.id==='market-produce-table'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
+      for(const wall of [...runtime.definition.solids,...runtime.terrain.terrainSolids]) {
+        if(wall.id.startsWith('garden-round-')||wall.id.startsWith('garden-tree-trunk')||wall.id.startsWith('garden-boulder')||wall.id==='market-produce-table'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
           ||wall.id.startsWith('bakery-timber-leaf-')||wall.id.startsWith('mid-bridge-vault-')
           ||wall.id.startsWith('oven-lane-arch-fill-')||wall.id.startsWith('a-arcade-arch-fill-')||wall.id.startsWith('a-civic-arch-fill-')
           ||wall.id.startsWith('market-annex-arch-fill-')||wall.id.startsWith('bakery-entry-return-slice-')
           ||wall.id.startsWith('bakery-culvert-arch-fill-')||wall.id.startsWith('porta-civica-arch-fill-')
-          ||wall.id.startsWith('arco-palazzo-arch-fill-'))continue;
+          ||wall.id.startsWith('sewer-vault-fill-')||wall.id==='sewer-cubby-pump')continue;
         // The fountain's visible radial geometry is built below; its rectangle is movement clearance only.
         if(wall.id==='b-fountain'||wall.id==='mid-window-front-pier-west'||(wall.id.startsWith('restaurant-table-')||wall.id.startsWith('restaurant-outside-table-'))||wall.id.startsWith('village-tree-')||wall.id.startsWith('village-bin-'))continue;
         let minX=wall.minX,maxX=wall.maxX,minZ=wall.minZ,maxZ=wall.maxZ,top=wall.height;
@@ -2330,8 +2355,7 @@ export class FpsLiveViewer {
         else if(wall.id==='restaurant-teal-awning'){minZ=Math.max(minZ,-29.35);}
         else if(exhibition&&wall.id==='mid-window-interior-gallery-rail-1'){top-=FONTESSA_STAIR_RAIL.copingDepth;}
         const width=maxX-minX,depth=maxZ-minZ,height=top-base;
-        const assetId=wall.id.startsWith('b-screen-door-')?'b-screen':wall.id;
-        const design=assetId.startsWith('village-terrace-stone-')?undefined:liveVillageAsset(assetId);
+        const design=wall.id.startsWith('village-terrace-stone-')?undefined:liveVillageAsset(wall.id);
         const kind:LiveSurface=wall.id==='b-apartments-roof'?'clay':design?.surface??'stone';
         // Canal access treads share the towpath grey-green; dressed Istrian-style stone reads as steps.
         const color=/^canal-(market-north|west|apartment)-stair-|^canal-stair-side-/.test(wall.id)?'#b0a58b':wall.color;
@@ -2856,7 +2880,11 @@ export class FpsLiveViewer {
   }
 
   private resetOperativeMotion(o:OperativeView,resetStride=false):void {
-    o.hasMotion=false;o.crouchPose=0;o.stairY=undefined;o.landSquash=0;o.wasAirborne=false;o.prevJumpY=0;o.lastAirVel=0;o.flinch=0;o.flinchDir=undefined;o.lastHp=undefined;
+    o.hasMotion=false;o.crouchPose=0;o.stairY=undefined;
+    o.impactAt = undefined;
+    o.impactStrength = undefined;
+    o.jumpLead = undefined;
+    o.wasAirborne=false;o.prevJumpY=0;o.lastAirVel=0;o.flinch=0;o.flinchDir=undefined;o.lastHp=undefined;
     o.utilityPinAt=undefined;
     o.locomotion=undefined;o.feetYaw=undefined;o.torsoTwist=0;o.lowerBody=undefined;o.inertia=undefined;
     if(resetStride)o.stridePhase=0;
@@ -3244,7 +3272,8 @@ export class FpsLiveViewer {
       // Footstep bob, turn lag, strafe lean and landing dip. The camera and the crosshair do not move with it.
       if(this.fpMotionId!==followed.id){this.fpMotionId=followed.id;this.fpMotion=createViewmodelMotion();}
       const sway=stepViewmodelMotion(this.fpMotion,{dt:Math.max(0,Math.min(.1,renderTime-this.fpMotionTime)),time:renderTime,x:followed.x,z:followed.z,yaw:followed.yaw,pitch:followed.pitch??0,
-        speed:followed.speed,jumpY:followed.jumpY??0,groundY:followed.groundY??followed.jumpY??0,crouch:!!followed.crouch,
+        speed: followed.speed, jumpY: followed.jumpY ?? 0, groundY: followed.groundY ?? followed.jumpY ?? 0,
+        jump: followed.jump, jumpVy: followed.jumpVy, crouch: !!followed.crouch,
         scoped:followed.scopeState==='scoped'||followed.scopeState==='raising'?Math.max(0,Math.min(1,followed.scopeLevel??1)):0,
         stridePhase:followedOp?.rigged?.feet.initialized?followedOp.rigged.feet.phase:undefined,
         sinceShot:renderTime-followed.lastShot,busy:held.switching||followed.reload>0||!!followed.utilityPrep||(followed.equipped==='bomb'&&followed.channel>0)});

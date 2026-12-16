@@ -81,8 +81,8 @@ test('physical contact obeys the pinned policy instead of forcing a sidestep',()
   }
 });
 
-test('human input and an active duel bypass contact choices',()=>{
-  for(const flag of [{humanControlled:true},{target:'enemy'}]){
+test('active duel or peek bypasses contact choices',()=>{
+  for(const flag of [{target:'enemy'},{peek:{point:{x:0,z:0},until:99}}]){
     const {sim,p}=contactGame('right');Object.assign(p,flag);
     for(let i=0;i<30;i++){sim.time+=1/30;sim.applyMotion(p,{x:0,z:4.1},1/30,'run');}
     assert.equal(p.x,-6);assert.equal(p.trafficChoice,undefined);

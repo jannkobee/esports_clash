@@ -1,8 +1,9 @@
 import { MeshBuilder, Vector3, type Scene } from '@babylonjs/core';
 import {
-  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_ARCADE, FONTESSA_ARCADE_COLONNADE,
+  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ARCADE, FONTESSA_ARCADE_COLONNADE,
   FONTESSA_ARCADE_FURNITURE, FONTESSA_ARCADE_PIERS, FONTESSA_ARCADE_WINDOWS, FONTESSA_CUSTOMS_BOOTH,
-  FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_DOORS, FONTESSA_QUAY_RAILS,
+  FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_DOORS, FONTESSA_OFFICE_ARCHES,
+  FONTESSA_OFFICE_DESK, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_VERANDA, FONTESSA_QUAY_RAILS,
   FONTESSA_STEPPED_CRATES,
 } from './fpsFontessaExpansion.ts';
 import { buildFontessaCraft } from './fpsFontessaCraft.ts';
@@ -10,7 +11,7 @@ import type { LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 import {
   FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CLOSED_LANE, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER as planter,
-  FONTESSA_ARCO_PALAZZO, FONTESSA_CLOCK_TOWER_INTERIOR, FONTESSA_HEAVEN_CLOCK as clockTower,
+  FONTESSA_CLOCK_TOWER_INTERIOR, FONTESSA_HEAVEN_CLOCK as clockTower,
   FONTESSA_HEAVEN_HOUSE as lookout, FONTESSA_HEAVEN_LINKS, FONTESSA_HEAVEN_PARAPET_Y as parapetY,
   FONTESSA_HEAVEN_REAR_DOOR as rearDoor, FONTESSA_HEAVEN_REAR_WING as rearWing, FONTESSA_HEAVEN_SILL as sill,
   FONTESSA_HEAVEN_TOP_OF_PORTAL as header, FONTESSA_HEAVEN_TOWN_HALL as hall, FONTESSA_HEAVEN_Y,
@@ -20,22 +21,7 @@ import {
 
 export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surfaces?: LiveSurfaceLibrary): void {
   const { box, detail } = b, craft = buildFontessaCraft(scene, b, surfaces);
-
-  const lantern = (id: string, x: number, y: number, z: number, dx: number, dz: number) => {
-    const frontX = x + dx * .245, frontZ = z + dz * .245;
-    box(`${id}-backplate`, x + dx * .02, y + .15, z + dz * .02,
-      dx ? .07 : .18, .34, dz ? .07 : .18, '#4a5044');
-    craft.beam(`${id}-wrought-brace`, new Vector3(x + dx * .045, y + .05, z + dz * .045),
-      new Vector3(frontX, y + .28, frontZ), .049, .049, '#4e5848');
-    box(`${id}-base`, frontX, y - .095, frontZ, .202, .059, .202, '#444a3f');
-    box(`${id}-amber-pane`, frontX, y + .024, frontZ, .164, .205, .164, '#d2aa68');
-    for (const a of [-1, 1]) for (const c of [-1, 1]) box(`${id}-rib-${a}-${c}`,
-      frontX + a * .088, y + .03, frontZ + c * .088, .024, .227, .024, '#444b40');
-    const hood = detail(MeshBuilder.CreateCylinder(`${id}-cap`,
-      { height: .125, diameterTop: .066, diameterBottom: .31, tessellation: 4 }, scene), '#465044');
-    hood.rotation.y = Math.PI / 4;
-    hood.position.set(frontX, y + .187, frontZ);
-  };
+  const { lantern } = craft;
 
   // Sealed ground-level Mid-to-B alley reads as dressed blind arches with recessed stonework & iron grilles.
   for (const door of FONTESSA_MARKET_SERVICE_DOORS) {
@@ -472,57 +458,127 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
   for (let i = 0; i < 3; i++) box(`bridge-customs-booth-paper-${i}`, booth.minX - .078, 1.65 - i * .26,
     boothZ + .26 + (i % 2) * .07, .024, .222, .42, i % 2 ? '#c7b48e' : '#e2d2ad');
 
-  const annex = FONTESSA_MARKET_ANNEX;
-  for (const door of FONTESSA_ANNEX_DOORS) {
-    const exterior = door.id === 'office' ? -1 : 1;
-    const face = door.face + (exterior > 0 ? door.depth : 0);
-    const centre = (door.from + door.to) / 2;
-    craft.arch(`market-annex-${door.id}-portal`, door.along, door.from, door.to, door.face, door.depth,
-      door.spring, door.rise, door.top, '#ba8068', true);
-    box(`market-annex-${door.id}-threshold`, face - exterior * .04, .018,
-      centre, .28, .041, door.to - door.from + .28, '#c5b496');
-    for (const [side, along] of [[-1, door.from - .11], [1, door.to + .11]]) {
-      for (let i = 0; i < 6; i++) {
-        box(`market-annex-${door.id}-jamb-${side}-${i}`, face + exterior * .036, .195 + i * .367, along,
-          .18, .353, .24, i % 3 ? '#d1b898' : '#dec6a4');
+  {
+    const annex = FONTESSA_MARKET_ANNEX, veranda = FONTESSA_OFFICE_VERANDA, floor = FONTESSA_OFFICE_FLOOR_Y;
+    const timber = '#805338', stone = '#d5be9c', face = veranda.maxX;
+    const midZ = (veranda.minZ + veranda.maxZ) / 2, length = veranda.maxZ - veranda.minZ;
+    for (const arch of FONTESSA_OFFICE_ARCHES) {
+      const name = `uffici-${arch.id}`;
+      craft.arch(`${name}-arch`, arch.along, arch.from, arch.to, arch.face, arch.depth,
+        arch.spring, arch.rise, arch.top, '#ba8068', true);
+      const course = (arch.spring - floor) / 5;
+      // Stand the dressed edge just proud of the masonry reveal so their side faces do not overlap.
+      for (const at of [arch.from - .098, arch.to + .098]) for (let row = 0; row < 5; row++) {
+        const y = floor + (row + .5) * course, centre = arch.face + arch.depth / 2;
+        const depth = arch.depth + .21;
+        const color = row % 2 ? '#c9b28d' : stone;
+        if (arch.along === 'x') box(`${name}-jamb-${at}-${row}`, at, y, centre, .21, course - .012, depth, color);
+        else box(`${name}-jamb-${at}-${row}`, centre, y, at, depth, course - .012, .21, color);
       }
-      box(`market-annex-${door.id}-jamb-base-${side}`, face + exterior * .049, .162, along,
-        .22, .316, .27, '#c3ac8b');
     }
-    lantern(`market-annex-${door.id}-lantern`, face, 2.77, centre, exterior, 0);
+
+    // The two horizontal timber members frame the balcony. The upper one and its joists hide with the roof.
+    box('uffici-balcony-fascia', face + .07, floor - .1, midZ, .21, .18, length + .22, timber);
+    box('uffici-market-plinth', face + .025, .13, (annex.minZ + annex.maxZ) / 2, .08, .26, annex.maxZ - annex.minZ, '#baaa92');
+    const eaveY = annex.height - .20, beamX = face + .04, rafters = Math.ceil(length / .48);
+    box('uffici-canopy-beam', beamX, eaveY, midZ, .20, .24, length + .34, timber).metadata = { cutawayRoof: true };
+    for (let i = 0; i <= rafters; i++) {
+      const z = veranda.minZ + i * length / rafters;
+      const minX = veranda.minX - .13, maxX = face + .31;
+      box(`uffici-rafter-${i}`, (minX + maxX) / 2, eaveY + .15, z, maxX - minX, .17, .15,
+        i % 2 ? '#8a5d3c' : timber).metadata = { cutawayRoof: true };
+    }
+    for (const [i, { x, z }] of FONTESSA_OFFICE_PIERS.entries()) {
+      box(`uffici-bracket-backer-${i}`, face + .045, floor - .5, z, .12, .78, .24, '#704b33');
+      craft.beam(`uffici-balcony-bracket-${i}`, new Vector3(face + .09, floor - .78, z),
+        new Vector3(face + .25, floor - .12, z), .18, .17, timber);
+      const side = i === FONTESSA_OFFICE_PIERS.length - 1 ? -1 : 1;
+      craft.beam(`uffici-canopy-brace-${i}`, new Vector3(x, eaveY - .53, z),
+        new Vector3(x, eaveY - .05, z + side * .50), .13, .14, timber).metadata = { cutawayRoof: true };
+      lantern(`uffici-veranda-lantern-${i}`, x, floor + 2.1, z, 1, 0);
+      for (let leaf = 0; leaf < 37; leaf++) {
+        const u = leaf / 36, fall = i % 2 ? 1.55 : .7;
+        const d = Math.sin(u * 5) * .25 + (side * u * .38);
+        craft.leaf(face + .20 + Math.cos(leaf * 2.4) * .12, eaveY + .16 - u * fall,
+          z + d + Math.sin(leaf * 2.4) * .15, .20, .11, leaf * 2.4, -.35, ['#637b42', '#869354', '#a2a05f'][leaf % 3]);
+      }
+    }
+    for (const [i, z] of [18.30, 22.43].entries()) {
+      const x = FONTESSA_OFFICE_PIERS[0].x + .17;
+      box(`uffici-flower-box-${i}`, x, floor + .35, z, .32, .32, 1.13, timber);
+      box(`uffici-flower-box-rim-${i}`, x, floor + .51, z, .35, .065, 1.18, '#9e754f');
+      craft.planting(`uffici-flowers-${i}`, x, floor + .52, z, .28, 1.06, 15);
+    }
+    for (const [i, z] of [18.42, 22.90].entries()) {
+      box(`uffici-shutter-stone-${i}`, veranda.minX + .025, floor + 1.65, z, .08, 1.35, 1.13, stone);
+      box(`uffici-shutter-panel-${i}`, veranda.minX + .073, floor + 1.65, z, .045, 1.15, .91, '#53654f');
+      for (let row = 0; row < 9; row++) box(`uffici-shutter-louver-${i}-${row}`, veranda.minX + .103,
+        floor + 1.14 + row * .125, z, .038, .053, .86, '#687658');
+    }
+    const desk = FONTESSA_OFFICE_DESK, deskX = (desk.minX + desk.maxX) / 2;
+    const deskZ = (desk.minZ + desk.maxZ) / 2;
+    const desktopWidth = desk.maxX - desk.minX, desktopDepth = desk.maxZ - desk.minZ;
+    const backWall = annex.maxZ - annex.wall, sideWall = annex.maxX - annex.wall;
+    const backPanelWidth = (sideWall - veranda.minX) / 5;
+    for (let i = 0; i < 5; i++) {
+      const x = veranda.minX + backPanelWidth * (i + .5);
+      box(`uffici-office-timber-wainscot-${i}`, x, floor + .421, backWall - .015,
+        backPanelWidth - .007, .842, .046, '#806149');
+      box(`uffici-office-timber-wainscot-inset-${i}`, x, floor + .427, backWall - .043,
+        backPanelWidth - .099, .666, .015, '#947454');
+    }
+    box('uffici-office-timber-dado-back', (veranda.minX + sideWall) / 2, floor + .866, backWall - .024,
+      sideWall - veranda.minX, .061, .064, '#684e39');
+    const sidePanelStart = veranda.maxZ + annex.wall;
+    const panelDepth = (backWall - sidePanelStart) / 4;
+    for (let i = 0; i < 4; i++) {
+      const z = sidePanelStart + (i + .5) * panelDepth;
+      box(`uffici-office-timber-return-${i}`, sideWall - .015, floor + .421, z,
+        .046, .842, panelDepth - .009, '#806149');
+      box(`uffici-office-timber-return-inset-${i}`, sideWall - .043, floor + .427, z,
+        .015, .666, panelDepth - .099, '#947454');
+    }
+    box('uffici-office-timber-dado-return', sideWall - .024, floor + .866, (sidePanelStart + backWall) / 2,
+      .064, .061, backWall - sidePanelStart, '#684e39');
+
+    box('uffici-desk-timber-top', deskX, desk.height + .014, deskZ, desktopWidth - .018, .028, desktopDepth - .018, '#946e50');
+    box('uffici-desk-timber-edge', deskX, desk.height - .011, desk.minZ - .012, desktopWidth, .070, .036, '#aa825c');
+    for (let i = 0; i < 4; i++) {
+      const x = desk.minX + desktopWidth * (i + .5) / 4;
+      box(`uffici-desk-timber-panel-${i}`, x, floor + .414, desk.minZ - .012, .38, .642, .034, '#947052');
+      box(`uffici-desk-timber-panel-inset-${i}`, x, floor + .408, desk.minZ - .034, .303, .544, .015, '#7c5e47');
+      box(`uffici-desk-handle-${i}`, x, floor + .612, desk.minZ - .049, .112, .029, .023, '#b69b63');
+    }
+    box('uffici-office-desk-pad', deskX -.163, desk.height + .036, deskZ - .08, .61, .016, .282, '#53695d');
+    box('uffici-office-ledger-cover', deskX -.224, desk.height + .057, deskZ - .075, .334, .029, .23, '#77514a');
+    box('uffici-office-ledger-pages', deskX -.224, desk.height + .072, deskZ - .075, .296, .027, .207, '#e4d2ad');
+    box('uffici-office-ledger-strap', deskX -.273, desk.height + .09, deskZ - .075, .038, .012, .236, '#987a56');
+    const trayX = deskX -.66, trayZ = deskZ + .091;
+    box('uffici-office-timber-in-tray', trayX, desk.height + .056, trayZ, .27, .055, .214, timber);
+    box('uffici-office-in-tray-papers', trayX, desk.height + .088, trayZ, .227, .025, .173, '#e0d0b0');
+    const lampX = deskX + .62, lampZ = deskZ + desktopDepth * .12;
+    box('uffici-desk-lamp-base', lampX, desk.height + .053, lampZ, .163, .05, .135, '#af945d');
+    box('uffici-desk-lamp-stem', lampX, desk.height + .194, lampZ, .033, .254, .033, '#a28654');
+    const shade = detail(MeshBuilder.CreateCylinder('uffici-desk-lamp-green-shade',
+      { diameterTop: .106, diameterBottom: .31, height: .148, tessellation: 12 }, scene), '#507665');
+    shade.position.set(lampX, desk.height + .341, lampZ);
+    box('uffici-desk-lamp-reflector', lampX, desk.height + .264, lampZ, .181, .014, .123, '#ddbf7c');
+
+    const mapY = floor + 1.86;
+    box('uffici-office-timber-map-frame', deskX, mapY, backWall - .02, 1.42, .892, .061, '#73543d');
+    box('uffici-office-map-paper', deskX, mapY, backWall - .057, 1.286, .746, .02, '#e0cfaa');
+    box('uffici-office-map-canal', deskX, mapY + .03, backWall - .071, 1.112, .082, .013, '#779590');
+    box('uffici-office-map-berth', deskX + .388, mapY + .144, backWall - .071, .336, .226, .013, '#779590');
+    for (let i = 0; i < 6; i++) for (const row of [-1, 1]) {
+      const width = i % 2 ? .123 : .149;
+      box(`uffici-office-map-block-${i}-${row}`, deskX - .50 + i * .18,
+        mapY + row * .168 + (i % 3) * .017, backWall - .076, width, row > 0 && i > 3 ? .067 : .149,
+        .009, i % 3 ? '#aa9071' : '#87916b');
+    }
+    for (const x of [deskX - .262, deskX + .120]) box(`uffici-office-map-bridge-${x}`, x, mapY + .03,
+      backWall - .082, .032, .114, .011, '#eaddbd');
+    lantern('uffici-office-lantern', sideWall, floor + 2.14, deskZ - .92, -1, 0);
   }
-  const eastFace = annex.maxX;
-  box('market-annex-east-cornice', eastFace + .055, 5.26, (annex.minZ + annex.maxZ) / 2,
-    .18, .16, annex.maxZ - annex.minZ, '#d4b798');
-  for (let i = 0; i < 4; i++) {
-    box(`market-annex-interior-return-cap-${i}`, 7.41 + i * 1.02, 3.17, 19.675, .96, .12, .43, '#d2b898');
-  }
-  for (const [i, x] of [6.15, 8.85, 11.55].entries()) {
-    box(`public-office-south-blind-${i}-surround`, x, 3.79, annex.minZ - .045, 1.46, 1.38, .12, '#d8bd9f');
-    box(`public-office-south-blind-${i}-panel`, x, 3.79, annex.minZ - .113, 1.19, 1.13, .058, '#5e6b59');
-    for (let j = 0; j < 8; j++) box(`public-office-blind-slat-${i}-${j}`, x, 3.31 + j * .137,
-      annex.minZ - .15, 1.15, .062, .041, '#6d7965');
-  }
-  box('public-office-reception-countertop', 7.64, 1.147, 22.6, 1.93, .078, .66, '#ad8b64');
-  box('public-office-visitor-ledger', 7.29, 1.204, 22.55, .39, .037, .27, '#d5c6a3');
-  box('public-office-ledger-spine', 7.28, 1.225, 22.55, .03, .017, .27, '#806c54');
-  for (let i = 0; i < 5; i++) {
-    const x = 6.88 + i * .327;
-    box(`public-office-reception-panel-${i}`, x, .63, 22.898, .248, .68, .043, '#9a7751');
-  }
-  box('public-office-waiting-seat', 7.075, .516, 26.01, 2.22, .089, .59, '#a68963');
-  box('public-office-waiting-backrest', 7.075, .785, 26.233, 2.06, .28, .06, '#927650');
-  for (let i = 0; i < 12; i++) {
-    const z = 20.03 + i * .305;
-    box(`public-office-catalogue-drawer-${i}`, 5.578, 1.41, z, .085, .37, .26, '#a4825f');
-    box(`public-office-catalogue-pull-${i}`, 5.63, 1.397, z, .044, .068, .115, '#c0a475');
-  }
-  box('public-office-catalogue-cornice', 5.33, 2.105, 21.74, .62, .088, 3.84, '#ac9068');
-  box('public-office-notice-board', 8.535, 1.72, 24.05, .075, .93, 1.52, '#806b51');
-  for (let i = 0; i < 4; i++) box(`public-office-notice-${i}`, 8.485, 1.71 + .1 * (i % 2),
-    23.51 + i * .35, .024, .53, .25, i % 2 ? '#d9cba6' : '#e6d6b2');
-  lantern('public-office-reception-lantern', 8.54, 2.69, 23.23, -1, 0);
-  lantern('public-office-exit-lantern', 8.89, 2.51, 22.64, 1, 0);
 
   // =========================================================================
   // CT-TO-A CIVIC GATES (PORTA CIVICA & ARCO DEL PALAZZO) + BACKSIDE BAFFLES
@@ -550,13 +606,6 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
     }
     lantern('porta-civica-lantern-east', g.face + g.depth, 2.75, g.to + .08, 1, 0);
     lantern('porta-civica-lantern-west', g.face, 2.75, g.from - .08, -1, 0);
-  }
-  {
-    const a = FONTESSA_ARCO_PALAZZO;
-    const midX = (a.from + a.to) / 2, midZ = a.face + a.depth / 2;
-    craft.arch('arco-palazzo-arch', a.along, a.from, a.to, a.face, a.depth, a.spring, a.rise, a.top, '#d2bf9f', true, 'stone');
-    box('arco-palazzo-cornice', midX, a.top + .08, midZ, a.to - a.from + .16, .18, a.depth + .24, '#dfd0b3');
-    lantern('arco-palazzo-lantern', midX, 2.68, a.face, 0, -1);
   }
   {
     const rb = FONTESSA_TOWN_HALL_REAR_BAFFLE;

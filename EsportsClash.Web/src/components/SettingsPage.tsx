@@ -175,7 +175,7 @@ export function SettingsPage({roster, startingFive, onRestore, isAdmin, fpsEnabl
       <section className="cm-panel" aria-labelledby="settings-lab">
         <h2 className="cm-panel-header" id="settings-lab"><AppIcon name="broadcastLab" size={15} /> Simulation and 3D lab</h2>
         <div className="cm-panel-body settings-lab">
-          <p className="settings-lead">Matches are played by the tactical FPS simulation{fpsEnabled ? '' : ' (configured, not yet active)'}. The lab runs live 3D exhibitions on Fontessa and Spillway; exhibitions never change your club's records.</p>
+          <p className="settings-lead">Matches are played by the tactical FPS simulation{fpsEnabled ? '' : ' (configured, not yet active)'}. The lab runs live 3D exhibitions on Fontessa; exhibitions never change your club's records.</p>
           <div className="settings-links">
             <a className="settings-link" href="#fps-simulation"><strong>3D Broadcast Lab</strong><span>Watch a live exhibition with free, player and director cameras.</span></a>
             <a className="settings-link" href="#arena-practice"><strong>Practice match</strong><span>Your practice five against a practice side.</span></a>

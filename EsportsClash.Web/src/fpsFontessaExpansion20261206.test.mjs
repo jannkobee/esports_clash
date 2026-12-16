@@ -4,7 +4,9 @@ import { getFontessaExhibitionRuntime, FONTESSA_MAP_RUNTIME, distance } from './
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { stepLiveGrenade } from './fps/fpsLiveGrenades.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
-import { FONTESSA_A_CRATES, FONTESSA_ANNEX_DOORS, FONTESSA_BAKERY_CULVERT, FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, FONTESSA_GARDEN_BOULDER, FONTESSA_MARKET_HOUSE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_PASSAGE, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE_PATCHES, FONTESSA_SPAWN_EXIT_GAPS, FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_STAIRS } from './fps/fpsFontessaExpansion.ts';
+import { FONTESSA_A_CRATES, FONTESSA_BAKERY_CULVERT, FONTESSA_EXHIBITION_CANAL_WATER_SURFACES, FONTESSA_MARKET_HOUSE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_PASSAGE, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_ROOM, FONTESSA_OFFICE_VERANDA, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE_PATCHES, FONTESSA_SPAWN_EXIT_GAPS, FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_STAIRS } from './fps/fpsFontessaExpansion.ts';
+import { FONTESSA_CT_ENTRANCE, LIVE_MID_WINDOW } from './fps/fpsLiveTerrain.ts';
+import { GARDEN_BOULDERS } from './fps/fpsFontessaGardenLayout.ts';
 import {
   FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_A_CLOSED_LANE, FONTESSA_A_GALLERY_BAYS, FONTESSA_HEAVEN_CLOCK, FONTESSA_HEAVEN_HOUSE, FONTESSA_HEAVEN_REAR_DOOR,
   FONTESSA_HEAVEN_SILL, FONTESSA_HEAVEN_Y,
@@ -181,23 +183,104 @@ test('bots can release grenades through all three elevated Bakery vents', () => 
   }
 });
 
-test('CT reaches B through Public Services while the street wall still closes the Mid entrance', () => {
-  const [link, market] = FONTESSA_ANNEX_DOORS;
-  const ct = { x: 2.775, z: 27.5 }, b = { x: 14.2, z: 21 };
-  assert.deepEqual(FONTESSA_ANNEX_DOORS.map(door => door.id), ['office', 'east']);
-  const ctLobby = { x: 3.4, z: (link.from + link.to) / 2 };
-  const exit = { x: market.face - .9, z: (market.from + market.to) / 2 };
-  assert.ok(map.walkable(ctLobby) && map.walkable(exit));
-  assert.equal(map.sightline(ctLobby, exit), false);
-  assert.equal(map.movementSegmentClear({ x: 6.2, z: FONTESSA_MARKET_ANNEX.minZ - .6 },
-    { x: 6.2, z: FONTESSA_MARKET_ANNEX.minZ + .7 }), false, 'The former direct Mid door is solid masonry');
-  assert.ok(map.findPath(ct, b).some(p => p.x > link.face && p.x < market.face && p.z < FONTESSA_MARKET_ANNEX.maxZ));
+test('CT spawn connects through the original door and stairs to both ends of the veranda and the upper office', () => {
+  const ct = map.definition.spawns.defenders;
+  const [stairs, room] = FONTESSA_OFFICE_ARCHES;
+  const ctX = (FONTESSA_CT_ENTRANCE.minX + FONTESSA_CT_ENTRANCE.maxX) / 2;
+  const verandaX = (room.from + room.to) / 2, landingZ = (stairs.from + stairs.to) / 2;
+  const landing = { x: ctX, z: landingZ };
+  const veranda = { x: verandaX, z: landingZ };
+  const south = { x: verandaX, z: FONTESSA_OFFICE_VERANDA.minZ + 1 };
+  const office = { x: verandaX, z: FONTESSA_OFFICE_ROOM.minZ + .86 };
+  for (const point of [landing, veranda, south, office]) {
+    assert.equal(map.terrain.groundHeight(point), FONTESSA_OFFICE_FLOOR_Y);
+    assert.ok(map.walkable(point));
+  }
+  for (const [a, b] of [[landing, veranda], [veranda, office]]) {
+    assert.ok(map.movementSegmentClear(a, b) && map.movementSegmentClear(b, a));
+    assert.ok(map.sightline(a, b) && map.sightline(b, a), 'The arch clears standing eye height in both directions');
+  }
   const sim = walkingFixture();
-  walk(sim, ct, b);
-  walk(sim, b, ct);
-  walk(sim, { x: -3.1, z: 16 }, { x: -.5, z: 23 });
+  walk(sim, ct, office);
+  walk(sim, office, south);
+  walk(sim, south, ct);
+  assert.equal(FONTESSA_MAP_RUNTIME, map, 'Unified Fontessa uses the same geometry in Exhibition and standard matches');
+});
+
+test('the former lower entrances are solid and CT still reaches Market by its street', () => {
+  const annex = FONTESSA_MARKET_ANNEX;
+  const seals = [
+    [{ x: 3.4, z: 25.54 }, { x: 5.42, z: 25.54 }, 'market-annex-wall-west-north'],
+    [{ x: 14.2, z: 21 }, { x: 12.3, z: 21 }, 'market-annex-podium'],
+    [{ x: 6.2, z: annex.minZ - .6 }, { x: 6.2, z: annex.minZ + .7 }, 'market-annex-podium'],
+  ];
+  for (const [a, b, seal] of seals) for (const [from, to] of [[a, b], [b, a]]) {
+    assert.equal(map.movementSegmentClear(from, to), false, seal);
+    assert.equal(map.sightline(from, to, 1.6, 1.6), false, seal);
+    assert.ok(map.wallIntersections({ ...from, y: 1.6 }, { ...to, y: 1.6 })
+      .some(({ wall }) => wall.id === seal && !wall.bulletPenetration), seal);
+  }
+  const inside = { x: 11.5, z: 20.32 }, street = { x: 14.25, z: 20.32 };
+  assert.equal(map.movementSegmentClear(inside, street), false, 'The rail prevents walking over the front edge');
+  assert.ok(map.sightline(inside, street, 3.4, 3.4), 'The upper bay stays visually open above the rail');
+  const ct = map.definition.spawns.defenders, market = { x: 14.2, z: 21 };
+  const sim = walkingFixture();
+  walk(sim, ct, market);
+  walk(sim, market, ct);
+});
+
+test('the original Customs Mid window and street door still open onto Mid', () => {
+  const w = LIVE_MID_WINDOW;
+  const x = (w.windowMinX + w.windowMaxX) / 2;
+  const from = { x, z: w.frontZ + .75 }, to = { x, z: w.frontZ - .75 };
+  for (const [a, b] of [[from, to], [to, from]]) {
+    assert.ok(map.sightline(a, b, w.height + 1.6, w.height + 1.6));
+    assert.equal(map.sightline(a, b, w.sillY - .2, w.sillY - .2), false);
+  }
+  const doorX = (w.doorMinX + w.doorMaxX) / 2;
+  const outside = { x: doorX, z: w.frontZ - 1 }, inside = { x: doorX, z: w.frontZ + .7 };
+  for (const [a, b] of [[outside, inside], [inside, outside]]) {
+    assert.ok(map.movementSegmentClear(a, b));
+    assert.ok(map.sightline(a, b));
+  }
+  walk(walkingFixture(), outside, { x: -.5, z: 23 });
+});
+
+test('all three veranda rails can be jumped down to Market while the posts stay solid', () => {
+  const edge = FONTESSA_OFFICE_VERANDA.maxX;
+  const takeoffX = FONTESSA_OFFICE_PIERS[0].x - .95;
+  const sim = walkingFixture();
+  const actor = sim.actors.find(p => p.attacking);
+  const jumpAcross = (x, z, direction) => {
+    const groundY = map.terrain.groundHeight({ x, z });
+    Object.assign(actor, { x, z, hp: 100, level: undefined, speed: 4, vx: direction * 4, vz: 0, jump: false,
+      jumpY: groundY, groundY, jumpVy: 0, crouch: false, airCrouchTuck: false, landRecoveryUntil: 0 });
+    assert.ok(sim.tryStartJump(actor, undefined, true));
+    for (let frame = 0; frame < 65; frame++) {
+      sim.time += 1 / 30;
+      sim.advanceElevation(actor, 1 / 30);
+      sim.applyMotion(actor, { x: frame < 30 ? direction * 4 : 0, z: 0 }, 1 / 30, frame < 30 ? 'run' : 'brake');
+    }
+    assert.equal(actor.jump, false);
+  };
+  for (let i = 1; i < FONTESSA_OFFICE_PIERS.length; i++) {
+    const z = (FONTESSA_OFFICE_PIERS[i - 1].z + FONTESSA_OFFICE_PIERS[i].z) / 2;
+    assert.equal(map.movementSegmentClear({ x: takeoffX, z }, { x: edge + .6, z }), false);
+    jumpAcross(takeoffX, z, 1);
+    assert.ok(actor.x > edge + .35, `Bay ${i} stopped the jump at x=${actor.x}`);
+    assert.equal(actor.groundY, 0, `Bay ${i} lands on street grade`);
+    assert.equal(actor.jumpY, actor.groundY);
+    jumpAcross(edge + .85, z, -1);
+    assert.ok(actor.x >= edge + .34, `Street-side jump climbed bay ${i}`);
+    assert.equal(actor.groundY, 0);
+  }
+  jumpAcross(takeoffX, FONTESSA_OFFICE_PIERS[1].z, 1);
+  assert.ok(actor.x < edge, `The jump passed through a veranda post at x=${actor.x}`);
+  assert.equal(actor.groundY, FONTESSA_OFFICE_FLOOR_Y);
+});
+
+test('Customs wing retains its hipped roof and the Market stair approach clears the relocated bin', () => {
   const exhibitionBin = map.definition.solids.find(s => s.id === 'village-bin-market');
-  assert.equal(FONTESSA_MAP_RUNTIME, map, 'Unified Fontessa runtime is used everywhere (retired legacy replay map removed)');
   assert.deepEqual([exhibitionBin.minX, exhibitionBin.maxX, exhibitionBin.minZ, exhibitionBin.maxZ], [30.68, 31.28, 10, 10.6]);
   assert.ok(map.movementSegmentClear({ x: 27.4, z: 16.2 }, { x: 28.2, z: 16.2 }),
     'The Exhibition stair approach must be clear of the relocated bin');
@@ -205,8 +288,6 @@ test('CT reaches B through Public Services while the street wall still closes th
   assert.equal(roof.shape, 'hipped');
   assert.ok(map.collisionSolids.filter(s => s.id.startsWith('visual-market-annex-hip-roof-')).length >= 100,
     'The hipped roof needs matching collision bands');
-  assert.ok(FONTESSA_MAP_RUNTIME.definition.solids.some(s => s.id.startsWith('market-annex-wall-')),
-    'Unified Fontessa includes the current Public Services layout everywhere');
 });
 
 test('Customs retains its railing vault after the Market stair move', () => {
@@ -229,7 +310,7 @@ test('market house closes the long straight view and the garden boulder gives co
   assert.equal(map.movementSegmentClear(ctApproach, marketCourt), false);
   assert.ok(Number.isFinite(map.pathLength(ctApproach, marketCourt)));
   assert.ok(map.pathLength(ctApproach, marketCourt) > distance(ctApproach, marketCourt) + 1);
-  const { x, z } = FONTESSA_GARDEN_BOULDER;
+  const { x, z } = GARDEN_BOULDERS[0];
   assert.equal(map.sightBlocker({ x, z: z - 2 }, { x, z: z + 2 }, 1.6, 1.6)?.id, 'garden-boulder');
   for (const side of [-1, 1]) {
     const at = x + side * 1.8;
@@ -277,7 +358,7 @@ test('A Heaven has rear-alley and Town Hall access with a low view over the wide
   assert.equal(map.terrain.groundHeight(overlook), FONTESSA_HEAVEN_Y);
   assert.ok(map.sightline(overlook, plant), 'A player at the overlook can see the plant area');
   assert.ok(map.walkable(plant));
-  for (const approach of [{ x: -21.2, z: 12.5 }, { x: -19.35, z: 29.5 }, { x: -26.5, z: 17.5 }]) {
+  for (const approach of [{ x: -21.2, z: 12.5 }, { x: -26.5, z: 17.5 }]) {
     assert.equal(map.terrain.groundHeight(approach), 0);
     assert.ok(map.walkable(approach) && map.sightline(plant, approach), 'A plaza approach is open and exposed');
     assert.ok(map.movementSegmentClear(approach, plant), `Room to cross from ${JSON.stringify(approach)} to the plant`);

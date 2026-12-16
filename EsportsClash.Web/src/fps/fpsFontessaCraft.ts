@@ -26,6 +26,21 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     part.rotation.y = Math.atan2(direction.x, direction.z);
     return part;
   };
+  const lantern = (id: string, x: number, y: number, z: number, dx: number, dz: number) => {
+    const frontX = x + dx * .245, frontZ = z + dz * .245;
+    b.box(`${id}-backplate`, x + dx * .02, y + .15, z + dz * .02,
+      dx ? .07 : .18, .34, dz ? .07 : .18, '#4a5044');
+    beam(`${id}-wrought-brace`, new Vector3(x + dx * .045, y + .05, z + dz * .045),
+      new Vector3(frontX, y + .28, frontZ), .049, .049, '#4e5848');
+    b.box(`${id}-base`, frontX, y - .095, frontZ, .202, .059, .202, '#444a3f');
+    b.box(`${id}-amber-pane`, frontX, y + .024, frontZ, .164, .205, .164, '#d2aa68');
+    for (const a of [-1, 1]) for (const c of [-1, 1]) b.box(`${id}-rib-${a}-${c}`,
+      frontX + a * .088, y + .03, frontZ + c * .088, .024, .227, .024, '#444b40');
+    const hood = b.detail(MeshBuilder.CreateCylinder(`${id}-cap`,
+      { height: .125, diameterTop: .066, diameterBottom: .31, tessellation: 4 }, scene), '#465044');
+    hood.rotation.y = Math.PI / 4;
+    hood.position.set(frontX, y + .187, frontZ);
+  };
   const leaf = (x: number, y: number, z: number, length: number, width: number, yaw: number, tilt: number, color: string) => {
     const ct = Math.cos(tilt), st = Math.sin(tilt), cy = Math.cos(yaw), sy = Math.sin(yaw);
     const roll = craftNoise(x * 13 + y * 19 + z * 7) * Math.PI * 2, cr = Math.cos(roll), sr = Math.sin(roll);
@@ -147,6 +162,72 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
       }
     }
   };
+  const cypress = (name: string, x: number, z: number, base = 0) => {
+    const trunk = b.detail(MeshBuilder.CreateCylinder(`${name}-trunk`, { height: 2.8, diameter: .12, tessellation: 8 }, scene), '#776449');
+    trunk.position.set(x, base + 1.4, z);
+    const core = b.detail(MeshBuilder.CreateCylinder(`${name}-core`, { height: 2.7, diameterTop: .06, diameterBottom: .62, tessellation: 9 }, scene), '#36543a');
+    core.position.set(x, base + 2.05, z);
+    core.metadata = { skipVolumeDepth: true };
+    for (let n = 0; n < 440; n++) {
+      const y = .7 + craftNoise(n + x) * 2.9, a = n * 2.399;
+      const r = Math.min(1, (y - .6) * 2.2) * (3.75 - y) / 3 * (.34 + craftNoise(n + z) * .16);
+      leaf(x + Math.cos(a) * r, base + y, z + Math.sin(a) * r, .28, .125, a + 1.1, 1.05, ['#3f6546', '#4d7048', '#628051'][n % 3]);
+    }
+  };
+  /** A rounded bush: a dark core with leaves and, when given colours, flower heads over it. */
+  const shrub = (name: string, x: number, y: number, z: number, radius: number, blossoms: readonly string[] = []) => {
+    const core = b.detail(MeshBuilder.CreateSphere(`${name}-core`, { diameter: 1, segments: 3 }, scene), '#3f5736');
+    core.position.set(x, y + radius * .45, z);
+    core.scaling.set(radius * 1.5, radius * 1.15, radius * 1.5);
+    core.metadata = { skipVolumeDepth: true };
+    for (let i = 0; i < 62; i++) {
+      const up = .02 + .98 * ((i + .5) / 62), a = i * 2.399 + x, side = Math.sqrt(1 - up * up), seed = i + x * 23 + z * 11;
+      const r = radius * (.74 + craftNoise(seed) * .3);
+      leaf(x + Math.cos(a) * side * r, y + radius * .25 + up * r * .9, z + Math.sin(a) * side * r, .28 * radius + .1, .14,
+        a + 1.2, craftNoise(seed + 2) * .7 - .1, ['#4d6a43', '#5f7d4c', '#76905a', '#8aa268'][i % 4]);
+    }
+    // Flower heads sit in the leaves, the way hydrangeas do.
+    for (let i = 0; i < (blossoms.length ? 7 : 0); i++) {
+      const up = .25 + .7 * ((i + .5) / 7), a = i * 2.399 + z, side = Math.sqrt(1 - up * up), r = radius * .88;
+      const head = b.detail(MeshBuilder.CreateSphere(`${name}-bloom-${i}`, { diameter: radius * (.3 + craftNoise(i + x) * .14), segments: 2 }, scene), blossoms[i % blossoms.length]);
+      head.position.set(x + Math.cos(a) * side * r, y + radius * .28 + up * r * .88, z + Math.sin(a) * side * r);
+      head.metadata = { castShadow: false, skipVolumeDepth: true };
+    }
+  };
+  /** A hanging wisteria flower: rows of petals that narrow toward the tip. */
+  const wisteria = (x: number, y: number, z: number, length: number, seed: number) => {
+    const rows = Math.max(4, Math.round(length / .075));
+    for (let i = 0; i < rows; i++) {
+      const t = i / rows, r = .085 * (1 - t * .8), a = i * 2.2 + seed;
+      for (let k = 0; k < 2; k++) leaf(x + Math.cos(a + k * Math.PI) * r, y - t * length, z + Math.sin(a + k * Math.PI) * r,
+        .13 - t * .05, .085, a + k * Math.PI, -.5, ['#9a7fc0', '#b59ad3', '#8468ae'][(i + k) % 3]);
+    }
+  };
+  /** Masonry that follows a curve: both faces, the top and the two ends, textured along its length. */
+  const band = (name: string, path: readonly { x: number; z: number }[], thickness: number, bottom: number, top: number,
+    color: string, kind: LiveSurface = 'stone', closed = false) => {
+    const draft = new MeshDraft(), m = LIVE_SURFACE_METRES[kind], count = path.length;
+    const sides = path.map((p, i) => {
+      const a = path[closed ? (i + count - 1) % count : Math.max(0, i - 1)], c = path[closed ? (i + 1) % count : Math.min(count - 1, i + 1)];
+      const length = Math.hypot(c.x - a.x, c.z - a.z) || 1;
+      return { nx: (c.z - a.z) / length, nz: -(c.x - a.x) / length };
+    });
+    const at = (i: number, side: number, y: number): DraftPoint =>
+      ({ x: path[i].x + sides[i].nx * side * thickness / 2, y, z: path[i].z + sides[i].nz * side * thickness / 2 });
+    let along = 0;
+    for (let i = 0; i < (closed ? count : count - 1); i++) {
+      const j = (i + 1) % count, next = along + Math.hypot(path[j].x - path[i].x, path[j].z - path[i].z);
+      const n = { x: (sides[i].nx + sides[j].nx) / 2, y: 0, z: (sides[i].nz + sides[j].nz) / 2 };
+      for (const side of [-1, 1]) draft.quad([at(i, side, bottom), at(j, side, bottom), at(j, side, top), at(i, side, top)],
+        { x: n.x * side, y: 0, z: n.z * side }, [[along / m, bottom / m], [next / m, bottom / m], [next / m, top / m], [along / m, top / m]]);
+      for (const [y, up] of [[top, 1], [bottom, -1]]) draft.quad([at(i, -1, y), at(j, -1, y), at(j, 1, y), at(i, 1, y)],
+        { x: 0, y: up, z: 0 }, [[along / m, 0], [next / m, 0], [next / m, thickness / m], [along / m, thickness / m]]);
+      along = next;
+    }
+    if (!closed) for (const [i, out] of [[0, -1], [count - 1, 1]]) draft.quad([at(i, -1, bottom), at(i, 1, bottom), at(i, 1, top), at(i, -1, top)],
+      { x: -sides[i].nz * out, y: 0, z: sides[i].nx * out }, [[0, bottom / m], [thickness / m, bottom / m], [thickness / m, top / m], [0, top / m]]);
+    return surface(draft.build(name, scene), kind, color);
+  };
   const flush = () => {
     for (const [color, draft] of foliage) {
       const m = b.detail(draft.build(`fontessa-leaves-${color}`, scene), color);
@@ -154,5 +235,5 @@ export function buildFontessaCraft(scene: Scene, b: VillageBuilder, surfaces?: L
     }
     foliage.clear();
   };
-  return { leaf, flower, planting, pot, tree, prism, arch, beam, surface, flush };
+  return { leaf, flower, planting, pot, tree, cypress, shrub, wisteria, prism, band, arch, beam, lantern, surface, flush };
 }

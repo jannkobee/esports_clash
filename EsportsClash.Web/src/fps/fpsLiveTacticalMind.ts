@@ -1,5 +1,7 @@
+import { watchHeight } from './fpsLiveSimulationCore.ts';
 import { distance } from './fpsLiveMap.ts';
 import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
+import { liveMapLaneSpots, liveMapSpots, livePositionDangerWeighted, liveSiteHolds, liveThreatWeights, prepareLiveMapSpots, type LivePositionDanger } from './fpsLivePositionDanger.ts';
 import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { liveIntelBeliefs, type LiveIntelArea, type LiveIntelMemory } from './fpsLiveIntel.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
@@ -350,13 +352,105 @@ export interface LiveTacticalPlay {
   intent: string;
   pocket?: LiveTacticalPocket;
   onwardMeters?: number;
+  observationWatches?: readonly FpsPoint[];
+  /** Set on whole-map spots: how evenly both sides can reach it (0..1). */
+  contested?: number;
 }
 
-const generatedPlays = new WeakMap<LiveMapRuntime, LiveTacticalPlay[]>();
+const generatedPlays = new WeakMap<LiveMapRuntime, Partial<Record<LivePlaySide, LiveTacticalPlay[]>>>();
+const observationDirections = new WeakMap<LiveMapRuntime, Map<string, readonly FpsPoint[]>>();
+export type LivePlaySide = 'attack' | 'defend';
 
-function mapTacticalPlays(map: LiveMapRuntime): LiveTacticalPlay[] {
-  const cached = generatedPlays.get(map);
+/** Cache sightlines between navigation nodes. The player scores the visible directions during play. */
+function visibleObservationDirections(map: LiveMapRuntime, point: FpsPoint): readonly FpsPoint[] {
+  let cache = observationDirections.get(map);
+  if (!cache) observationDirections.set(map, cache = new Map());
+  const key = cellKey(point.x, point.z, point.level);
+  const cached = cache.get(key);
   if (cached) return cached;
+  const eye = (point: FpsPoint) => watchHeight(map, point);
+  const originHeight = map.terrain.groundHeight(point) + 1.6;
+  const directions = new Set<number>();
+  const watches: FpsPoint[] = [];
+  const options = map.navNodes.map(watch => ({ watch, range: distance(point, watch) }))
+    .filter(({ range }) => range >= 4 && range <= 24).sort((a, b) => b.range - a.range);
+  for (const { watch } of options) {
+    const bearing = Math.atan2(watch.x - point.x, watch.z - point.z);
+    const sector = Math.floor((bearing + Math.PI) / (Math.PI / 4)) % 8;
+    if (directions.has(sector) || !map.sightline(point, watch, originHeight, eye(watch))) continue;
+    directions.add(sector);
+    watches.push(watch);
+    if (directions.size === 8) break;
+  }
+  if (cache.size >= 1024) cache.clear();
+  cache.set(key, watches);
+  return watches;
+}
+
+/** Offer alternative positions around the approach geometry for any map area. */
+function observationPlaysNear(map: LiveMapRuntime, anchors: readonly FpsPoint[], area: LiveIntelArea): LiveTacticalPlay[] {
+  const result: LiveTacticalPlay[] = [];
+  const { attackers, defenders } = map.definition.spawns;
+  for (const anchor of anchors) {
+    const nearby = map.navNodes.filter(point => (point.level ?? 'street') === (anchor.level ?? 'street')
+      && distance(point, anchor) <= 8 && map.movementSegmentClear(anchor, point));
+    nearby.sort((a, b) => distance(a, anchor) - distance(b, anchor));
+    const positions: FpsPoint[] = [];
+    for (const point of nearby) {
+      if (positions.length >= 3) break;
+      if (positions.some(other => distance(point, other) < 3.5)
+        || result.some(other => (other.point.level ?? 'street') === (point.level ?? 'street') && distance(point, other.point) < 2)) continue;
+      if (!Number.isFinite(map.pathLength(attackers, point)) || !Number.isFinite(map.pathLength(defenders, point))) continue;
+      const watches = visibleObservationDirections(map, point);
+      if (!watches.length) continue;
+      positions.push(point);
+      result.push({ key: `observe:${area}:${cellKey(point.x, point.z, point.level)}`, kind: area === 'Mid' ? 'control' : 'information', point,
+        watch: watches[0], observationWatches: watches, area: map.intelArea(point), intent: `Observe an approach to ${area} from a reachable angle` });
+    }
+  }
+  return result;
+}
+
+/**
+ * Where attackers walking to `entry` first come into view of a player standing on it: the far end of the stretch of
+ * their route that is in plain sight from there. Undefined when the route leaves sight at once.
+ */
+function approachWatch(map: LiveMapRuntime, entry: FpsPoint): FpsPoint | undefined {
+  const eye = (p: FpsPoint) => map.terrain.groundHeight(p) + 1.6;
+  const path = map.findPath(map.definition.spawns.attackers, entry, [], 0), from = eye(entry);
+  let watch: FpsPoint | undefined;
+  for (let i = path.length - 1; i > 0; i--) {
+    const b = path[i], a = path[i - 1], steps = Math.max(1, Math.ceil(distance(a, b)));
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps, p = { x: b.x + (a.x - b.x) * t, z: b.z + (a.z - b.z) * t, level: k === steps ? a.level : b.level };
+      if (!map.sightline(entry, p, from, watchHeight(map, p))) return watch;
+      if (distance(entry, p) >= 2) watch = p;
+    }
+  }
+  return watch;
+}
+
+const LANE_CONE = 15 * Math.PI / 180, LANE_REACH = 30;
+/** Look down the lane a hold watches: the deepest point in sight within 15 degrees of its watched bearing that
+ *  attackers walk through before they reach the hold. */
+function laneWatch(map: LiveMapRuntime, point: FpsPoint, watch: FpsPoint): FpsPoint {
+  const eye = (p: FpsPoint) => watchHeight(map, p);
+  const bearing = Math.atan2(watch.x - point.x, watch.z - point.z), from = map.terrain.groundHeight(point) + 1.6;
+  const { attackers } = map.definition.spawns, arrival = map.pathLength(attackers, point);
+  let best = watch, reach = distance(point, watch);
+  for (const node of map.navNodes) {
+    const d = distance(point, node), off = Math.atan2(node.x - point.x, node.z - point.z) - bearing;
+    if (d <= reach || d > LANE_REACH || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > LANE_CONE) continue;
+    if (map.sightline(point, node, from, eye(node)) && map.pathLength(attackers, node) < arrival) { best = node; reach = d; }
+  }
+  return { x: best.x, z: best.z, level: best.level };
+}
+
+function mapTacticalPlays(map: LiveMapRuntime, side: LivePlaySide): LiveTacticalPlay[] {
+  let cached = generatedPlays.get(map);
+  if (!cached) generatedPlays.set(map, cached = {});
+  const saved = cached[side];
+  if (saved) return saved;
   // Plays come from the map-generated profile, never authored go-here lists (owner, 2026-12-10).
   const { sites, spawns } = map.definition, tactical = generatedTacticalProfile(map);
   const result: LiveTacticalPlay[] = [];
@@ -370,10 +464,13 @@ function mapTacticalPlays(map: LiveMapRuntime): LiveTacticalPlay[] {
   for (const site of ['A', 'B'] as const) {
     const area = tactical[site];
     const entry = area.entries[0] ?? sites[site];
-    area.holds.forEach((point, i) => add(`hold:${site}:${i}`, 'hold', point, area.entries[i % area.entries.length] ?? entry,
-      `Hold a crossfire at ${site}`));
-    area.entries.forEach((point, i) => add(`info:${site}:${i}`, 'information', point, sites[site],
-      `Check an approach to ${site}`));
+    result.push(...observationPlaysNear(map, [entry, area.staging[0] ?? entry], site));
+    // A hold watches the approach it was generated for, which it can see; pairing holds with entries by list index
+    // left most of them facing a wall. Defenders checking an approach look out along it, attackers into the site.
+    liveSiteHolds(map, site, spawns.attackers).forEach((hold, i) => add(`hold:${site}:${i}`, 'hold', hold.point,
+      laneWatch(map, hold.point, hold.watch), `Hold a crossfire at ${site}`));
+    area.entries.forEach((point, i) => add(`info:${site}:${i}`, 'information', point,
+      (side === 'defend' ? approachWatch(map, point) : undefined) ?? sites[site], `Check an approach to ${site}`));
     area.retakeStaging.forEach((point, i) => add(`retake:${site}:${i}`, 'retake', point, entry,
       `Stage a supported approach to ${site}`));
     const hidden = [...tactical.anchorPoints[site], ...area.postPlant, ...area.postPlantCheeky, ...area.rally]
@@ -387,18 +484,108 @@ function mapTacticalPlays(map: LiveMapRuntime): LiveTacticalPlay[] {
     if (fake) add(`fake:${site}`, 'fake', fake, entry, `Show pressure toward ${site}`);
   }
   const { mid } = tactical;
-  add('mid:control', 'control', mid.control, mid.approach, 'Gather information through Mid');
-  add('mid:window', 'off_angle', mid.window.hold, mid.window.watch, 'Hold the elevated Mid angle');
-  add('mid:west', 'control', mid.underpass.west, mid.underpass.east, 'Cover a connector through Mid');
-  add('mid:east', 'anti_flank', mid.underpass.east, mid.underpass.west, 'Watch the return route through Mid');
+  result.push(...observationPlaysNear(map, [mid.control, mid.window.hold, mid.underpass.west, mid.underpass.east], 'Mid'));
   add('save:attack-spawn', 'save', spawns.attackers, mid.control, 'Keep a covered escape route');
   add('save:defend-spawn', 'save', spawns.defenders, mid.control, 'Keep a covered escape route');
-  generatedPlays.set(map, result);
+  cached[side] = result;
   return result;
 }
 
-export function liveTacticalPlays(map: LiveMapRuntime, from: FpsPoint, belief: LiveTacticalBelief): LiveTacticalPlay[] {
-  const result = [...mapTacticalPlays(map)];
+const spotPlays = new WeakMap<LiveMapRuntime, readonly LiveTacticalPlay[]>();
+const laneSpotPlays = new WeakMap<LiveMapRuntime, readonly LiveTacticalPlay[]>();
+const contestedSpotPlays = new WeakMap<LiveMapRuntime, readonly LiveTacticalPlay[]>();
+/** Spots offered per decision, nearest first: bounds the cost of a think, wherever the player stands. */
+const SPOTS_OFFERED = 10;
+
+/** Survey the whole map in fixed steps during freeze time, so no decision pays for it. True once everything is ready. */
+export function prepareLiveMapKnowledge(map: LiveMapRuntime, nodes: number): boolean {
+  if (!prepareLiveMapSpots(map, nodes)) return false;
+  mapSpotPlays(map);
+  mapLaneSpotPlays(map);
+  mapContestedSpotPlays(map);
+  if (nodes > 0) {
+    const cached = generatedPlays.get(map);
+    if (!cached?.attack) { mapTacticalPlays(map, 'attack'); return false; }
+    if (!cached?.defend) { mapTacticalPlays(map, 'defend'); return false; }
+  }
+  return true;
+}
+
+/** Both teams read the same completed survey. They score the plays with their own information. */
+function mapSpotPlays(map: LiveMapRuntime): readonly LiveTacticalPlay[] {
+  const saved = spotPlays.get(map);
+  if (saved) return saved;
+  const spots = liveMapSpots(map);
+  if (!spots.length) return [];
+  const plays = spots.map(({ point, watch, watches, contested }) => {
+    const area = map.intelArea(point);
+    return { key: `spot:${area}:${cellKey(point.x, point.z, point.level)}`, kind: area === 'Mid' ? 'control' as const : 'information' as const,
+      point, watch, observationWatches: watches, area, contested, intent: `Watch ${map.callout(point)} from cover` };
+  });
+  spotPlays.set(map, plays);
+  return plays;
+}
+
+/** Companion lane/corridor vantage spots for cells without a 1-step corner escape. */
+function mapLaneSpotPlays(map: LiveMapRuntime): readonly LiveTacticalPlay[] {
+  const saved = laneSpotPlays.get(map);
+  if (saved) return saved;
+  const spots = liveMapLaneSpots(map);
+  if (!spots.length) return [];
+  const plays = spots.map(({ point, watch, watches, contested }) => {
+    const area = map.intelArea(point);
+    return { key: `lane:${area}:${cellKey(point.x, point.z, point.level)}`, kind: area === 'Mid' ? 'control' as const : 'information' as const,
+      point, watch, observationWatches: watches, area, contested, intent: `Contest ${map.callout(point)} lane` };
+  });
+  laneSpotPlays.set(map, plays);
+  return plays;
+}
+
+/** Precomputed spaced contested whole-map pool (callouts resolved once per finished survey, never in live ticks). */
+function mapContestedSpotPlays(map: LiveMapRuntime): readonly LiveTacticalPlay[] {
+  const saved = contestedSpotPlays.get(map);
+  if (saved) return saved;
+  const available = mapSpotPlays(map);
+  const laneAvailable = mapLaneSpotPlays(map);
+  if (!available.length && !laneAvailable.length) return [];
+  const allSurveyed = [...available, ...laneAvailable]
+    .filter(p => (p.contested ?? 0) >= 0.35)
+    .sort((a, b) => (b.contested ?? 0) - (a.contested ?? 0))
+    .map(play => ({ play, callout: map.callout(play.point) }));
+  const kept: { play: LiveTacticalPlay; callout: string }[] = [];
+  for (const row of allSurveyed) {
+    const level = row.play.point.level ?? 'street';
+    if (kept.some(other => (other.play.point.level ?? 'street') === level
+      && distance(other.play.point, row.play.point) < (other.callout === row.callout ? 5.5 : 2.5))) continue;
+    kept.push(row);
+  }
+  const result = kept.map(row => row.play);
+  contestedSpotPlays.set(map, result);
+  return result;
+}
+
+export function liveTacticalPlays(map: LiveMapRuntime, from: FpsPoint, belief: LiveTacticalBelief,
+  side: LivePlaySide = 'defend', retainedKey?: string): LiveTacticalPlay[] {
+  const known = mapTacticalPlays(map, side);
+  const floor = map.terrain.groundHeight(from);
+  const available = mapSpotPlays(map);
+  const laneAvailable = mapLaneSpotPlays(map);
+  const byProximity = (pool: readonly LiveTacticalPlay[]) => pool.map(play => ({ play, proximity: distance(from, play.point)
+    + 3 * Math.abs(floor - map.terrain.groundHeight(play.point)) })).sort((a, b) => a.proximity - b.proximity);
+  const nearby = byProximity(available);
+  const nearbyLanes = byProximity(laneAvailable);
+  const result = [...known];
+  const seenKeys = new Set(result.map(play => play.key));
+  const pushUnique = (play: LiveTacticalPlay) => {
+    if (seenKeys.has(play.key)) return;
+    seenKeys.add(play.key);
+    result.push(play);
+  };
+  for (const { play } of nearby.slice(0, SPOTS_OFFERED)) pushUnique(play);
+  for (const { play } of nearbyLanes.slice(0, 4)) pushUnique(play);
+  for (const play of mapContestedSpotPlays(map)) pushUnique(play);
+  const retained = retainedKey && (available.find(play => play.key === retainedKey) ?? laneAvailable.find(play => play.key === retainedKey));
+  if (retained) pushUnique(retained);
   map.definition.tactical.chokes.forEach(({ center, name }, i) => {
     const pocket = belief.pockets.find(p => p.confidence > .1 && distance(center, p.point) < 12);
     if (pocket) {
@@ -458,6 +645,9 @@ export interface LiveTacticalPlayContext {
    * pairwise crowding and redundancy terms stay.
    */
   teamCoverage?(play: LiveTacticalPlay): number;
+  observationUncertainty?(point: FpsPoint): number;
+  /** Early-round zone-control race bonus for arriving early at contested information/control spots. */
+  earlyControlBonus?(play: LiveTacticalPlay, etaSeconds: number): number;
 }
 /** How much of approach `c` a body at `spot` facing `facing` watches: a clear line, weighted by facing (0..1). */
 export function liveWatchShare(spot: FpsPoint, facing: number, c: FpsPoint, sightline: (a: FpsPoint, b: FpsPoint) => boolean): number {
@@ -477,6 +667,35 @@ export function liveMarginalCoverage(approaches: readonly { point: FpsPoint; wei
 }
 // Held in place by choice. A team-called spot ('assigned') is the team's choice and is not second-guessed here.
 const LIVE_STATIONARY_PLAYS: ReadonlySet<LiveTacticalPlay['kind']> = new Set(['hold', 'off_angle', 'fallback', 'anti_flank']);
+
+type LiveObservationContext = Pick<LiveTacticalPlayContext, 'allies' | 'belief' | 'tradeFor' | 'knownSmokes' | 'now' | 'observationUncertainty'>;
+
+/** Select a watch from the position that will actually use it. Map landmarks are ordinary candidates. */
+export function chooseLiveObservationWatch(map: LiveMapRuntime, point: FpsPoint, context: LiveObservationContext,
+  fallback?: FpsPoint, candidates = visibleObservationDirections(map, point), eta = 0, precomputedDanger?: LivePositionDanger) {
+  const { belief, allies } = context;
+  const danger = precomputedDanger ?? livePositionDangerWeighted(map, point, liveThreatWeights(belief.pockets, point));
+  const eye = (target: FpsPoint) => watchHeight(map, target);
+  const height = map.terrain.groundHeight(point) + 1.6;
+  const freshWatches = [fallback, danger.watch, ...belief.pockets.slice(0, 3).map(pocket => pocket.point)]
+    .filter((watch): watch is FpsPoint => !!watch && distance(point, watch) >= 2 && map.sightline(point, watch, height, eye(watch)));
+  const now = context.now ?? 0;
+  const activeSmokes = context.knownSmokes?.filter(smoke => smoke.expires > now + 1.2) ?? [];
+  const fallbackHeading = fallback ? Math.atan2(fallback.x - point.x, fallback.z - point.z) : undefined;
+  let best: { watch: FpsPoint; score: number } | undefined;
+  for (const watch of [...freshWatches, ...candidates]) {
+    const heading = Math.atan2(watch.x - point.x, watch.z - point.z);
+    const dangerHeading = danger.watch ? Math.atan2(danger.watch.x - point.x, danger.watch.z - point.z) : heading;
+    const aimedAtExposure = (.5 + .5 * Math.cos(heading - dangerHeading)) * Math.min(1, danger.exposure / 4);
+    const canObserve = !activeSmokes.some(smoke => liveSmokeOccludes(point, watch, height, eye(watch), smoke, now));
+    const checked = context.observationUncertainty?.(watch) ?? .5;
+    const keepFallback = canObserve && fallback && (distance(watch, fallback) < 3.0 || (fallbackHeading !== undefined && Math.cos(heading - fallbackHeading) > .92)) ? .28 : 0;
+    const score = (canObserve ? .36 * checked + .48 * belief.pressureAt(watch, eta + 1) : -.8)
+      + .3 * aimedAtExposure + keepFallback - .65 * scoreLiveTeamCoverage(point, watch, allies, context.tradeFor).redundancy;
+    if (!best || score > best.score) best = { watch, score };
+  }
+  return best && { ...best, danger };
+}
 
 function canReachLocalCover(point: FpsPoint, threat: FpsPoint, map: LiveMapRuntime): boolean {
   const range = Math.max(.5, distance(point, threat));
@@ -498,15 +717,42 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
   // Reading which spots expose you to several angles at once is the Positioning attribute.
   // Plays that move on pass through their point, so only held plays pay for it.
   const dangerWeight = Math.max(.1, .3 + .35 * injury + ((ctx.positioning ?? .5) - .5) * .4);
-  const preScored = plays.map(play => {
-    const eta = distance(actor, play.point) / LIVE_RUN_SPEED;
+  const smokeNow = ctx.now ?? 0;
+  const activeSmokes = ctx.knownSmokes?.filter(smoke => smoke.expires > smokeNow + 1.2) ?? [];
+  const eye = (point: FpsPoint) => watchHeight(map, point);
+  const lineClearOfSmoke = (a: FpsPoint, b: FpsPoint) => !activeSmokes.some(s => liveSmokeOccludes(a, b, eye(a), eye(b), s, smokeNow));
+  // Per-call memoization of weighted danger so a cell evaluated in preScored is not recomputed in the shortlisted pass.
+  const dangerMemo = new Map<string, LivePositionDanger>();
+  const dangerAt = (point: FpsPoint): LivePositionDanger => {
+    const key = cellKey(Math.round(point.x * 4), Math.round(point.z * 4), point.level);
+    let saved = dangerMemo.get(key);
+    if (!saved) {
+      saved = livePositionDangerWeighted(map, point, liveThreatWeights(belief.pockets, point));
+      dangerMemo.set(key, saved);
+    }
+    return saved;
+  };
+  const preScored = plays.map(candidate => {
+    const eta = distance(actor, candidate.point) / LIVE_RUN_SPEED;
+    let play = candidate, observationScore = 0;
+    if (candidate.contested !== undefined) {
+      // A nearby tile is worth less if one team reaches it long before the other, without burying side lanes.
+      observationScore -= .45 * (1 - candidate.contested);
+    } else if (candidate.observationWatches) {
+      const observation = chooseLiveObservationWatch(map, candidate.point, ctx, undefined, candidate.observationWatches, eta, dangerAt(candidate.point));
+      if (observation) {
+        play = { ...candidate, watch: observation.watch };
+        observationScore = observation.score - dangerWeight * observation.danger.danger + (observation.danger.coverStep ? .24 : 0);
+      }
+    }
     const coverage = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor);
     const pressure = belief.pressureAt(play.point, eta + 1);
     const watchPressure = belief.pressureAt(play.watch, eta + 2);
     const charged = 1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0));
     const mobility = charged * (eta * (.055 + .025 * (1 - ctx.initiative)) + Math.max(0, eta - 5) * .06);
-    const score = ctx.baseValue(play) - mobility - Math.max(0, eta + 2 - ctx.remaining) * .3
-      - coverage.crowding * (1.48 + .35 * injury) - coverage.redundancy * .76
+    const earlyBonus = ctx.earlyControlBonus?.(play, eta) ?? 0;
+    const score = ctx.baseValue(play) + observationScore + earlyBonus - mobility - Math.max(0, eta + 2 - ctx.remaining) * .3
+      - coverage.crowding * (1.85 + .35 * injury) - coverage.redundancy * .76
       + coverage.crossfire * crossfireWeight + coverage.trade * tradeValue
       + (.1 + .25 * watchPressure) * (ctx.rangeAdvantage?.(distance(play.point, play.watch)) ?? .5)
       - pressure * (.16 + .35 * injury)
@@ -516,33 +762,63 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
   }).sort((a, b) => b.score - a.score);
 
   const unique = new Set<string>();
-  const distinctPlays = preScored.filter(({ play }) => {
+  // Whole-map spots compete in places of their own, so a larger pool never removes a play from the shortlist.
+  const distinctPlays = [...preScored.filter(row => row.play.contested === undefined), ...preScored.filter(row => row.play.contested !== undefined)].filter(({ play }) => {
     const key = cellKey(Math.round(play.point.x), Math.round(play.point.z), play.point.level);
     if (unique.has(key)) return false;
     unique.add(key);
     return true;
   });
   const budget = ctx.budget ?? 5;
-  const leaders = distinctPlays.slice(0, budget);
-  const alternate = distinctPlays.slice(budget).find(({ play, score }) =>
+  const standard = distinctPlays.filter(row => row.play.contested === undefined);
+  const leaders = standard.slice(0, budget);
+  const otherKind = standard.find(row => !!row.play.observationWatches !== !!leaders[0]?.play.observationWatches);
+  if (otherKind && !leaders.includes(otherKind)) leaders.push(otherKind);
+  const alternate = standard.slice(budget).find(({ play, score }) =>
     play.key.includes(':gate:') && score >= (leaders[0]?.score ?? score) - 1.4);
   if (alternate) leaders.push(alternate);
-  const activeSmokes = ctx.knownSmokes?.length ? ctx.knownSmokes.filter(s => s.expires > (ctx.now ?? 0) + 1.2) : [];
-  const smokeNow = ctx.now ?? 0;
+  const surveyedCandidates = distinctPlays.filter(row => row.play.contested !== undefined);
+  const surveyedPicks: typeof surveyedCandidates = [];
+  const pickedAreas = new Set<LiveIntelArea>();
+  // First pass: best spot per distinct area (A / Mid / B) so no single lane hogs every slot.
+  for (const row of surveyedCandidates) {
+    if (surveyedPicks.length >= 6) break;
+    if (pickedAreas.has(row.play.area)) continue;
+    pickedAreas.add(row.play.area);
+    surveyedPicks.push(row);
+  }
+  // Second pass: fill remaining slots up to 6 with spatially spaced (>= 8 m same-level) top spots.
+  for (const row of surveyedCandidates) {
+    if (surveyedPicks.length >= 6) break;
+    if (surveyedPicks.includes(row)) continue;
+    if (surveyedPicks.some(p => (p.play.point.level ?? 'street') === (row.play.point.level ?? 'street') && distance(p.play.point, row.play.point) < 8)) continue;
+    surveyedPicks.push(row);
+  }
+  leaders.push(...surveyedPicks);
   const earlyCaution = Math.max(0, Math.min(1, ctx.earlyCaution ?? 0));
-  const lineClearOfSmoke = (a: FpsPoint, b: FpsPoint) => {
-    if (!activeSmokes.length) return true;
-    const ay = map.terrain.groundHeight(a) + 1.55, by = map.terrain.groundHeight(b) + 1.55;
-    return !activeSmokes.some(s => liveSmokeOccludes(a, b, ay, by, s, smokeNow));
-  };
   const assigned = preScored.filter(row => (row.play.kind === 'assigned' || row.play.key === ctx.retainedKey) && !leaders.includes(row));
-  return [...leaders, ...assigned].flatMap(({ play, eta, score, coverage }) => {
+  return [...leaders, ...assigned].flatMap(({ play: candidate, eta, score, coverage }) => {
+    let play = candidate, adjustedScore = score;
+    const surveyed = candidate.contested !== undefined;
+    if (surveyed || (!candidate.observationWatches && (LIVE_STATIONARY_PLAYS.has(candidate.kind) || candidate.kind === 'information' || candidate.kind === 'retake'))) {
+      const observation = chooseLiveObservationWatch(map, candidate.point, ctx, candidate.watch, candidate.observationWatches, eta, dangerAt(candidate.point));
+      if (observation) {
+        play = { ...candidate, watch: observation.watch };
+        const oldDangerPriced = ctx.danger && LIVE_STATIONARY_PLAYS.has(candidate.kind);
+        adjustedScore += observation.score - (oldDangerPriced ? 0 : dangerWeight * observation.danger.danger)
+          + (observation.danger.coverStep ? .24 : 0);
+      }
+    }
     const route = ctx.routeTo(play.point);
     if (!Number.isFinite(route.seconds)) return [];
+    const earlyRouteDelta = (ctx.earlyControlBonus?.(play, route.seconds) ?? 0) - (ctx.earlyControlBonus?.(candidate, eta) ?? 0);
+    adjustedScore += earlyRouteDelta;
+    if (surveyed) adjustedScore += (ctx.teamCoverage?.(play) ?? 0) * .45 - Math.max(0, route.seconds - eta) * .12;
     const arrival = Math.min(6, route.seconds);
     const pockets = belief.pockets.filter(p => p.confidence > .12 && distance(play.point, p.point) < 25).slice(0, 3);
-    const exposed = pockets.filter(p => map.sightline(play.point, p.point) && lineClearOfSmoke(play.point, p.point));
-    const smokeShielded = activeSmokes.length > 0 && pockets.some(p => map.sightline(play.point, p.point) && !lineClearOfSmoke(play.point, p.point));
+    const seenPockets = pockets.filter(p => map.sightline(play.point, p.point));
+    const exposed = activeSmokes.length > 0 ? seenPockets.filter(p => lineClearOfSmoke(play.point, p.point)) : seenPockets;
+    const smokeShielded = activeSmokes.length > 0 && seenPockets.length > exposed.length;
     const nearby = exposed.reduce((sum, p) => sum + p.confidence, 0);
     let previous = actor, legTime = 0, exposure = 0, congestion = 0;
     for (const point of route.path) {
@@ -570,11 +846,14 @@ export function rankLiveTacticalPlays(plays: readonly LiveTacticalPlay[], ctx: L
     const geometry = scoreLiveTeamCoverage(play.point, play.watch, ctx.allies, ctx.tradeFor, map.sightline);
     const crossfire = map.sightline(play.point, play.watch) ? geometry.crossfire : 0;
     const angleQuality = (crossfire - coverage.crossfire) * crossfireWeight + (geometry.trade - coverage.trade) * tradeValue;
+    const redundancyChange = (geometry.redundancy - coverage.redundancy) * .76;
     // Reading which spots and routes expose you is the Positioning attribute; an average rating keeps the base weights.
     const reading = (ctx.positioning ?? .5) - .5;
-    const earlyExposurePenalty = earlyCaution * (play.kind === 'information' || play.kind === 'control' || play.kind === 'objective' ? .24 : .08);
-    return [{ play, score: score + cover + smokeMoveBonus + escape + intercept + angleQuality - nearby * Math.max(0, .1 + .8 * injury + reading * .5 + earlyExposurePenalty)
-      - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06 + earlyCaution * .07) - route.exposure * (.014 + .025 * ctx.discipline + earlyCaution * .018)
+    const earlyControlDrive = ctx.earlyControlBonus?.(play, route.seconds) ?? 0;
+    const cautionScale = earlyControlDrive > 0.15 && (play.kind === 'information' || play.kind === 'control') ? 0.35 : 1;
+    const earlyExposurePenalty = earlyCaution * cautionScale * (play.kind === 'information' || play.kind === 'control' || play.kind === 'objective' ? .24 : .08);
+    return [{ play, score: adjustedScore + cover + smokeMoveBonus + escape + intercept + angleQuality - redundancyChange - nearby * Math.max(0, .1 + .8 * injury + reading * .5 + earlyExposurePenalty)
+      - congestion * .32 - exposure * Math.max(0, .045 + .13 * injury + reading * .06 + earlyCaution * cautionScale * .07) - route.exposure * (.014 + .025 * ctx.discipline + earlyCaution * cautionScale * .018)
       - (1 - Math.max(0, Math.min(1, ctx.committedTravel?.(play) ?? 0))) * Math.max(0, route.seconds - eta) * .095 - Math.max(0, route.seconds + 2 - ctx.remaining) * .22 }];
   }).sort((a, b) => b.score - a.score);
 }

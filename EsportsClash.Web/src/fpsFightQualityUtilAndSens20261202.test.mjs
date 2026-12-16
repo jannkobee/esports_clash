@@ -177,8 +177,8 @@ test('2. Quiet angle loses value when actually checked while an unchecked lane s
   assert.ok(checkedQuietAngle.check > checkedQuietAngle.hold, 'actually checked quiet angle decays so checking/repositioning beats holding');
   assert.ok(checkedQuietAngle.hold < uncheckedLane.hold - 0.35, 'checked quiet hold drops meaningfully below unchecked lane hold');
 
-  // Live simulation on Spillway: a defender actively watching a clear A lane shifts off static hold once checked quiet.
-  const sim = makeSim(202, 'spillway');
+  // Live simulation on Fontessa: a defender actively watching a clear A lane shifts off static hold once checked quiet.
+  const sim = makeSim(202, 'fontessa');
   const defender = sim.actors.find(a => !a.attacking);
   const hold = authoredTactics(sim.map).A.holds[0];
   const entry = authoredTactics(sim.map).A.entries[0];
@@ -198,7 +198,7 @@ test('2. Quiet angle loses value when actually checked while an unchecked lane s
   defender.holdingSince = sim.time - 16;
   sim.territory[defender.team].zones.A_FORWARD.clearedAt = sim.time;
   const checkedChoice = sim.chooseDefensePosition(defender, 'A', [defender], hold, entry, 'Check A');
-  assert.notEqual(checkedChoice.kind, 'hold', 'Spillway defender leaves stale checked quiet angle to take info/reposition');
+  assert.notEqual(checkedChoice.kind, 'hold', 'defender leaves stale checked quiet angle to take info/reposition');
 });
 
 test('3. Non-hardcoded movement smoke (gun disadvantage), tight-angle molly, and chip-damage HE work outside executes', () => {
@@ -575,4 +575,115 @@ test('9. Dynamic follow vs. spread prevents 5-man proximity conga lines while ke
     tradingSkill: 0.55, packSpacing: 0.5, coordination: 0.55, soloInitiative: 0.75, freedom: 0.7,
   });
   assert.equal(crowdedSplit.follow, false, 'crowded front + split/flank approach spreads dynamically instead of forming a proximity train');
+});
+
+test('personal perception forecasts the held gun, and new body sightings do not refresh an old weapon read', () => {
+  const sim = makeSim(303);
+  const shooter = sim.actors.find(a => a.attacking);
+  const opponent = sim.actors.find(a => !a.attacking);
+  Object.assign(shooter, { hp: 100, armor: 100, ammo: 20, weapon: 'mp9', equipped: 'mp9', x: -18, z: -16, jumpY: 0, yaw: 0 });
+  Object.assign(opponent, { hp: 100, x: -18, z: 14, jumpY: 0, weapon: 'sniper', equipped: 'knife' });
+  sim.enemyEconomy[shooter.team].read = { ...sim.enemyEconomy[shooter.team].read, estimatedAvgCash: 6000, awpLikely: false };
+
+  // Control body and weapon visibility independently, as when a wall hides the gun but leaves the head showing.
+  sim.visible = (viewer, target) => viewer === shooter && target === opponent;
+  let gunVisible = true;
+  sim.visibleHeldObject = () => gunVisible ? { x: opponent.x, y: 1.3, z: opponent.z } : undefined;
+  const book = () => shooter.intel.contacts.find(c => c.enemyId === opponent.id);
+  const matchup = () => sim.engagementForecast(shooter, opponent.id)(30);
+
+  sim.perceive(shooter);
+  assert.equal(book()?.weaponSight, undefined, 'a visible knife never identifies a stowed sniper');
+  const prior = matchup();
+  sim.time += .2;
+  opponent.equipped = 'nova';
+  gunVisible = false;
+  sim.perceive(shooter);
+  assert.equal(book()?.weaponSight, undefined, 'a body sighting with an occluded gun carries no gun read');
+  assert.deepEqual(matchup(), prior, 'engine truth cannot affect the forecast until the gun is observed');
+
+  sim.time += .2;
+  gunVisible = true;
+  sim.perceive(shooter);
+  const observed = book()?.weaponSight;
+  assert.deepEqual(observed, { weapon: 'nova', observed: sim.time });
+  const fresh = matchup();
+  assert.ok(fresh.win > prior.win, 'the visible shotgun matters more to this long duel than the full-buy prior');
+
+  sim.time += 12;
+  gunVisible = false;
+  opponent.equipped = 'ak47';
+  sim.perceive(shooter);
+  assert.deepEqual(book()?.weaponSight, observed, 'later body sightings preserve the weapon clock');
+  assert.ok(matchup().win < fresh.win, 'stale weapon certainty gives way to the team estimate');
+});
+
+test('a short safe exposure favors the faster damaging fight, even at the same relative matchup', () => {
+  const base = {
+    visibleContact: 1, confidence: 1, readiness: 1, support: 0, danger: .2, health: 1,
+    commitment: 0, initiative: .5, repeatCost: 0, taskCost: 0, returnMomentum: 0, coverAvailability: .9,
+  };
+  const margin = (engagement, coverSeconds) => {
+    const { fight, reset } = evaluateLiveContactPosition({ ...base, engagement, coverSeconds });
+    return fight - reset;
+  };
+  const short = { ours: .8, theirs: 1.2, win: .6 };
+  const slow = { ours: 1.6, theirs: 2.4, win: .6 };
+  assert.ok(margin(short, .55) > margin(slow, .55), 'the time limit distinguishes exchanges with equal relative odds');
+  assert.ok(margin(slow, undefined) > margin(slow, .55), 'cover opens a reset option before the slow exchange pays off');
+
+  for (const weapon of ['mp9', 'mac10']) {
+    const side = { weapon, hp: 100, armored: true, precision: .5 };
+    const enemies = [{ weapon: 'ak47', weight: 1 }];
+    const near = liveExpectedEngagement(6, side, enemies);
+    const far = liveExpectedEngagement(44, side, enemies);
+    assert.ok(margin(near, .55) > margin(far, .55), `${weapon} can do more in a short exposure at close range`);
+  }
+});
+
+
+test('bots move into reachable cover more often with a bad weapon matchup and time to reset', () => {
+  const run = (seed, { weapon = 'mp9', urgency = 0, trade = false } = {}) => {
+    const sim = makeSim(seed);
+    const shooter = sim.actors.find(a => a.attacking);
+    const opponent = sim.actors.find(a => !a.attacking);
+    const from = { x: 4, z: -50 };
+    const enemy = { x: 20, z: -20 };
+    const yaw = Math.atan2(enemy.x - from.x, enemy.z - from.z);
+    const shooterFloor = sim.map.terrain.groundHeight(from);
+    const opponentFloor = sim.map.terrain.groundHeight(enemy);
+    Object.assign(shooter, {
+      ...from, groundY: shooterFloor, jumpY: shooterFloor, yaw, hp: 70, armor: 100, weapon, equipped: weapon, ammo: 15,
+      target: opponent.id, acquired: sim.time - 1.75, seenAt: sim.time, reaction: .2,
+      engagementShots: 3, engagementDamaged: false, damageAt: sim.time - .6, underFireAt: sim.time - .4,
+      retreatUntil: 0, decision: 'probe', path: [], goal: undefined, peek: undefined,
+      approachContext: { timePressure: urgency, expectedThreat: 1, uncheckedUncertainty: 0 },
+      tradeContext: trade ? { point: enemy, until: sim.time + 1 } : undefined,
+    });
+    Object.assign(opponent, {
+      ...enemy, groundY: opponentFloor, jumpY: opponentFloor, yaw: yaw + Math.PI, hp: 100,
+      weapon: 'ak47', equipped: 'ak47', speed: 0, lastShot: sim.time,
+    });
+    assert.ok(sim.visible(shooter, opponent, false), 'fixture has a real opening sightline');
+    rememberLiveIntel(shooter.intel, {
+      ...enemy, key: `enemy:${opponent.id}`, enemyId: opponent.id, observerId: shooter.id,
+      source: 'sight', observed: sim.time, uncertainty: .45, confidence: .98,
+      weaponHint: 'rifle', weaponSight: { weapon: 'ak47', observed: sim.time },
+    }, sim.time);
+
+    sim.stepDuelMovement(shooter, opponent, 1 / 30);
+    if (shooter.retreatUntil <= sim.time) return 0;
+    const cover = shooter.goal;
+    assert.ok(cover && shooter.path.length && sim.map.walkable(cover));
+    assert.equal(sim.map.sightline(cover, opponent), false, 'the selected route leads behind cover');
+    const rangeToCover = p => Math.hypot(p.x - cover.x, p.z - cover.z);
+    assert.ok(rangeToCover(shooter) < rangeToCover(from), 'the bot physically moves toward its cover goal');
+    return 1;
+  };
+  const seeds = [101, 202, 303];
+  const resets = options => seeds.reduce((count, seed) => count + run(seed, options), 0);
+  const mismatched = resets();
+  assert.ok(mismatched > resets({ weapon: 'ak47' }), 'a competitive weapon keeps the lane more often');
+  assert.ok(mismatched > resets({ urgency: 1 }), 'an urgent objective keeps the fight worthwhile more often');
+  assert.ok(mismatched > resets({ trade: true }), 'a live trade opportunity keeps the fight worthwhile more often');
 });

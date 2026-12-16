@@ -1,7 +1,7 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {FONTESSA_MAP_RUNTIME,distance} from './fpsLiveMap.ts';
 import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
-import {LIVE_UTILITY_RULES,computeLiveThrowAngles,launchLiveGrenade,liveGrenadeSightline,predictLiveGrenade,stepLiveGrenade,type LiveGrenade,type LiveGrenadeKind,type LiveThrowStyle} from './fpsLiveGrenades.ts';
+import {LIVE_GRENADE_WALL_RETENTION,LIVE_THROW_PHYSICS,LIVE_UTILITY_FUSES,computeLiveThrowAngles,launchLiveGrenade,liveGrenadeSightline,predictLiveGrenade,sameLiveGrenadeWallFace,stepLiveGrenade,type LiveGrenade,type LiveGrenadeKind,type LiveThrowStyle} from './fpsLiveGrenades.ts';
 export {LIVE_AUTHORED_SMOKE_LINEUPS,type LiveSmokeLineup} from './fpsSmokeLineupDefinitions.ts';
 
 export interface LiveSmokeSolution {
@@ -125,85 +125,65 @@ export function solveLiveSmokeThrow(
   return solveLiveGrenadeThrow('smoke',from,target,height,preferredStyle,maxError,runtime);
 }
 
-export interface PopFlashAllyEye {x:number;z:number;yaw:number;crouch?:boolean;jumpY?:number}
-
-/** Solve a wall-banked or overhead air-pop flash with 1.5s fuse that conceals its flight until just before detonation. */
-export function solveLivePopFlash(
-  from:FpsPoint,
-  target:FpsPoint,
-  height:number,
-  allies:readonly PopFlashAllyEye[]=[],
-  runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME,
-):LiveSmokeSolution|undefined {
-  if(!Number.isFinite(from.x+from.z+target.x+target.z+height)||distance(from,target)>LIVE_SMOKE_SOLUTION_LIMITS.maxRange||!runtime.walkable(from))return;
-  const floor=runtime.terrain.groundHeight(target),targetEye={x:target.x,y:floor+1.55,z:target.z};
-  const mid={x:(from.x+target.x)/2,z:(from.z+target.z)/2};
-  const candidates:{aim:FpsPoint;style:LiveThrowStyle;flight:number}[]=[];
-
-  // Wall-bank reflections off nearby opaque walls accounting for .52 normal / .82 tangent wall restitution
-  const seenWalls=new Set<string>();
-  const nearWalls=[...runtime.collisionSolidsAt(from,mid,9),...runtime.collisionSolidsAt(from,target,10)]
-    .filter(w=>{if(seenWalls.has(w.id))return false;seenWalls.add(w.id);return w.height>=floor+2.0&&(w.baseY??0)<=height+.4;});
-  for(const w of nearWalls.slice(0,6)){
-    const planes:{aim:FpsPoint}[]=[];
-    if(from.x<w.minX&&target.x<w.minX)planes.push({aim:{x:(w.minX-.12)+(w.minX-.12-target.x)/.52,z:from.z+(target.z-from.z)*1.12}});
-    if(from.x>w.maxX&&target.x>w.maxX)planes.push({aim:{x:(w.maxX+.12)+(w.maxX+.12-target.x)/.52,z:from.z+(target.z-from.z)*1.12}});
-    if(from.z<w.minZ&&target.z<w.minZ)planes.push({aim:{x:from.x+(target.x-from.x)*1.12,z:(w.minZ-.12)+(w.minZ-.12-target.z)/.52}});
-    if(from.z>w.maxZ&&target.z>w.maxZ)planes.push({aim:{x:from.x+(target.x-from.x)*1.12,z:(w.maxZ+.12)+(w.maxZ+.12-target.z)/.52}});
-    for(const p of planes){
-      const d=distance(from,p.aim);
-      if(d<4||d>40)continue;
-      candidates.push({aim:p.aim,style:d<11?'medium':'standard',flight:1.48});
-      candidates.push({aim:p.aim,style:'standard',flight:1.62});
-    }
-  }
-
-  // Elevated shoulder/sky air-bursts timed for the 1.5s flashbang fuse
-  const dist=distance(from,target);
-  const baseStyle:LiveThrowStyle=dist<8?'underhand':dist<14?'medium':'standard';
-  for(const ft of [1.48,1.35,1.2,1.0,1.65]){
-    candidates.push({aim:{...target},style:baseStyle,flight:ft});
-    if(dist>=10)candidates.push({aim:{...target},style:'overhead',flight:ft+.22});
-  }
-
-  let best:LiveSmokeSolution|undefined,bestScore=-Infinity;
-  for(const cand of candidates){
-    const grenade=launchLiveGrenade(-1,'flash','popflash','blue',from,cand.aim,0,false,cand.style,height,{x:0,z:0},cand.flight,runtime);
-    if(Math.hypot(grenade.vx,grenade.vy,grenade.vz)>LIVE_SMOKE_SOLUTION_LIMITS.maxLaunchSpeed)continue;
-    const forecast=predictLiveGrenade(grenade,0,runtime);
-    const range=Math.hypot(distance(forecast,target),forecast.y-targetEye.y);
-    if(range>=LIVE_UTILITY_RULES.flashRadius-1.0)continue;
-    if(forecast.y<floor+.55||forecast.y>floor+5.0)continue;
-    if(!liveGrenadeSightline(forecast,targetEye,runtime))continue;
-
-    const prePop={...grenade};
-    const preEnd=Math.max(0,grenade.detonateAt-.30);
-    for(let at=0;at<preEnd-1e-8;at+=1/30)stepLiveGrenade(prePop,Math.min(1/30,preEnd-at),runtime);
-    const surprisePop=!liveGrenadeSightline(prePop,targetEye,runtime);
-    const bounced=(forecast.vx*grenade.vx+forecast.vz*grenade.vz)<0||Math.hypot(forecast.vx-grenade.vx,forecast.vz-grenade.vz)>3.5;
-
-    let allyHazard=0;
-    const allyCheckRadius=Math.min(20,LIVE_UTILITY_RULES.flashRadius-4);
-    for(const a of allies){
-      const allyFloor=runtime.terrain.groundHeight(a);
-      const eyeY=allyFloor+(a.crouch?1.08:1.6)+(a.jumpY??0);
-      const allyDist=Math.hypot(distance(a,forecast),forecast.y-eyeY);
-      if(allyDist<allyCheckRadius&&liveGrenadeSightline(forecast,{x:a.x,y:eyeY,z:a.z},runtime)){
-        const facing=Math.cos(Math.atan2(forecast.x-a.x,forecast.z-a.z)-a.yaw);
-        const distScale=allyDist<=12?1:Math.max(.45,1-(allyDist-12)/12);
-        if(facing>.25)allyHazard+=(facing>.45?28:18)*facing*distScale;
-      }
-    }
-    if(allyHazard>=18)continue;
-
-    const airHeightBonus=forecast.y>=floor+1.2&&forecast.y<=floor+3.4?3.5:0;
-    const score=(surprisePop?12:0)+(bounced?4:0)+airHeightBonus+(LIVE_UTILITY_RULES.flashRadius-range)-allyHazard;
-    if(score>bestScore){
-      bestScore=score;
-      const angles=computeLiveThrowAngles(grenade);
-      best={target:{...target},aimTarget:{...cand.aim},throwStyle:cand.style,flightTime:cand.flight,forecast,launchYaw:angles.yaw,launchPitch:angles.pitch,isBankedPop:surprisePop||bounced};
-    }
-  }
-  return best;
+export interface LiveWallBankAim {
+  wallId: string;
+  axis: 'x' | 'z';
+  face: number;
+  aim: FpsPoint;
 }
 
+/** Reflect an effect point across currently mapped collision faces using the game's velocity loss. */
+export function liveWallBankAims(from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime): LiveWallBankAim[] {
+  const reach = LIVE_THROW_PHYSICS.banked.maxRange;
+  const faces: (LiveWallBankAim & {range: number})[] = [];
+  for (const wall of runtime.collisionSolidsAt(from, target, reach / 2)) {
+    if (wall.height < height - .2 || (wall.baseY ?? 0) > height + 1.5) continue;
+    const planes = [
+      {axis: 'x', other: 'z', face: wall.minX - .09, sign: -1, min: wall.minZ, max: wall.maxZ},
+      {axis: 'x', other: 'z', face: wall.maxX + .09, sign: 1, min: wall.minZ, max: wall.maxZ},
+      {axis: 'z', other: 'x', face: wall.minZ - .09, sign: -1, min: wall.minX, max: wall.maxX},
+      {axis: 'z', other: 'x', face: wall.maxZ + .09, sign: 1, min: wall.minX, max: wall.maxX},
+    ] as const;
+    for (const {axis, other, face, sign, min, max} of planes) {
+      if ((from[axis] - face) * sign <= .3 || (target[axis] - face) * sign <= .15) continue;
+      const aim = {...target, [axis]: face + (face - target[axis]) / LIVE_GRENADE_WALL_RETENTION};
+      const range = distance(from, aim);
+      if (range > reach || range < 2) continue;
+      const along = (face - from[axis]) / (aim[axis] - from[axis]);
+      const hit = from[other] + (aim[other] - from[other]) * along;
+      if (hit <= min + .08 || hit >= max - .08) continue;
+      faces.push({wallId: wall.id, axis, face, aim, range});
+    }
+  }
+  return faces.sort((a, b) => a.range - b.range).slice(0, 4);
+}
+
+const wallBankForecasts = new WeakMap<LiveMapRuntime, Map<string, LiveGrenade | undefined>>();
+
+/** Check a bounded, nominal bank against static collision. The live throw still has its own hand error. */
+export function previewLiveWallBank(kind: LiveGrenadeKind, from: FpsPoint, aim: FpsPoint, height: number, flight: number,
+  face: LiveWallBankAim, runtime: LiveMapRuntime, arrivalY: number): LiveGrenade | undefined {
+  let cache = wallBankForecasts.get(runtime);
+  if (!cache) wallBankForecasts.set(runtime, cache = new Map());
+  const key = [kind, from.x, from.z, from.level, aim.x, aim.z, aim.level, height, flight, face.wallId, face.axis, face.face, arrivalY].join('|');
+  if (cache.has(key)) return cache.get(key);
+  const result = traceLiveWallBank(kind, from, aim, height, flight, face, runtime, arrivalY);
+  if (cache.size >= 512) cache.delete(cache.keys().next().value!);
+  cache.set(key, result);
+  return result;
+}
+
+function traceLiveWallBank(kind: LiveGrenadeKind, from: FpsPoint, aim: FpsPoint, height: number, flight: number,
+  face: LiveWallBankAim, runtime: LiveMapRuntime, arrivalY: number): LiveGrenade | undefined {
+  const grenade = launchLiveGrenade(-1, kind, '', 'blue', from, aim, 0, false, 'banked', height, {x: 0, z: 0}, flight, runtime, arrivalY);
+  let hitWall = false;
+  const {detonateAt} = grenade;
+  if (kind === 'incendiary' && detonateAt >= LIVE_UTILITY_FUSES.fireAirFuse - 1 / 30) return;
+  for (let at = 0; at < detonateAt - 1e-8; at += 1 / 30) {
+    const wall = stepLiveGrenade(grenade, Math.min(1 / 30, detonateAt - at), runtime);
+    if (!wall) continue;
+    if (hitWall || !sameLiveGrenadeWallFace(wall,face)) return;
+    hitWall = true;
+  }
+  return hitWall ? grenade : undefined;
+}

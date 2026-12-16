@@ -1,3 +1,4 @@
+import { watchHeight } from './fpsLiveSimulationCore.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { LiveIntelBelief } from './fpsLiveIntel.ts';
@@ -21,6 +22,8 @@ function deterministicUnitHash(text: string): number {
 export interface LiveCoverageMate extends FpsPoint {
   id: string;
   yaw?: number;
+  /** Confidence in an observed lane. Destinations remain separate, delayed plans. */
+  coverage?: number;
   goal?: FpsPoint;
   watchPoint?: FpsPoint;
   tradeFor?: string;
@@ -37,14 +40,15 @@ export function scoreLiveTeamCoverage(
     const position = mate.goal ?? mate, gap = distance(point, position);
     const nowGap = distance(point, mate);
     const sameFloor = (a: FpsPoint, b: FpsPoint) => (a.level ?? 'street') === (b.level ?? 'street') ? 1 : .18;
-    const overlap = (range: number) => Math.max(0, 1 - range / 5.5) ** 1.35;
+    const overlap = (range: number) => range < 3.5 ? 1.35 - range * 0.22 : Math.max(0, 1 - range / 6.2) ** 1.3;
     const paired = mate.id === tradeFor;
     const stack = Math.max(overlap(nowGap) * sameFloor(mate, point) * .88, overlap(gap) * sameFloor(position, point));
     crowding += stack * (paired ? .55 + .45 * Math.exp(-gap / 1.3) : 1);
-    const mateHeading = mate.watchPoint && distance(position, mate.watchPoint) > .5
+    const mateHeading = mate.coverage !== undefined ? mate.yaw : mate.watchPoint && distance(position, mate.watchPoint) > .5
       ? heading(position, mate.watchPoint) : mate.yaw;
     const towardLane = heading(position, watch);
-    const aimOnLane = mateHeading === undefined ? .55 : Math.max(0, Math.cos(mateHeading - towardLane)) ** 4;
+    const aimOnLane = (mate.coverage ?? 1) * (mateHeading === undefined ? .55
+      : Math.max(0, Math.cos(mateHeading - heading(mate.coverage === undefined ? position : mate, watch))) ** 4);
     const similar = Math.max(0, Math.cos(headingToLane - towardLane));
     const duplicates = (mate.watchPoint ? Math.exp(-distance(watch, mate.watchPoint) / 9) : .5)
       * similar ** 5 * Math.exp(-gap / 19) * aimOnLane * sameFloor(position, point);
@@ -54,8 +58,8 @@ export function scoreLiveTeamCoverage(
     const spacing = (1 - Math.exp(-gap / 4)) * Math.exp(-gap / 23);
     const geometry = aimOnLane * (canSee && aimOnLane * spacing > .025 && !canSee(position, watch) ? 0 : 1);
     crossfire = Math.max(crossfire, offset * spacing * geometry);
-    // Reward clean 5.5–11.5 m tradeable support (outside <4 m clustering) even when watching complementary angles.
-    const tradeRing = Math.exp(-Math.pow((gap - 7.5) / 5.2, 2)) * (1 - Math.exp(-gap / 2.8)) * sameFloor(position, point);
+    // Reward clean 5.5–11.5 m tradeable support (outside <3.5 m clustering) even when watching complementary angles.
+    const tradeRing = Math.exp(-Math.pow((gap - 7.8) / 4.8, 2)) * (1 - Math.exp(-Math.max(0, gap - 2.8) / 2.0)) * sameFloor(position, point);
     const tradeSupport = Math.max(geometry, 0.42 * Math.max(0.2, offset));
     trade = Math.max(trade, tradeRing * tradeSupport * (paired ? 1 : .78));
   }
@@ -259,7 +263,7 @@ export function selectSmartDefenseHold(
     const isCurrentGoal =
       !!actor.currentGoal && distance(actor.currentGoal, hold) < 1.6;
     if (isCurrentGoal) score += .45;
-    score -= claimedHolds.reduce((penalty, c) => Math.max(penalty, Math.max(0, 1 - distance(c, hold) / 5.5)), 0);
+    score -= claimedHolds.reduce((penalty, c) => Math.max(penalty, Math.max(0, 1 - distance(c, hold) / 6.8) * 1.6), 0);
 
     const visibleEntries = sight[i];
     const exposedCount = visibleEntries.length;
@@ -351,11 +355,12 @@ export interface ComplementaryWatchContext {
     crouch?: boolean;
     jumpY?: number;
     goal?: FpsPoint;
+    watchPoint?: FpsPoint;
   };
   site: 'A' | 'B';
   entries: readonly FpsPoint[];
   midSplit?: FpsPoint;
-  mates?: readonly (FpsPoint & { id?: string; watchPoint?: FpsPoint })[];
+  mates?: readonly (FpsPoint & { id?: string; watchPoint?: FpsPoint; coverage?: number; yaw?: number })[];
   beliefs?: readonly LiveIntelBelief[];
   knownSmokes?: readonly LiveSmokeVolume[];
   patterns?: readonly FpsOpponentPattern[];
@@ -402,14 +407,14 @@ export function selectComplementaryWatchPoint(
   const obsFeet = Math.max(actor.jumpY ?? 0, runtime.terrain.groundHeight(actor));
   const eyeY = obsFeet + (actor.crouch ? 1.08 : 1.6);
   const holdPos = actor.goal && distance(actor, actor.goal) <= 3.0 ? actor.goal : actor;
-  const holdEyeY = runtime.terrain.groundHeight(holdPos) + 1.58;
+  const holdEyeY = runtime.terrain.groundHeight(holdPos) + 1.6;
 
   let best = candidates[0];
   let bestScore = -Infinity;
 
   for (let i = 0; i < candidates.length; i++) {
     const w = candidates[i];
-    const targetY = runtime.terrain.groundHeight(w) + 1.55;
+    const targetY = watchHeight(runtime, w);
     let score = actor.slot !== undefined && entries.length > 0 && i === actor.slot % entries.length ? 0.25 : 0;
 
     const visibleFromActor =
@@ -436,6 +441,14 @@ export function selectComplementaryWatchPoint(
     if (smoked) {
       score -= 0.9;
     }
+    if (
+      actor.watchPoint &&
+      !smoked &&
+      (visibleFromActor || visibleFromHold) &&
+      distance(w, actor.watchPoint) < 3.5
+    ) {
+      score += 0.55;
+    }
 
     let freshIntelBonus = 0;
     let confirmedPushAtW = false;
@@ -453,17 +466,17 @@ export function selectComplementaryWatchPoint(
     }
     score += freshIntelBonus;
 
-    const partnerWatching = mates.some(
-      m =>
-        (m.id === undefined || m.id !== actor.id) &&
-        distance(actor, m) < 20 &&
-        !!m.watchPoint &&
-        distance(m.watchPoint, w) < 4,
-    );
+    let partnerWatching = 0;
+    for (const mate of mates) {
+      if ((mate.id !== undefined && mate.id === actor.id) || distance(actor, mate) >= 20 || !mate.watchPoint
+        || (mate.watchPoint.level ?? 'street') !== (w.level ?? 'street') || distance(mate.watchPoint, w) >= 4) continue;
+      const facing = mate.yaw === undefined ? 0 : Math.max(0, Math.cos(mate.yaw - heading(mate, w))) ** 12;
+      partnerWatching = Math.max(partnerWatching, (mate.coverage ?? 0) * facing);
+    }
     if (partnerWatching) {
       const coverWeight = communication * 0.6 + teammateCover * 0.4;
       const urgencyScale = confirmedPushAtW ? 0.2 : 1.0;
-      score -= 1.1 * (0.4 + coverWeight * 0.6) * urgencyScale;
+      score -= 1.1 * (0.4 + coverWeight * 0.6) * urgencyScale * partnerWatching;
     }
 
     const matchingPattern = patterns.find(p => distance(p, w) < 10 && p.rounds.length >= 1);

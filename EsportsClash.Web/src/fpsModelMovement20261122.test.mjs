@@ -383,7 +383,7 @@ test('blocked peek aborts cleanly and oblique grazing slides past solid teammate
   assert.equal(maxStuck, 0, 'Market entrance corner traversal has zero stalls');
 });
 
-test('directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz, and Spillway Squeaky/Bins routes stay stuck-free', () => {
+test('directional hit flinch and landing weight transfer decay consistently at 30/60/144 Hz', () => {
   const f = sceneFixture();
   try {
     const decayedFlinch = [];
@@ -413,32 +413,5 @@ test('directional hit flinch and landing weight transfer decay consistently at 3
     assert.ok(Math.max(...decayedLand) - Math.min(...decayedLand) < 0.05, `Landing squash decay is refresh-rate independent (${decayedLand.map(v => v.toFixed(3))})`);
   } finally {
     f.dispose();
-  }
-
-  // Spillway Squeaky & Bins corner routes complete cleanly with zero stuck episodes
-  const cards = Array.from({ length: 10 }, (_, i) => ({
-    id: `sw-${i}`, name: `Sw ${i}`,
-    stats: { rifling: 80, sniping: 80, entry: 80, utility: 80, positioning: 80, shotcalling: 80 },
-  }));
-  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 2027, createFpsIdentityContext(cards.slice(0, 5), cards.slice(5)), { mapId: 'spillway' });
-  Object.assign(sim, { phase: 'live', time: 20, roundLiveAt: 0, liveElapsed: 20, remaining: 80 });
-  for (const a of sim.actors) Object.assign(a, { hp: 0, bomb: false, vx: 0, vz: 0, speed: 0, jump: false, jumpY: 0, groundY: 0, stuckFor: 0 });
-  const runner = sim.actors[0];
-  for (const [label, from, to] of [
-    ['Squeaky', { x: 8, z: -10 }, { x: 2, z: 2 }],
-    ['Bins', { x: -12, z: 38 }, { x: -3, z: 40 }],
-  ]) {
-    const start = sim.map.safePoint(from), end = sim.map.safePoint(to);
-    const y0 = sim.map.terrain.groundHeight(start);
-    Object.assign(runner, { ...start, hp: 100, goal: end, path: sim.map.findPath(start, end), vx: 0, vz: 0, speed: 0, jump: false, jumpY: y0, groundY: y0, stuckFor: 0 });
-    let maxStuck = 0;
-    for (let i = 0; i < 300 && distance(runner, end) > 0.5; i++) {
-      sim.time += 1 / 30;
-      sim.advanceElevation(runner, 1 / 30);
-      sim.move(runner, 1 / 30, false);
-      maxStuck = Math.max(maxStuck, runner.stuckFor);
-    }
-    assert.ok(distance(runner, end) < 0.5, `${label} route reached goal (rem=${distance(runner, end).toFixed(2)})`);
-    assert.equal(maxStuck, 0, `${label} route traversed with zero stalls`);
   }
 });

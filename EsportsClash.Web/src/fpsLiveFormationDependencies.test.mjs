@@ -85,7 +85,7 @@ function formation(mapId){
   return {sim,carrier,entry,support};
 }
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   test(`${mapId}: carrier advances when entry is following the carrier rather than chasing it backward`,()=>{
     const {sim,carrier,entry}=formation(mapId);
     entry.follow={id:carrier.id,until:sim.time+8};

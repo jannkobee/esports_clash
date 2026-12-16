@@ -132,3 +132,31 @@ Four timber crates provide cover at the Town Hall edge of the plaza, the east ap
 The pre-change focused Exhibition suite passed 8/8 and the nav graph had 1,333 nodes. From the west alley at x = ?36.5, z = 11.4 to the courtyard at x = ?23.9, z = 15.85, the walked path fell from 56.68 m to 16.71 m in either direction. The graph now has 1,338 nodes. The 12.86 m arcade traverse and 28.11 m Town Hall approach to Heaven remain available. The final focused geometry, routing and graphics run passed 39/39. The browser review found an old noticeboard and plinth across the rendered exit. Both were moved out of the doorway and the new visual regression checks the drawn bounds. Closing the west door, filling a grille bay, making a crate opaque, and restoring the old noticeboard position each failed its targeted test.
 
 The production build and the browser's live Exhibition launch passed. The root check reported 1,037 tests with 1,007 passing, 10 skipped and 20 failing. Nineteen failures matched the previous run. The additional replay smoke-lineup test passed by itself. The previous replay centre-hold failure passed in this run. The visual suites were rerun after the doorway trim fix. Browser captures are in `tmp/fontessa-redesign/a-v18-*.png`.
+
+## Tactical garden redesign (owner, 2026-12-12)
+
+Built from the owner's concept image. The west residence, the garden inn and the old lawn are gone.
+
+- **What is there.** A round court sunk 0.9 m with a gazebo, two curving flights of steps, a raised central bed with boulders and a tree, two clipped hedges, a pergola walk to the garden bridge, and a wisteria gate with a flower stall from the T market.
+- **One source of geometry.** `fpsFontessaGardenLayout.ts` holds every curve. The scenery (`fpsFontessaGarden.ts`) draws those curves, and the solids, floor patches, lawn holes and nav runs follow them. Change the curve there, not in the scenery.
+- **Cover rules.** Hedges stop sight but let bullets through at 0.7 damage. Stone beds, boulders and the court wall stop both.
+- **Lawn and walls.** The lawn's depth bias draws it through a wall face it touches. The hole in the lawn therefore ends inside the court wall, and each tread is cut in three slices to follow the sweep.
+- **Eye-level sightlines.** Lines that stay between 1 m and 2.4 m skip solids that end below 1 m (`eyeCollisionSolidsAt`). The new low walls had raised the cost of a garden sightline about sevenfold.
+
+| | Before | After |
+|---|---|---|
+| T to A | 82.7 m | 78.8 m |
+| T to B | 113.1 m | 113.1 m |
+| CT to A / B | 31.0 / 32.6 m | 31.0 / 32.6 m |
+| T to the west lane | 70.9 m | 75.7 m |
+| T to A by the west lane | 112.2 m | 116.9 m |
+| T to A through the lower garden | none | 125.2 m |
+| Garden point pairs over 8 m apart that see each other | 44.2% | 41.3% |
+| Scene vertices | 1.85 M | 2.18 M |
+
+**Checks.** `fpsFontessaGarden20261212` 3/3 (both flights, gate and pergola open both ways; drawn walls stop shots; the eye-level index agrees with a full search on 400 lines), `fpsFontessaExpansion20261206`, `tsc -b`, the worker build and browser renders. Six rounds on seed 101 had no player stuck in the garden; they ran before the quay bed moved about 0.7 m to clear the gap by the boulder.
+
+**Open.**
+- No player entered the lower court or the gate in those six rounds; 10 player-rounds used the garden and 6 the pergola. The lower-garden route to A is about 46 m longer than the direct one.
+- Frame and step times were measured on a busy machine and do not settle whether the map costs more. On identical points outside the garden, path, movement and sight calls cost the same as before.
+- Balance, suites and GPU cost are not measured.

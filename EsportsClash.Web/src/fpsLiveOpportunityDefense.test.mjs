@@ -40,7 +40,7 @@ const kill=(sim,p)=>{p.hp=0;sim.confirmedDeaths.add(p.id);};
 const seen=(sim,observer,enemy,point)=>rememberLiveIntel(observer.intel,{key:`seen:${enemy.id}`,enemyId:enemy.id,
   observerId:observer.id,source:'sight',observed:sim.time,confidence:1,uncertainty:.5,x:point.x,z:point.z},sim.time);
 
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   test(`every remaining attacker seen on A collapses the defense even with only two of them on ${mapId}`,()=>{
     const {sim,defenders}=game(mapId),caller=sim.activeCaller(defenders);
     const attackers=sim.actors.filter(p=>p.attacking);

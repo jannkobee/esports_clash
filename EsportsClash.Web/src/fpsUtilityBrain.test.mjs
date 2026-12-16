@@ -26,7 +26,7 @@ test('throw type follows distance: underhand close, normal mid-range, jump throw
 });
 
 test('bots calculate throws from distance and blockers, and arc over buildings in the way', () => {
-  for (const runtime of [fontessa, spillway]) {
+  for (const runtime of [fontessa]) {
     let calculated = 0, overCover = 0;
     for (const lineup of runtime.authoredSmokeLineups) {
       const plan = calculateLiveThrow('smoke', lineup.position, lineup.target, 1.55 + runtime.terrain.groundHeight(lineup.position), runtime);
@@ -49,7 +49,6 @@ test('calculated smokes aim for the final rest point on flat ground and off a de
   }};
   for (const [runtime, from, target] of [
     [flat, {x: 0, z: 0}, {x: 0, z: 20}],
-    [spillway, {x: 18.2, z: 24, level: 'upper'}, {x: 20, z: 16}],
   ]) {
     const height = runtime.terrain.groundHeight(from) + 1.55;
     const plan = calculateLiveThrow('smoke', from, target, height, runtime);
@@ -64,21 +63,21 @@ test('calculated smokes aim for the final rest point on flat ground and off a de
 
 test('a missed smoke teaches a correction, and the next throw from that spot uses it', () => {
   const brain = createFpsUtilityBrain();
-  const lineup = spillway.authoredSmokeLineups.find(l => l.id === 'sw-ct-b-main');
-  const height = 1.55 + spillway.terrain.groundHeight(lineup.position);
-  const first = calculateLiveThrow('smoke', lineup.position, lineup.target, height, spillway, brain);
-  const landing = {x: lineup.target.x + 3, z: lineup.target.z, y: spillway.terrain.groundHeight(lineup.target) + .09};
+  const lineup = fontessa.authoredSmokeLineups.find(l => l.id === 'guard-civic') ?? fontessa.authoredSmokeLineups[0];
+  const height = 1.55 + fontessa.terrain.groundHeight(lineup.position);
+  const first = calculateLiveThrow('smoke', lineup.position, lineup.target, height, fontessa, brain);
+  const landing = {x: lineup.target.x + 3, z: lineup.target.z, y: fontessa.terrain.groundHeight(lineup.target) + .09};
   const lesson = learnFpsThrowOutcome(brain, {key: first.key, plan: first, intended: lineup.target, landing, targetFloor: landing.y});
   assert.equal(lesson.success, false);
-  const second = calculateLiveThrow('smoke', lineup.position, lineup.target, height, spillway, brain);
+  const second = calculateLiveThrow('smoke', lineup.position, lineup.target, height, fontessa, brain);
   assert.equal(second.source, 'remembered');
   assert.ok(second.aimTarget.x < first.aimTarget.x, 'landed 3m to +x, so aim moves toward -x');
 });
 
 test('practice discovers working throws without any pre-solved lineup data', () => {
   const brain = createFpsUtilityBrain();
-  const targets = spillway.authoredSmokeLineups.filter(l => ['sw-ct-b-main', 'sw-ct-b-short', 'sw-ct-squeaky', 'sw-b-pillar-cross'].includes(l.id));
-  const result = practiceFpsSmokeTargets(brain, spillway, targets, 8);
+  const targets = fontessa.authoredSmokeLineups.filter(l => l.attacking).slice(0, 4);
+  const result = practiceFpsSmokeTargets(brain, fontessa, targets, 8);
   assert.equal(result.mastered, targets.length);
   assert.ok(Object.keys(brain.spots).length >= targets.length, 'working spots are remembered');
 });
@@ -111,12 +110,12 @@ test('live matches throw calculated smokes and learn from where they land', () =
   const cards = Array.from({length: 10}, (_, i) => ({id: `brain-${i}`, name: `Brain ${i}`, stats: {rifling: 70, sniping: 70, entry: 70, utility: 90, positioning: 70, shotcalling: 70}}));
   const saved = [];
   const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 2024, createFpsIdentityContext(cards.slice(0, 5), cards.slice(5)),
-    {mapId: 'spillway', utilityLearning: {mode: 'learn', model: createFpsUtilityBrain(), onRound: brain => saved.push(brain)}});
+    {mapId: 'fontessa', utilityLearning: {mode: 'learn', model: createFpsUtilityBrain(), onRound: brain => saved.push(brain)}});
   for (let i = 0; i < 9000 && (sim.snapshot().utilityLearning?.thisMatch.throws ?? 0) < 3; i++) sim.step();
   const stats = sim.snapshot().utilityLearning;
   assert.ok(stats.thisMatch.throws >= 1, 'smokes were thrown and scored');
   assert.ok(stats.remembered >= 1, 'the brain remembers them');
-  assert.ok(fpsUtilityThrowKey('spillway', 'smoke', {x: 0, z: 0}, {x: 1, z: 1}).startsWith('spillway:smoke:'));
+  assert.ok(fpsUtilityThrowKey('fontessa', 'smoke', {x: 0, z: 0}, {x: 1, z: 1}).startsWith('fontessa:smoke:'));
 });
 
 // ---- Every grenade is calculated and learned (flash, fire, HE) ----
@@ -148,14 +147,14 @@ test('fire and HE are scored on floor contact near the target, and a miss teache
     assert.equal(scoreFpsThrow(kind, {intended, landing: {x: .5, y: 4, z: 0}, targetFloor}).onTargetFloor, false, `${kind} on a roof`);
   }
   const brain = createFpsUtilityBrain();
-  const lineup = spillway.authoredSmokeLineups.find(l => l.id === 'sw-ct-b-main');
-  const height = 1.55 + spillway.terrain.groundHeight(lineup.position);
+  const lineup = fontessa.authoredSmokeLineups.find(l => l.id === 'guard-civic') ?? fontessa.authoredSmokeLineups[0];
+  const height = 1.55 + fontessa.terrain.groundHeight(lineup.position);
   for (const kind of ['incendiary', 'he']) {
-    const first = calculateLiveThrow(kind, lineup.position, lineup.target, height, spillway, brain);
+    const first = calculateLiveThrow(kind, lineup.position, lineup.target, height, fontessa, brain);
     assert.ok(first.key.includes(`:${kind}:`));
-    const landing = {x: lineup.target.x + 3, z: lineup.target.z, y: spillway.terrain.groundHeight(lineup.target) + .09};
+    const landing = {x: lineup.target.x + 3, z: lineup.target.z, y: fontessa.terrain.groundHeight(lineup.target) + .09};
     learnFpsThrowOutcome(brain, {key: first.key, plan: first, intended: lineup.target, landing, targetFloor: landing.y});
-    const second = calculateLiveThrow(kind, lineup.position, lineup.target, height, spillway, brain);
+    const second = calculateLiveThrow(kind, lineup.position, lineup.target, height, fontessa, brain);
     assert.equal(second.source, 'remembered');
     assert.ok(second.aimTarget.x < first.aimTarget.x, `${kind}: landed 3m to +x, so aim moves toward -x`);
   }
@@ -164,7 +163,6 @@ test('fire and HE are scored on floor contact near the target, and a miss teache
 test('fire takes a direct path to an open floor even with a stale high throw in memory', () => {
   for (const [map, from, target, maxFlight] of [
     [fontessa, {x: -20, z: -12}, {x: -20, z: 15}, 1.2],
-    [spillway, {x: -15, z: 31}, {x: -25, z: 31}, .7],
   ]) {
     const height = map.terrain.groundHeight(from) + 1.55;
     const brain = createFpsUtilityBrain();
@@ -183,7 +181,6 @@ test('fire takes a direct path to an open floor even with a stale high throw in 
 test('fire declines a blocked B approach when every usable arc outlasts the fire fuse', () => {
   for (const [map, from, target] of [
     [fontessa, {x: 12, z: 36}, {x: 32, z: 18.6}],
-    [spillway, {x: 28, z: 0}, {x: 37, z: 21}],
   ]) {
     const height = map.terrain.groundHeight(from) + 1.55;
     assert.equal(calculateLiveThrow('incendiary', from, target, height, map), undefined, map.id);
@@ -204,7 +201,7 @@ test('practice masters fire and HE drills with the game physics as feedback', ()
 test('the hard smoke targets are learned from an empty brain without pre-solved throws', () => {
   // The mid window was narrowed to a normal window (2026-11-17), so a smoke into the room through it is no longer
   // a practical target; the smokes the bots plan for Mid control (both sides) are practised below instead.
-  for (const [runtime, ids] of [[fontessa, ['guard-market', 'guard-civic']], [spillway, ['sw-t-connector', 'sw-t-canal-cross', 'sw-b-service-exit']]]) {
+  for (const [runtime, ids] of [[fontessa, ['guard-market', 'guard-civic']]]) {
     for (const id of ids) {
       const lineup = runtime.authoredSmokeLineups.find(l => l.id === id);
       assert.ok(runtime.walkable(lineup.position), `${id}: suggested launch spot is walkable`);
@@ -215,7 +212,7 @@ test('the hard smoke targets are learned from an empty brain without pre-solved 
 });
 
 test('the smokes bots plan for Mid control are learned from an empty brain', () => {
-  for (const runtime of [fontessa, spillway]) for (const attacking of [true, false]) {
+  for (const runtime of [fontessa]) for (const attacking of [true, false]) {
     const [lineup] = planLiveSmokes(runtime, liveSmokeRequest(runtime, attacking, 'control', 'Mid'));
     assert.ok(lineup && runtime.walkable(lineup.position), `${runtime.id}: a staging spot was found`);
     assert.equal(practiceFpsSmokeTargets(createFpsUtilityBrain(), runtime, [lineup], 24).mastered, 1, `${runtime.id} ${lineup.id}`);

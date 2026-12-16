@@ -1,5 +1,5 @@
 import type { FpsPoint } from './fpsSpatialWorld.ts';
-import { LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_KNIFE, LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
 
 export const LIVE_RUN_SPEED=4.1;
 export const LIVE_WALK_SPEED=1.65;
@@ -7,6 +7,43 @@ export const LIVE_CROUCH_SPEED=1.55;
 export const LIVE_JUMP_SPEED=3.85;
 export const LIVE_JUMP_VELOCITY=4.2;
 export const LIVE_JUMP_GRAVITY=12.5;
+
+/**
+ * Keep room for the return draw before a corner. Starting a switch needs a
+ * larger saving than continuing an existing run, so a moving goal cannot
+ * repeatedly flip the choice at the same distance.
+ */
+export function worthwhileKnifeRun(
+  runway: number, returnDraw: number, alreadyOut: boolean, urgency: number, risk: number,
+): boolean {
+  const available = runway - LIVE_KNIFE.runSpeed * (returnDraw + .18 + .35 * risk);
+  const saved = available * (1 / LIVE_RUN_SPEED - 1 / LIVE_KNIFE.runSpeed);
+  const minimum = alreadyOut ? 0 : .16 + .12 * risk - .07 * Math.min(1, urgency);
+  return saved > minimum;
+}
+
+export const LIVE_HOP_FLIGHT = 2 * LIVE_JUMP_VELOCITY / LIVE_JUMP_GRAVITY;
+
+/** Each decision is made once per landing. A missed input leaves normal recovery intact. */
+export function liveHopTimingChance(count: number, control: number, alignment: number): number {
+  if (count >= 3) return 0;
+  const line = Math.max(0, Math.min(1, (alignment - .94) / .055));
+  return line * (.18 + .75 * control) * (count > 1 ? .55 : 1);
+}
+
+/**
+ * A small lateral input changes sign across the apex. The regular air
+ * acceleration and launch-direction clamp still govern the resulting motion.
+ */
+export function liveHopWish(
+  wish: FpsPoint, verticalSpeed: number, side: 1 | -1, control: number,
+): FpsPoint {
+  const speed = Math.hypot(wish.x, wish.z);
+  if (speed < .1) return wish;
+  const phase = Math.max(-1, Math.min(1, verticalSpeed / LIVE_JUMP_VELOCITY));
+  const strafe = side * (.38 + .45 * control) * Math.sin(Math.PI * phase) / speed;
+  return { x: wish.x - wish.z * strafe, z: wish.z + wish.x * strafe };
+}
 
 export interface LiveBotJumpTradeoff {
   gain: number;
@@ -192,7 +229,7 @@ export const LIVE_MOVEMENT_INTERACTION_RULES: readonly LiveMovementInteractionRu
     secondaryState: 'jump',
     allowed: false,
     effect: 'landing_compression_block_rejump',
-    summary: 'Landing applies a recovery window (0.14 s standing, 0.22 s air-crouched) that dampens horizontal speed (0.72x) and blocks initiating a new jump until recovery completes.',
+    summary: 'Ordinary landings damp speed (0.72x) and block jumps for 0.14 s standing or 0.22 s air-crouched. A timed running hop can carry momentum on the touchdown tick.',
   },
   {
     id: 'crouch-sprint-cancellation-and-clearance',
@@ -702,6 +739,15 @@ export function pickClearSidestepDirection(
     }
   }
   return { dir: preferredSide, ux: baseX * preferredSide, uz: baseZ * preferredSide, clear: false };
+}
+
+/** Brake on the final approach with room for the player's stop input to arrive. */
+export function liveArrivalSpeed(speed: number, distanceLeft: number, control: number): number {
+  const brake = 16 + 20 * control;
+  const delay = (1 - control) * .1;
+  const allowance = brake * delay;
+  const limit = Math.sqrt(allowance * allowance + 2 * brake * Math.max(0, distanceLeft - .15)) - allowance;
+  return Math.min(speed, Math.max(LIVE_WALK_SPEED, limit));
 }
 
 /**

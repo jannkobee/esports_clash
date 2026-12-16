@@ -22,7 +22,7 @@ const game=(mapId='fontessa')=>new FpsLiveSimulation(cards.slice(0,5),cards.slic
 const quiet=sim=>{for(const a of sim.actors)Object.assign(a,{hp:0,nextSense:Infinity,nextThink:Infinity});};
 
 test('round smokes are calculated from sightlines on both maps, never read from the authored table',()=>{
-  for(const mapId of ['fontessa','spillway']){
+  for(const mapId of ['fontessa']){
     const sim=game(mapId),authored=new Set(sim.map.authoredSmokeLineups.map(l=>l.id));
     assert.ok(sim.roundSmokes.length>=6,`${mapId}: ${sim.roundSmokes.length} planned smokes`);
     for(const l of sim.roundSmokes){

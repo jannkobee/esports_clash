@@ -167,8 +167,8 @@ export function stepLiveManualAim(
       aim.lagYaw = 0; aim.lagPitch = 0;
       aim.moveStart = now;
       const swipeScale = ballistic ? 1 / sens.turnScale : options.spraying ? 1 / Math.sqrt(sens.turnScale) : 1;
-      const moveBase = options.spraying ? .014 : .04;
-      const moveSlope = options.spraying ? (.16 - flick * .08) : (.32 - flick * .16);
+      const moveBase = options.spraying ? .012 : .03;
+      const moveSlope = options.spraying ? (.12 - flick * .055) : (.21 - flick * .105);
       aim.moveEnd = now + moveBase + size * moveSlope * swipeScale + (options.scoped && !ballistic ? .025 : 0);
       aim.adjustments++;
     }
@@ -657,6 +657,23 @@ export function liveSprayBloom(weapon: LiveWeapon, consecutiveShots: number, ind
   if (liveBoltAction(weapon)) return 1;
   if (weapon === 'negev' && index >= 8) return .55;
   return 1 + Math.min(8, Math.max(0, consecutiveShots - 1)) * (LIVE_WEAPONS[weapon].category === 'smg' ? .032 : .055);
+}
+
+/**
+ * A burst preference favours the first few inputs, then favours recovery.
+ * Under pressure the same player's release and choice become less consistent.
+ */
+export function liveTriggerIntent(
+  shots: number, tap: number, burst: number, spray: number, pressure: number,
+  composure: number, reactions: number, variation: number,
+): { preference: number; releaseSeconds: number } {
+  const stress = clamp01(pressure) * (1 - clamp01(composure));
+  const style = spray - tap + (burst - .5) * (shots < 3 ? .8 : -1.2);
+  const noise = (variation - .5) * (.12 + stress * .65);
+  return {
+    preference: Math.max(-1, Math.min(1, style + noise)),
+    releaseSeconds: .065 + .08 * (1 - reactions) + .046 * spray + .075 * stress + noise * .06,
+  };
 }
 
 interface LiveSprayCadenceInput {

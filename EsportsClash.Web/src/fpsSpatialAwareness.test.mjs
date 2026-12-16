@@ -13,10 +13,10 @@ import { FONTESSA_MAP_RUNTIME, distance } from './fps/fpsLiveMap.ts';
 import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 test('canPeripherallyNotice detects salient peripheral targets and respects awareness, attentionDebt, walls, and smoke', () => {
-  // Open plaza / mid corridor on Fontessa with clear sightline
-  const observer = { x: 0, z: 0, yaw: 0, blinded: 0 };
+  // Use open ground on the current layout, keeping the original ranges and bearings.
+  const observer = { x: 20, z: -46, yaw: 0, blinded: 0 };
   // Target at ~1.05 rad off-axis (~60 deg, outside 0.82 central cone, inside 1.38 peripheral cone), ~8.5m away
-  const closePeriphery = { x: 7.4, z: 4.2, speed: 0 };
+  const closePeriphery = { x: 27.4, z: -41.8, speed: 0 };
 
   const highAwareness = canPeripherallyNotice(
     observer,
@@ -29,8 +29,8 @@ test('canPeripherallyNotice detects salient peripheral targets and respects awar
   assert.ok(highAwareness.angularOffset > 0.82 && highAwareness.angularOffset < 1.38);
 
   // Farther peripheral target (~16m along open mid corridor at ~1.05 rad off-axis): stationary & silent is not noticed, but sprinting or firing is
-  const midObserver = { x: 0, z: 0, yaw: -1.05, blinded: 0 };
-  const mediumPeriphery = { x: 0, z: 16, speed: 0 };
+  const midObserver = { ...observer, yaw: -1.05 };
+  const mediumPeriphery = { x: 20, z: -30, speed: 0 };
   assert.equal(FONTESSA_MAP_RUNTIME.sightline(midObserver, mediumPeriphery), true);
   const stationaryQuiet = canPeripherallyNotice(
     midObserver,
@@ -58,7 +58,7 @@ test('canPeripherallyNotice detects salient peripheral targets and respects awar
   assert.equal(firingTarget.noticed, true);
 
   // High attentionDebt + low awareness narrows the peripheral cone so a ~1.18 rad target is missed
-  const widePeriphery = { x: 9.2, z: 3.8, speed: 3.5 };
+  const widePeriphery = { x: 29.2, z: -42.2, speed: 3.5 };
   const tunnelVision = canPeripherallyNotice(
     observer,
     widePeriphery,
@@ -68,7 +68,7 @@ test('canPeripherallyNotice detects salient peripheral targets and respects awar
   assert.equal(tunnelVision.noticed, false);
 
   // Smoke between observer and peripheral target blocks peripheral detection
-  const smoke = { id: 1, x: 3.7, z: 2.1, y: 1.5, radius: 4.0, startedAt: 5, expires: 23 };
+  const smoke = { id: 1, x: 23.7, z: -43.9, y: FONTESSA_MAP_RUNTIME.terrain.groundHeight(observer) + 1.5, radius: 4.0, startedAt: 5, expires: 23 };
   const smoked = canPeripherallyNotice(
     observer,
     closePeriphery,
@@ -163,12 +163,13 @@ test('selectSmartDefenseHold forms crossfires, respects weapon range, avoids cro
 });
 
 test('selectComplementaryWatchPoint avoids staring into walls and covers the complementary entrance alongside a partner', () => {
-  const actor = { id: 'ct-1', slot: 0, x: 0, z: 8 };
-  const blockedEntry = { x: -24.9, z: 20 }; // behind solid geometry from (0,8)
-  const openEntryMain = { x: -4, z: 0 };
-  // (5, 0) from the bridge eye at (0, 8) grazes the top of a drawn bridge pilaster cap, which collides since the
-  // 2026-11-20 collision pass; one metre south the line is clear.
-  const openEntrySplit = { x: 5, z: -1 };
+  const actor = { id: 'ct-1', slot: 0, x: 26, z: -46 };
+  const blockedEntry = { x: -24.9, z: 20 };
+  const openEntryMain = { x: 22, z: -54 };
+  const openEntrySplit = { x: 31, z: -55 };
+  const partner = { id: 'ct-2', x: 28, z: -46, watchPoint: openEntryMain, yaw: Math.atan2(-6, -8), coverage: 1 };
+  for (const w of [openEntryMain, openEntrySplit]) assert.ok(FONTESSA_MAP_RUNTIME.sightline(actor, w));
+  assert.ok(!FONTESSA_MAP_RUNTIME.sightline(actor, blockedEntry));
 
   // Never picks wall-blocked choke when an open choke is visible
   const visibleWatch = selectComplementaryWatchPoint(
@@ -188,7 +189,7 @@ test('selectComplementaryWatchPoint avoids staring into walls and covers the com
       actor,
       site: 'A',
       entries: [openEntryMain, openEntrySplit],
-      mates: [{ id: 'ct-2', x: 2, z: 8, watchPoint: openEntryMain }],
+      mates: [partner],
       traits: { communication: 0.85, teammateCover: 0.85 },
     },
     FONTESSA_MAP_RUNTIME,
@@ -201,7 +202,7 @@ test('selectComplementaryWatchPoint avoids staring into walls and covers the com
       actor,
       site: 'A',
       entries: [openEntryMain, openEntrySplit],
-      mates: [{ id: 'ct-2', x: 2, z: 8, watchPoint: openEntryMain }],
+      mates: [partner],
       beliefs: [
         {
           key: 'enemy:1',
@@ -247,8 +248,9 @@ test('evaluateTeammateCombatOrientation turns idle nearby teammates toward an ac
 test('evaluateRetakeCohesion stages disciplined CTs for rotating teammates while solo/urgent CTs breach immediately', () => {
   const bomb = { x: -23, z: 21, remaining: 28, site: 'A' };
   const stagingPoints = authoredTactics(FONTESSA_MAP_RUNTIME).A.retakeStaging;
-  const nearActor = { id: 'ct-near', slot: 1, x: -12, z: 24, kit: true };
-  const rotatingAlly = { id: 'ct-rotator', slot: 2, x: 6, z: 24, kit: false }; // ~29m away (in 19..42m rotating band)
+  const nearActor = { id: 'ct-near', slot: 1, x: -12, z: 28, kit: true };
+  const rotatingAlly = { id: 'ct-rotator', slot: 2, x: 3, z: 24, kit: false };
+  for (const actor of [nearActor, rotatingAlly]) assert.ok(Number.isFinite(FONTESSA_MAP_RUNTIME.pathLength(actor, bomb)));
 
   const disciplined = evaluateRetakeCohesion(
     {

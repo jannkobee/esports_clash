@@ -1,6 +1,6 @@
 // Grows the committed utility brain (src/fps/fps-utility-brain.json) by letting bots play headless
 // exhibitions and learn from where their smokes, flashes, fire and HE actually land or pop.
-//   node --experimental-strip-types scripts/train-utility-brain.mjs --practice=16 --matches=2 --maps=fontessa,spillway
+//   node --experimental-strip-types scripts/train-utility-brain.mjs --practice=16 --matches=2 --maps=fontessa
 // Add --fresh to start from an empty brain; --kinds=smoke,flash,incendiary,he picks the practice drills.
 // Prints per-kind practice mastery and per-match landing rates so improvement is visible.
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -12,7 +12,7 @@ import {createFpsUtilityBrain,loadFpsUtilityBrain,practiceFpsUtilityTargets,fpsU
 import {getLiveMapRuntime} from '../src/fps/fpsLiveMapRegistry.ts';
 
 const arg=(key,fallback)=>process.argv.find(v=>v.startsWith(`--${key}=`))?.split('=')[1]??fallback;
-const matches=Number(arg('matches','3')),maps=arg('maps','fontessa,spillway').split(','),maxSteps=Number(arg('steps','30000'));
+const matches=Number(arg('matches','3')),maps=arg('maps','fontessa').split(','),maxSteps=Number(arg('steps','30000'));
 const file=new URL('../src/fps/fps-utility-brain.json',import.meta.url);
 let brain=process.argv.includes('--fresh')?createFpsUtilityBrain():loadFpsUtilityBrain(JSON.parse(readFileSync(file,'utf8')))??createFpsUtilityBrain();
 

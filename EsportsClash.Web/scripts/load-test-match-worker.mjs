@@ -31,7 +31,7 @@ for (let m = 0; m < matches; m++) {
     const base = 45 + (seed * (i + 3)) % 40;
     profiles[s.instance_id] = { name: `Alias${m}-${i}`, tier: 'Gold', ovr: base, stats: { rifling: base, sniping: base - 5, entry: base + 3, utility: base - 2, positioning: base + 1, shotcalling: base - 4 }, nationality: { code: 'NL' } };
   });
-  const plan = { schema: 1, match_id: id, mode: 'normal', seed, game_mode: 'fps_mr15_v1', fps: { format: 'MR15_TACTICAL_FPS', rules_version: 1, simulation_version: 5, map_id: ['fontessa', 'spillway'][seed % 2] },
+  const plan = { schema: 1, match_id: id, mode: 'normal', seed, game_mode: 'fps_mr15_v1', fps: { format: 'MR15_TACTICAL_FPS', rules_version: 1, simulation_version: 5, map_id: 'fontessa' },
     versions: {}, blue, red, player_profile_schema: 1, player_profiles: profiles, fps_identity: { players, teams: { blue: team, red: team } } };
   const folder = resolve(out, id); mkdirSync(folder);
   writeFileSync(resolve(folder, 'allocation.json'), JSON.stringify({ plan, plan_hash: createHash('sha256').update(JSON.stringify(plan)).digest('hex') }));

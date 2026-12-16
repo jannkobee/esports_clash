@@ -62,7 +62,7 @@ export interface UtilityPinPull {
 
 /** A pose inside the existing arming window. The pulling hand pauses under load before the ring gives. */
 export function utilityPinPull(
-  player: Pick<LivePlayer, 'humanControlled' | 'equipped' | 'weaponReady' | 'utilityPrep' | 'throwAt' | 'throwKind'>,
+  player: Pick<LivePlayer, 'equipped' | 'weaponReady' | 'utilityPrep' | 'throwAt' | 'throwKind'>,
   time: number,
   startedAt: number,
 ): UtilityPinPull | undefined {
@@ -74,9 +74,6 @@ export function utilityPinPull(
     progress = prep.phase === 'ready' ? 1 : (time - startedAt) / Math.max(.08, prep.releaseAt - .20 - startedAt);
   } else if (throwAt !== undefined && throwKind === equipped) {
     progress = time >= throwAt ? 1 : 0;
-  } else if (player.humanControlled) {
-    // The manual view uses the existing draw clock for the gesture.
-    progress = 1 - player.weaponReady / liveDrawTime(equipped);
   } else return undefined;
   const pull = smoothstep01((progress - .62) / .14);
   return {
@@ -97,6 +94,18 @@ export const OPERATIVE_TORSO_TWIST_LIMIT = 0.58;
 export const OPERATIVE_MOVE_TWIST_LIMIT = 0.68;
 
 
+/**
+ * A successful linked hop can land and launch between display snapshots.
+ * Only a downward-to-upward reversal near the floor counts as another contact.
+ */
+export function operativeLandingSpeed(
+  wasAirborne: boolean, airborne: boolean, height: number, descent: number, verticalSpeed: number,
+): number {
+  if (!wasAirborne || descent >= 0) return 0;
+  if (airborne && (height > .42 || descent > -1 || verticalSpeed < .8)) return 0;
+  return Math.min(6, -descent);
+}
+
 export interface ViewmodelMotionState {
   initialized: boolean;
   x: number; z: number; yaw: number; pitch: number; jumpY: number;
@@ -110,6 +119,8 @@ export interface ViewmodelMotionInput {
   dt: number; time: number;
   x: number; z: number; yaw: number; pitch: number; speed: number;
   jumpY: number; groundY: number;
+  jump?: boolean;
+  jumpVy?: number;
   crouch: boolean; scoped: number; sinceShot: number; busy: boolean;
   /** Cycle position of the operative's own feet (0 is a left footfall), when that operative is being drawn. */
   stridePhase?: number;
@@ -135,7 +146,7 @@ export function stepViewmodelMotion(s: ViewmodelMotionState, i: ViewmodelMotionI
   }
   const dt = Math.max(0, Math.min(.1, i.dt));
   const follow = (rate: number) => 1 - Math.exp(-dt * rate);
-  const airborne = i.jumpY - i.groundY > .06;
+  const airborne = !!i.jump || i.jumpY - i.groundY > .06;
   const sin = Math.sin(i.yaw), cos = Math.cos(i.yaw);
   const ahead = dt > 0 ? (dx * sin + dz * cos) / dt : 0, side = dt > 0 ? (dx * cos - dz * sin) / dt : 0;
   if (dt > 0) {
@@ -158,9 +169,13 @@ export function stepViewmodelMotion(s: ViewmodelMotionState, i: ViewmodelMotionI
   s.lagPitch = clamp(s.lagPitch * Math.exp(-dt * 12), -.15, .15);
 
   // Jump lag and landing dip on a damped spring.
-  const rise = dt > 0 ? (i.jumpY - s.jumpY) / dt : 0;
-  if (airborne) s.fall = Math.min(s.fall, rise);
-  if (s.wasAirborne && !airborne) { s.dipVel -= Math.min(.95, .26 + Math.max(0, -s.fall) * .12); s.fall = 0; }
+  const rise = i.jumpVy ?? (dt > 0 ? (i.jumpY - s.jumpY) / dt : 0);
+  const impact = operativeLandingSpeed(s.wasAirborne, airborne, i.jumpY - i.groundY, s.fall, rise);
+  if (impact > 0) {
+    s.dipVel -= Math.min(.95, .12 + impact * .15) * (airborne ? .62 : 1);
+    s.fall = 0;
+  }
+  s.fall = airborne ? Math.min(s.fall, rise) : 0;
   s.air = mix(s.air, airborne ? clamp(-rise * .0085, -.034, .030) : 0, follow(10));
   for (let left = dt; left > 1e-6;) {
     const step = Math.min(left, 1 / 240);

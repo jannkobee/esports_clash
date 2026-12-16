@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { anticipateLiveContact, recordLiveMotion } from './fps/fpsLiveAnticipation.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
-import { idleLiveHumanCommand } from './fps/fpsLiveHumanControl.ts';
 import { assessLiveIntel, emptyLiveIntel, rememberLiveIntel } from './fps/fpsLiveIntel.ts';
 import { distance } from './fps/fpsLiveMap.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
@@ -101,21 +100,18 @@ test('the 3v1 rotation can stop a live cross-map plant attempt', (t) => {
   const plant = authoredTactics(map).B.plantChoices.find(point => map.walkable(point) && point.style === 'for main');
   assert.ok(plant);
   const groundY = map.terrain.groundHeight(start);
-  Object.assign(enemy, start, { jumpY: groundY, groundY, hp: 45, bomb: true, weaponReady: 0 });
+  Object.assign(enemy, start, { jumpY: groundY, groundY, hp: 45, bomb: true, weaponReady: 0, nextThink: sim.time + 999 });
   for (const defender of group) defender.nextSense = sim.time;
   sim.bomb.status = 'carried';
-  assert.ok(sim.takeHumanControl(enemy.id));
   const route = map.findPath(start, plant);
   assert.ok(route.length > 0);
+  enemy.goal = plant;
+  enemy.path = route.map(pt => ({ ...pt }));
   sim.reassessTacticalOpportunity(caller, group, assessLiveIntel(caller.intel, sim.time, map.intelArea));
   let waypoint = 0;
   for (let tick = 0; tick < 600 && enemy.hp > 0 && sim.bomb.status !== 'planted' && sim.phase === 'live'; tick++) {
     while (waypoint < route.length && distance(enemy, route[waypoint]) < .38) waypoint++;
-    const target = route[waypoint] ?? plant;
-    const command = idleLiveHumanCommand(Math.atan2(target.x - enemy.x, target.z - enemy.z), 0, sim.humanControl().viewSeq);
-    command.use = waypoint === route.length && distance(enemy, plant) < .6;
-    command.forward = command.use ? 0 : 1;
-    sim.setHumanCommand(command);
+    enemy.nextThink = sim.time + 999;
     sim.step();
   }
   t.diagnostic(JSON.stringify({ arrived: waypoint === route.length, carrierHp: enemy.hp, bomb: sim.bomb.status }));
@@ -124,7 +120,7 @@ test('the 3v1 rotation can stop a live cross-map plant attempt', (t) => {
 });
 
 test('three non-trading defenders on a quiet site reserve distinct arrival positions', () => {
-  for (const mapId of ['fontessa', 'spillway']) {
+  for (const mapId of ['fontessa']) {
     const { sim, defenders } = quietRound(mapId);
     const home = 'A';
     const hold = sim.map.safePoint(authoredTactics(sim.map).A.holds[0]);
@@ -147,7 +143,7 @@ test('three non-trading defenders on a quiet site reserve distinct arrival posit
 });
 
 test('a five-player squad has reachable choices across the sites and connectors', () => {
-  for (const mapId of ['fontessa', 'spillway']) {
+  for (const mapId of ['fontessa']) {
     const { sim, defenders } = quietRound(mapId);
     const { tactical, sites } = sim.map.definition;
     const stations = [sites.A, sites.B, tactical.mid.control, tactical.mid.window.hold, tactical.B.retakeStaging[0]];
@@ -266,7 +262,7 @@ test('38 HP moves to cover instead of taking the same exposed opening as a full-
     remaining: 2, pressureAt: p => p.x > 0 ? .6 : 0,
     pockets: [{ point: threat, area: 'Mid', lane: 'Elbow', confidence: .9, likelihood: .6, arrivalSeconds: 1 }],
   };
-  const map = { sightline: p => p.x > 0, walkable: () => true, movementSegmentClear: () => true };
+  const map = { navNodes: [], terrain: { groundHeight: () => 0 }, sightline: p => p.x > 0, walkable: () => true, movementSegmentClear: () => true };
   const choose = hp => rankLiveTacticalPlays([flank, shelter], {
     actor: { x: 0, z: 0, hp, weapon: 'ak47' }, allies: [], belief,
     routeTo: point => ({ path: [point], distance: 5, seconds: 1.25, exposure: 0 }),

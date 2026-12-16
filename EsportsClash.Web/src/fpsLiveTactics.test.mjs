@@ -85,33 +85,43 @@ test('holding a known angle keeps aim steady for the whole quiet period',()=>{
   assert.ok(Math.max(...x)-Math.min(...x)<.02&&Math.max(...z)-Math.min(...z)<.02,'A settled hold does not oscillate between corner anchors');
 });
 
-test('small left/right steering waypoints do not sweep the crosshair off the route',()=>{
-  const {sim,p}=encounter();
-  Object.assign(p,{target:undefined,watchPoint:undefined,contact:undefined,contactAt:-100,yaw:0});
-  for(let i=0;i<90;i++){
-    sim.time+=1/30;
-    p.path=[{x:-19+(i%2?.3:-.3),z:-9.5},{x:-19,z:5}];
-    sim.preAim(p,false);
-    assert.ok(Math.abs(p.yaw)<.04,'Aim followed the tiny steering waypoint instead of the corridor');
+test('small left/right steering waypoints do not sweep the crosshair off the route', () => {
+  // Compare with the same route without steering corrections. Both can watch a side opening.
+  const straight = encounter(), steering = encounter();
+  for (const { p } of [straight, steering]) Object.assign(p, { target: undefined, watchPoint: undefined, contact: undefined, contactAt: -100, yaw: 0 });
+  for (let i = 0; i < 90; i++) {
+    for (const run of [straight, steering]) {
+      const { sim, p } = run;
+      sim.time += 1 / 30;
+      p.path = [{ x: -19 + (run === straight ? 0 : i % 2 ? .3 : -.3), z: -9.5 }, { x: -19, z: 5 }];
+      sim.preAim(p, false);
+    }
+    assert.ok(Math.abs(steering.p.yaw - straight.p.yaw) < .04, 'small steering inputs must not cause sweeping');
   }
 });
 
 test('new contact interrupts the map hold while changing callouts respect aim commitment',()=>{
   const {sim,p}=encounter();
-  Object.assign(p,{target:undefined,path:[],watchPoint:{x:-19,z:0},contact:undefined,contactAt:-100,yaw:0});
+  Object.assign(p,{x:20,z:-46,target:undefined,path:[],watchPoint:{x:20,z:-30},contact:undefined,contactAt:-100,yaw:0});
+  p.groundY=p.jumpY=sim.map.terrain.groundHeight(p);
+  for(const point of [{x:25,z:-39},{x:16,z:-38}])assert.ok(sim.map.sightline(p,point));
   sim.preAim(p,true);
-  p.contact={x:-16,z:-5};p.contactAt=sim.time;sim.preAim(p,true);
+  p.contact={x:25,z:-39};p.contactAt=sim.time;sim.preAim(p,true);
   assert.equal(p.aimFocus.source,'contact');assert.ok(p.yaw>0);
-  const selected={...p.aimFocus.point};p.contact={x:-22,z:-5};p.contactAt=sim.time;
+  const selected={...p.aimFocus.point};p.contact={x:16,z:-38};p.contactAt=sim.time;
   for(let i=0;i<12;i++){sim.time+=1/30;sim.preAim(p,true);assert.deepEqual(p.aimFocus.point,selected);}
   sim.time+=.7;sim.preAim(p,true);assert.deepEqual(p.aimFocus.point,p.contact);
 });
 
 test('aim corrections approach the intended angle without overshoot or hidden-enemy input',()=>{
   const a=encounter(),b=encounter();
-  for(const {sim,p} of [a,b])Object.assign(p,{target:undefined,path:[],watchPoint:{x:-12,z:-1},contact:undefined,contactAt:-100,yaw:0});
+  for(const {sim,p} of [a,b]){
+    Object.assign(p,{x:20,z:-46,target:undefined,path:[],watchPoint:{x:27.4,z:-41.8},contact:undefined,contactAt:-100,yaw:0});
+    p.jumpY=p.groundY=sim.map.terrain.groundHeight(p);
+    assert.ok(sim.map.sightline(p,p.watchPoint));
+  }
   Object.assign(b.enemy,{x:31,z:40});
-  a.sim.preAim(a.p,true);b.sim.preAim(b.p,true);const desired=Math.atan2(7,9)+a.p.preparedError;let previous=a.p.yaw;
+  a.sim.preAim(a.p,true);b.sim.preAim(b.p,true);const desired=Math.atan2(7.4,4.2)+a.p.preparedError;let previous=a.p.yaw;
   for(let i=0;i<90;i++){
     a.sim.time+=1/30;b.sim.time+=1/30;a.sim.preAim(a.p,true);b.sim.preAim(b.p,true);
     assert.equal(a.p.yaw,b.p.yaw);assert.ok(a.p.yaw>=previous);assert.ok(a.p.yaw<=desired+.000001);previous=a.p.yaw;
@@ -477,12 +487,22 @@ test('support throws proactive pop-flash ahead of entry teammate',()=>{
 test('entry fragger methodically checks and clears close danger corners',()=>{
   const sim=game();
   for(const a of sim.actors)Object.assign(a,{hp:0,nextSense:Infinity,nextThink:Infinity});
-  sim.phase='live';sim.time=20;sim.site='B';
-  const entry=sim.actors[0];
-  Object.assign(entry,{hp:100,role:'entry',attacking:true,x:21,z:-6,yaw:0,target:undefined,bomb:false,cleared:new Map(),nextPeek:0});
+  Object.assign(sim, { phase: 'live', time: 20, site: 'B', remaining: 90, liveElapsed: 15 });
+  const entry = sim.actors[0];
+  for (const opponent of sim.actors.filter(a => a.team !== entry.team)) opponent.hp = 100;
+  const at = sim.tactics.B.entries[0], floor = sim.map.terrain.groundHeight(at);
+  Object.assign(entry, at, { hp: 100, role: 'entry', attacking: true, yaw: 0, target: undefined, bomb: false,
+    jumpY: floor, groundY: floor, cleared: new Map(), nextPeek: 0 });
   sim.decide(entry);
-  assert.ok(entry.cleared.size>0,'Entry fragger must clear close angles on site approach');
-  assert.equal(entry.action,'Clearing an angle');
+  const id = entry.clearId;
+  assert.ok(id && entry.clearPoint);
+  assert.equal(entry.cleared.size, 0, 'starting a check must not credit the unseen corner');
+  assert.equal(entry.action, 'Clearing an angle');
+  entry.yaw = Math.atan2(entry.clearPoint.x - entry.x, entry.clearPoint.z - entry.z);
+  entry.pitch = Math.atan2(sim.map.terrain.groundHeight(entry.clearPoint) + 1.55 - floor - 1.6,
+    Math.hypot(entry.clearPoint.x - entry.x, entry.clearPoint.z - entry.z));
+  sim.perceive(entry);
+  assert.equal(entry.cleared.get(id), sim.time);
   assert.match(entry.intent,/Check and clear/);
 });
 

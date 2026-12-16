@@ -7,6 +7,7 @@ import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime, LiveRouteExposure } from './fpsLiveMapTypes.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
+import { generateMapBombEscapeCandidates } from './fpsLiveSimulationCore.ts';
 
 export interface LiveRoutePlan {
   path:FpsPoint[];distance:number;seconds:number;exposure:number;
@@ -219,25 +220,35 @@ export function liveRouteEvidenceKey(beliefs:readonly LiveIntelBelief[]):string 
 }
 
 /** Reach guaranteed blast clearance using known map geometry, never enemy positions. */
-export function planLiveBombEscape(from:FpsPoint,bomb:FpsPoint,slot=0,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LiveRoutePlan&{point:FpsPoint}|undefined {
- if(distance(from,bomb)>=LIVE_C4_RULES.safeDistance)return {point:{...from},path:[],distance:0,seconds:0,exposure:0};
- const baseEscapes:FpsPoint[]=runtime.id==='fontessa'
-  ?[{x:-32,z:40},{x:-14,z:40},{x:18,z:40},{x:32,z:40},{x:-20,z:-16},{x:20,z:-16},{x:-32,z:-16},{x:32,z:-16},{x:-20,z:-24},{x:20,z:-24},{x:0,z:-26},{x:-30,z:-26},{x:30,z:-26}]
-  :[runtime.definition.spawns.attackers,runtime.definition.spawns.defenders,runtime.definition.sites.A,runtime.definition.sites.B,...((t)=>[t.mid.approach,t.mid.control,...t.A.staging,...t.B.staging,...t.A.holds,...t.B.holds])(generatedTacticalProfile(runtime))];
- const ringPts:FpsPoint[]=[];
- for(const r of [LIVE_C4_RULES.safeDistance+1.2,LIVE_C4_RULES.safeDistance+6.5]){
-  for(let i=0;i<12;i++)ringPts.push({x:bomb.x+Math.sin(i*Math.PI/6)*r,z:bomb.z+Math.cos(i*Math.PI/6)*r});
- }
- const candidates=[...baseEscapes,...ringPts]
-  .map(p=>runtime.safePoint(p)).filter((p,i,all)=>distance(p,bomb)>=LIVE_C4_RULES.safeDistance&&distance(p,from)<(runtime.id==='fontessa'?64:86)&&all.findIndex(q=>distance(p,q)<.5)===i)
-  .sort((a,b)=>distance(from,a)-distance(from,b));
- const route=createLiveRoutePlanner(from,undefined,0,undefined,runtime),plans=candidates.slice(0,6).map(point=>({point,...route(point)})).filter(p=>Number.isFinite(p.seconds));
- plans.sort((a,b)=>{
-  const spreadA=distance(a.point,{x:from.x+(slot%2?1.2:-1.2),z:from.z+(slot%3-1)*.8})*.04;
-  const spreadB=distance(b.point,{x:from.x+(slot%2?1.2:-1.2),z:from.z+(slot%3-1)*.8})*.04;
-  return (a.seconds+.12*a.path.length+spreadA)-(b.seconds+.12*b.path.length+spreadB);
- });
- const best=plans[0];return best?{...best,seconds:best.seconds+.6+best.path.length*.1}:undefined;
+export function planLiveBombEscape(from: FpsPoint, bomb: FpsPoint, slot = 0, runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME): LiveRoutePlan & { point: FpsPoint } | undefined {
+  if (distance(from, bomb) >= LIVE_C4_RULES.safeDistance) {
+    return { point: { ...from }, path: [], distance: 0, seconds: 0, exposure: 0 };
+  }
+  const t = generatedTacticalProfile(runtime);
+  const tacticalAnchors: FpsPoint[] = [
+    t.mid.approach,
+    t.mid.control,
+    ...t.A.staging,
+    ...t.B.staging,
+    ...t.A.holds,
+    ...t.B.holds,
+  ];
+  const candidates = generateMapBombEscapeCandidates(runtime, bomb, LIVE_C4_RULES.safeDistance, tacticalAnchors)
+    .map((p) => runtime.safePoint(p))
+    .filter((p, i, all) =>
+      distance(p, bomb) >= LIVE_C4_RULES.safeDistance
+      && distance(p, from) < 86
+      && all.findIndex((q) => distance(p, q) < 0.5) === i)
+    .sort((a, b) => distance(from, a) - distance(from, b));
+  const route = createLiveRoutePlanner(from, undefined, 0, undefined, runtime);
+  const plans = candidates.slice(0, 6).map((point) => ({ point, ...route(point) })).filter((p) => Number.isFinite(p.seconds));
+  plans.sort((a, b) => {
+    const spreadA = distance(a.point, { x: from.x + (slot % 2 ? 1.2 : -1.2), z: from.z + ((slot % 3) - 1) * 0.8 }) * 0.04;
+    const spreadB = distance(b.point, { x: from.x + (slot % 2 ? 1.2 : -1.2), z: from.z + ((slot % 3) - 1) * 0.8 }) * 0.04;
+    return (a.seconds + 0.12 * a.path.length + spreadA) - (b.seconds + 0.12 * b.path.length + spreadB);
+  });
+  const best = plans[0];
+  return best ? { ...best, seconds: best.seconds + 0.6 + best.path.length * 0.1 } : undefined;
 }
 
 export interface LiveSiteCorridor {

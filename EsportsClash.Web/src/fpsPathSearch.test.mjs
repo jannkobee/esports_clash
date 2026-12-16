@@ -13,7 +13,7 @@ const length = (from, path) => {
 const sample = (runtime, count, offset) => Array.from({ length: count }, (_, i) =>
   runtime.navNodes[(offset + i * 7919) % runtime.navNodes.length]);
 
-for (const mapId of ['fontessa', 'spillway']) {
+for (const mapId of ['fontessa']) {
   test(`${mapId}: one-origin route search matches findPath reachability and length`, () => {
     const runtime = getLiveMapRuntime(mapId);
     const heatAt = point => (Math.abs(point.x) < 6 ? 2 : 0) + (point.z > 10 ? .5 : 0);
@@ -33,7 +33,7 @@ for (const mapId of ['fontessa', 'spillway']) {
 }
 
 test('route planner reuses one search for many heat-weighted destinations', () => {
-  const runtime = getLiveMapRuntime('spillway');
+  const runtime = getLiveMapRuntime('fontessa');
   let searches = 0, singles = 0;
   const counted = { ...runtime,
     findPathsFrom: (...args) => { searches++; return runtime.findPathsFrom(...args); },
@@ -47,7 +47,7 @@ test('route planner reuses one search for many heat-weighted destinations', () =
 
 test('the planter leaves the device for a post-plant hold on every site', async()=>{
   const {planLivePostPlant,LIVE_POST_PLANT_OFF_DEVICE}=await import('./fps/fpsLivePlanning.ts');
-  for(const mapId of ['fontessa','spillway'])for(const site of ['A','B']){
+  for(const mapId of ['fontessa'])for(const site of ['A','B']){
     const runtime=getLiveMapRuntime(mapId),bomb=runtime.safePoint(runtime.definition.sites[site]);
     for(let slot=0;slot<5;slot++){
       const plan=planLivePostPlant(bomb,site,bomb,slot,[],[],.7,false,runtime);

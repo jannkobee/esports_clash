@@ -353,8 +353,8 @@
     "ct": {
       "force": "ct",
       "file": "ct-operative.glb",
-      "sha256": "0d1cc4f8a9b0a8b468a1d9036740de09afe8dc822c842fd6b7871fe756ebd5e7",
-      "bytes": 1373220,
+      "sha256": "b59660c3d56cc59351639b2bd67420d93300fcfb36ddd9626c800f285a69fad3",
+      "bytes": 1441524,
       "bones": 22,
       "meshes": [
         {
@@ -365,8 +365,8 @@
         },
         {
           "name": "Operative_Gear",
-          "vertices": 5747,
-          "triangles": 6080,
+          "vertices": 6525,
+          "triangles": 6984,
           "material": "CT_TacticalGear"
         },
         {
@@ -377,21 +377,21 @@
         },
         {
           "name": "Operative_Hardware",
-          "vertices": 1197,
-          "triangles": 1250,
+          "vertices": 1327,
+          "triangles": 1438,
           "material": "CT_OpticsHardware"
         }
       ],
-      "totalVertices": 14058,
-      "totalTriangles": 17892,
+      "totalVertices": 14966,
+      "totalTriangles": 18984,
       "bounds": {
         "min": [
-          -0.2838,
+          -0.2947,
           0,
           -0.194
         ],
         "max": [
-          0.2838,
+          0.2947,
           1.7213,
           0.1903
         ],
@@ -409,8 +409,8 @@
     "t": {
       "force": "t",
       "file": "t-operative.glb",
-      "sha256": "941a8197e957bbd9b5fa2208f25e15d5201e43bbfd9e9faba23b20339c24fb80",
-      "bytes": 1246496,
+      "sha256": "4d237d21ac7558e21557a9b19779849d1f6e81475643c7da124fd8b3c564e7aa",
+      "bytes": 1350964,
       "bones": 22,
       "meshes": [
         {
@@ -421,25 +421,25 @@
         },
         {
           "name": "Operative_Gear",
-          "vertices": 5095,
-          "triangles": 6052,
+          "vertices": 5781,
+          "triangles": 6840,
           "material": "T_TacticalGear"
         },
         {
           "name": "Operative_Headgear",
-          "vertices": 1792,
-          "triangles": 2228,
+          "vertices": 2372,
+          "triangles": 3068,
           "material": "T_HeadgearComposite"
         },
         {
           "name": "Operative_Hardware",
-          "vertices": 568,
-          "triangles": 904,
+          "vertices": 676,
+          "triangles": 1096,
           "material": "T_OpticsHardware"
         }
       ],
-      "totalVertices": 12249,
-      "totalTriangles": 17296,
+      "totalVertices": 13623,
+      "totalTriangles": 19116,
       "bounds": {
         "min": [
           -0.2891,

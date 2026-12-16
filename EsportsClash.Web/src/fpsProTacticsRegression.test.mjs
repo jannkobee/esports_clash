@@ -8,7 +8,7 @@ import { liveGroundHeight } from './fps/fpsLiveTerrain.ts';
 import { liveDrawTime, LIVE_WEAPONS, LIVE_KNIFE, canBuyLiveWeapon } from './fps/fpsLiveWeapons.ts';
 import { buyLiveTeam } from './fps/fpsLiveEconomy.ts';
 import { launchLiveGrenade, computeLiveThrowForce, stepLiveGrenade, LIVE_UTILITY_RULES, LIVE_UTILITY_FUSES } from './fps/fpsLiveGrenades.ts';
-import { solveLiveSmokeThrow, solveLivePopFlash, LIVE_AUTHORED_SMOKE_LINEUPS } from './fps/fpsLiveLineups.ts';
+import { solveLiveSmokeThrow, LIVE_AUTHORED_SMOKE_LINEUPS } from './fps/fpsLiveLineups.ts';
 import { liveSmokeDepth, liveSmokeOccludes } from './fps/fpsLiveBrain.ts';
 import { NullEngine, Scene, StandardMaterial, TransformNode, Vector3, FreeCamera } from '@babylonjs/core';
 import { computeLiveGrenadeTrajectoryPoints, createTacticalOperativeMesh, create3DWeaponMesh, createViewmodelMesh, applyOperativeAnimation } from './fps/fpsLiveViewer.ts';
@@ -1128,30 +1128,6 @@ test('Pro Regression 12: CS2 utility fuse timings, bounce-to-rest smokes, asymme
   sim.time += 2.02;
   sim.stepGrenades();
   assert.equal(sim.fires.length, 0, 'High airburst fire (>2.2m) at 2.0s must not ignite the ground below');
-
-  // 4. Wall-banked pop-flash & busy-ally safety vs turn-away safety
-  const blockedPop = solveLivePopFlash({ x: 19, z: -10 }, { x: 19, z: -2 }, 1.55, [{ x: 19, z: -6, yaw: 0 }]);
-  assert.equal(blockedPop, undefined, 'Pop-flash solver must refuse to blind an exposed busy ally staring directly at the burst');
-  const safePop = solveLivePopFlash({ x: 19, z: -10 }, { x: 19, z: -2 }, 1.55, [{ x: 19, z: -6, yaw: Math.PI }]);
-  assert.ok(safePop, 'Pop-flash solver must solve when busy ally is turned away from the flash');
-  assert.ok(Math.abs((safePop.forecast.detonateAt - safePop.forecast.releaseAt) - 1.5) < 1e-6);
-  const bankedPop = solveLivePopFlash({ x: -19, z: 8 }, { x: -21, z: 20 }, 1.55, []);
-  assert.ok(bankedPop?.isBankedPop, 'A-balcony pop-flash must find a true wall-banked / surprise air-pop trajectory');
-  assert.ok(Math.abs((bankedPop.forecast.detonateAt - bankedPop.forecast.releaseAt) - 1.5) < 1e-6);
-
-  // Unaware defender holding toward A-site behind the wall gets full flash blind (cannot dodge pre-pop)
-  sim.grenades = []; sim.blasts = []; sim.smokes = [];
-  const victim = sim.actors[0];
-  const popYaw = Math.atan2(bankedPop.forecast.x + 21, bankedPop.forecast.z - 20);
-  Object.assign(victim, {
-    hp: 100, attacking: false, x: -21, z: 20, yaw: popYaw, jumpY: 0, blinded: 0, flashDodgeAt: undefined,
-    watchPoint: { x: bankedPop.forecast.x, z: bankedPop.forecast.z },
-    aimFocus: { point: { x: bankedPop.forecast.x, z: bankedPop.forecast.z }, eyeY: 1.58, source: 'contact', until: sim.time + 3, from: { x: -21, z: 20 } },
-  });
-  const throwPop = launchLiveGrenade(9107, 'flash', tThrower.id, tThrower.team, { x: -19, z: 8 }, bankedPop.aimTarget, sim.time, true, bankedPop.throwStyle, 1.55, { x: 0, z: 0 }, bankedPop.flightTime);
-  sim.grenades.push(throwPop);
-  for (let i = 0; i < 60 && sim.grenades.length > 0; i++) sim.step();
-  assert.ok(victim.blinded > 1.2, `Victim staring into wall-banked 1.5s pop-flash must be blinded (>1.2s), got ${victim.blinded}`);
 });
 
 test('Pro Regression 13: Articulated 1P reload replaces static left hand without ghosting and weapon-families vary magazines', () => {

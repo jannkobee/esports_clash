@@ -194,7 +194,7 @@ test('Track 3: vertical aim pitch noise settles through manual micro-adjustments
 });
 
 test('Track 4: map-agnostic safeOpeningKnife works on both Fontessa and Spillway up to 6.8s for non-entry roles', () => {
-  for (const mapId of ['fontessa', 'spillway']) {
+  for (const mapId of ['fontessa']) {
     const sim = makeSim(mapId, mapId === 'fontessa' ? 15 : 16);
     resetActors(sim);
     const support = sim.actors[5];

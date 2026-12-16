@@ -1,5 +1,5 @@
 import { FONTESSA_MID_BRIDGE } from '../fps/fpsFontessaMidBridge.ts';
-import { FONTESSA_BALCONY_STAIRS, FONTESSA_EXHIBITION_CANAL, FONTESSA_GARDEN_BRIDGE, FONTESSA_TIMBER_DOOR_LEAVES } from '../fps/fpsFontessaExpansion.ts';
+import { FONTESSA_BALCONY_STAIRS, FONTESSA_EXHIBITION_CANAL, FONTESSA_GARDEN_BRIDGE, FONTESSA_OFFICE_FLOORS, FONTESSA_TIMBER_DOOR_LEAVES } from '../fps/fpsFontessaExpansion.ts';
 import {FPS_POSITION_LABELS} from '../fps/fpsPlayerArchitecture';
 import {FPS_ROUND_DUTY_TAGS} from '../fps/fpsRoundResponsibilities';
 import type {FpsLiveReplaySource} from '../fps/fpsLiveReplay';
@@ -8,6 +8,7 @@ import {buildFpsMatchExperience,submitFpsMatchExperience} from '../fps/fpsLineag
 import type {FpsPlaybookUpdate} from '../fps/fpsLiveSimulation';
 import { canBuyLiveWeapon, LIVE_KNIFE, type LiveEquippedWeapon, type LiveWeapon } from '../fps/fpsLiveWeapons.ts';
 import { LIVE_UTILITY_COST, type LiveUtilityItem } from '../fps/fpsLiveEconomy';
+import { EyeOff, RotateCw, Scissors } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { freshFpsExhibitionSeed } from '../fps/fpsExhibitionSeed';
 import type { PlayerCard } from '../types';
@@ -709,23 +710,43 @@ const BroadcastScoreboard = memo(function BroadcastScoreboard({
   );
 }, sameScoreboard);
 
-const HEAD_CUE_LABELS:Record<NonNullable<LivePlayer['headCue']>['kind'],string>={kill:'Frag',headshot:'Headshot',trade:'Trading',barrel:'Barrel spotted',dodge_flash:'Turning flash',under_fire:'Under fire',low_hp:'Low HP',clutch:'Clutch',plant:'Planting',defuse:'Defusing',fake:'Fake',save:'Saving',cancel:'Cancelled'};
+const MOOD_GLYPHS = {
+  calm: ['😌', 'Calm'], focused: ['🎯', 'Focused'], alert: ['👀', 'Alert'], stressed: ['😰', 'Stressed'],
+  clutch: ['⚡', 'Clutch'], hyped: ['🔥', 'Hyped'], flashed: ['😵', 'Flashed'], spectating: ['👁️', 'Spectating'],
+} satisfies Record<NonNullable<LivePlayer['mood']>, [string, string]>;
+
+const HEAD_CUE_GLYPHS = {
+  kill: ['💀', 'Frag'], headshot: ['✴️', 'Headshot'], trade: ['🤝', 'Trading'], barrel: ['🔎', 'Barrel spotted'],
+  dodge_flash: ['↪️', 'Turning flash'], under_fire: ['💥', 'Under fire'], low_hp: ['🩹', 'Low HP'],
+  clutch: ['⚡', 'Clutch'], plant: ['⏱️', 'Planting'], defuse: ['✂️', 'Defusing'], fake: ['🎭', 'Fake'],
+  save: ['🛡️', 'Saving'], cancel: ['✖️', 'Cancelled'],
+} satisfies Record<NonNullable<LivePlayer['headCue']>['kind'], [string, string]>;
+
 const WorldPlayerMarker=memo(function WorldPlayerMarker({player:p,slotLabel,time,focused,nametags,bubbles}:{player:LivePlayer;slotLabel:string;time:number;focused:boolean;nametags:boolean;bubbles:boolean}){
   const alive=p.hp>0;
   const cue=alive&&p.headCue&&time>=p.headCue.at&&time-p.headCue.at<3?p.headCue:undefined;
   const mood=alive?p.mood:undefined;
-  const showMood=bubbles&&(!!mood||!!cue);
+  const moodGlyph=mood?MOOD_GLYPHS[mood]:undefined;
+  const cueGlyph=cue?HEAD_CUE_GLYPHS[cue.kind]:undefined;
+  const showMood=bubbles&&(!!moodGlyph||!!cueGlyph);
   return <div className="broadcast-world-marker__stack">
     {showMood&&<div className={`broadcast-world-marker__bubble${mood?` is-mood-${mood}`:''}${focused?' is-observed':''}`}>
-      <span className="broadcast-world-marker__cues">{mood&&<span>{mood}</span>}{cue&&<b>{HEAD_CUE_LABELS[cue.kind]}</b>}</span>
+      {moodGlyph&&<span role="img" aria-label={moodGlyph[1]} title={moodGlyph[1]}>{moodGlyph[0]}</span>}
+      {cueGlyph&&cueGlyph[0]!==moodGlyph?.[0]&&<span className="broadcast-world-marker__cue" role="img" aria-label={cueGlyph[1]} title={cueGlyph[1]}>{cueGlyph[0]}</span>}
     </div>}
-    {nametags&&<div className="broadcast-world-marker__tag">
-      <div className="broadcast-world-marker__head">
-        <span className="broadcast-world-marker__slot">{slotLabel}</span>
-        <span className="broadcast-world-marker__name">{p.name}</span>
+    {nametags&&alive&&<div className="broadcast-world-marker__tag">
+      <span className="broadcast-world-marker__slot">{slotLabel}</span>
+      <div className="broadcast-world-marker__readout">
+        <span className="broadcast-world-marker__name" title={p.name}>{p.name}</span>
+        <div className="broadcast-world-marker__item">
+          {p.equipped!=='bomb'&&<WeaponSilhouette weapon={p.equipped} attacking={p.attacking}/>}
+          {p.bomb&&<span className="broadcast-world-marker__device" title="Carrying C4"><WeaponSilhouette weapon="bomb"/></span>}
+          {p.kit&&<span className="broadcast-world-marker__status" role="img" aria-label="Defuse kit" title="Defuse kit"><Scissors aria-hidden="true"/></span>}
+          {p.blinded>.2&&<span className="broadcast-world-marker__status" role="img" aria-label="Flashed" title="Flashed"><EyeOff aria-hidden="true"/></span>}
+          {p.reload>0&&<span className="broadcast-world-marker__status" role="img" aria-label="Reloading" title="Reloading"><RotateCw aria-hidden="true"/></span>}
+        </div>
+        <span className="broadcast-world-marker__health"><i style={{width:`${Math.max(0,Math.min(100,p.hp))}%`}}/></span>
       </div>
-      <span className="broadcast-world-marker__item"><WeaponSilhouette weapon={p.equipped} attacking={p.attacking}/>{p.bomb&&<b>C4</b>}{p.kit&&<b>KIT</b>}{p.blinded>.2&&<b>BLIND</b>}{p.reload>0&&<b>RLD</b>}</span>
-      <span className="broadcast-world-marker__health"><i style={{width:`${Math.max(0,p.hp)}%`}}/></span>
     </div>}
   </div>;
 });
@@ -1168,7 +1189,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
               const isFocused=anchor.id===result.followedId;
               const dist=anchor.distance;
               const scale=isFocused?1:Math.max(.72,Math.min(1,1.02-Math.max(0,dist-10)*.012));
-              const opacity=isFocused?1:Math.max(.44,Math.min(.92,.94-Math.max(0,dist-20)*.02));
+              const opacity=isFocused?1:Math.max(.62,Math.min(.92,.94-Math.max(0,dist-20)*.02));
               node.style.transform=`translate3d(${anchor.x}px,${anchor.y}px,0) scale(${scale.toFixed(3)})`;
               node.style.opacity=opacity.toFixed(2);
             }
@@ -1534,8 +1555,13 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             />
           );
         })}
+        {activeMapId === 'fontessa' && FONTESSA_OFFICE_FLOORS.map(floor => (
+          <rect key={floor.id} x={rx(floor.minX)} y={ry(floor.maxZ)} width={floor.maxX - floor.minX}
+            height={floor.maxZ - floor.minZ} fill="#426d7d" stroke="#79a4ad" strokeWidth=".18" />
+        ))}
         {mapRuntime.definition.solids.filter(w =>
           !(w.cutawayGroup === 'roof' && /^(bakery-|a-arcade-|a-heaven-|market-annex-)/.test(w.id))
+          && !/^market-annex-(podium$|deck$|stair-sill$|rail-)/.test(w.id)
           && !w.id.includes('-arch-fill-') && !w.id.startsWith('bakery-timber-leaf-')).map(w => (
           <rect
             key={w.id}

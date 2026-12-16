@@ -1,7 +1,8 @@
 import { FONTESSA_HEAVEN_PATCHES } from './fpsFontessaAHeaven.ts';
 import { FONTESSA_MID_BRIDGE, FONTESSA_MID_BRIDGE_PATCHES } from './fpsFontessaMidBridge.ts';
 import { FONTESSA_SEWER_CUT_HOLES, FONTESSA_SEWER_FOOTPRINT, FONTESSA_SEWER_PATCHES, FONTESSA_SEWER_TERRACE_BOUNDS } from './fpsFontessaSewer.ts';
-import { FONTESSA_BAKERY_CULVERT, FONTESSA_BALCONY_FRONT, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_PATCHES, FONTESSA_GROUND_FINISHES, FONTESSA_EXHIBITION_CANAL, FONTESSA_EXHIBITION_OPEN_WATER, FONTESSA_GARDEN_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_SPAWN_COURT, FONTESSA_SPAWN_STAIRS } from './fpsFontessaExpansion.ts';
+import { FONTESSA_GARDEN_CUT_HOLES, FONTESSA_GARDEN_FLOOR_SOLIDS } from './fpsFontessaGardenLayout.ts';
+import { FONTESSA_BAKERY_CULVERT, FONTESSA_BALCONY_FRONT, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_PATCHES, FONTESSA_GROUND_FINISHES, FONTESSA_EXHIBITION_CANAL, FONTESSA_EXHIBITION_OPEN_WATER, FONTESSA_GARDEN_BRIDGE, FONTESSA_OFFICE_FLOORS, FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_SPAWN_COURT, FONTESSA_SPAWN_STAIRS, FONTESSA_TRATTORIA_PASSAGE } from './fpsFontessaExpansion.ts';
 import type { FpsPoint, FpsTerrainLevel, FpsWall, LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 
 /** One source for the walkable stair treads, rendered stone and ballistic floor. */
@@ -608,6 +609,7 @@ export const FONTESSA_EXHIBITION_TERRAIN = createLiveTerrainRuntime({
       minZ: FONTESSA_BALCONY_FRONT, maxZ: apartment.endZ, height: apartment.height, surface: 'wood' },
     ...FONTESSA_MID_BRIDGE_PATCHES,
     ...FONTESSA_EXPANDED_PATCHES,
+    ...FONTESSA_OFFICE_FLOORS,
     ...FONTESSA_SEWER_PATCHES,
     ...FONTESSA_GROUND_FINISHES.map(p => ({ ...p, height: 0, noSolid: true,
       surface: p.kind === 'meadow' ? 'grass' as const : p.kind === 'gravel' ? 'concrete' as const : 'stone' as const })),
@@ -618,6 +620,7 @@ export const FONTESSA_EXHIBITION_TERRAIN = createLiveTerrainRuntime({
   terraceBounds: [
     ...fontessaTerrainSpec.terraceBounds!.filter(rect => rect !== townHallForecourt),
     ...FONTESSA_HEAVEN_PATCHES,
+    ...FONTESSA_OFFICE_FLOORS,
     ...FONTESSA_SEWER_TERRACE_BOUNDS,
   ],
   canalFootprint: FONTESSA_SEWER_FOOTPRINT,
@@ -625,9 +628,12 @@ export const FONTESSA_EXHIBITION_TERRAIN = createLiveTerrainRuntime({
   cutHoles: [
     ...FONTESSA_EXHIBITION_OPEN_WATER.map(span => ({ ...span, minZ: LIVE_CANAL.minZ, maxZ: LIVE_CANAL.maxZ })),
     FONTESSA_SPAWN_COURT, ...FONTESSA_SPAWN_STAIRS,
+    { minX: FONTESSA_TRATTORIA_PASSAGE.stairMinX, maxX: FONTESSA_TRATTORIA_PASSAGE.maxX,
+      minZ: FONTESSA_TRATTORIA_PASSAGE.minZ, maxZ: FONTESSA_TRATTORIA_PASSAGE.maxZ },
+    ...FONTESSA_GARDEN_CUT_HOLES,
     ...FONTESSA_SEWER_CUT_HOLES,
   ],
-  extraTerrainSolids: fontessaExtraSolids.filter(s => !/^(bridge-|canal-)/.test(s.id)),
+  extraTerrainSolids: [...fontessaExtraSolids.filter(s => !/^(bridge-|canal-)/.test(s.id)), ...FONTESSA_GARDEN_FLOOR_SOLIDS],
 });
 
 export const LIVE_TERRAIN_SOLIDS: readonly LiveTerrainSolid[] = FONTESSA_TERRAIN_RUNTIME.terrainSolids;

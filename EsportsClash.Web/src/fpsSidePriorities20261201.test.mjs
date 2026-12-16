@@ -11,6 +11,7 @@ import { FONTESSA_MAP_RUNTIME, distance } from './fps/fpsLiveMap.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 import { emptyLiveIntel, rememberLiveIntel } from './fps/fpsLiveIntel.ts';
+import { LIVE_RUN_SPEED } from './fps/fpsLiveMovement.ts';
 import {authoredTactics} from './testSupport/fpsAuthoredTactics.mjs';
 
 const plan = { tempo: 0.6, structure: 0.7, aggression: 0.5, preparation: 0.7, freedom: 0.5, economy: 0.8 };
@@ -55,7 +56,7 @@ test('lane coverage stays valuable under uncertainty and loses to stronger infor
 });
 
 test('a defender changes position from received evidence without using opponents behind the wall', () => {
-  for(const map of ['fontessa','spillway']){
+  for(const map of ['fontessa']){
     const sim=makeSim(48,map);
     const defender=sim.actors.find(p=>!p.attacking);
     const sites=sim.map.definition.sites,hold=authoredTactics(sim.map).A.holds[0];
@@ -88,6 +89,27 @@ test('an armed peek stays on a visible opportunity and can reset when the opport
   assert.equal(sim.peekShouldReturn(player),false,'the peek style does not force an immediate retreat');
   Object.assign(player,{seenAt:sim.time-3,damageAt:sim.time,hp:28,reload:1});
   assert.equal(sim.peekShouldReturn(player),true);
+});
+
+test('a contact check accounts for distance and forward progress on the current route', () => {
+  const sim = makeSim(51);
+  const player = sim.actors.find(actor => actor.attacking);
+  for (const other of sim.actors) if (other !== player) other.hp = 0;
+  sim.map = { ...sim.map, sightline: () => false };
+  const offset = metres => ({ x: player.x, z: player.z + metres, level: player.level });
+  const goal = offset(12);
+  Object.assign(player, { goal, path: [offset(4), goal], vx: 0, vz: 0, weapon: 'ak47', equipped: 'ak47', ammo: 30,
+    reload: 0, weaponReady: 0, underFireAt: -100, damageAt: -100, nextPeek: sim.time });
+  const check = (metres, routeValue = .53) => {
+    player.contact = offset(metres);
+    return sim.shouldCheckRouteContact(player, player.contact, goal, 0, .95, routeValue);
+  };
+
+  assert.ok(check(24), 'a paused player can investigate the reported contact');
+  assert.equal(check(52, .64), false, 'a distant report does not outweigh the route');
+  player.vz = LIVE_RUN_SPEED;
+  assert.equal(check(24), false, 'forward progress increases the cost of interrupting the route');
+  assert.ok(check(8), 'a nearby contact can still interrupt forward movement');
 });
 
 test('rescoring a held angle renews the sightline cache without rerolling the aim', () => {
@@ -142,6 +164,11 @@ test('2. Carrier advance decision preserves freedom: cautious carrier flows with
     rotating: false, breaching: false, bombProtection: 0.72, aggression: 0.4,
   };
   assert.equal(evaluateCarrierAdvanceDecision(base).mode, 'pack', 'disciplined carrier flows behind moving entry pack');
+  const preferPack = evaluateCarrierAdvanceDecision({ ...base, packDetourSeconds: .2 });
+  const detour = evaluateCarrierAdvanceDecision({ ...base, packDetourSeconds: 4 });
+  assert.ok(preferPack.packScore > detour.packScore, 'cover from the pack is less valuable when it means backtracking');
+  assert.equal(preferPack.mode, 'pack', 'nearby cover can still win');
+  assert.equal(detour.mode, 'advance', 'an expensive detour can lose to the shorter plant route');
   assert.equal(
     evaluateCarrierAdvanceDecision({ ...base, bombProtection: 0.15, aggression: 0.95 }).mode,
     'advance',
@@ -213,11 +240,11 @@ test('5. CT retake vs. save uses continuous EV: saves negative-EV rifle 2v4, but
     remaining: 32, defuseSeconds: 10, alive: 2, enemies: 4,
     assessment: { A: empty(), B: empty(), Mid: empty() }, sites: [site('A'), site('B')],
     midControlled: false, recentLosses: 0, activeDefuse: false,
-    gearValueRatio: 0.98, roundStakes: 1.0, retakeDistance: 24,
+    gearValueRatio: 0.98, roundStakes: 1.0,
     identity: { aggression: 0.45, structure: 0.7, adaptation: 0.5, information: 0.5, patience: 0.5, economy: 0.78 },
   };
 
-  assert.equal(evaluateLiveTacticalOpportunities(base).selected.kind, 'save', 'disciplined rifle team saves negative-EV distant 2v4');
+  assert.equal(evaluateLiveTacticalOpportunities(base).selected.kind, 'save', 'disciplined rifle team saves a negative-EV 2v4');
   assert.equal(evaluateLiveTacticalOpportunities({ ...base, gearValueRatio: 0.1 }).selected.kind, 'retake', 'pistol round retakes because gear at risk is minimal');
   assert.equal(evaluateLiveTacticalOpportunities({ ...base, roundStakes: 2.2 }).selected.kind, 'retake', 'match-point / half-end stakes naturally override saving');
   assert.equal(evaluateLiveTacticalOpportunities({ ...base, alive: 2, enemies: 2 }).selected.kind, 'retake', 'even 2v2 retakes');

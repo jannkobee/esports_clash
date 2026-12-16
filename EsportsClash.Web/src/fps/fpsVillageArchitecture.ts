@@ -8,7 +8,6 @@ import {buildVillageFurnishings} from './fpsVillageFurnishings.ts';
 import { LIVE_SURFACE_METRES, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { MeshDraft, addArchedWall } from './fpsVillageMeshDraft.ts';
 import { CAMPANILE_BELFRY, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT, fontessaGalleryLeanTo, fontessaSlabRoofs, palazzoArchVoussoirs, palazzoFrontage, villageRoofChimneys, villageRoofShape } from './fpsVillageLayout.ts';
-import { FONTESSA_MARKET_HOUSE_DOOR } from './fpsFontessaExpansion.ts';
 
 export interface VillageBuilder {
   box:(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:string)=>Mesh;
@@ -30,7 +29,6 @@ function buildingStyle(id:string):BuildingStyle {
   if(id==='apartments-south')return {shutter:'#6c523b',door:'#475e56',frame:'#d9cca9',quoins:true};
   if(id==='apartments-north')return {shutter:'#486268',door:'#5b4938',frame:'#dfd2b4',quoins:true};
   if(id==='customs-warehouse-east'||id==='freight-office-east')return {shutter:'#4f7257',door:'#68523d',frame:'#dfd1b0',quoins:true,shopFaces:['w'],rollingShop:true};
-  if(id==='port-customs-west')return {shutter:'#45635d',door:'#594a3b',frame:'#dfd1b0',quoins:true,shopFaces:['n'],rollingShop:true};
   if(id==='port-customs-east')return {shutter:'#5a756c',door:'#594a3b',frame:'#dfd1b0',quoins:true,shopFaces:['n']};
   if(id==='east-container')return {shutter:'#486e52',door:'#6a503a',frame:'#e0d2b0',quoins:true,shopFaces:['w','s'],rollingShop:true};
   if(id==='b-screen'||id==='pump-house')return {shutter:'#8f4239',door:'#e0d5be',frame:'#e2d5b7',quoins:true};
@@ -41,7 +39,7 @@ function buildingStyle(id:string):BuildingStyle {
   if(id==='market-east-bakery-annex')return {shutter:'#56786b',door:'#714b3d',frame:'#e5cca8',quoins:true,shopFaces:['w'],rollingShop:true};
   if(id==='market-oven-alley-house')return {shutter:'#7a503f',door:'#654a3d',frame:'#decaab',quoins:true};
   if(id==='arrival-delivery-house')return {shutter:'#65716b',door:'#5c4d40',frame:'#dfc9a7',quoins:true};
-  if(id==='arrival-restaurant-trattoria')return {shutter:'#536954',door:'#604d39',frame:'#dfc49e',quoins:true,shopFaces:['e']};
+  if(id==='arrival-restaurant-trattoria'||id.startsWith('arrival-restaurant-trattoria-'))return {shutter:'#536954',door:'#604d39',frame:'#dfc49e',quoins:true};
   if(id==='arrival-restaurant-osteria')return {shutter:'#7f4f44',door:'#705845',frame:'#dec6a0',quoins:true,shopFaces:['w']};
   if(id==='arrival-restaurant-pasticceria'||id==='arrival-restaurant-gelateria')return {shutter:'#4c645d',door:'#67533e',frame:'#e0c9a6',quoins:true,shopFaces:['s']};
   if(id==='mid-civic-return')return {shutter:'#486f70',door:'#705139',frame:'#e3c6a0',quoins:true};
@@ -133,18 +131,17 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       }
     }
   };
-  const panelDoor=(id:string,x:number,z:number,h:number,w:number,dirX:number,dirZ:number,style:BuildingStyle,open=false)=>{
+  const panelDoor=(id:string,x:number,z:number,h:number,w:number,dirX:number,dirZ:number,style:BuildingStyle)=>{
     const isZ=dirZ!==0;
     const place=(name:string,u:number,y:number,out:number,width:number,height:number,depth:number,color:string)=>
       box(`${id}-${name}`,x+dirX*out+(isZ?u:0),y,z+dirZ*out+(isZ?0:u),isZ?width:depth,height,isZ?depth:width,color);
     // Each jamb meets the edge of the opening.
     for(const side of [-1,1]){
       place(`door-jamb-${side}`,side*(w/2+.057),h/2,.014,.114,h,.066,style.frame);
-      place(`door-jamb-foot-${side}`,side*(w/2+(open ? .066 : .057)),.13,.019,.132,.26,.07,'#b8ab90');
+      place(`door-jamb-foot-${side}`,side*(w/2+.057),.13,.019,.132,.26,.07,'#b8ab90');
     }
     place('door-header',0,h+.065,.013,w+.228,.13,.074,style.frame);
     place('door-cornice',0,h+.15,.017,w+.29,.06,.092,style.frame);
-    if(open)return;
     place('door-reveal',0,h/2,.004,w,h,.017,'#332d24');
     const panelWidth=(w-.04)/2;
     for(const side of [-1,1]){
@@ -456,11 +453,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       const exchangeFront=wall.id==='arrival-exchange-hall'&&face<0;
       const skipDoor=(wall.id==='a-loggia-wall'&&face<0)||(wall.id==='b-canal-house'&&face>0)||(wall.id==='mid-backstop'&&face<0)||(wall.id==='a-screen'&&face<0)||exchangeFront
         ||(exhibition&&wall.id==='mid-west-upper'&&face>0)||exhibitionShop||restaurantFront||craftedGardenDoor;
-      if(exhibition&&wall.id==='b-screen'){
-        const {centerX,halfWidth,height}=FONTESSA_MARKET_HOUSE_DOOR;
-        panelDoor(`${wall.id}-${face}`,centerX,fz-face*.028,height,halfWidth*2,0,face,style,true);
-        opening={center:centerX,halfWidth};
-      }else if(!skipDoor){
+      if(!skipDoor){
         const shopDir=face<0?'s':'n';
         if(style.shopFaces?.includes(shopDir)){
           const halfWidth=Math.min(2.35,w-.9)/2+.15;
@@ -530,6 +523,8 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     }
     const promenadeDoors=[-24,-16,-8,0,8];
     for(const side of [-1,1]){
+      // The annex abuts the Customs stair and gallery on its east face.
+      if(exhibition&&wall.id==='civic-annex-upper'&&side>0)continue;
       const fx=side<0?wall.minX-.028:wall.maxX+.028;
       let opening:{center:number;halfWidth:number}|undefined;
       const shopDir=side<0?'w':'e';
@@ -752,7 +747,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     outsideGround.position.set((r.minX+r.maxX)/2,-.12,(r.minZ+r.maxZ)/2);outsideGround.metadata={castShadow:false};
     if(surfaces){outsideGround.material=surfaces.material('grass','#71806a');tileGround(outsideGround,gw,gd,LIVE_SURFACE_METRES.grass*2.5);}
   }
-  for(const [x,z,w,d] of [[-39,0,5,114],[46,0,5,114],[0,-48,104,5],[0,48,104,5]] as number[][]){
+  for(const [x,z,w,d] of [[-39,0,5,114],[46,0,5,114],exhibition?[5,-48,94,5]:[0,-48,104,5],[0,48,104,5]] as number[][]){
     for(const [i,r] of (terrain?.cutPavingRect ?? liveCutPavingRect)({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}).entries()){
       const rw=r.maxX-r.minX,rd=r.maxZ-r.minZ;
       const road=detail(MeshBuilder.CreateGround(`village-outside-road-${x}-${z}-${i}`,{width:rw,height:rd},scene),'#aaa58a');road.position.set((r.minX+r.maxX)/2,-.09,(r.minZ+r.maxZ)/2);

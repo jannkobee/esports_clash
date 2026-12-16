@@ -16,7 +16,8 @@ export const FONTESSA_HEAVEN_REAR_DOOR = shiftFontessaCivicRect({ minX: -25.7, m
 export const FONTESSA_HEAVEN_CLOCK = shiftFontessaCivicRect({ minX: -30.5, maxX: -25.5, minZ: 17.5, maxZ: 22.5 });
 export const FONTESSA_TOWN_HALL_OUTER = {
   minX: -27.8 + FONTESSA_A_CIVIC_SHIFT_X,
-  maxX: -18.0 + FONTESSA_A_CIVIC_SHIFT_X,
+  // Widened over the former Arco del Palazzo (owner, 2026-12-11): the hall's east wall meets `a-screen` at x -18.2.
+  maxX: -14.95 + FONTESSA_A_CIVIC_SHIFT_X,
   minZ: 26.4,
   maxZ: 37.0,
 } as const;
@@ -41,11 +42,6 @@ export const FONTESSA_PORTA_CIVICA = {
   id: 'porta-civica', along: 'z' as const, face: -15.3, depth: .7,
   from: 26.89, to: 29.26, minZ: 26.65, maxZ: 29.5,
   spring: 2.5, rise: .55, top: 4.2,
-} as const;
-export const FONTESSA_ARCO_PALAZZO = {
-  id: 'arco-palazzo', along: 'x' as const, face: 31.0, depth: .65,
-  from: FONTESSA_TOWN_HALL_OUTER.maxX, to: -18.2,
-  spring: 2.5, rise: .55, top: 4.6,
 } as const;
 export const FONTESSA_TOWN_HALL_REAR_BAFFLE = {
   minX: -24.8, maxX: -22.8, minZ: hall.maxZ, maxZ: 39.8, height: 3.2,

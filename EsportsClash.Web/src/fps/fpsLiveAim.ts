@@ -27,7 +27,7 @@ export function mouseSensitivityFromFactor(factor = 1): LiveBotMouseSensitivity 
   return {
     edpi,
     factor: safeFactor,
-    turnScale: clampRange(Math.pow(safeFactor, 0.42), 0.78, 1.30),
+    turnScale: clampRange(Math.pow(safeFactor, 0.50), 0.76, 1.38),
     microNoiseScale: clampRange(Math.pow(safeFactor, 0.28), 0.84, 1.20),
     trackPanScale: clampRange(Math.pow(safeFactor, 0.30), 0.84, 1.20),
   };
@@ -76,12 +76,20 @@ export function liveRouteLookAhead(from:FpsPoint,path:readonly FpsPoint[],metres
   return path.length?{...path[path.length-1]}:undefined;
 }
 
-/** Finite turns with an eased final correction; scales smoothly with the bot's mouse sensitivity. */
-export function advanceLiveAimYaw(yaw:number,desired:number,mechanics:number,dt:number,sensitivityFactor=1):number {
+/** Maximum yaw angular rate (rad/s) for the bot's mechanics, mouse sensitivity, and pan mode. */
+export function liveAimTurnRate(mechanics:number,sensitivityFactor=1,panMode:'combat'|'cruise'='combat'):number {
+  const sens=mouseSensitivityFromFactor(sensitivityFactor);
+  const maxRate=panMode==='cruise'?3.6+mechanics*2.4:6.2+mechanics*4.6;
+  return maxRate*sens.turnScale;
+}
+
+/** Finite turns with an eased final correction; scales smoothly with the bot's mouse sensitivity and pan mode. */
+export function advanceLiveAimYaw(yaw:number,desired:number,mechanics:number,dt:number,sensitivityFactor=1,panMode:'combat'|'cruise'='combat'):number {
   const error=liveAimAngle(desired-yaw);
   if(Math.abs(error)<.002)return liveAimAngle(desired);
   const sens=mouseSensitivityFromFactor(sensitivityFactor);
-  const maxStep=(3.4+mechanics*3)*sens.turnScale*dt;
-  const eased=error*(1-Math.exp(-(10+mechanics*8)*sens.turnScale*dt));
+  const gain=panMode==='cruise'?10+mechanics*6.5:16+mechanics*10;
+  const maxStep=liveAimTurnRate(mechanics,sensitivityFactor,panMode)*dt;
+  const eased=error*(1-Math.exp(-gain*sens.turnScale*dt));
   return liveAimAngle(yaw+Math.max(-maxStep,Math.min(maxStep,eased)));
 }

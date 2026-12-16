@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
 
 const readBroadcast = () => ({
   tsx: readFileSync(resolve('src/components/FpsLiveBroadcast.tsx'), 'utf8'),
@@ -21,6 +24,41 @@ test('1. Mood renders on every alive player overhead nameplate stack and is abse
   assert.ok(!playerCardFn.includes('broadcast-player-card__mood') && !playerCardFn.includes("'mood'"), 'Bottom player roster cards must not render mood or track mood in BROADCAST_CARD_FIELDS');
   assert.match(css, /\.broadcast-world-marker__stack\s*\{[^}]*flex-direction:\s*column/, 'Overhead stack must lay out mood pill above nameplate without overlap');
   assert.ok(!css.includes('.broadcast-focus-card__mood') && !css.includes('.broadcast-player-card__mood'), 'Removed HUD mood CSS classes must be cleaned up');
+});
+
+test('overhead nameplates display a larger player number and show pictograms for live status and device possession', () => {
+  const { tsx, css } = readBroadcast();
+  const source = tsx.slice(tsx.indexOf('const MOOD_GLYPHS'), tsx.indexOf('interface BroadcastHudOptions'));
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } });
+  const silhouette = ({ weapon }) => React.createElement('svg', { 'data-item': weapon });
+  const icon = () => React.createElement('svg');
+  const marker = new Function('React', 'memo', 'WeaponSilhouette', 'Scissors', 'EyeOff', 'RotateCw',
+    `${outputText}\nreturn WorldPlayerMarker;`)(React, React.memo, silhouette, icon, icon, icon);
+  const render = (player = {}, options = {}) => renderToStaticMarkup(React.createElement(marker, {
+    slotLabel: '6', time: 12, focused: false, nametags: true, bubbles: true, ...options,
+    player: { name: 'Zypoo', hp: 77, attacking: true, equipped: 'ak47', mood: 'calm', ...player },
+  }));
+  const carrier = render({ bomb: true, blinded: .5, reload: 1, headCue: { kind: 'trade', at: 11 } });
+  assert.match(carrier, /broadcast-world-marker__slot">6</);
+  assert.match(carrier, /aria-label="Calm"[^>]*>😌</);
+  assert.match(carrier, /aria-label="Trading"[^>]*>🤝</);
+  assert.match(carrier, /data-item="ak47"/);
+  assert.match(carrier, /aria-label="Flashed"/);
+  assert.match(carrier, /aria-label="Reloading"/);
+  assert.doesNotMatch(carrier, />\s*(?:Calm|Trading|C4|BLIND|RLD)\s*</);
+  assert.equal([...carrier.matchAll(/data-item="bomb"/g)].length, 1);
+  assert.equal([...render({ bomb: true, equipped: 'bomb' }).matchAll(/data-item="bomb"/g)].length, 1);
+  assert.doesNotMatch(render({ bomb: false, equipped: 'bomb' }), /data-item="bomb"/);
+  assert.match(render({ attacking: false, kit: true }), /aria-label="Defuse kit"/);
+  assert.doesNotMatch(render({ hp: 0, bomb: true }), /data-item|aria-label="Calm"|broadcast-world-marker__slot/);
+  assert.doesNotMatch(render({ headCue: { kind: 'trade', at: 8 } }), /aria-label="Trading"/);
+  assert.match(render({}, { nametags: false }), /aria-label="Calm"/);
+  assert.doesNotMatch(render({}, { nametags: false }), /broadcast-world-marker__slot/);
+  assert.match(render({}, { bubbles: false }), /broadcast-world-marker__slot/);
+  assert.doesNotMatch(render({}, { bubbles: false }), /aria-label="Calm"/);
+
+  assert.match(css, /\.broadcast-world-marker__slot\s*\{[^}]*font-size:\s*18px/);
+  assert.match(css, /@media\(max-width:600px\)\s*\{[\s\S]*?\.broadcast-world-marker__slot\s*\{\s*font-size:\s*17px/);
 });
 
 test('2. Bottom focus card omits camera row and comms feeds clear the bottom player dock', () => {

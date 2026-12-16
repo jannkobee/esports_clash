@@ -10,6 +10,8 @@
  * ammo, unreachable paths, bomb clock impossibility) stay enforced by the simulation.
  */
 
+import type { LiveEngagementForecast } from './fpsLiveGunplay.ts';
+
 export type LiveSidePhase = 't_preplant' | 't_postplant' | 'ct_preplant' | 'ct_postplant';
 
 export interface LiveSidePriorityBrief {
@@ -70,6 +72,9 @@ export function evaluateLiveContactPosition(ctx: {
   returnMomentum: number;
   /** 0..1 ballistic fit of the equipped weapon for the target range (default 0.85). */
   rangeFit?: number;
+  engagement?: LiveEngagementForecast;
+  /** Seconds to break the sightline at the nearest reachable cover. */
+  coverSeconds?: number;
   /** 0..1 how much the current duel's opening opportunity has faded without landing a kill/damage. */
   dwellFade?: number;
   /** 0..1 exposure to multiple visible opponents at once. */
@@ -82,7 +87,13 @@ export function evaluateLiveContactPosition(ctx: {
   const dwellFade=ctx.dwellFade!==undefined?clamp(ctx.dwellFade,0,1):0;
   const multiEnemy=ctx.multiEnemy!==undefined?clamp(ctx.multiEnemy,0,1):0;
   const coverAvail=ctx.coverAvailability!==undefined?clamp(ctx.coverAvailability,0,1):.5;
-  const rangePenalty=Math.max(0,.82-rangeFit);
+  const engagement = ctx.engagement;
+  // Both weapons can get slower with distance while their relative share stays the same.
+  // Compare the work we can do before the opponent's expected kill or our move back into cover.
+  const exposure = engagement ? Math.min(engagement.theirs, (ctx.coverSeconds ?? Infinity) + .2) : 0;
+  const rangePenalty = engagement
+    ? .8 * (.5 - engagement.win) + .55 * (Math.exp(-exposure / engagement.ours) - Math.exp(-1))
+    : Math.max(0, .82 - rangeFit);
   const coverScale=.45+.55*coverAvail;
   const injuryRisk=(1-health)**2*(.35+danger)*coverScale*(1.35-.75*initiative)*(1-.45*support);
   return {
@@ -115,6 +126,9 @@ export function evaluateSmokeEdgeTradeoff(ctx: {
   closeRangeAdvantage: number;
   waitAge: number;
   remaining: number;
+  /** 0..1 team flood drive, and how many teammates (0..1, two or more is 1) are known to be going through this smoke. */
+  teamFlood?: number;
+  matesCrossing?: number;
 }): { action: 'cross' | 'fade' | 'watch'; breachSupported: boolean; crossScore: number; waitScore: number } {
   if (ctx.urgent || ctx.heardDefuseCharge || ctx.flashGo) {
     return { action: 'cross', breachSupported: false, crossScore: 2, waitScore: 0 };
@@ -134,6 +148,7 @@ export function evaluateSmokeEdgeTradeoff(ctx: {
       + (ctx.readyAllyForBreach ? 0.26 : -0.18)
       + stallPressure * 0.34
       + clockPressure * 0.65
+      + (ctx.teamFlood ?? 0) * (0.3 + 0.6 * (ctx.matesCrossing ?? 0))
       - (1 - healthFactor) * 0.45
     : -0.8;
   const waitScore = 0.56 + (ctx.expiringSoon ? 0.42 : 0) + (ctx.isCarrier ? 0.35 : 0) - clockPressure * 0.45;
@@ -141,6 +156,16 @@ export function evaluateSmokeEdgeTradeoff(ctx: {
     return { action: 'cross', breachSupported: false, crossScore: pushDrive, waitScore };
   }
   return { action: ctx.expiringSoon ? 'fade' : 'watch', breachSupported: false, crossScore: pushDrive, waitScore };
+}
+
+/**
+ * What going through a smoke onto the site is worth over the player's best other approach. The cloud has to lie on the
+ * walk and outlast it (`cover`), the team has to want to flood (`drive`), and each teammate known to be going
+ * (`wave`, 0..1) makes it worth more; alone it rarely pays. Low health and an unready gun argue against it.
+ */
+export function evaluateSmokeFloodValue(ctx: { drive: number; cover: number; wave: number; health: number; ready: boolean; smokePushTendency: number }): number {
+  return ctx.cover * (ctx.drive * (.75 + 1.05 * ctx.wave) + (ctx.smokePushTendency - .5) * .5)
+    - .42 - (1 - ctx.health) * .6 - (ctx.ready ? 0 : .45);
 }
 
 /**
@@ -283,7 +308,7 @@ export function evaluateSidePhaseBrief(ctx: {
 /**
  * Continuous Expected-Value comparison between retaking the planted bomb vs. preserving equipment.
  * Uses Lanchester's square law for manpower odds so even clutches (1v1/2v2/3v3), pistol rounds,
- * match point, aggressive teams, and close retakes naturally fight while negative-EV gun rounds
+ * match point, and aggressive teams naturally fight while negative-EV gun rounds
  * naturally save.
  */
 export function evaluateRetakeVsSaveEV(ctx: {
@@ -291,8 +316,6 @@ export function evaluateRetakeVsSaveEV(ctx: {
   enemies: number;
   remaining: number;
   defuseSeconds: number;
-  retakeDistance: number;
-  utilityCount: number;
   /** 0..1.15: mean surviving CT gear value relative to a full rifle buy (~$3000). */
   gearValueRatio: number;
   /** 1.0 normal round; >1.5 on pistol, half-end, or match point where saving loses the match/half. */
@@ -307,10 +330,8 @@ export function evaluateRetakeVsSaveEV(ctx: {
   const a2 = ctx.alive * ctx.alive;
   const e2 = ctx.enemies * ctx.enemies;
   const lanchester = a2 / Math.max(1, a2 + e2);
-  const utilBonus = Math.min(0.1, ctx.utilityCount * 0.025);
   const slackBonus = clamp((slack - 10) / 35, -0.18, 0.08);
-  const distPenalty = clamp((ctx.retakeDistance - 20) / 210, 0, 0.055);
-  const pWin = clamp(lanchester * 0.92 + utilBonus + slackBonus - distPenalty, 0.03, 0.92);
+  const pWin = clamp(lanchester * 0.92 + slackBonus, 0.03, 0.92);
 
   const stakes = Math.max(0.75, ctx.roundStakes);
   const gearAtRisk = clamp(ctx.gearValueRatio, 0, 1.12);
@@ -470,6 +491,8 @@ export function evaluateCarrierAdvanceDecision(ctx: {
    *  given: a lead that pauses for a moment fades instead of flipping the carrier between advancing and packing. */
   leadActivity?: number;
   leadDistanceToSite: number;
+  /** Extra walk time to the site through the proposed pack meeting point. */
+  packDetourSeconds?: number;
   rotating: boolean;
   breaching: boolean;
   bombProtection: number;
@@ -487,6 +510,7 @@ export function evaluateCarrierAdvanceDecision(ctx: {
     ctx.distanceToSite - ctx.leadDistanceToSite < 7.5;
   const packFlow = ctx.packAvailable ? 0.15 + 0.75 * activity : 0;
   const retention = Math.max(0, ctx.retention ?? 0);
+  const packDetourCost = 1.25 * (1 - Math.exp(-Math.max(0, ctx.packDetourSeconds ?? 0) / 2.5));
 
   const advanceScore =
     0.35 +
@@ -504,7 +528,8 @@ export function evaluateCarrierAdvanceDecision(ctx: {
         (0.45 + packFlow * 0.75) +
       (entryAheadClose ? 0.55 * activity : 0) -
       (ctx.siteAlreadyEntered ? 1.2 : 0) -
-      (ctx.alliesClearedAhead ? 0.65 : 0)
+      (ctx.alliesClearedAhead ? 0.65 : 0) -
+      packDetourCost
     : -1;
 
   // Retention protects a movement in progress (advancing, or trailing a moving pack). A rally is a wait, not a
@@ -609,7 +634,15 @@ export function evaluateMovementUrgency(ctx: {
   longTravelLeg?: boolean;
   pairedNearEntry?: boolean;
   decision?: string;
+  /** 0..1 continuous team/IGL round pace (slow default ~0.2, balanced ~0.5, fast rush/breach ~0.9). */
+  roundTempo?: number;
+  /** 0..1 urgency to reach an early control/positioning spot before the opponent. */
+  earlyRaceUrgency?: number;
+  /** 0..1 physical safety margin before any opponent could arrive from enemy spawn. */
+  safeKnifeWindow?: number;
 }): { preferSprint: boolean; preferKnife: boolean; threatRisk: number; stealthScore: number; sprintScore: number } {
+  const earlyRace = clamp(ctx.earlyRaceUrgency ?? 0, 0, 1);
+  const safeKnife = clamp(ctx.safeKnifeWindow ?? 0, 0, 1);
   const proximityThreat =
     ctx.nearestThreatDistance !== undefined
       ? clamp(1 - ctx.nearestThreatDistance / 26, 0, 0.85)
@@ -627,32 +660,46 @@ export function evaluateMovementUrgency(ctx: {
     1.8,
   );
 
-  // Sprint vs. Stealth continuous scores (sound mask & nearby friendly gunfire drop stealth value).
+  // Sprint vs. Stealth continuous scores (IGL round tempo, footstep acoustic exposure, and local sound masking).
+  const tempo = clamp(ctx.roundTempo ?? 0.5, 0, 1);
+  const acousticExposure =
+    (ctx.nearestThreatDistance !== undefined ? clamp(1 - ctx.nearestThreatDistance / 24, 0, 1) * 0.55 : 0) +
+    (ctx.chokeProximity ?? 0) * 0.42 +
+    (ctx.uncertainty ?? 0) * 0.34;
+  const noiseScale = ctx.noiseMasked ? 0.22 : ctx.loudTeamFight ? 0.38 : 1;
   const stealthValue =
-    (ctx.noiseMasked || ctx.loudTeamFight ? 0.08 : 1) *
-    (0.18 +
-      threatRisk * 0.42 +
-      ctx.silentPreference * 0.28 +
-      (ctx.isLurker && !ctx.inOwnDeepHalf ? 0.34 : 0) +
-      (ctx.inUnderpass ? 0.38 : 0) +
-      (ctx.isClutch ? ((ctx.clutchPatience ?? 0.5) - (ctx.clutchAggression ?? 0.5)) * 0.45 + 0.22 : 0) +
-      (ctx.decision === 'prepare' || ctx.decision === 'probe' ? 0.14 : 0));
+    noiseScale *
+    (1 - earlyRace * 0.62) *
+    (1.22 - tempo * 0.78) *
+    (0.24 +
+      threatRisk * 0.48 +
+      acousticExposure * 0.62 +
+      ctx.silentPreference * 0.32 +
+      (ctx.isLurker && !ctx.inOwnDeepHalf ? 0.38 : 0) +
+      (ctx.inUnderpass ? 0.42 : 0) +
+      (ctx.isClutch ? ((ctx.clutchPatience ?? 0.5) - (ctx.clutchAggression ?? 0.5)) * 0.45 + 0.24 : 0) +
+      (ctx.decision === 'prepare' || ctx.decision === 'probe' ? 0.18 : 0));
 
   const sprintValue =
     ctx.objectiveUrgency * 0.92 +
-    (ctx.inOwnDeepHalf && !ctx.onEnemyHalf ? 0.62 : 0) +
-    (ctx.recentCombatAge < 2.0 ? 0.55 : 0) +
-    (ctx.loudTeamFight ? 0.35 : 0) +
-    (1 - ctx.silentPreference) * 0.15;
+    earlyRace * 1.05 +
+    (tempo - 0.5) * 1.15 +
+    (ctx.inOwnDeepHalf && !ctx.onEnemyHalf ? 0.44 : 0) +
+    (ctx.recentCombatAge < 2.0 ? 0.52 : 0) +
+    (ctx.loudTeamFight ? 0.22 : 0) +
+    (1 - ctx.silentPreference) * 0.14;
 
   const preferSprint = sprintValue >= stealthValue;
 
   // Knife mobility vs. Gun readiness continuous scores (unseen chokes & uncleared space demand gun up).
   const safeDeepOwnHalf = ctx.inOwnDeepHalf && !ctx.onEnemyHalf && (ctx.chokeProximity ?? 0) < 0.2;
+  const effectiveKnifeRisk = threatRisk * (1 - safeKnife * 0.58);
   const knifeValue =
     ctx.objectiveUrgency * 0.56 +
     (ctx.longTravelLeg ? 0.22 : 0) +
     (safeDeepOwnHalf ? 0.34 : 0) +
+    safeKnife * 0.78 +
+    earlyRace * 0.25 +
     ctx.knifeMobility * 0.28 -
     (ctx.slowDrawPenalty ?? 0) * 0.32 -
     (ctx.pairedNearEntry ? 0.65 : 0) -
@@ -660,7 +707,7 @@ export function evaluateMovementUrgency(ctx: {
 
   const gunReadinessValue =
     0.7 +
-    threatRisk * 0.85 +
+    effectiveKnifeRisk * 0.85 +
     (ctx.weaponReadyTravel ?? 0.5) * 0.25 +
     (ctx.decision === 'prepare' ? 0.22 : 0);
 
@@ -736,6 +783,9 @@ export function evaluateEntryWaitTradeoff(ctx: {
   remaining: number;
   /** Forecast seconds until the trading partner can reach this player (route time plus time held up). */
   partnerSeconds: number;
+  /** How far that forecast can be relied on, 0..1 (P14 `forecastTeammate`); default 1. Waiting for a trader whose
+   *  arrival cannot be predicted is worth less. */
+  partnerConfidence?: number;
   entryWaited: number;
   synchronizedPeek: number;
   playDiscipline: number;
@@ -750,7 +800,7 @@ export function evaluateEntryWaitTradeoff(ctx: {
   // 1.5 s and 3 s are the old 6 m and 12 m at run speed.
   const separation = clamp((ctx.partnerSeconds - 1.5) / 3, 0, 1.2);
   const patience = ctx.synchronizedPeek * 0.5 + ctx.playDiscipline * 0.3 + (1 - ctx.sacrificialEntry) * 0.2;
-  const traderWait = separation * (0.55 + patience * 0.95) - ctx.entryWaited * 0.22;
+  const traderWait = separation * (0.55 + patience * 0.95) * clamp(ctx.partnerConfidence ?? 1, 0, 1) - ctx.entryWaited * 0.22;
   const smokeIncoming = ctx.smokeIncomingSec !== undefined && Number.isFinite(ctx.smokeIncomingSec)
     && ctx.smokeIncomingSec >= 0 && ctx.smokeIncomingSec <= 6.0;
   const aggro = clamp(ctx.earlyAggression ?? 0.5, 0, 1);

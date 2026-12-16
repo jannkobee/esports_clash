@@ -153,7 +153,10 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       const nearMate=context.allies.some(a=>{const d=distance(a,candidate.point);return d>=3.2&&d<=10.5;});
       const scaleTerm=scalingDrive>0&&unc>=.35&&unc<=.85&&nearMate?scalingDrive*.55:0;
       const floodTerm=floodDrive>0&&candidate.purpose==='entry'?floodDrive*.75:0;
-      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue}];
+      const nearAllies=context.allies.filter(a=>(a.level??'street')===(candidate.point.level??'street')&&distance(a,candidate.point)<4.5).length;
+      const nearGoals=(context.alliedGoals??[]).filter(g=>(g.level??'street')===(candidate.point.level??'street')&&distance(g,candidate.point)<5.0).length;
+      const closeCrowdPen=-(nearAllies*(floodDrive>.55?.45:1.05)+nearGoals*(floodDrive>.55?.55:1.35));
+      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue+closeCrowdPen}];
     }))?.candidate;
   }
   const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
@@ -241,11 +244,11 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
   const spread=context.behavior?1.2+(1-context.behavior.deliberation)*1.4+(1-context.judgment)*.4:.15+(1-context.judgment)*.35;
   const plausible=scored.filter(c=>c.score>=scored[0].score-spread);
   const temperature=context.behavior?.deliberation===undefined ? .45 : .45+(1-context.behavior.deliberation)*.8;
-  const weights=plausible.map(c=>Math.exp((c.score-scored[0].score)/temperature));
-  // One draw per call either way, so the stream stays aligned for every other consumer.
-  const draw=random();
+  // Held episode draws use deterministic Gumbel hashing without consuming the RNG stream on every think.
   if(context.episodeSeed!==undefined)
     return selectFpsEpisodeOption(plausible,c=>c.score-scored[0].score,c=>c.candidate.key,temperature,context.episodeSeed)!.candidate;
+  const weights=plausible.map(c=>Math.exp((c.score-scored[0].score)/temperature));
+  const draw=random();
   let roll=draw*weights.reduce((sum,w)=>sum+w,0);
   return (plausible.find((_,i)=>(roll-=weights[i])<0)??plausible[plausible.length-1]).candidate;
 }

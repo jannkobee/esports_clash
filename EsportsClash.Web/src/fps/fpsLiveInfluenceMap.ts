@@ -22,6 +22,8 @@ export interface LiveTeamInfluenceGrid {
   readonly dangerAt: Float32Array;
   readonly lastClearedAt: Float32Array;
   hasHeatUntil: number;
+  /** When the grid was last reset (round start): the floor for clear times kept elsewhere, such as per level. */
+  resetAt: number;
 }
 
 function clampCell(value: number, max: number): number {
@@ -69,6 +71,7 @@ export function createLiveInfluenceGrid(now = 0, spec?: LiveInfluenceGridSpec): 
     dangerAt: new Float32Array(size),
     lastClearedAt: new Float32Array(size),
     hasHeatUntil: 0,
+    resetAt: now,
   };
   resetLiveInfluenceGrid(grid, now);
   return grid;
@@ -79,6 +82,7 @@ export function resetLiveInfluenceGrid(grid: LiveTeamInfluenceGrid, now = 0): vo
   grid.dangerAt.fill(-60);
   grid.lastClearedAt.fill(now);
   grid.hasHeatUntil = 0;
+  grid.resetAt = now;
 }
 
 export function recordInfluenceDanger(
@@ -164,14 +168,24 @@ export function sampleInfluenceDanger(
   return raw * Math.exp(-elapsed / DANGER_TAU_SECONDS);
 }
 
-/** Map-control staleness uncertainty in [0, 1]; stays ~0 early or right after clearing, rises toward 1 after ~20s uncleared. */
+/** What a reader lawfully adds to a cell's uncertainty (P11, P8.1): `reach`, the seconds before an enemy it believes
+ *  in could re-enter the point, and `clearedAt`, the clear time on the point's own floor when that is not the grid's. */
+export interface LiveUncertaintyContext { reach?: number; clearedAt?: number }
+
+/**
+ * Map-control staleness uncertainty in [0, 1]: ~0 right after a clear, rising to 1 over 12 s once the grace ends.
+ * The grace is 8 s, shortened (to no less than 2 s) when a believed enemy could re-enter the point sooner. It is never
+ * lengthened: enemies nobody accounted for can come from anywhere. Without a context this is the fixed 8 s / 20 s ramp.
+ */
 export function sampleInfluenceUncertainty(
   grid: LiveTeamInfluenceGrid,
   point: Pick<FpsPoint, 'x' | 'z'>,
   now: number,
+  context?: LiveUncertaintyContext,
 ): number {
   const idx = influenceCellIndex(grid, point);
-  const elapsed = Math.max(0, now - grid.lastClearedAt[idx]);
-  if (elapsed <= UNCERTAINTY_GRACE_SECONDS) return 0;
-  return Math.min(1, (elapsed - UNCERTAINTY_GRACE_SECONDS) / (UNCERTAINTY_FULL_SECONDS - UNCERTAINTY_GRACE_SECONDS));
+  const elapsed = Math.max(0, now - (context?.clearedAt ?? grid.lastClearedAt[idx]));
+  const grace = context?.reach === undefined ? UNCERTAINTY_GRACE_SECONDS : Math.min(UNCERTAINTY_GRACE_SECONDS, Math.max(2, context.reach));
+  if (elapsed <= grace) return 0;
+  return Math.min(1, (elapsed - grace) / (UNCERTAINTY_FULL_SECONDS - UNCERTAINTY_GRACE_SECONDS));
 }

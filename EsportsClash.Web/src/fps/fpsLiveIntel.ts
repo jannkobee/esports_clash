@@ -37,27 +37,42 @@ export interface LiveIntelContact extends FpsPoint {
   key:string;enemyId?:string;observerId:string;source:LiveIntelSource;via?:string;
   observed:number;confidence:number;uncertainty:number;
   weaponHint?:LiveWeaponHint;carryingBomb?:boolean;utilityKind?:string;
+  /** A visible held gun, with its own observation time so later body sightings cannot refresh it. */
+  weaponSight?: { weapon: LiveWeapon; observed: number };
   /** Lawfully observed/called "lit" enemy (significant visible damage dealt by own team). */
   lit?:boolean;
 }
-export interface LiveIntelMemory {contacts:LiveIntelContact[]}
+/** `span` scales how long this player keeps evidence alive (information reading; 1 = average). */
+export interface LiveIntelMemory {contacts:LiveIntelContact[];span?:number}
 export interface LiveIntelBelief extends LiveIntelContact {certainty:number;radius:number;age:number}
 /** `confirmed` is a count (HUD and comms); `sightMass` is the same evidence as a continuous value: identified sight certainty, fading over about 3 s. */
 export interface LiveAreaEvidence {strength:number;identified:number;confirmed:number;sightMass?:number;corroborated:boolean;point?:FpsPoint}
 export type LiveIntelAssessment=Record<LiveIntelArea,LiveAreaEvidence>;
 
 const distance=(a:FpsPoint,b:FpsPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
-const lifetimes:Record<LiveIntelSource,number>={sight:6,footstep:2.6,gunfire:3.6,melee:2.6,reload:2.8,damage:3.5,utility:3};
+/**
+ * How long each kind of evidence keeps an enemy present (time constant, s, at average memory). Someone seen or
+ * fought a few seconds ago is still there as far as a player knows: presence fades over tens of seconds, while where
+ * exactly they are grows uncertain separately (`liveIntelSpread`). Owner, 2026-12-11: fleeting memory made bots walk
+ * out into the player they had just fought.
+ */
+const lifetimes:Record<LiveIntelSource,number>={sight:24,footstep:6,gunfire:14,melee:10,reload:8,damage:16,utility:6};
+/** Evidence older than this is gone regardless of certainty (s). */
+export const LIVE_INTEL_MAX_AGE=45;
+/** The believed area spreads at walking pace and levels off: "somewhere around there", not "anywhere". */
+const SPREAD_SECONDS=8;
+export const liveIntelSpread=(source:LiveIntelSource,age:number)=>(source==='sight'?1.5:1.8)*SPREAD_SECONDS*(1-Math.exp(-age/SPREAD_SECONDS));
 const weights:Record<LiveIntelSource,number>={sight:1,footstep:.32,gunfire:.52,melee:.35,reload:.4,damage:.7,utility:.22};
 export const emptyLiveIntel=():LiveIntelMemory=>({contacts:[]});
 const defaultIntelArea=(point:FpsPoint):LiveIntelArea=>point.z>-18&&point.x<-10?'A':point.z>-18&&point.x>10?'B':'Mid';
 export const liveIntelArea=(point:FpsPoint,classifier:(p:FpsPoint)=>LiveIntelArea=defaultIntelArea):LiveIntelArea=>classifier(point);
 
 export function liveIntelBeliefs(memory:LiveIntelMemory,now:number):LiveIntelBelief[] {
+  const span=memory.span??1;
   return memory.contacts.map(c=>{
     const age=Math.max(0,now-c.observed);
-    return {...c,age,certainty:c.confidence*Math.exp(-age/lifetimes[c.source]),radius:c.uncertainty+age*(c.source==='sight'?1.5:1.8)};
-  }).filter(c=>c.age<14&&c.certainty>=.12);
+    return {...c,age,certainty:c.confidence*Math.exp(-age/(lifetimes[c.source]*span)),radius:c.uncertainty+liveIntelSpread(c.source,age)};
+  }).filter(c=>c.age<LIVE_INTEL_MAX_AGE&&c.certainty>=.12);
 }
 
 /** Reports preserve the original observation time and evidence key; copies cannot manufacture sightings. */
@@ -75,12 +90,13 @@ export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContac
     memory.contacts[at]={
       ...contact,
       weaponHint:contact.weaponHint??previous.weaponHint,
+      weaponSight:contact.weaponSight??(contact.weaponHint&&contact.weaponHint!==previous.weaponHint?undefined:previous.weaponSight),
       carryingBomb:contact.carryingBomb!==undefined?contact.carryingBomb:(contact.source==='sight'?undefined:previous.carryingBomb),
       utilityKind:contact.utilityKind??previous.utilityKind,
       lit:contact.lit||previous.lit||undefined,
     };
   } else memory.contacts.push({...contact});
-  const priority=(c:LiveIntelContact)=>c.confidence*Math.exp(-Math.max(0,now-c.observed)/lifetimes[c.source])*(c.enemyId?2:1);
+  const priority=(c:LiveIntelContact)=>c.confidence*Math.exp(-Math.max(0,now-c.observed)/(lifetimes[c.source]*(memory.span??1)))*(c.enemyId?2:1);
   memory.contacts.sort((a,b)=>priority(b)-priority(a)||b.observed-a.observed||a.key.localeCompare(b.key));
   memory.contacts=memory.contacts.slice(0,16);
   return true;
@@ -110,15 +126,27 @@ export function strongestLiveIntel(memory:LiveIntelMemory,from:FpsPoint,now:numb
   return liveIntelBeliefs(memory,now).sort((a,b)=>score(b)-score(a)||b.observed-a.observed||a.key.localeCompare(b.key))[0];
 }
 
-/** Negative evidence is local: inspect five points in a small uncertainty area, never declare a site empty. */
-export function clearLiveIntel(memory:LiveIntelMemory,now:number,observable:(point:FpsPoint)=>boolean,visibleEnemies:readonly FpsPoint[]):void {
+/**
+ * Negative evidence is local: inspect five points in a small uncertainty area, never declare a site empty. Seeing the
+ * spot empty does not mean the enemy left: the belief moves to the nearest place within reach the observer cannot see
+ * (`hiddenNear`, e.g. just behind the corner) and keeps most of its confidence. Only when nowhere within reach is hidden
+ * does the contact fade.
+ */
+export function clearLiveIntel(memory:LiveIntelMemory,now:number,observable:(point:FpsPoint)=>boolean,visibleEnemies:readonly FpsPoint[],
+  hiddenNear?:(belief:LiveIntelBelief)=>FpsPoint|undefined):void {
   for(const belief of liveIntelBeliefs(memory,now)){
     if(belief.age<.35||belief.radius>3||visibleEnemies.some(p=>distance(p,belief)<=belief.radius+1))continue;
     const r=Math.max(.8,belief.radius);
     const samples=[belief,{x:belief.x-r,z:belief.z,level:belief.level},{x:belief.x+r,z:belief.z,level:belief.level},{x:belief.x,z:belief.z-r,level:belief.level},{x:belief.x,z:belief.z+r,level:belief.level}];
     if(samples.every(observable)){
       const stored=memory.contacts.find(c=>c.key===belief.key&&c.observed===belief.observed);
-      if(stored)stored.confidence*=.2;
+      if(!stored)continue;
+      const hidden=hiddenNear?.(belief);
+      if(hidden){
+        stored.uncertainty=Math.max(stored.uncertainty,distance(belief,hidden)*.5+.6);
+        stored.x=hidden.x;stored.z=hidden.z;stored.level=hidden.level??stored.level;
+        stored.confidence*=.9;
+      } else stored.confidence*=.35;
     }
   }
 }
@@ -149,7 +177,13 @@ export function inferEnemyWeaponProfile(memory:LiveIntelMemory,now:number):{snip
  * remembered contact with a weapon hint adds its current certainty, which already fades with age; nothing is
  * cut off at a threshold.
  */
-export function liveEnemyWeaponMix(memory:LiveIntelMemory,now:number,enemySide:'t'|'ct',economy?:{estimatedAvgCash:number;awpLikely?:boolean}):{weapon:LiveWeapon;weight:number}[] {
+export function liveEnemyWeaponMix(
+  memory: LiveIntelMemory,
+  now: number,
+  enemySide: 't' | 'ct',
+  economy?: { estimatedAvgCash: number; awpLikely?: boolean },
+  enemyId?: string,
+): { weapon: LiveWeapon; weight: number }[] {
   const side=LIVE_SIDE_LOADOUTS[enemySide];
   const byHint:Record<LiveWeaponHint,LiveWeapon>={sniper:'sniper',shotgun:side.shotgun,heavy:'negev',eco:side.sidearm,suppressed:enemySide==='ct'?'m4a1_s':side.rifle,rifle:side.rifle};
   const weights=new Map<LiveWeapon,number>();
@@ -158,8 +192,23 @@ export function liveEnemyWeaponMix(memory:LiveIntelMemory,now:number,enemySide:'
   const affordable=cash===undefined?side.rifle:([side.rifle,side.budget,side.smg,side.sidearm] as LiveWeapon[]).find(w=>LIVE_WEAPONS[w].cost<=cash)??side.sidearm;
   const sniperShare=economy?.awpLikely?.2:0;
   add(affordable,1-sniperShare);add('sniper',sniperShare);
-  for(const belief of liveIntelBeliefs(memory,now))if(belief.weaponHint)add(byHint[belief.weaponHint],belief.certainty);
-  return [...weights].map(([weapon,weight])=>({weapon,weight}));
+  const beliefs = liveIntelBeliefs(memory, now);
+  const opponent = enemyId === undefined ? undefined : beliefs.find(belief => belief.enemyId === enemyId);
+  for (const belief of beliefs) {
+    if (belief !== opponent && belief.weaponHint) add(byHint[belief.weaponHint], belief.certainty);
+  }
+
+  // A fresh read of this opponent outweighs the lobby estimate. The prior takes over as the read ages.
+  const sight = opponent?.weaponSight;
+  const weapon = sight?.weapon ?? (opponent?.weaponHint ? byHint[opponent.weaponHint] : undefined);
+  if (opponent && weapon) {
+    const recency = sight ? Math.exp(-Math.max(0, now - sight.observed) / 8) : 1;
+    const certainty = Math.min(opponent.certainty, recency);
+    const total = [...weights.values()].reduce((sum, weight) => sum + weight, 0);
+    for (const [prior, weight] of weights) weights.set(prior, (1 - certainty) * weight / total);
+    add(weapon, certainty);
+  }
+  return [...weights].map(([weapon, weight]) => ({ weapon, weight }));
 }
 
 export function describeLiveIntel(memory:LiveIntelMemory,from:FpsPoint,now:number,classifier?:(p:FpsPoint)=>LiveIntelArea):string {

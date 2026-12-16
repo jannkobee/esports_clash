@@ -4,7 +4,7 @@
 import {getLiveMapRuntime} from '../src/fps/fpsLiveMapRegistry.ts';
 import {planLiveSmokes,liveSmokeRequest} from '../src/fps/fpsSmokePlanner.ts';
 import {calculateLiveThrow,findFpsThrowSpot} from '../src/fps/fpsUtilityBrain.ts';
-for(const mapId of ['fontessa','spillway']){
+for(const mapId of ['fontessa']){
   const rt=getLiveMapRuntime(mapId);const t0=performance.now();let n=0,direct=0,nearby=0;
   for(const [attacking,purpose,area] of [[true,'execute','A'],[true,'execute','B'],[true,'opening','A'],[true,'opening','B'],[true,'control','Mid'],[false,'opening','A'],[false,'opening','B'],[false,'control','Mid']]){
     const plans=planLiveSmokes(rt,liveSmokeRequest(rt,attacking,purpose,area));

@@ -1,5 +1,4 @@
 import type { LiveAnticipation, LiveMotionObservation } from './fpsLiveAnticipation.ts';
-import type { FpsAudioCue } from './fpsBroadcastAudio.ts';
 import type { FpsMentalState, FpsSkillDiagnostics } from './fpsDetailedExecution.ts';
 import type { FpsDecisionEpisode } from './fpsDecisionEpisode.ts';
 import type { FpsPrimaryRole, TacticalAction, FpsTendencyValues, CallResponseAction } from './fpsIdentity.ts';
@@ -17,7 +16,7 @@ import type { FpsTrafficAction, FpsTrafficContext } from './fpsLiveTrafficLearni
 import type { FpsMovementOptions, FpsMovementStats } from './fpsLiveMovementLearning.ts';
 import type { planLiveBombEscape } from './fpsLivePlanning.ts';
 import type { FpsObservedRound, FpsOpponentModel, FpsPlaybookChange, FpsPlaybookRound, FpsTeamPlaybook } from './fpsLivePlaybook.ts';
-import type { LiveCallUtilityAssignment, LiveAttackPhase, LiveAttackStyle, LiveDefenseSetup, LiveTacticArchetype } from './fpsLiveTactics.ts';
+import type { LiveCallUtilityAssignment, LiveAttackPhase, LiveAttackStyle, LiveDefenseSetup, LiveInformationOrder, LiveTacticArchetype } from './fpsLiveTactics.ts';
 import type { LiveTerritoryAssignment } from './fpsLiveTerritory.ts';
 import type { LiveFlankTimingState, LivePunishWindow } from './fpsLiveTiming.ts';
 import type { LiveEquippedWeapon, LiveWeapon } from './fpsLiveWeapons.ts';
@@ -52,11 +51,19 @@ export interface LivePlayer extends FpsPoint {
   scopeState?: 'hip' | 'raising' | 'scoped' | 'lowering' | 'cycling'; scopeLevel?: number; scopeUntil?: number; plantStyle?: string;
   information: string; enemyRemaining?: number; actionSkill?: { ability: FpsAbility; value: number; estimated: boolean };
   skillProfile?: { version: 2; revision: number; source: FpsSkillProfile['source'] }; diagnostics?: FpsSkillDiagnostics; mental?: FpsMentalState;
-  /** Exhibitions only: a person is playing this player right now (the bot takes over when they leave). */
-  humanControlled?: boolean;
 }
 
 export interface LiveActor extends LivePlayer {
+  /** Private input captured before tracing. Never keep an actor reference after loss of sight. */
+  heldInput?: { id: string; weapon: LiveWeapon; yaw: number; pitch: number; range: number; releaseAt: number };
+  killCues?: {
+    id: string;
+    at: number;
+    source: import('./fpsLiveSimulationCore.ts').EliminationCue;
+    origin?: FpsPoint;
+    engaged: boolean;
+  }[];
+  observedDamage?: Map<string, number>;
   pitch: number; preferSniper?: boolean;
   barrelCallAt?:number;saveCallAt?:number;fallbackCallAt?:number;
   bombEscape?: { point: FpsPoint }; escapeCheckAt?: number; escapePlan?: ReturnType<typeof planLiveBombEscape>;
@@ -79,14 +86,15 @@ export interface LiveActor extends LivePlayer {
   vx: number; vz: number; nextFootstep: number; nextAudioFootstep: number; stillSince: number; wasCrouched: boolean; nextPeek: number; peek?: { home: FpsPoint; out: FpsPoint; back: boolean; until: number; pause: number; style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake'; pumps: number; prefired: number };
   jump: boolean; jumpY: number; jumpVy: number; lastBotJumpAt?: number; jumpConfidence?: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
   /** Angle id → when it was cleared; it reopens by reach (`angleChecked`). */
-  cleared: Map<string, number>; clearUntil: number; clearPoint?: FpsPoint; lookAwayUntil: number;
+  cleared: Map<string, number>; clearUntil: number; clearPoint?: FpsPoint; clearId?: string; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
   holdCrouch?: boolean; holdAnchor?: { origin: FpsPoint; point: FpsPoint; watch: FpsPoint };
   crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
   airLaunchVx?: number; airLaunchVz?: number; airCrouchTuck?: boolean; landRecoveryUntil?: number;
   lookAwayPoint?: FpsPoint & { y?: number }; lookAwayStarts?: number;
   aimPoint?: FpsPoint; sampledHeadY?: number; preparedPitch?: number; scopeHoldUntil?: number; postAssignment?: { point: FpsPoint; watch: FpsPoint; reason: string; until: number }; damageLedger?: Map<string, { damage: number; at: number }>; reactionVariation: number; equipUntil: number; swingAt?: number;
-  aimFocus?: { point: FpsPoint; eyeY?: number; source: 'contact' | 'route' | 'hold' | 'clear'; until: number; from: FpsPoint };
+  observedWatch?: { point: FpsPoint; at: number };
+  aimFocus?: { point: FpsPoint; eyeY?: number; checkAt?: number; wasCrouched?: boolean; offset?: number; evidence?: FpsPoint; source: 'contact' | 'route' | 'hold' | 'clear'; until: number; from: FpsPoint };
   intel: LiveIntelMemory; intelManaged: boolean; sentReports: Map<string, number>;
   profile?: FpsSkillProfile; motor: FpsSkillDiagnostics; mentalState: FpsMentalState; patterns: FpsOpponentPattern[];
   pendingCues: { at: number; contact: LiveIntelContact }[]; recoil: number; recoilPitch: number; brakeAt?: number; preparedError: number; panicUntil?: number; flickOvershoot?: number;
@@ -95,17 +103,21 @@ export interface LiveActor extends LivePlayer {
   visualCueAt?: number; shotCommitUntil?: number; targetCommitUntil?: number; sidearmUntil?: number;
   probeGoal?: string; probeVisited: Set<string>; holdingSince?: number;
   /** `revision` is the actor's evidence revision when the choice was last confirmed; CT holds keep it while unchanged. */
-  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number; at?: number };
+  /** A held choice. With `anchors` and `relevance` it ends only on evidence relevant to it (P18): a belief observed
+   *  after `at` near an anchor, or a change in its kind's `relevance` signature. Without them, any evidence revision. */
+  tacticalChoice?: { key: string; phase: string; until: number; point?: FpsPoint; revision?: number; at?: number; anchors?: FpsPoint[]; relevance?: string };
   /** Destinations this player has called on comms, with when teammates hear each call (P14). */
   intentLog?: { point?: FpsPoint; heardAt: number }[];
   /** Why the actor's last commitment ended (P18): which commitment, the reason and when. */
   commitmentEnd?: { kind: string; reason: LiveCommitmentEndReason; at: number };
+  /** Why the actor's last territory task ended (P18). Kept apart from `commitmentEnd`, which a held choice ending in the same think would overwrite. */
+  territoryEnd?: { role: string; zoneId: string; reason: LiveCommitmentEndReason; at: number };
   /** Counts material lawful evidence: it advances when what the actor knows changes, not when it merely thinks again. */
   evidenceRevision?: number; evidenceSignature?: string;
   /** Delivered non-sight intel (reports, sounds) received; part of the evidence signature. */
   deliveredIntel?: number;
   /** Held perturbations for the tactical action and the approach draw (see fpsDecisionEpisode.ts). */
-  decisionEpisode?: FpsDecisionEpisode; approachEpisode?: FpsDecisionEpisode & { phase: string };
+  decisionEpisode?: FpsDecisionEpisode; approachEpisode?: FpsDecisionEpisode & { phase: string }; approachEpisodeCount?: number;
   /** A teammate's call (flash follow-up, cleared smoke, trade) for the next decide to weigh; decide is the only writer of `decision`. */
   teamRequest?: { action: 'pressure' | 'coordinate'; at: number };
   /** The carrier's previous advance/pack/rally choice, kept as a retention term in the selector. */
@@ -114,8 +126,11 @@ export interface LiveActor extends LivePlayer {
   movingAt?: number;
   /** Teammate this player is trading behind, kept until that teammate is gone or far, so the role does not flicker. */
   follow?: { id: string; until: number };
-  /** The IGL order this player's call response belongs to: one response per call, not a new dice roll every think. */
-  callResponseOrder?: number;
+  /** The order and last actionable threat that produced the player's current answer. */
+  callResponseContext?: { order: LiveInformationOrder; issuedAt?: number; threat?: FpsPoint };
+  /** Plan identity and revision last delivered to and acknowledged by this actor (`now >= readyAt`). */
+  heardPlanId?: string;
+  heardPlanRevision?: number;
   routeRepairAt?: number;
   trafficBlockedAt?:number;
   trafficChoice?:{context:FpsTrafficContext;action:FpsTrafficAction;point?:FpsPoint;until:number;
@@ -136,10 +151,11 @@ export interface LiveActor extends LivePlayer {
   handoff?: { point: FpsPoint; recipientId?: string; item: LiveEquippedWeapon; readyAt: number; giveUpAt: number; label: string; release: () => void };
   lastFireCallAt?: number;
   underFireAt?: number; underFireFrom?: FpsPoint; underFireKind?: 'hit' | 'near-miss'; underFireGun?: boolean; underFireCount?: number; lastUnderFireRadioAt?: number;
+  runHop?: { count: number; side: 1 | -1; landedAt?: number };
   travelJump?: { route: LiveJumpShortcut; stage: number; airborne: boolean; until: number };
   travelJumpRetryAt?: number;
   vaultDrop?: { target: FpsPoint; landingY: number; clearanceY: number; startedAt: number; until: number };
-  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; flashSupport?: { actorId: string; threat: FpsPoint }; planItem?:LiveCallUtilityAssignment; radio?:string; intent?: FpsUtilityIntent };
+  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; flashSupport?: { actorId: string; threat: FpsPoint }; planItem?:LiveCallUtilityAssignment; coopPlanId?: string; coopTaskId?: string; radio?:string; intent?: FpsUtilityIntent };
   /** Holds the thrower's facing through grenade releaseAt + follow-through so utilities never leave out the bot's back/side. */
   throwLock?: { yaw: number; pitch: number; until: number };
   heardDefuseAt?: number;

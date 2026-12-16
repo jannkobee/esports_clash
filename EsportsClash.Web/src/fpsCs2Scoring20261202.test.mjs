@@ -283,7 +283,7 @@ test('inImmediateFight cancels utility preparation even on long >45m visible Spi
     }])),
     teams: { blue: { coach, plan, chemistry }, red: { coach, plan, chemistry } },
   };
-  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 101, identity, { mapId: 'spillway' });
+  const sim = new FpsLiveSimulation(cards.slice(0, 5), cards.slice(5), 101, identity, { mapId: 'fontessa' });
   const a = sim.actors.find((p) => p.team === 'blue');
   const b = sim.actors.find((p) => p.team === 'red');
   assert.ok(a && b);

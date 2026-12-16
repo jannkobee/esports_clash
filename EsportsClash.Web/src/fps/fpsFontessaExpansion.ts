@@ -1,7 +1,8 @@
 import {
-  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER, FONTESSA_ARCO_PALAZZO,
+  FONTESSA_A_ALLEY_DOOR, FONTESSA_A_GALLERY_BAYS, FONTESSA_A_PLANTER,
   FONTESSA_HEAVEN_CLOCK, FONTESSA_HEAVEN_PATCHES, FONTESSA_HEAVEN_SOLIDS, FONTESSA_PORTA_CIVICA,
 } from './fpsFontessaAHeaven.ts';
+import { FONTESSA_GARDEN_PATCHES, FONTESSA_GARDEN_SOLIDS, GARDEN_PERGOLA } from './fpsFontessaGardenLayout.ts';
 import { FONTESSA_MID_BRIDGE_MASONRY } from './fpsFontessaMidBridge.ts';
 import { FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_SOLIDS } from './fpsFontessaSewer.ts';
 import { FONTESSA_MARKET_STALLS, FONTESSA_MARKET_TABLE } from './fpsVillageMarketLayout.ts';
@@ -92,6 +93,10 @@ export const FONTESSA_SPAWN_RESTAURANTS = [
   { id: 'gelateria', name: 'GELATERIA', minX: 1.47, maxX: 5.92, minZ: -43.7, maxZ: -39.68,
     height: 4.2, color: '#bcbda1', facing: 'south' },
 ] as const;
+export const FONTESSA_TRATTORIA_PASSAGE = {
+  minX: -17.5, maxX: -10.25, minZ: -47.4, maxZ: -44.6,
+  stairMinX: -14.1, clearHeight: 2.85, top: 4.35, steps: 7,
+} as const;
 export const FONTESSA_SPAWN_EXIT_GAPS = [
   { minX: -8.71, maxX: -5.91, z: -42.66, toward: 'A' },
   { minX: -1.47, maxX: 1.47, z: -42.66, toward: 'Mid' },
@@ -108,14 +113,12 @@ export const FONTESSA_NORTH_LANES = [
 ];
 export const fontessaShopFloor = (id: string) => id === 'grocer' || id === 'tailor' ? FONTESSA_SPAWN_FLOOR_Y : 0;
 export const FONTESSA_COURT_PLANTERS = [
-  { id: 'trattoria', x: -8.8, z: -46.53, width: 2.02, depth: 1.15, height: 1.04 },
+  { id: 'trattoria', x: -8.8, z: -49.1, width: 1.9, depth: 1.05, height: 1.04 },
   { id: 'osteria', x: 8.45, z: -47.25, width: 2.08, depth: 1.16, height: 1.04 },
 ] as const;
 export const FONTESSA_COURT_TABLES = [
-  { id: 'west', x: -9.48, z: -47.79 }, { id: 'east', x: 9.45, z: -46.15 },
+  { id: 'west', x: -9.48, z: -50.35 }, { id: 'east', x: 9.45, z: -46.15 },
 ] as const;
-export const FONTESSA_GARDEN_BOULDER = { x: -26.7, z: -6.7, radius: 1.22, height: 1.95 } as const;
-export const FONTESSA_GARDEN_OLIVE = { x: -29.65, z: -15.0 };
 export const FONTESSA_DELIVERY_HOUSE = { minX: 18.75, maxX: 25.85, minZ: -16.9, maxZ: -11.55 };
 export const FONTESSA_BAKERY = { minX: 3, maxX: 27.65, minZ: -6, maxZ: 13, height: 5.2 };
 export const FONTESSA_BAKERY_OVEN_WING = { minX: 3, maxX: 10.3, minZ: -9.45, maxZ: -6, height: 4.04 };
@@ -145,7 +148,7 @@ export const FONTESSA_BAKERY_PARTITION = { minX: 9.6, maxX: 23.7, minZ: 6.6, max
 export const FONTESSA_OVEN_LANE_PORTAL = { along: 'z', from: 12.56, to: 14.72, face: 29.86,
   spring: 2.24, rise: .53, top: 3.38, depth: .36 } as const;
 export const FONTESSA_B_MARKET_GATE_COLUMN = { x: 30.4, z: 14.9, width: .36, depth: .36 } as const;
-export const FONTESSA_GARDEN = { minX: -40, maxX: -16, minZ: -29, maxZ: -4 };
+export const FONTESSA_GARDEN = { minX: -42, maxX: -16, minZ: -50, maxZ: -4 };
 
 function solid(id: string, minX: number, maxX: number, minZ: number, maxZ: number,
   height: number, color = '#c5b394', baseY = 0, surface: LiveSolid['surface'] = 'stone'): LiveSolid {
@@ -155,10 +158,11 @@ function solid(id: string, minX: number, maxX: number, minZ: number, maxZ: numbe
 export const FONTESSA_ARCADE = {
   minX: -16.4, maxX: -4.7, face: 2.8, frontDepth: .4, back: 11.35, backDepth: .4, top: 3.65, sill: 2.22,
 };
-export const FONTESSA_OFFICE_LINK = { minX: 4.38, maxX: 4.98, minZ: 24.7, maxZ: 26.38 };
+export const FONTESSA_OFFICE_FLOOR_Y = 1.8;
 export const FONTESSA_CT_STAIR_TREADS = [
-  ...Array.from({ length: 7 }, (_, i) => ({
-    minZ: 20.5 + i * .5, maxZ: 21 + i * .5, height: (12 - i) * .15,
+  { minZ: 20.5, maxZ: 21.32, height: FONTESSA_OFFICE_FLOOR_Y },
+  ...Array.from({ length: 6 }, (_, i) => ({
+    minZ: i === 0 ? 21.32 : 21 + i * .5, maxZ: 21.5 + i * .5, height: (11 - i) * .15,
   })),
   ...[.68, .46, .24, .12].map((height, i) => ({ minZ: 24 + i * .175, maxZ: 24 + (i + 1) * .175, height })),
 ];
@@ -172,6 +176,18 @@ export const FONTESSA_EXPANDED_PATCHES: GroundPatch[] = [
       height: FONTESSA_SPAWN_FLOOR_Y * (6 - i) / 7, belowGrade: true, stair: true,
       solidBaseY: -1.55, solidColor: '#c6b89d', surface: 'stone' as const };
   })),
+  ...Array.from({ length: FONTESSA_TRATTORIA_PASSAGE.steps }, (_, i) => {
+    const p = FONTESSA_TRATTORIA_PASSAGE;
+    const run = (p.maxX - p.stairMinX) / p.steps;
+    return {
+      id: `arrival-garden-west-stair-${i}`,
+      minX: p.maxX - (i + 1) * run, maxX: p.maxX - i * run,
+      minZ: p.minZ, maxZ: p.maxZ,
+      height: FONTESSA_SPAWN_FLOOR_Y * (p.steps - 1 - i) / p.steps,
+      belowGrade: true, stair: true,
+      solidBaseY: -1.55, solidColor: '#c6b89d', surface: 'stone' as const,
+    };
+  }),
   ...FONTESSA_CT_STAIR_TREADS.map((tread, i) => ({ ...tread, minX: 1.2, maxX: 4.5,
     id: `mid-window-ct-interior-stair-${i}`, stair: true, surface: 'stone' as const })),
   ...FONTESSA_HEAVEN_PATCHES,
@@ -182,6 +198,7 @@ export const FONTESSA_EXPANDED_PATCHES: GroundPatch[] = [
       minZ: stair.minZ, maxZ: stair.maxZ, height: (i + 1) * stair.height / stair.steps, stair: true, surface: 'stone' as const };
   }),
   ...FONTESSA_OVEN_LANE_BRIDGE_PATCHES,
+  ...FONTESSA_GARDEN_PATCHES,
 ];
 
 export const FONTESSA_BAKERY_DOORS = [
@@ -262,8 +279,9 @@ export const FONTESSA_STEPPED_CRATES: readonly FontessaSteppedCrateCluster[] = [
   },
   {
     id: 'a-firebox',
-    tall: { minX: -17.15, maxX: -15.95, minZ: 24.45, maxZ: 25.85, height: 1.72 },
-    step: { minX: -17.15, maxX: -16.10, minZ: 23.52, maxZ: 24.45, height: .78 },
+    // 1.2 m south of its first spot (owner, 2026-12-11): the Porta Civica pocket drains past it onto A.
+    tall: { minX: -17.15, maxX: -15.95, minZ: 23.25, maxZ: 24.65, height: 1.72 },
+    step: { minX: -17.15, maxX: -16.10, minZ: 22.32, maxZ: 23.25, height: .78 },
     tarpColor: '#58715c', stepTarpColor: '#b56c50',
   },
   {
@@ -311,27 +329,33 @@ export const FONTESSA_MARKET_ANNEX = {
 const annex = FONTESSA_MARKET_ANNEX;
 // The house abuts the north end of Public Services and closes its CT-side lane.
 export const FONTESSA_MARKET_HOUSE = { minX: annex.maxX - .02, maxX: annex.maxX + 3.87, minZ: 25.75, maxZ: 32.27, height: 7.8 };
-export const FONTESSA_MARKET_HOUSE_DOOR = Object.freeze({
-  centerX: (FONTESSA_MARKET_HOUSE.minX + FONTESSA_MARKET_HOUSE.maxX) / 2,
-  halfWidth: Math.min(1.28, (FONTESSA_MARKET_HOUSE.maxX - FONTESSA_MARKET_HOUSE.minX) * .46) / 2 + .135,
-  height: 2.35,
-});
-/** Split the market house into the masonry shared by the viewer, movement and traces. */
-export function withFontessaMarketHousePassage(solids: readonly LiveSolid[]): LiveSolid[] {
-  const { centerX, halfWidth, height } = FONTESSA_MARKET_HOUSE_DOOR;
-  const left = centerX - halfWidth, right = centerX + halfWidth;
-  return solids.flatMap(solid => solid.id !== 'b-screen' ? [solid] : [
-    { ...solid, id: 'b-screen-door-west', maxX: left },
-    { ...solid, id: 'b-screen-door-east', minX: right },
-    { ...solid, id: 'b-screen-door-header', minX: left, maxX: right, baseY: height },
-  ]);
-}
-export const FONTESSA_ANNEX_DOORS = [
-  { id: 'office', along: 'z', from: FONTESSA_OFFICE_LINK.minZ, to: FONTESSA_OFFICE_LINK.maxZ,
-    face: FONTESSA_OFFICE_LINK.minX, spring: 2.18, rise: .35,
-    depth: FONTESSA_OFFICE_LINK.maxX - FONTESSA_OFFICE_LINK.minX, top: annex.height },
-  { id: 'east', along: 'z', from: 19.9, to: 22.1, face: annex.maxX - annex.wall, spring: 2.28, rise: .56, depth: annex.wall, top: annex.height },
+export const FONTESSA_OFFICE_VERANDA = {
+  minX: 9.95, maxX: annex.maxX, minZ: annex.minZ + annex.wall, maxZ: 23.54,
+};
+export const FONTESSA_OFFICE_ROOM = {
+  ...FONTESSA_OFFICE_VERANDA, minZ: FONTESSA_OFFICE_VERANDA.maxZ + annex.wall, maxZ: annex.maxZ - annex.wall,
+};
+export const FONTESSA_OFFICE_ARCHES = [
+  { id: 'stairs', along: 'z', from: 20.04, to: 21.68, face: 4.38,
+    spring: FONTESSA_OFFICE_FLOOR_Y + 1.94, rise: .36, depth: annex.minX - 4.38, top: annex.height },
+  { id: 'office', along: 'x', from: 10.25, to: 12.58, face: FONTESSA_OFFICE_VERANDA.maxZ,
+    spring: FONTESSA_OFFICE_FLOOR_Y + 1.94, rise: .62, depth: annex.wall, top: annex.height },
 ] as const;
+const [stairArch, officeArch] = FONTESSA_OFFICE_ARCHES;
+const veranda = FONTESSA_OFFICE_VERANDA, upperOffice = FONTESSA_OFFICE_ROOM;
+const officeFloorY = FONTESSA_OFFICE_FLOOR_Y;
+const officePassage = { minX: stairArch.face, maxX: veranda.minX, minZ: stairArch.from - .18, maxZ: stairArch.to + .46 };
+// Leave room for the actor's radius to clear the ironwork on the upper floor before the drop.
+const verandaRailX = veranda.maxX - .48;
+const verandaRailHeight = .86;
+export const FONTESSA_OFFICE_PIERS = [veranda.minZ + .13, 19.28, 21.48, veranda.maxZ - .14].map(z => ({ x: verandaRailX, z }));
+export const FONTESSA_OFFICE_DESK = { minX: 10.54, maxX: 12.38, minZ: 25.66, maxZ: 26.24, height: officeFloorY + .85 };
+export const FONTESSA_OFFICE_FLOORS: GroundPatch[] = [
+  { id: 'market-annex-upper-passage', ...officePassage },
+  { id: 'market-annex-veranda-floor', ...veranda },
+  { id: 'market-annex-office-threshold', minX: officeArch.from, maxX: officeArch.to, minZ: veranda.maxZ, maxZ: upperOffice.minZ },
+  { id: 'market-annex-office-floor', ...upperOffice, maxX: annex.maxX - annex.wall },
+].map(patch => ({ ...patch, height: officeFloorY, surface: 'stone', noSolid: true }));
 
 export const FONTESSA_MARKET_SERVICE_PASSAGE = {
   minX: 5.22, maxX: 14.66, minZ: 13.35, maxZ: annex.minZ, top: 3.28, wallDepth: .34,
@@ -352,10 +376,9 @@ const archPatches = [
   ...FONTESSA_BAKERY_DOORS.map(door => ({ ...door, id: `bakery-arch-fill-${door.id}`, top: door.spring + door.rise, depth: .35 })),
   ...FONTESSA_BAKERY_CULVERT_PORTALS.map(portal => ({ ...portal, id: `bakery-culvert-arch-fill-${portal.id}` })),
   ...FONTESSA_ARCADE_WINDOWS.map(window => ({ ...window, id: `a-arcade-arch-fill-${window.id}`, top: FONTESSA_ARCADE.top, depth: FONTESSA_ARCADE.frontDepth })),
-  ...FONTESSA_ANNEX_DOORS.map(door => ({ ...door, id: `market-annex-arch-fill-${door.id}` })),
+  ...FONTESSA_OFFICE_ARCHES.map(door => ({ ...door, id: `market-annex-arch-fill-${door.id}` })),
   { ...FONTESSA_OVEN_LANE_PORTAL, id: 'oven-lane-arch-fill' },
   { ...FONTESSA_PORTA_CIVICA, id: 'porta-civica-arch-fill' },
-  { ...FONTESSA_ARCO_PALAZZO, id: 'arco-palazzo-arch-fill' },
 ].flatMap(opening => Array.from({ length: 32 }, (_, i) => {
   const a = opening.from + (opening.to - opening.from) * i / 32;
   const b = a + (opening.to - opening.from) / 32;
@@ -442,8 +465,7 @@ const bakeryWalls: LiveSolid[] = [
   { ...solid('bakery-clerestory-roof', 12.2, 25.6, -1.6, 3.8, 7.02, '#a76447', 6.72), cutawayGroup: 'roof' as const },
 ];
 
-const gardenWallPath = [{ x: -39.7, z: -28 }, { x: -39.7, z: -15 }, { x: -39.2, z: -10 },
-  { x: -40.55, z: -7.3 }, { x: -40.55, z: -3.4 }];
+const gardenWallPath = [{ x: -39.7, z: -35.2 }, { x: -41.8, z: -32.8 }];
 export const FONTESSA_GARDEN_WALLS: LiveSolid[] = gardenWallPath.slice(0, -1).flatMap((a, i) => {
   const b = gardenWallPath[i + 1], count = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .7);
   return Array.from({ length: count }, (_, j) => {
@@ -456,6 +478,7 @@ export const FONTESSA_GARDEN_WALLS: LiveSolid[] = gardenWallPath.slice(0, -1).fl
 
 export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   ...FONTESSA_GARDEN_WALLS,
+  ...FONTESSA_GARDEN_SOLIDS,
   ...FONTESSA_MID_BRIDGE_MASONRY,
   ...bakeryWalls,
   ...archPatches,
@@ -463,14 +486,22 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   ...FONTESSA_BALCONY_PARAPETS.map(([a, b], i) => solid(`b-apartments-parapet-${i}`, 30.28, 30.52, a, b, 2.52, '#cfbea0', 1.8)),
   ...FONTESSA_SPAWN_SHOPS.map(shop => solid(`arrival-shop-${shop.id}`, shop.x - shop.width / 2,
     shop.x + shop.width / 2, shop.face - shop.depth, shop.face, shop.height, shop.plaster, fontessaShopFloor(shop.id))),
-  ...FONTESSA_SPAWN_RESTAURANTS.map(({ id, minX, maxX, minZ, maxZ, height, color }) =>
+  ...FONTESSA_SPAWN_RESTAURANTS.filter(({ id }) => id !== 'trattoria').map(({ id, minX, maxX, minZ, maxZ, height, color }) =>
     solid(`arrival-restaurant-${id}`, minX, maxX, minZ, maxZ, height, color, FONTESSA_SPAWN_FLOOR_Y)),
+  solid('arrival-restaurant-trattoria-south', FONTESSA_TRATTORIA_PASSAGE.minX, FONTESSA_TRATTORIA_PASSAGE.maxX,
+    -49.6, FONTESSA_TRATTORIA_PASSAGE.minZ, 6.05, '#c58e74', FONTESSA_SPAWN_FLOOR_Y),
+  solid('arrival-restaurant-trattoria-north', FONTESSA_TRATTORIA_PASSAGE.minX, FONTESSA_TRATTORIA_PASSAGE.maxX,
+    FONTESSA_TRATTORIA_PASSAGE.maxZ, -41.75, 6.05, '#c58e74', FONTESSA_SPAWN_FLOOR_Y),
+  { ...solid('arrival-trattoria-sottoportego', FONTESSA_TRATTORIA_PASSAGE.minX, FONTESSA_TRATTORIA_PASSAGE.maxX,
+    FONTESSA_TRATTORIA_PASSAGE.minZ, FONTESSA_TRATTORIA_PASSAGE.maxZ, FONTESSA_TRATTORIA_PASSAGE.top,
+    '#c58e74', FONTESSA_TRATTORIA_PASSAGE.clearHeight), cutawayGroup: 'overpass' as const },
   ...[FONTESSA_SPAWN_COURT.minX, ...FONTESSA_SPAWN_STAIRS.map(stair => stair.maxX)].map((x, i) =>
     solid(`arrival-stair-retaining-shoulder-${i}`, x, FONTESSA_SPAWN_STAIRS[i]?.minX ?? FONTESSA_SPAWN_COURT.maxX,
       FONTESSA_SPAWN_COURT.maxZ, FONTESSA_SPAWN_STAIRS[0].maxZ, 0, '#aa9578', FONTESSA_SPAWN_FLOOR_Y)),
   solid('arrival-court-back-foundation', -10.25, 10.25, -51.5, -51.29, .02, '#b09d83', -1.55),
-  ...[-1, 1].map(side => solid(`arrival-court-side-foundation-${side}`,
-    side < 0 ? -10.49 : 10.25, side < 0 ? -10.25 : 10.49, -51.3, -44.2, 0, '#b09d83', -1.55)),
+  solid('arrival-court-side-foundation--1-south', -10.49, -10.25, -51.3, FONTESSA_TRATTORIA_PASSAGE.minZ, 0, '#b09d83', -1.55),
+  solid('arrival-court-side-foundation--1-north', -10.49, -10.25, FONTESSA_TRATTORIA_PASSAGE.maxZ, -44.2, 0, '#b09d83', -1.55),
+  solid('arrival-court-side-foundation-1', 10.25, 10.49, -51.3, -44.2, 0, '#b09d83', -1.55),
   solid('arrival-court-left-pier', -10.28, FONTESSA_SPAWN_EXIT_GAPS[0].minX, -43.24, -41.66, 3.04, '#c8b69a'),
   solid('arrival-court-right-pier', FONTESSA_SPAWN_EXIT_GAPS[2].maxX, 10.28, -43.26, -41.85, 3.04, '#c8b69a'),
   solid('arrival-court-west-return', -13.09, -12.7, -50.47, -49.54, 2.45, '#c8b69a'),
@@ -481,7 +512,9 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     p.height + FONTESSA_SPAWN_FLOOR_Y, '#b9a485', FONTESSA_SPAWN_FLOOR_Y)),
   ...FONTESSA_COURT_PLANTERS.flatMap((p, i) => {
     const edge = i === 0 ? -10.25 : 10.25, nose = i === 0 ? -8.22 : 8.22;
-    const minX = Math.min(edge, nose), maxX = Math.max(edge, nose), minZ = p.z - 1.46, maxZ = p.z + 1.46;
+    const minX = Math.min(edge, nose), maxX = Math.max(edge, nose);
+    const halfZ = i === 0 ? 1.0 : 1.46;
+    const minZ = p.z - halfZ, maxZ = p.z + halfZ;
     return [
       { ...solid(`arrival-court-canopy-${p.id}`, minX, maxX, minZ, maxZ, 2.87, '#a27854', 2.68, 'wood'), cutawayGroup: 'overpass' as const },
       ...[minZ + .09, maxZ - .09].map((z, j) => solid(`arrival-court-post-${p.id}-${j}`,
@@ -504,16 +537,13 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   ]),
   solid('market-produce-table', FONTESSA_MARKET_TABLE.x - .68, FONTESSA_MARKET_TABLE.x + .68,
     FONTESSA_MARKET_TABLE.z - .37, FONTESSA_MARKET_TABLE.z + .37, .79, '#826448', 0, 'wood'),
-  solid('garden-boulder', FONTESSA_GARDEN_BOULDER.x - FONTESSA_GARDEN_BOULDER.radius, FONTESSA_GARDEN_BOULDER.x + FONTESSA_GARDEN_BOULDER.radius,
-    FONTESSA_GARDEN_BOULDER.z - FONTESSA_GARDEN_BOULDER.radius, FONTESSA_GARDEN_BOULDER.z + FONTESSA_GARDEN_BOULDER.radius, FONTESSA_GARDEN_BOULDER.height, '#8d8879'),
   solid('market-olive-bin', 26.7, 28.2, 24.85, 26.75, 1.26, '#887054', 0, 'wood'),
   solid('garden-shed', -28.5, -23.5, -20, -16, 3.3, '#c9b58d'),
-  solid('garden-planter-west', -36, -31, -12.5, -10.8, .88, '#c5b99b'),
-  solid('garden-planter-east', -22, -17, -10.5, -8.8, .88, '#c5b99b'),
-  solid('garden-planter-south', -35, -30, -25, -23.3, .88, '#c5b99b'),
-  solid('garden-bench-west', -35.8, -31.2, -13.05, -12.6, .48, '#987c52', 0, 'wood'),
-  solid('garden-bench-east', -21.8, -17.2, -11.05, -10.6, .48, '#987c52', 0, 'wood'),
-  solid('garden-tree-trunk', FONTESSA_GARDEN_OLIVE.x - .32, FONTESSA_GARDEN_OLIVE.x + .32, FONTESSA_GARDEN_OLIVE.z - .32, FONTESSA_GARDEN_OLIVE.z + .32, 3.5, '#6c5c43', 0, 'wood'),
+  solid('garden-planter-west', -35.2, -31, -12.5, -10.8, .88, '#c5b99b'),
+  solid('garden-bench-west', -35.0, -31.2, -13.05, -12.6, .48, '#987c52', 0, 'wood'),
+  solid('arrival-forecourt-planter', -11.9, -8.3, -31.15, -30.1, .68, '#c5b99b'),
+  solid('arrival-forecourt-bench', -7.8, -5.6, -30.72, -30.18, .48, '#8d6c49', 0, 'wood'),
+  solid('village-bin-inn', -15.5, -14.9, -27.62, -27.02, 1.05, '#536d65', 0, 'metal'),
   // The window sills are the canal wall through this stretch. The galleries open at both ends.
   solid('a-arcade-screen', FONTESSA_ARCADE.minX, FONTESSA_ARCADE.maxX, FONTESSA_ARCADE.back - FONTESSA_ARCADE.backDepth,
     FONTESSA_ARCADE.back, FONTESSA_ARCADE.top),
@@ -542,20 +572,37 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   { ...solid('mid-customs-booth-roof', FONTESSA_CUSTOMS_BOOTH.minX - .12, FONTESSA_CUSTOMS_BOOTH.maxX + .12,
     FONTESSA_CUSTOMS_BOOTH.minZ - .14, FONTESSA_CUSTOMS_BOOTH.maxZ + .14, 2.43, '#8a7a61', FONTESSA_CUSTOMS_BOOTH.height),
     cutawayGroup: 'roof' },
-  solid('market-annex-wall-south', annex.minX, annex.maxX, annex.minZ, annex.minZ + annex.wall, annex.height, '#ba8068', 0, 'brick'),
-  solid('market-annex-wall-north', annex.minX, annex.maxX, annex.maxZ - annex.wall, annex.maxZ, annex.height, '#ba8068', 0, 'brick'),
-  ...FONTESSA_ANNEX_DOORS.flatMap(door => {
-    const x = door.face;
-    return [
-      solid(`market-annex-wall-${door.id}-south`, x, x + door.depth, annex.minZ, door.from, annex.height, '#ba8068', 0, 'brick'),
-      solid(`market-annex-wall-${door.id}-north`, x, x + door.depth, door.to, annex.maxZ, annex.height, '#ba8068', 0, 'brick'),
-    ];
+  solid('market-annex-podium', annex.minX, annex.maxX, annex.minZ, annex.maxZ, officeFloorY - .16, '#ba8068', 0, 'brick'),
+  solid('market-annex-deck', annex.minX, annex.maxX, annex.minZ, annex.maxZ, officeFloorY, '#c9b597', officeFloorY - .16),
+  solid('market-annex-stair-sill', stairArch.face, annex.minX, stairArch.from, stairArch.to, officeFloorY, '#c9b597'),
+  solid('market-annex-wall-west-south', stairArch.face, annex.minX, annex.minZ, stairArch.from, annex.height, '#ba8068', 0, 'brick'),
+  solid('market-annex-wall-west-north', stairArch.face, annex.minX, stairArch.to, annex.maxZ, annex.height, '#ba8068', 0, 'brick'),
+  solid('market-annex-wall-south-backing', annex.minX, veranda.minX, annex.minZ, officePassage.minZ, annex.height, '#ba8068', officeFloorY, 'brick'),
+  solid('market-annex-wall-north-backing', annex.minX, veranda.minX, officePassage.maxZ, annex.maxZ, annex.height, '#ba8068', officeFloorY, 'brick'),
+  solid('market-annex-wall-south', veranda.minX, annex.maxX, annex.minZ, veranda.minZ, annex.height, '#ba8068', officeFloorY, 'brick'),
+  solid('market-annex-wall-north', veranda.minX, annex.maxX, upperOffice.maxZ, annex.maxZ, annex.height, '#ba8068', officeFloorY, 'brick'),
+  // Keep the office's independent side enclosed. The veranda bays look onto Market.
+  solid('market-annex-wall-office-return', annex.maxX - annex.wall, annex.maxX, veranda.maxZ, upperOffice.maxZ, annex.height, '#ba8068', officeFloorY, 'brick'),
+  ...[[veranda.minX, officeArch.from], [officeArch.to, annex.maxX - annex.wall]].map(([from, to], i) =>
+    solid(`market-annex-wall-arch-jamb-${i}`, from, to, officeArch.face, upperOffice.minZ, annex.height, '#ba8068', officeFloorY, 'brick')),
+  ...FONTESSA_OFFICE_PIERS.flatMap(({ x, z }, i) => [
+    solid(`market-annex-pier-${i}`, x - .16, x + .16, z - .16, z + .16, officeFloorY + .88, '#c9b494', officeFloorY),
+    solid(`market-annex-pier-cap-${i}`, x - .185, x + .185, z - .185, z + .185, officeFloorY + .99, '#d9c6a5', officeFloorY + .88),
+    solid(`market-annex-post-${i}`, x - .084, x + .084, z - .084, z + .084, annex.height, '#775137', officeFloorY + .99, 'wood'),
+  ]),
+  ...FONTESSA_OFFICE_PIERS.slice(1).flatMap(({ z }, i) => {
+    const from = FONTESSA_OFFICE_PIERS[i].z + .16, to = z - .16;
+    const count = Math.ceil((to - from) / .16);
+    const rail = (id: string, a: number, b: number, halfWidth: number, low: number, high: number) =>
+      solid(`market-annex-rail-${i}-${id}`, verandaRailX - halfWidth, verandaRailX + halfWidth,
+        a, b, officeFloorY + high, '#454e46', officeFloorY + low, 'metal');
+    return [rail('bottom', from, to, .029, .14, .19), rail('top', from, to, .041, verandaRailHeight - .07, verandaRailHeight),
+      ...Array.from({ length: count - 1 }, (_, j) => {
+        const at = from + (to - from) * (j + 1) / count;
+        return rail(`picket-${j}`, at - .014, at + .014, .015, .18, verandaRailHeight - .056);
+      })];
   }),
-  solid('market-annex-return-horizontal', 6.8, 10.8, 19.5, 19.85, 3.12, '#ba8068', 0, 'brick'),
-  solid('market-annex-records-screen', 8.56, 8.88, 22.32, annex.maxZ - annex.wall, annex.height, '#b99c7b'),
-  solid('market-annex-reception-counter', 6.72, 8.56, 22.32, 22.88, 1.12, '#96734f', 0, 'wood'),
-  solid('market-annex-waiting-bench', 6.02, 8.13, 25.77, 26.26, .48, '#8f7454', 0, 'wood'),
-  solid('market-annex-records-cabinet', 5.08, 5.55, 19.88, 23.6, 2.08, '#83664d', 0, 'wood'),
+  { id: 'market-annex-furniture-desk', ...FONTESSA_OFFICE_DESK, baseY: officeFloorY, color: '#8c6443', surface: 'wood' },
   // Sealed ground-level Mid-to-B service passage (replaced by the underground Chiavica storm sewer below).
   solid('market-annex-service-mid-seal', passage.minX, passage.minX + passage.wallDepth,
     passage.minZ, passage.maxZ, passage.top, '#c5b298'),
@@ -582,6 +629,14 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   solid('garden-lane-cottage', -35.25, -31.35, -22.2, -14.05, 5.05, '#c9a783'),
   solid('garden-east-wall', -15.5, -15.08, -24, -6.3, 1.6, '#c1b197'),
   solid('garden-east-wall-return', -18.5, -15.08, -6.7, -6.3, 1.6, '#c1b197'),
+  // Sealed Mid-West residential courtyard walls enclosing apartments-south, mid-west-lower, mid-west-upper & arrival-mid-house.
+  solid('mid-courtyard-east-wall', -2.42, -2.00, -12.00, -8.00, 3.60, '#c9b89c'),
+  solid('mid-courtyard-south-east-wall', -4.92, -4.50, -20.50, -18.00, 3.60, '#c9b89c'),
+  solid('mid-courtyard-south-west-wall', -15.08, -12.55, -20.92, -20.50, 3.60, '#c9b89c'),
+  solid('mid-courtyard-southwest-return', -15.08, -14.66, -20.92, -18.00, 3.60, '#c9b89c'),
+  solid('mid-courtyard-north-wall', -15.08, -7.50, -3.05, -2.63, 3.40, '#c9b89c'),
+  solid('mid-courtyard-northwest-wall', -15.08, -14.66, -6.30, -2.63, 3.40, '#c9b89c'),
+  solid('mid-courtyard-divider-wall', -10.00, -7.50, -12.14, -11.78, 2.35, '#c9b89c'),
   solid('west-canal-end', -36.65, -36.3, -2.65, 3.18, 1.05, '#ae9a7d', -2.5),
   solid('south-quay-west', -36.3, -21, -2.63, -2.2, 1.02, '#bca889', -2.5),
   ...FONTESSA_QUAY_RAILS.flatMap(run => {
@@ -627,9 +682,7 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     FONTESSA_EAST_GARAGE.minZ - .14, FONTESSA_EAST_GARAGE.maxZ + .14, FONTESSA_EAST_GARAGE.height + .22, '#a96c4c', FONTESSA_EAST_GARAGE.height),
     cutawayGroup: 'roof' as const },
   solid('market-northeast-house', 34.2, 42.45, 26, 36.5, 7.55, '#c7a488'),
-  solid('arrival-garden-inn', -36, -28, -30, -24, 4.8, '#d5bb8b'),
   solid('arrival-market-inn', 29, 37, -30, -24, 4.8, '#ce9c79'),
-  solid('arrival-west-residence', -40, -28, -48, -36, 6.4, '#d3bd91'),
   solid('arrival-east-residence', 29, 40, -49, -35, 7.1, '#c98f73'),
   solid('arrival-mid-house', -12.6, -4.5, -30.1, -20.5, 6.25, '#cf9b73'),
   solid('arrival-mid-house-wing', -16, -12.55, -27, -22, 4.1, '#d7b78f'),
@@ -676,8 +729,13 @@ const replaced = new Set([
   'b-apartments-parapet', 'market-residential-wing', 'west-outer-gate', 'east-outer-gate', 'east-lane-dogleg',
   'canal-crossing-0--1', 'canal-crossing-0-1',
   'loading-office', 'pump-house', 'village-tree-arrival', 'mid-approach-screen', 'restaurant-menu-stand',
-  'village-bin-market', 'mid-window-side-1', 'west-container', 'a-generator', 'a-pit-revetment', 'port-quay--1', 'port-quay-1',
+  'village-bin-market', 'village-bin-bakery', 'village-bin-inn', 'mid-window-side-1', 'west-container', 'a-generator', 'a-pit-revetment', 'port-quay--1', 'port-quay-1',
 ]);
+/** Movement-only interior exclusion volumes keeping players, bots, and nav nodes out of the sealed courtyard. */
+export const FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS: readonly LiveSolid[] = [
+  solid('mid-courtyard-inaccessible-main', -14.70, -2.40, -18.00, -3.02, 3.40, '#b8aa8f'),
+  solid('mid-courtyard-inaccessible-south', -14.70, -4.90, -20.50, -17.95, 3.40, '#b8aa8f'),
+];
 export function keepFontessaExpansionSolid(w: LiveSolid): boolean {
   if (replaced.has(w.id) || w.id.startsWith('restaurant-') || w.id.startsWith('spawn-bench-') && w.minZ < 0) return false;
   if (/^(west|east)-wall-|^south-wall-/.test(w.id)) return false;
@@ -707,28 +765,32 @@ export const FONTESSA_GROUND_FINISHES: FontessaGroundFinish[] = [
   { id: 'a-open-court-setts', minX: -25.36, maxX: -17.95, minZ: 15.28, maxZ: 25.1, kind: 'paving', color: '#b9ad95' },
   { id: 'civic-cobbled-lane', minX: -18, maxX: -5, minZ: 12, maxZ: 34, kind: 'paving', color: '#b7ab90' },
   { id: 'market-cobbled-lane', minX: 16.5, maxX: 33.5, minZ: 13.4, maxZ: 34, kind: 'paving', color: '#b4a88e' },
-  { id: 'arrival-west-lawn', minX: -40, maxX: -16, minZ: -56, maxZ: -30, kind: 'meadow', color: '#7f8b62' },
   { id: 'arrival-east-lawn', minX: 16, maxX: 40, minZ: -56, maxZ: -30, kind: 'meadow', color: '#7f8b62' },
   { id: 'exchange-west-setts', minX: -4.48, maxX: FONTESSA_EXCHANGE.minX, minZ: -36.4, maxZ: -26.12, kind: 'paving', color: '#b3a68d' },
   { id: 'exchange-east-setts', minX: FONTESSA_EXCHANGE.maxX, maxX: 10.8, minZ: -36.4, maxZ: -24.8, kind: 'paving', color: '#b7a891' },
   { id: 'mid-cobbled-street', minX: -2.45, maxX: 2.31, minZ: -26.28, maxZ: 16, kind: 'paving', color: '#a6a18e' },
+  { id: 'mid-courtyard-flagstone-main', minX: -14.66, maxX: -2.42, minZ: -18.0, maxZ: -3.05, kind: 'paving', color: '#b7ab91' },
+  { id: 'mid-courtyard-flagstone-south', minX: -14.66, maxX: -4.92, minZ: -20.5, maxZ: -18.0, kind: 'paving', color: '#b7ab91' },
   { id: 'arcade-covered-walk', minX: FONTESSA_ARCADE.minX, maxX: FONTESSA_ARCADE.maxX,
     minZ: FONTESSA_ARCADE.face + FONTESSA_ARCADE.frontDepth, maxZ: FONTESSA_ARCADE.back - FONTESSA_ARCADE.backDepth,
     kind: 'stone', color: '#b8aa8f' },
-  { id: 'market-annex-interior', minX: annex.minX, maxX: annex.maxX, minZ: annex.minZ, maxZ: annex.maxZ,
-    kind: 'stone', color: '#a49178' },
   { id: 'customs-market-court', minX: annex.maxX, maxX: 17.08, minZ: 16.4, maxZ: 24.8,
     kind: 'paving', color: '#b5a990' },
   { id: 'customs-mid-forecourt', minX: annex.minX, maxX: annex.maxX, minZ: 13.56, maxZ: annex.minZ,
     kind: 'paving', color: '#b7aa91' },
   { ...FONTESSA_GARDEN, id: 'garden-grass', kind: 'meadow', color: '#77855c' },
+  { id: 'garden-west-promenade', minX: -41.9, maxX: -35.6, minZ: -33.2, maxZ: -6.7, kind: 'paving', color: '#b5a589' },
+  { id: 'arrival-garden-west-landing', minX: -20.4, maxX: -17.5, minZ: -49.5, maxZ: -41.4, kind: 'paving', color: '#b6a78b' },
+  { id: 'garden-pergola-walk', minX: GARDEN_PERGOLA.westX - .5, maxX: -15.5, minZ: GARDEN_PERGOLA.z[0] - 1.1, maxZ: GARDEN_PERGOLA.z[4] + 1.1, kind: 'paving', color: '#b7a27e' },
+  { id: 'garden-gate-setts', minX: -20.4, maxX: -15.9, minZ: -41.4, maxZ: -30.5, kind: 'paving', color: '#b6a78b' },
   { id: 'west-quayside-cobbles', minX: -38.4, maxX: -16, minZ: 3.25, maxZ: 9.8, kind: 'paving', color: '#b9a98c' },
   { id: 'east-residential-lane', minX: 30.35, maxX: 41.8, minZ: -24, maxZ: 34, kind: 'paving', color: '#b0a28a' },
   { id: 'delivery-yard-gravel', minX: 15, maxX: 30, minZ: -29, maxZ: -10, kind: 'gravel', color: '#b8a380' },
   { id: 'west-basin-passage-paving', ...FONTESSA_WEST_LANE, kind: 'paving', color: '#b5a589' },
   { id: 'arrival-shop-paving', minX: -21, maxX: 21, minZ: -51.3, maxZ: -39.45, kind: 'paving', color: '#b9ad94' },
+  { id: 'arrival-west-forecourt-paving', minX: -16.4, maxX: -4.48, minZ: -39.45, maxZ: -30.1, kind: 'paving', color: '#b7aa90' },
   { id: 'arrival-mid-approach-cobbles', minX: -3.2, maxX: 3.2, minZ: -31, maxZ: -28, kind: 'paving', color: '#bcaf96' },
-  { id: 'guild-lane-cobbles', minX: -20.2, maxX: -12.7, minZ: -30.5, maxZ: -21.4, kind: 'paving', color: '#b0a492' },
+  { id: 'guild-lane-cobbles', minX: -20.2, maxX: -12.6, minZ: -30.5, maxZ: -21.4, kind: 'paving', color: '#b5a78d' },
   { id: 'delivery-lane-cobbles', minX: 14.4, maxX: 19.4, minZ: -30.6, maxZ: -10.5, kind: 'paving', color: '#b3a48f' },
   { id: 'bakery-front-lane', minX: 13.7, maxX: 28.3, minZ: -14, maxZ: -8.35, kind: 'paving', color: '#bca98d' },
   ...[mainHall, ovenWing, service, bakeryPantry, bakeryEntry].flatMap((rect, i) =>

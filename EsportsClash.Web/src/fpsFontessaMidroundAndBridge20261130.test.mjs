@@ -50,7 +50,7 @@ test('1. Human player smoothly crosses Fontessa 2nd bridge from A site (N->S and
   const sim = makeFontessaSim(1);
   for (const a of sim.actors) a.hp = 0;
   const flaker = sim.actors[0];
-  Object.assign(flaker, { hp: 100, humanControlled: true, x: -19.5, z: 11, level: undefined, crouch: false, jump: false, vx: 0, vz: 0 });
+  Object.assign(flaker, { hp: 100, x: -19.5, z: 11, level: undefined, crouch: false, jump: false, vx: 0, vz: 0 });
   flaker.groundY = flaker.jumpY = sim.map.terrain.groundHeight(flaker);
 
   // N -> S across the 2nd bridge from A site: down west canal stairs, along bank + east side stair, south over bridge deck.

@@ -33,14 +33,28 @@ function planted(seed, site) {
   return { sim, cts, caller, call, hold };
 }
 
-test('1. a changed post-plant call ends every held choice with reason "order" (invariant, 3 seeds x 2 sites)', () => {
+test('1. a changed post-plant call ends caller choice at issue and teammate choices on comms delivery with reason "order" (3 seeds x 2 sites)', () => {
   for (const seed of [101, 202, 303]) for (const site of ['A', 'B']) {
     const { sim, cts, caller, call } = planted(seed, site);
     call();
-    assert.ok(sim.informationOrders[caller.team].opportunityId, `seed ${seed} ${site}: no post-plant call was made`);
+    const order = sim.informationOrders[caller.team];
+    assert.ok(order.opportunityId, `seed ${seed} ${site}: no post-plant call was made`);
+    assert.ok(order.planId, `seed ${seed} ${site}: changed post-plant call must stamp a planId`);
     for (const a of cts) {
-      assert.equal(a.tacticalChoice, undefined, `seed ${seed} ${site}: ${a.id} kept its held choice through a new call`);
-      assert.equal(a.commitmentEnd?.reason, 'order', `seed ${seed} ${site}: ${a.id}'s choice ended without the order reason`);
+      if (a.id === caller.id || (order.readyAt ?? sim.time) <= sim.time + 1e-6) {
+        assert.equal(a.tacticalChoice, undefined, `seed ${seed} ${site}: ${a.id} kept its held choice through a new call`);
+        assert.equal(a.commitmentEnd?.reason, 'order', `seed ${seed} ${site}: ${a.id}'s choice ended without the order reason`);
+      } else {
+        assert.ok(a.tacticalChoice, `seed ${seed} ${site}: ${a.id} lost its commitment before readyAt comms arrived`);
+      }
+    }
+    if ((order.readyAt ?? sim.time) > sim.time) {
+      sim.time = order.readyAt;
+      for (const a of cts) sim.syncHeardTeamPlan(a);
+    }
+    for (const a of cts) {
+      assert.equal(a.tacticalChoice, undefined, `seed ${seed} ${site}: ${a.id} kept its held choice after comms delivery`);
+      assert.equal(a.commitmentEnd?.reason, 'order', `seed ${seed} ${site}: ${a.id}'s choice ended without the order reason after delivery`);
     }
   }
 });
@@ -65,6 +79,6 @@ test('3. rotation staging is picked by value, not by roster index (source)', () 
   const src = readFileSync(new URL('./fps/fpsLiveSimulation.ts', import.meta.url), 'utf8');
   assert.ok(!/responders\.indexOf\(p\.id\)%/.test(src), 'rotation staging still rotates by responder index');
   assert.match(src, /goal=this\.rankGeneratedSpots\(p,tactical\[order\.site\]\.retakeStaging\)\[0\]/);
-  const planted = src.match(/if\(planted\)\{[\s\S]*?\n    \}\n/)[0];
+  const planted = src.match(/if\(planted\)\{[\s\S]*?\n    \}\r?\n/)[0];
   assert.match(planted, /endTacticalChoice\(ally,'order'\)/);
 });

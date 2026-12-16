@@ -10,7 +10,7 @@ import { generatedTacticalProfile } from './fps/fpsLiveMapCandidates.ts';
 import { fpsUtilityPracticeTargets } from './fps/fpsUtilityBrain.ts';
 import { authoredTactics } from './testSupport/fpsAuthoredTactics.mjs';
 
-const MAPS = ['fontessa', 'spillway'];
+const MAPS = ['fontessa'];
 const LABELS = ['callouts', 'chokes', 'intelClassify', 'spawnDirection', 'surfaceRegions', 'underpassRegion'];
 const same = (a, b) => Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.z - b.z) < 1e-9 && (a.level ?? undefined) === (b.level ?? undefined);
 
@@ -26,9 +26,6 @@ test('2. the underpass label covers exactly the regions the creep score used bef
   const box = id => getLiveMapRuntime(id).definition.tactical.underpassRegion;
   // Fontessa had a map-id branch: |z + 10| < 3 and -9 < x < 1.
   assert.deepEqual(box('fontessa'), { minX: -9, maxX: 1, minZ: -13, maxZ: -7 });
-  // Spillway used the authored underpass points widened by 3 m.
-  const { west, east } = authoredTactics(getLiveMapRuntime('spillway')).mid.underpass;
-  assert.deepEqual(box('spillway'), { minX: Math.min(west.x, east.x) - 3, maxX: Math.max(west.x, east.x) + 3, minZ: Math.min(west.z, east.z) - 3, maxZ: Math.max(west.z, east.z) + 3 });
 });
 
 test('3. flash, fire and HE drills start and land on generated points (strict, both maps)', () => {

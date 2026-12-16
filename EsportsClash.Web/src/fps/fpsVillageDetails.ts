@@ -31,7 +31,7 @@ export function buildVillageDetails(scene: Scene, b: VillageBuilder, surfaces?: 
 
   // Washing lines: a sagging cord, hooks on both facades and pegged laundry hanging below it.
   const palette = ['#f1ede2', '#9fb7c9', '#c95a4a', '#e7c766', '#f1ede2', '#6f8fa8', '#d8a3a0', '#efe9da'];
-  for (const line of LIVE_LAUNDRY_LINES.filter(l => solids === LIVE_FPS_MAP.solids || l.id === 'residential-passage')) {
+  for (const line of LIVE_LAUNDRY_LINES.filter(l => solids === LIVE_FPS_MAP.solids)) {
     const point = (t: number) => new Vector3(line.fromX + (line.toX - line.fromX) * t, line.y - 4 * line.sag * t * (1 - t), line.z);
     const cord = detail(MeshBuilder.CreateTube(`laundry-cord-${line.id}`, { path: Array.from({ length: 17 }, (_, i) => point(i / 16)), radius: .007, tessellation: 4 }, scene), '#d9d2c2');
     cord.metadata = { castShadow: false };

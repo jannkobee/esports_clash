@@ -16,6 +16,8 @@ export interface LiveExecuteOpportunityContext {
   smokeCount:number;
   coverCount:number;
   utilityAge:number;
+  /** Readiness and usefulness of a flash for this entry, 0..1. */
+  entryFlashValue?:number;
   aggression:number;
   utilityPreference:number;
   prior?:LiveExecuteStyle;
@@ -40,6 +42,7 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
     &&Number.isFinite(c.carrierSeconds)&&c.carrierSeconds+5<c.remaining;
   const urgency=Number.isFinite(c.carrierSeconds)?Math.max(0,Math.min(1.5,1-(c.remaining-c.carrierSeconds-5)/25)):0;
   const support=Math.min(2,c.supportCount);
+  const localAdvantage=Math.max(0,c.advantage)*(.45+.10*support);
   const opening=Math.min(1,c.coverCount)*support/2*Math.exp(-c.carrierSeconds/9)*(1+Math.min(1,c.utilityAge/3))*(.55+c.aggression);
   const preference=(style:LiveExecuteStyle)=>c.prior===style?(style==='fast'?.9:.35):0;
   const notReadyPenalty=canCommit?0:3.8;
@@ -48,7 +51,7 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
       reason:'Establish cover and clear credible defender holds before committing'},
     {style:'contact',score:.4+support*.25+(c.quiet?.75:-.95)+(c.utilityCount===0?1.15:0)-Math.min(2,c.smokeCount)*.25-c.knownDefenders*.75-c.pressure*1.8-notReadyPenalty,
       reason:'A supported quiet entry is in position with no current evidence demanding utility'},
-    {style:'fast',score:.5+c.aggression*.65+Math.max(0,c.advantage)*.65+opening+urgency*1.5+support*.4-c.pressure*.35-notReadyPenalty,
+    {style:'fast',score:.5+c.aggression*.65+localAdvantage+opening+urgency*1.5+support*.4-c.pressure*.35-notReadyPenalty,
       reason:'A ready pair can exploit cover, numbers or time before the defense resets'},
     {style:'partial',score:.5+Math.min(2,c.coverCount)*.65+(c.utilityCount===0?1:0)
         +Math.min(1,c.utilityAge/5)*.55+(c.coverCount===0&&c.utilityCount>0&&!(c.utilityAge>3&&c.smokeCount===0)?-.95:0)+urgency-c.pressure*.25-notReadyPenalty,
@@ -58,8 +61,11 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
   ];
   const chosen=options
     .sort((a,b)=>(b.score+preference(b.style))-(a.score+preference(a.style)))[0];
+  const flashBenefit=(c.entryFlashValue??Number(c.utilityCount>0))*(1.1+.6*Math.min(1,c.pressure));
+  const conversionValue=.5+.18*support+.18*localAdvantage+urgency;
+  const wantsFlash=flashBenefit>conversionValue&&!(c.utilityAge>=2.2&&c.coverCount>0);
   const immediate=chosen.style==='contact'||chosen.style==='staged'
-    ||((chosen.style==='partial'||chosen.style==='fast')&&(c.utilityCount===0||(c.utilityAge>=2.2&&c.coverCount>0)));
+    ||((chosen.style==='partial'||chosen.style==='fast')&&!wantsFlash);
   return {
     style:chosen.style,reason:chosen.reason,releaseNow:canCommit&&immediate,
     skipSmokes:chosen.style!=='prepared',

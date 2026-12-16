@@ -56,7 +56,8 @@ final class FpsPlaybookValidator
             if (! is_array($spec) || ($spec['id'] ?? null) !== $id || ! is_string($spec['name'] ?? null) || mb_strlen($spec['name']) > 80) return false;
             if (! in_array($record['status'] ?? null, ['active', 'candidate', 'archived'], true)) return false;
             if (! $this->number($record['trials'] ?? null, 0, 1e9) || ! $this->number($record['wins'] ?? null, 0, $record['trials'])) return false;
-            foreach (['generation', 'bornAt', 'statusAt'] as $key) if (! $this->number($record[$key] ?? null, 0, 1e9)) return false;
+            foreach (['bornAt', 'statusAt'] as $key) if (! $this->number($record[$key] ?? null, 0, 1e9)) return false;
+            if (! $this->number($record['generation'] ?? null, 0, 1e6)) return false;
             // Optional process record (owner, 2026-12-11): summed per-round process quality, 0 <= sum <= trials.
             if (array_key_exists('process', $record)) {
                 $process = $record['process'];

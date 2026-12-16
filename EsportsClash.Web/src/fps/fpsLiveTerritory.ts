@@ -56,6 +56,10 @@ export interface LiveZoneRecord {
   clearedAt: number;
   lastContestedAt: number;
   clearedBy?: string;
+  /** Continuous evidence behind the status (P11 step 4): believed enemy presence at the anchor, 0..1, and the
+   *  map-control uncertainty there, 0..1. Updated on every refresh; the status is derived from them. */
+  contact?: number;
+  uncertainty?: number;
 }
 
 export interface LiveTeamTerritoryState {
@@ -212,6 +216,7 @@ export function refreshTeamTerritoryZones(
   allies: readonly { id: string; x: number; z: number; level?: FpsPoint['level'] }[],
   now: number,
   roundLiveAt = 0,
+  uncertaintyAt?: (point: FpsPoint) => number,
 ): LiveZoneId[] {
   state.lastZoneRefreshAt = now;
   const newlyCleared: LiveZoneId[] = [];
@@ -220,11 +225,16 @@ export function refreshTeamTerritoryZones(
   for (const id of ALL_ZONE_IDS) {
     const zone = zones[id];
     const rec = state.zones[id];
-    const hasContact =
-      beliefs.some(b => b.age < 4.5 && b.certainty >= 0.35 && distance(b, zone.anchor) < 14) ||
-      sampleInfluenceDanger(grid, zone.anchor, now) >= 0.45;
+    // Continuous evidence (P11 step 4). Contact: a belief's certainty (which already fades with its age and source)
+    // at full weight within 10 m of the anchor beyond its spread, fading to nothing at 18 m; or the team's damage heat.
+    // Uncertainty: the reader's reach- and floor-aware map-control uncertainty at the anchor.
+    let contact = Math.min(1, sampleInfluenceDanger(grid, zone.anchor, now) * (0.35 / 0.45)); // heat 0.45 = the old cut-off
+    for (const b of beliefs) contact = Math.max(contact, b.certainty * Math.min(1, Math.max(0, 1 - (distance(b, zone.anchor) - b.radius - 10) / 8)));
+    const uncertainty = uncertaintyAt ? uncertaintyAt(zone.anchor) : sampleInfluenceUncertainty(grid, zone.anchor, now);
+    rec.contact = contact;
+    rec.uncertainty = uncertainty;
 
-    if (hasContact) {
+    if (contact >= 0.35) {
       rec.status = 'contested';
       rec.lastContestedAt = now;
       continue;
@@ -234,13 +244,13 @@ export function refreshTeamTerritoryZones(
     const cellClearedAt = grid.lastClearedAt[idx];
     const nearAlly = allies.find(a => distance(a, zone.anchor) < 10);
     // resetLiveInfluenceGrid initializes lastClearedAt to roundLiveAt everywhere — require an actual
-    // live-round observation (> roundLiveAt + 0.3) or a physically present ally to mark a zone cleared.
+    // live-round observation (> roundLiveAt + 0.3) or a physically present ally to mark a zone cleared. Freshness is
+    // the uncertainty itself (no fixed 5.5 s window), and a present ally clears once the contact has faded.
     const gridClearedThisRound =
       cellClearedAt > roundLiveAt + 0.3 &&
       cellClearedAt > rec.lastContestedAt &&
-      now - cellClearedAt < 5.5 &&
-      sampleInfluenceUncertainty(grid, zone.anchor, now) < 0.08;
-    const recentlyObserved = (nearAlly && now - rec.lastContestedAt > 4) || gridClearedThisRound;
+      uncertainty < 0.08;
+    const recentlyObserved = (nearAlly && contact < 0.2) || gridClearedThisRound;
 
     if (recentlyObserved) {
       const wasCleared = rec.status === 'cleared';
@@ -248,7 +258,7 @@ export function refreshTeamTerritoryZones(
       rec.clearedAt = nearAlly ? now : cellClearedAt;
       if (nearAlly) rec.clearedBy = nearAlly.id;
       if (!wasCleared && zone.depth !== 'site') newlyCleared.push(id);
-    } else if (rec.status === 'cleared' && now - rec.clearedAt > 14) {
+    } else if (rec.status === 'cleared' && uncertainty >= 0.5) {
       rec.status = 'stale';
     }
 
@@ -302,7 +312,7 @@ export function composeFreeDefenseTerritory(ctx: {
   const { zones, state, allies, defensePlay, enemyRead, callerTendencies, firstBloods, isPistol, now, roundSeed } = ctx;
   state.assignments.clear();
   state.lastPlanAt = now;
-  if (allies.length < 4) return [];
+  if (!allies.length) return [];
 
   const mapCtrl = unit(callerTendencies, 'mapControlCalling');
   const infoDemand = unit(callerTendencies, 'informationDemand');
@@ -358,15 +368,20 @@ export function composeFreeDefenseTerritory(ctx: {
   // over dry opening crunches, while aggressive/openingPick CTs still contest forward lanes.
   // Each opening pusher beyond the first costs more (the sites thin out), and more on a pistol round unless the play
   // calls a forward pair: a scored cost in place of the old cap of 2 (1 on pistol rounds). Owner, 2026-12-10.
-  const pistolCost = isPistol && !defensePlay.aggressivePair ? 0.35 : 0;
+  const pistolCost = isPistol && !defensePlay.aggressivePair ? 0.22 : 0;
   const crowdCost = (pushers: number) => Math.max(0, pushers - 2) * 0.6 + Math.max(0, pushers - 1) * pistolCost * 2;
   const meanEarlyDrive = allies.reduce((s, a) => s + ((a.earlyAggression ?? a.aggression) * 0.55 + (a.openingPick ?? a.aggression) * 0.45), 0) / Math.max(1, allies.length);
   const meanMethodicalCaution = allies.reduce((s, a) => s + ((a.exposureMinimization ?? 0.5) * 0.45 + (a.positioningSkill ?? 0.5) * 0.30 + (a.utilitySkill ?? 0.5) * 0.25), 0) / Math.max(1, allies.length);
   const dryPushLean = (meanEarlyDrive - 0.5) * 0.50 - (meanMethodicalCaution - 0.58) * 0.44;
-  const wantsPairPush =
-    (defensePlay.aggressivePair ||
-      defensePlay.midPushPair ||
-      (primary.score + dryPushLean - crowdCost(2) + crowdCost(1) >= 1.0 && (mapCtrl + risk + dryPushLean + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0)) >= 1.04));
+  // The opening plan is scored (P3): a paired push when its value is positive, otherwise a single info-creep when its
+  // value is positive, otherwise nobody forward. The old gates (the zone score and the team's lean for the pair, the
+  // zone score or information demand for the creep, four living CTs, 60/65 HP, no second creep against an AWP) are the
+  // same quantities kept as margins and costs in each option's value. The pair keeps its priority: two players on one
+  // lane with a trade is the larger commitment, and its margins were calibrated against nothing forward, not the creep.
+  const shortHanded = Math.max(0, 4.5 - allies.length) * 0.5;
+  const hpCost = (a: DefenseTerritoryActor) => Math.min(2, Math.max(0, (65 - a.hp) / 25));
+  const playCallsPair = defensePlay.aggressivePair || defensePlay.midPushPair ? 0.8 : 0;
+  const teamLean = mapCtrl + risk + dryPushLean + (lowUtil ? 0.18 : 0) + (antiEco ? 0.15 : 0) - 1.04;
 
   const used = new Set<string>();
   // No reserved site guard (owner, 2026-12-10): leaving a site costs a player value, most when they are its only
@@ -378,18 +393,27 @@ export function composeFreeDefenseTerritory(ctx: {
     return stackedAway ? 0 : (sole ? 1.6 : 0) + (a.duty === 'anchor' ? 0.55 : 0);
   };
   const drive = (a: typeof allies[number]) => a.forward + a.aggression + ((a.earlyAggression ?? 0.5) - (a.exposureMinimization ?? 0.5)) * 0.45
-    + (a.hasSmoke ? 0.12 : 0) + (a.home === primary.area ? 0.35 : 0) - leaveCost(a);
-  const mobilePool = allies
-    .filter(a => a.hp >= 60)
-    .sort((a, b) => drive(b) - drive(a) || a.slot - b.slot);
+    + (a.hasSmoke ? 0.12 : 0) + (a.home === primary.area ? 0.35 : 0) - leaveCost(a) - hpCost(a);
+  const mobilePool = allies.slice().sort((a, b) => drive(b) - drive(a) || a.slot - b.slot);
+  const [first, second] = mobilePool;
+  const pairValue = first && second
+    ? Math.min(primary.score + dryPushLean - crowdCost(2) + crowdCost(1) - 1.0, teamLean) + playCallsPair
+      - shortHanded - (hpCost(first) + hpCost(second)) / 2
+    : -Infinity;
+  const scoutLean = first ? (first.earlyAggression ?? first.aggression) - (first.exposureMinimization ?? 0.5) : 0;
+  const creepValue = first
+    ? Math.max(primary.score + dryPushLean * 0.7 - 0.9, infoDemand - 0.55)
+      + Math.min(0, Math.max(scoutLean + 0.35, infoDemand - 0.62, playCallsPair))
+      - shortHanded - hpCost(first)
+    : -Infinity;
 
   const result: LiveTerritoryAssignment[] = [];
   const primaryZone = zones[primary.zoneId];
   const pushDuration = antiEco ? 24 : 28;
 
-  if (wantsPairPush && mobilePool.length >= 2) {
-    const lead = mobilePool[0];
-    const trade = mobilePool[1];
+  if (first && second && pairValue >= 0) {
+    const lead = first;
+    const trade = second;
     used.add(lead.id);
     used.add(trade.id);
     const reason =
@@ -426,10 +450,9 @@ export function composeFreeDefenseTerritory(ctx: {
     state.assignments.set(lead.id, leadTask);
     state.assignments.set(trade.id, tradeTask);
     result.push(leadTask, tradeTask);
-  } else if (mobilePool.length >= 1 && (primary.score + dryPushLean * 0.7 >= 0.9 || infoDemand >= 0.55)) {
-    const scout = mobilePool[0];
-    const scoutLean = (scout.earlyAggression ?? scout.aggression) - (scout.exposureMinimization ?? 0.5);
-    if (scoutLean > -0.35 || infoDemand >= 0.62 || defensePlay.midPushPair || defensePlay.aggressivePair) {
+  } else if (first && creepValue >= 0) {
+    const scout = first;
+    {
       used.add(scout.id);
       const scoutTask: LiveTerritoryAssignment = {
         actorId: scout.id,
@@ -447,11 +470,15 @@ export function composeFreeDefenseTerritory(ctx: {
     }
   }
 
-  // Secondary quiet info-creep only if we haven't already committed 2 CTs to an opening crunch.
-  const spare = allies.filter(a => !used.has(a.id) && a.hp >= 65 && (a.position === 'CT_FLEX' || a.position === 'CT_ROTATOR' || a.forward > 0.58))
-    .sort((a, b) => leaveCost(a) - leaveCost(b) || a.slot - b.slot)[0];
-  // Another pusher pays the crowding cost of one more forward player and its own cost of leaving a site.
-  if (spare && secondary.score + dryPushLean * 0.6 - (crowdCost(result.length + 1) - crowdCost(result.length)) * 0.6 - leaveCost(spare) * 0.5 >= 0.92 && !awpThreat) {
+  // A second, quiet info-creep on the other lane. Another pusher pays the crowding cost of one more forward player,
+  // its own cost of leaving a site, its HP, and a cost against a likely AWP; flex and rotator positions and forward-minded
+  // players fit it best. The best-valued spare goes only if the value is positive.
+  const secondValue = (a: DefenseTerritoryActor) => secondary.score + dryPushLean * 0.6
+    - (crowdCost(result.length + 1) - crowdCost(result.length)) * 0.6 - leaveCost(a) * 0.5 - 0.92
+    - (awpThreat ? 0.45 : 0) - hpCost(a) - shortHanded
+    - (a.position === 'CT_FLEX' || a.position === 'CT_ROTATOR' ? 0 : Math.max(0, 0.58 - a.forward) * 1.5);
+  const spare = allies.filter(a => !used.has(a.id)).sort((a, b) => secondValue(b) - secondValue(a) || a.slot - b.slot)[0];
+  if (spare && secondValue(spare) > 0) {
     const secZone = zones[secondary.zoneId];
     const secTask: LiveTerritoryAssignment = {
       actorId: spare.id,
@@ -528,7 +555,8 @@ export function evaluateEmptySpaceExpansion(ctx: {
   const coverage = evaluateSiteCoverageTradeoff({
     siteGuardsRemaining,
     homeStrength: assessment[actor.home].strength,
-    oppositeConfirmed: assessment[otherSite].confirmed,
+    // Continuous sight mass (P11); fixtures without it fall back to the count.
+    oppositeConfirmed: assessment[otherSite].sightMass ?? assessment[otherSite].confirmed,
     oppositeStrength: assessment[otherSite].strength,
     midStrength: assessment.Mid.strength,
     advantage,

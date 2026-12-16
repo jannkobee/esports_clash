@@ -1,5 +1,6 @@
 import type { FpsGameplan } from './fpsIdentity.ts';
 import type { LiveEnemyEconomyRead } from './fpsLiveEconomyRead.ts';
+import type { LiveCoopPlanState } from './fpsLiveCooperativePlan.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTendencyValues } from './fpsPlayerTendencies.ts';
 
@@ -8,6 +9,14 @@ export type LiveAttackPhase='default'|'entry'|'post-plant';
 export type LiveTacticArchetype='rush_b'|'rush_a'|'default_pick'|'split_b'|'split_a'|'fake_execute'|'mid_control';
 export type LiveDefenseSetup='standard'|'stack_b'|'stack_a'|'aggressive_banana'|'mid_push'|'retake_setup';
 export type LiveCallLifecycle='proposed'|'communicated'|'preparing'|'ready'|'executing'|'evaluating';
+export type LivePlanStatus='proposed'|'communicated'|'preparing'|'ready'|'executing'|'evaluating'|'completed'|'abandoned'|'superseded';
+
+export interface LivePlanHistoryEntry {
+  revision:number;
+  at:number;
+  event:'committed'|'revised'|'abandoned'|'completed';
+  reason:string;
+}
 
 export interface LiveCallUtilityAssignment {
   actorId?:string;
@@ -48,6 +57,14 @@ export interface LiveInformationOrder {
   heSent?:boolean;
   /** Backed by commitment evidence (losses, the device, every opponent located): responders go without second-guessing. */
   firm?:boolean;
+  /** Stable plan identity, monotonic revision, evidence snapshot, lifecycle status and bounded change log. */
+  planId?:string;
+  revision?:number;
+  evidenceRevision?:number;
+  status?:LivePlanStatus;
+  cancelReason?:string;
+  history?:LivePlanHistoryEntry[];
+  coop?:LiveCoopPlanState;
 }
 export function liveOrderActive(order:LiveInformationOrder,now:number):boolean {
   return now>=(order.readyAt??0)&&now<order.until;

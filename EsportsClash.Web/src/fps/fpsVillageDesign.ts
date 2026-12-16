@@ -13,9 +13,7 @@ export const VILLAGE_ASSETS:Record<string,VillageAsset>={
   'arrival-exchange-hall':asset('Merchants exchange in the southern Mid approach','civic','#c9a183'),
   'arrival-delivery-house':asset('Flour merchant house splitting the bakery approach','house','#c99b76'),
   'arrival-mid-house-wing':asset('Weavers workshop wing','shop','#d7b78f'),
-  'arrival-garden-inn':asset('Garden lane inn frontage','shop','#d5bb8b'),
   'arrival-market-inn':asset('Market lane inn frontage','shop','#ce9c79'),
-  'arrival-west-residence':asset('Garden-side arrival residence','house','#d3bd91'),
   'arrival-east-residence':asset('Market-side arrival residence','house','#c98f73'),
   'civic-waterfront-house':asset('Quayside house beside the garden bridge','house','#cfb092'),
   'civic-west-terrace':asset('West civic street facade','house','#c7a182'),
@@ -71,17 +69,27 @@ export const VILLAGE_ASSETS:Record<string,VillageAsset>={
   'b-apartments-back':asset('Warm terracotta market apartments','house','#d29a78'),
 };
 export function liveVillageAsset(id:string):VillageAsset {
+  // Storm sewer: drawn as plain masonry from its solids (no wall coping, which would stand proud of the street).
+  if(/^sewer-(wall|vault)-/.test(id))return asset('Brick storm sewer wall','gallery','#7e7667','clay');
+  if(id.startsWith('sewer-'))return asset('Dressed stone of the storm sewer','gallery','#a79a82','stone');
+  if(id==='arrival-trattoria-sottoportego')return asset('Covered Trattoria garden passage','gallery','#c58e74','plaster');
+  if(id==='arrival-forecourt-planter')return asset('Forecourt stone planter','gallery','#c5b99b','stone');
+  if(id==='arrival-forecourt-bench')return asset('Forecourt timber bench','bench','#8d6c49','timber');
+  if(id.startsWith('garden-conservatory-'))return asset('Venetian glass conservatory masonry','gallery','#c9ba9c','stone');
   if(/^arrival-court-(canopy|post)-/.test(id))return asset('Restaurant timber canopy','gallery','#a27854','timber');
   if(id.startsWith('arrival-court-table-top-'))return asset('Outdoor restaurant table','gallery','#997f60','timber');
   if(id.startsWith('arrival-court-table-stand-'))return asset('Cast metal restaurant table stand','gallery','#625c4c','metal');
   if(id==='arrival-shop-rear-boundary'||id.startsWith('arrival-court-'))return asset('Arrival courtyard stonework','gallery','#b9a485','stone');
   if(id.startsWith('arrival-shop-')||id.startsWith('arrival-restaurant-'))return asset('Street-level shop at T spawn','shop','#d6ad82','plaster');
   if(id==='market-olive-bin')return asset('Market olive crate and bulk storage','counter','#887054','timber');
+  if(/^garden-(pergola-(beam|rafter)|gate-counter)/.test(id))return asset('Garden pergola timber and market counter','gallery','#805f40','timber');
   if(id.startsWith('garden-bench-'))return asset('Garden bench attached to the stone planter','bench','#987c52','timber');
   if(id.startsWith('quay-rail-core-'))return asset('Quay iron railing','gallery','#536854','metal');
   if(id.startsWith('mid-customs-booth-'))return asset('Masonry customs booth at the bridge landing','gallery','#b6a484','stone');
   if(id==='market-annex-roof')return asset('Cutaway Customs market wing roof','gallery','#a86c4e','clay');
-  if(id.startsWith('market-annex-interior-return-cap-'))return asset('Customs passage limestone return wall coping','gallery','#d2b898','stone');
+  if(id.startsWith('market-annex-rail-'))return asset('Uffici veranda ironwork','gallery','#454e46','metal');
+  if(/^market-annex-(post|furniture)-/.test(id))return asset('Uffici joinery','gallery','#805338','timber');
+  if(/^market-annex-(pier-|deck$|stair-sill$)/.test(id))return asset('Uffici dressed limestone','gallery','#c9b597','stone');
   if(id.startsWith('customs-forecourt-'))return asset('Customs forecourt masonry','gallery','#ba8068','plaster');
   if(id.startsWith('a-arcade-')&&/bench|ledger/.test(id))
     return asset('Market passage timber door and furnishings','gallery','#907252','timber');
@@ -135,6 +143,7 @@ export function liveVillageAsset(id:string):VillageAsset {
   if(id.startsWith('spawn-bench'))return asset('Spawn courtyard storage bench',id.endsWith('-back')?'pier':'bench','#987d55','timber');
   if(/pillar|jamb|column/.test(id))return asset('Structural column or window pier','pier','#cfc1a2','stone');
   if(id.startsWith('b-apartments-'))return asset('Market apartment gallery','gallery','#cfc1a2','stone');
+  if(id.startsWith('mid-courtyard-'))return asset('Sealed Venetian residential courtyard masonry','gallery','#c9b89c','stone');
   if(/-patch-\d+/.test(id))return asset('Admitted terrain patch and retaining masonry','wall','#cfc1a2','stone');
   return asset('Admitted live-map terrain masonry','wall','#cfc1a2','stone');
 }

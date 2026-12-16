@@ -4,7 +4,6 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { createFpsIdentityContext } from './fps/fpsIdentityMatch.ts';
 import { FONTESSA_MAP_RUNTIME, LIVE_FPS_MAP, distance, isVaultableRailing } from './fps/fpsLiveMap.ts';
 import { LIVE_STEP_HEIGHT, liveGroundHeight } from './fps/fpsLiveTerrain.ts';
-import { idleLiveHumanCommand } from './fps/fpsLiveHumanControl.ts';
 import { segmentHitsWall } from './fps/fpsSpatialWorld.ts';
 import { createPlaybookExecutionState, noteAttackMilestone, evaluatePlaybookExecution } from './fps/fpsLivePlaybookExecution.ts';
 import { liveSeedAttackPlay, liveSeedDefensePlay } from './fps/fpsLivePlays.ts';
@@ -38,39 +37,7 @@ test('Fontessa railings are vaultable for both human players and bots while deep
   assert.ok(bRail && isVaultableRailing(bRail, 1.8), 'B apartments parapet should be vaultable from 1.8 m floor');
   assert.ok(westWall && !isVaultableRailing(westWall, 0), 'Outer boundary walls remain non-vaultable');
 
-  // 2. Human-controlled player on B apartments gallery jumps over b-apartments-parapet onto lower yard safely.
-  const sim = makeSim(101);
-  Object.assign(sim, { phase: 'live', time: 15, roundLiveAt: 0, liveElapsed: 15, remaining: 95 });
-  for (const a of sim.actors) Object.assign(a, { hp: a === sim.actors[0] ? 100 : 0, bomb: false });
-  const human = sim.actors[0];
-  assert.equal(sim.takeHumanControl(human.id), true);
-  Object.assign(human, {
-    x: 31.1,
-    z: 18.0,
-    level: undefined,
-    jump: false,
-    jumpY: 1.8,
-    jumpVy: 0,
-    crouch: false,
-    vx: 0,
-    vz: 0,
-    speed: 0,
-    yaw: -Math.PI / 2, // Facing west over x = 30.4 parapet
-    equipped: 'knife',
-    weaponReady: 0,
-  });
-
-  // Trigger jump + hold forward west over the parapet
-  for (let i = 0; i < 40; i++) {
-    const cmd = idleLiveHumanCommand(-Math.PI / 2, 0, 1);
-    cmd.forward = 1;
-    cmd.jumpSeq = i >= 1 ? 1 : 0;
-    sim.setHumanCommand(cmd);
-    sim.step();
-  }
-  assert.ok(human.x < 30.0, `Human player should vault over B apartments parapet x<30.0, got x=${human.x.toFixed(2)}`);
-
-  // 2b. Bot on B apartments also vaults cleanly over b-apartments-parapet toward lower yard.
+  // 2. Bot on B apartments vaults cleanly over b-apartments-parapet toward lower yard.
   const simBot = makeSim(104);
   Object.assign(simBot, { phase: 'live', time: 15, roundLiveAt: 0, liveElapsed: 15, remaining: 95 });
   for (const a of simBot.actors) Object.assign(a, { hp: a === simBot.actors[0] ? 100 : 0, bomb: false });
@@ -107,7 +74,6 @@ test('Fontessa railings are vaultable for both human players and bots while deep
   Object.assign(sim2, { phase: 'live', time: 15, roundLiveAt: 0, liveElapsed: 15, remaining: 95 });
   for (const a of sim2.actors) Object.assign(a, { hp: a === sim2.actors[0] ? 100 : 0, bomb: false });
   const pRiver = sim2.actors[0];
-  assert.equal(sim2.takeHumanControl(pRiver.id), true);
   Object.assign(pRiver, {
     x: 1.1,
     z: 0.0,
@@ -121,14 +87,15 @@ test('Fontessa railings are vaultable for both human players and bots while deep
     speed: 0,
     yaw: Math.PI / 2, // Facing east toward deep river water
     equipped: 'knife',
+    freezeDelay: 0,
+    nextJump: 0,
+    nextThink: 999,
   });
+  sim2.tryStartJump(pRiver, 4.35, true);
   for (let i = 0; i < 35; i++) {
-    const cmd = idleLiveHumanCommand(Math.PI / 2, 0, 1);
-    cmd.forward = 1;
-    cmd.crouch = true;
-    cmd.jumpSeq = i >= 1 ? 1 : 0;
-    sim2.setHumanCommand(cmd);
-    sim2.step();
+    sim2.time += 1 / 30;
+    sim2.advanceElevation(pRiver, 1 / 30);
+    sim2.applyMotion(pRiver, { x: 3.2, z: 0 }, 1 / 30, 'crouch');
     assert.equal(FONTESSA_MAP_RUNTIME.terrain.riverWater(pRiver), false, 'Player must never land inside deep river water');
   }
 

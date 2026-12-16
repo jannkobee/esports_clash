@@ -6,7 +6,8 @@ import { LIVE_SURFACE_METRES, type LiveSurfaceLibrary } from './fpsLiveGraphics.
 import { FONTESSA_COURT_PLANTERS, FONTESSA_COURT_TABLES, FONTESSA_EAST_GARAGE, FONTESSA_GROUND_FINISHES,
   FONTESSA_OVEN_LANE_BRIDGE, FONTESSA_OVEN_LANE_BRIDGE_BALUSTER_Z, FONTESSA_OVEN_LANE_BRIDGE_CHEEKS,
   FONTESSA_OVEN_LANE_BRIDGE_PATCHES, FONTESSA_OVEN_LANE_BRIDGE_RAIL_X, FONTESSA_OVEN_LANE_PORTAL,
-  FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS, FONTESSA_SPAWN_STAIRS, fontessaShopFloor } from './fpsFontessaExpansion.ts';
+  FONTESSA_SPAWN_FLOOR_Y, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS, FONTESSA_SPAWN_STAIRS,
+  FONTESSA_TRATTORIA_PASSAGE, fontessaShopFloor } from './fpsFontessaExpansion.ts';
 import { buildFontessaCraft, craftNoise } from './fpsFontessaCraft.ts';
 import { buildFontessaGarden } from './fpsFontessaGarden.ts';
 import { buildFontessaBakery } from './fpsFontessaBakery.ts';
@@ -88,14 +89,15 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
   }
 
   for (const restaurant of FONTESSA_SPAWN_RESTAURANTS) {
+    if (restaurant.id === 'trattoria') continue;
     const { id, facing, minX, maxX, minZ, maxZ } = restaurant;
-    const longitudinal = facing === 'south', direction = facing === 'east' ? 1 : -1;
-    const x = longitudinal ? (minX + maxX) / 2 : facing === 'east' ? maxX : minX;
+    const longitudinal = facing === 'south';
+    const x = longitudinal ? (minX + maxX) / 2 : minX;
     const z = longitudinal ? minZ : (minZ + maxZ) / 2;
     const frameWidth = longitudinal ? 3.6 : 4.68, display = -frameWidth * .16, door = frameWidth * .32;
-    const tint = id === 'trattoria' || id === 'pasticceria' ? '#8b6250' : '#527064';
+    const tint = id === 'pasticceria' ? '#8b6250' : '#527064';
     const place = (key: string, u: number, y: number, v: number, w: number, h: number, d: number, color: string) =>
-      box(`arrival-${id}-${key}`, x + (longitudinal ? u : direction * v), y + FONTESSA_SPAWN_FLOOR_Y, z + (longitudinal ? -v : u),
+      box(`arrival-${id}-${key}`, x + (longitudinal ? u : -v), y + FONTESSA_SPAWN_FLOOR_Y, z + (longitudinal ? -v : u),
         longitudinal ? w : d, h, longitudinal ? d : w, color);
     place('shop-case', 0, 1.195, .045, frameWidth, 2.35, .102, '#c9b293');
     place('shop-display', display, 1.35, .105, frameWidth * .54, 1.64, .025, '#3d5049');
@@ -112,7 +114,7 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
       const cup = detail(MeshBuilder.CreateCylinder(`arrival-${id}-display-pot-${i}`, {
         height: .125 + (i % 2) * .08, diameterTop: .15, diameterBottom: .105, tessellation: 10,
       }, scene), ['#cbbf9e', '#9d8865', '#839188'][i % 3]);
-      cup.position.set(x + (longitudinal ? dx : direction * .212), FONTESSA_SPAWN_FLOOR_Y + .91 + (i % 2) * .04, z + (longitudinal ? -.212 : dx));
+      cup.position.set(x + (longitudinal ? dx : -.212), FONTESSA_SPAWN_FLOOR_Y + .91 + (i % 2) * .04, z + (longitudinal ? -.212 : dx));
     }
     if (longitudinal) {
       for (let stripe = 0; stripe < 11; stripe++) {
@@ -130,10 +132,11 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
     box(`arrival-court-planter-${id}-cap`, x, height - .045, z, width + .065, .12, depth + .065, '#d1bb97');
     box(`arrival-court-planter-${id}-soil`, x, height + .017, z, width - .24, .026, depth - .22, '#6e6146');
     craft.planting(id, x, height + .025, z, width - .24, depth - .23, 110);
-    const bx = x + outer * 1.06, tileZ = z - (id === 'trattoria' ? 2.3 : 1.75);
+    const bx = x + outer * 1.06, tileZ = id === 'trattoria' ? z - 1.25 : z - 1.75;
     for (let i = 0; i < 3; i++) box(`arrival-${id}-stacked-service-box-${i}`, bx, FONTESSA_SPAWN_FLOOR_Y + .16 + i * .276, tileZ,
       .5 - i * .035, .27, .6 - i * .035, ['#9d7953', '#a6895e', '#ae8d68'][i]);
-    for (const [j, lampZ] of [z - 1.37, z + 1.37].entries()) {
+    const postRange = id === 'trattoria' ? [z - .91, z + .91] : [z - 1.37, z + 1.37];
+    for (const [j, lampZ] of postRange.entries()) {
       const px = outer * 8.22;
       box(`arrival-${id}-canopy-post-boot-${j}`, px, FONTESSA_SPAWN_FLOOR_Y + .15, lampZ, .28, .3, .27, '#b4a486');
       box(`arrival-${id}-canopy-lantern-glass-${j}`, px + outer * .11, 2.42, lampZ, .15, .232, .16, '#d6b076');
@@ -157,6 +160,38 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
         const floor = FONTESSA_EXHIBITION_TERRAIN.groundHeight({ x: railX, z });
         box(`${stair.id}-handrail-newel-${side}-${i}`, railX, floor + .434, z, .075, .868, .075, '#536756');
       }
+    }
+  }
+  {
+    const p = FONTESSA_TRATTORIA_PASSAGE, depth = p.maxZ - p.minZ, spanZ = (p.minZ + p.maxZ) / 2;
+    const westTreads = FONTESSA_EXHIBITION_TERRAIN.groundPatches.filter(g => g.id?.startsWith('arrival-garden-west-stair-'));
+    for (const tread of westTreads) {
+      box(`${tread.id}-nosing`, tread.maxX - .025, tread.height - .031, spanZ,
+        .07, .06, depth, '#d0bda1').metadata = { castShadow: false };
+    }
+    for (const side of [-1, 1]) {
+      const railZ = spanZ + side * (depth / 2 - .08), startX = p.maxX - .18, endX = p.stairMinX + .18;
+      const startY = FONTESSA_EXHIBITION_TERRAIN.groundHeight({ x: startX, z: railZ }) + .91;
+      craft.beam(`arrival-garden-west-handrail-rail-${side}`, new Vector3(startX, startY, railZ),
+        new Vector3(endX, .91, railZ), .068, .066, '#536756');
+      for (const [i, x] of [startX, (startX + endX) / 2, endX].entries()) {
+        const floor = FONTESSA_EXHIBITION_TERRAIN.groundHeight({ x, z: railZ });
+        box(`arrival-garden-west-handrail-rail-post-${side}-${i}`, x, floor + .434, railZ, .075, .868, .075, '#536756');
+      }
+    }
+    // Dressed stone portal fasciae, ceiling rafters, wall lanterns & parapet coping on the Trattoria West Arch.
+    box('arrival-trattoria-sottoportego-kerb-top', (p.minX + p.maxX) / 2, p.top + .03, spanZ,
+      p.maxX - p.minX + .06, .06, depth + .06, '#d6c6a6');
+    for (const [tag, px] of [['east', p.maxX + .018], ['west', p.minX - .018]] as const) {
+      box(`arrival-trattoria-sottoportego-kerb-lintel-${tag}`, px, p.clearHeight + .09, spanZ,
+        .036, .18, depth + .24, '#d8c9aa');
+    }
+    for (const x of [-16.7, -15.3, -13.9, -12.5, -11.1]) {
+      box(`arrival-trattoria-sottoportego-rafter-${x}`, x, p.clearHeight - .05, spanZ, .14, .10, depth - .04, '#725239')
+        .metadata = { castShadow: false, cutawayRoof: true };
+    }
+    for (const side of [-1, 1]) {
+      craft.lantern(`arrival-trattoria-arch-lantern-${side}`, -13.8, 2.25, side < 0 ? p.minZ + .02 : p.maxZ - .02, 0, -side);
     }
   }
   for (const { id, x, z } of FONTESSA_COURT_TABLES) {
@@ -321,7 +356,7 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
   box('oven-lane-delivery-bin-lid', 35.59, .994, 11.27, 1.13, .077, .79, '#a58a65');
   for (const x of [35.25, 35.89]) box(`oven-lane-delivery-bin-band-${x}`, x, .515, 11.69, .042, .75, .025, '#646857');
   for (const [x, z, r] of [[30.7, 7.3, .24], [30.8, 11.88, .28], [34.18, 11.31, .32],
-    [-35.86, -21.58, .3], [-34.87, -8.85, .28], [-29.22, -4.98, .23]] as const) {
+    [-34.87, -8.85, .28], [-29.22, -4.98, .23]] as const) {
     craft.pot(`fontessa-lane-planter-${x}-${z}`, x, 0, z, r, .49);
   }
   for (const [x, z, width, depth] of [[-39.1, 6.5, 1.6, 5.5], [-39, 30, 2.6, 4],
@@ -331,29 +366,78 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
 
   // Low planting frames the arrival street without narrowing its exits.
   for (const [x, z, width, depth] of [
-    [-25, -43, 2.2, 12], [-38.5, -33.5, 2, 3], [26.8, -40.5, 1.8, 14],
-    [24.5, -48, 1.3, 5], [-24.5, -48, 1.3, 5], [-34.8, 19, 1.2, 12],
+    [26.8, -40.5, 1.8, 14], [24.5, -48, 1.3, 5], [-34.8, 19, 1.2, 12],
     [10, 40, 2, 1.5], [32.5, 31, 2, 3],
   ]) craft.planting('village-flowering-margin', x, .015, z, width, depth, Math.round(width * depth * 17));
-  for (const [x, z] of [[-26.5, -34], [26.5, -33.4], [-25, -40], [25, -40]]) {
+  for (const [x, z] of [[26.5, -33.4], [25, -40]]) {
     craft.pot(`arrival-cypress-pot-${x}`, x, 0, z, .4, .6, false);
-    const trunk = detail(MeshBuilder.CreateCylinder(`arrival-cypress-trunk-${x}`, { height: 2.8, diameter: .12, tessellation: 8 }, scene), '#776449');
-    trunk.position.set(x, 1.4, z);
-    for (let leaf = 0; leaf < 650; leaf++) {
-      const y = .7 + craftNoise(leaf + x) * 2.9, a = leaf * 2.399;
-      const r = Math.sin((y - .65) / 3 * Math.PI) * (.2 + craftNoise(leaf + z) * .38);
-      craft.leaf(x + Math.cos(a) * r, y, z + Math.sin(a) * r, .18, .07, a, .9,
-        ['#3f6546', '#57764b', '#6b8653'][leaf % 3]);
-    }
+    craft.cypress(`arrival-cypress-${x}`, x, z);
   }
-  for (const side of [-1, 1]) {
-    for (let stone = 0; stone < 18; stone++) {
-      const x = side * (18 + stone * .55), z = -31 + Math.sin(stone / 17 * Math.PI) * .4;
-      const pad = box(`arrival-path-stone-${side}-${stone}`, x, .035, z, .52, .07, 1.5,
-        stone % 3 ? '#b8ac8e' : '#c8bba0');
-      pad.rotation.y = Math.sin(stone * .7) * .08;
-    }
+  for (let stone = 0; stone < 18; stone++) {
+    const x = 18 + stone * .55, z = -31 + Math.sin(stone / 17 * Math.PI) * .4;
+    const pad = box(`arrival-path-stone-${stone}`, x, .035, z, .52, .07, 1.5, stone % 3 ? '#b8ac8e' : '#c8bba0');
+    pad.rotation.y = Math.sin(stone * .7) * .08;
   }
+  // Option A sealed Mid-West courtyard cosmetics: tile copings, closed Mid carriage gate, olive tree, cypresses, fountain & lean-tos.
+  const tileCoping = (id: string, minX: number, maxX: number, minZ: number, maxZ: number, baseY: number) => {
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, w = maxX - minX, d = maxZ - minZ;
+    const base = box(`mid-courtyard-coping-base-${id}`, cx, baseY + .045, cz, w, .09, d, '#b36a48');
+    if (surfaces) base.material = surfaces.material('clay', '#b36a48');
+    const ridgeW = w > d ? w - .04 : w * .52, ridgeD = d > w ? d - .04 : d * .52;
+    const ridge = box(`mid-courtyard-coping-ridge-${id}`, cx, baseY + .115, cz, ridgeW, .06, ridgeD, '#a35d3f');
+    if (surfaces) ridge.material = surfaces.material('clay', '#a35d3f');
+  };
+  tileCoping('east', -2.45, -1.97, -11.98, -8.02, 3.60);
+  tileCoping('south-east', -4.95, -4.47, -20.48, -18.02, 3.60);
+  tileCoping('south-west', -15.10, -12.55, -20.95, -20.47, 3.60);
+  tileCoping('sw-return', -15.10, -14.63, -20.95, -18.02, 3.60);
+  tileCoping('north', -15.10, -7.52, -3.08, -2.60, 3.40);
+  tileCoping('northwest', -15.10, -14.63, -6.28, -2.60, 3.40);
+  tileCoping('divider', -9.98, -7.52, -12.17, -11.75, 2.35);
+
+  // Closed arched timber carriage gate set flush into the Mid-street face of mid-courtyard-east-wall.
+  box('mid-courtyard-gate-sill', -1.98, .05, -10.0, .08, .10, 2.10, '#d5c5a7');
+  for (const dz of [-1.00, 1.00]) box(`mid-courtyard-gate-jamb-${dz}`, -1.98, 1.24, -10.0 + dz, .08, 2.38, .22, '#d8c9ac');
+  box('mid-courtyard-gate-lintel', -1.98, 2.52, -10.0, .09, .22, 2.22, '#d8c9ac');
+  const gateLeaf = box('mid-courtyard-gate-leaf', -1.99, 1.24, -10.0, .04, 2.30, 1.76, '#5c4330');
+  if (surfaces) gateLeaf.material = surfaces.material('timber', '#5c4330');
+  box('mid-courtyard-gate-mullion', -1.975, 1.24, -10.0, .04, 2.30, .07, '#453224');
+  for (const hy of [.52, 1.82]) box(`mid-courtyard-gate-hinge-${hy}`, -1.97, hy, -10.0, .03, .05, 1.66, '#39403c');
+
+  // Interior greenery & courtyard props inside the inaccessible walled block.
+  craft.cypress('mid-courtyard-cypress-south', -8.8, -18.6);
+  craft.cypress('mid-courtyard-cypress-mid', -8.8, -13.9);
+  box('mid-courtyard-olive-planter-kerb', -7.8, .21, -9.8, 1.55, .42, 1.55, '#cbb998');
+  box('mid-courtyard-olive-planter-soil', -7.8, .38, -9.8, 1.32, .10, 1.32, '#65513b');
+  craft.tree('mid-courtyard-olive-tree', -7.8, -9.8, 2.3, 1.85, 41);
+
+  const basin = detail(MeshBuilder.CreateCylinder('mid-courtyard-fountain-planter-basin', { diameter: 1.65, height: .58, tessellation: 14 }, scene), '#c8b89b');
+  basin.position.set(-5.2, .29, -10.1);
+  if (surfaces) basin.material = surfaces.material('stone', '#c8b89b');
+  const water = detail(MeshBuilder.CreateDisc('mid-courtyard-fountain-water', { radius: .66, tessellation: 14 }, scene), '#4c8a88');
+  water.rotation.x = Math.PI / 2; water.position.set(-5.2, .59, -10.1);
+  const fountStem = detail(MeshBuilder.CreateCylinder('mid-courtyard-fountain-stem', { diameter: .32, height: .92, tessellation: 10 }, scene), '#d5c6a7');
+  fountStem.position.set(-5.2, .46, -10.1);
+  const fountBowl = detail(MeshBuilder.CreateCylinder('mid-courtyard-fountain-bowl', { diameterTop: .72, diameterBottom: .28, height: .20, tessellation: 12 }, scene), '#d5c6a7');
+  fountBowl.position.set(-5.2, .94, -10.1);
+
+  for (const [tag, z] of [['south', -16.1], ['north', -7.6]] as const) {
+    const roof = box(`mid-courtyard-eave-roof-${tag}`, -9.45, 2.74, z, 1.12, .12, 2.2, '#b36a48');
+    roof.rotation.z = -.24;
+    if (surfaces) roof.material = surfaces.material('clay', '#b36a48');
+    for (const dz of [-.92, .92]) box(`mid-courtyard-eave-post-${tag}-${dz}`, -8.98, 1.34, z + dz, .10, 2.68, .10, '#7a5b3f');
+  }
+  box('mid-courtyard-bench', -12.2, .24, -5.55, 1.75, .48, .50, '#8b6a48');
+  for (const [x, z, r] of [[-3.2, -11.4, .26], [-3.8, -8.6, .24], [-7.0, -11.4, .25],
+    [-9.4, -18.0, .28], [-10.8, -5.4, .24], [-13.8, -5.2, .27], [-13.6, -3.7, .25]] as const) {
+    craft.pot(`mid-courtyard-pot-${x}-${z}`, x, 0, z, r, .48);
+  }
+  box('arrival-forecourt-planter-kerb', -10.1, .69, -30.625, 3.66, .06, 1.11, '#d5c5a5');
+  box('arrival-forecourt-planter-soil', -10.1, .70, -30.625, 3.36, .02, .84, '#68583e');
+  craft.planting('forecourt', -10.1, .71, -30.625, 3.2, .75, 90);
+  craft.cypress('arrival-forecourt-cypress', -11.3, -30.62, .70);
+  craft.pot('arrival-wing-pot-w', -15.75, 0, -27.25, .25, .45);
+  craft.pot('arrival-wing-pot-e', -12.85, 0, -27.25, .25, .45);
   craft.flush();
   buildFontessaMidScenery(scene, b, surfaces);
   buildFontessaSewerScenery(scene, b, surfaces);

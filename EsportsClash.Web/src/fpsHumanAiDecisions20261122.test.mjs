@@ -60,7 +60,7 @@ function resetActors(sim) {
 }
 
 test('T entry + paired trader keep tight ready-weapon spacing and snap/swing onto lawful death callouts', () => {
-  const sim = makeSim('spillway', 1011);
+  const sim = makeSim('fontessa', 1011);
   const ts = sim.actors.filter(a => a.attacking);
   const cts = sim.actors.filter(a => !a.attacking);
   sim.refreshRoundDuties(sim.attackTeam, true);
@@ -69,7 +69,7 @@ test('T entry + paired trader keep tight ready-weapon spacing and snap/swing ont
   assert.ok(entry && trader, 'entry and paired trader must be linked from round start');
 
   // Trader near the entry keeps primary weapon out instead of running with knife.
-  const rt = getLiveMapRuntime('spillway');
+  const rt = getLiveMapRuntime('fontessa');
   const bEntry = authoredTactics(rt).B.entries[0];
   Object.assign(entry, {hp: 100, x: bEntry.x, z: bEntry.z - 6, equipped: entry.weapon, weaponReady: 0, reload: 0});
   Object.assign(trader, {hp: 100, x: bEntry.x, z: bEntry.z - 10, equipped: trader.weapon, weaponReady: 0, reload: 0, goal: {x: bEntry.x, z: bEntry.z}});
@@ -190,9 +190,9 @@ test('lawful HE discipline rejects blind/noisy throws and spends HEs on lit call
 });
 
 test('pop-flash discipline blocks CT self-site waste, noisy retreat flashes, and multi-ally blindings while warning nearby entries', () => {
-  const sim = makeSim('spillway', 4044);
+  const sim = makeSim('fontessa', 4044);
   resetActors(sim);
-  const rt = getLiveMapRuntime('spillway');
+  const rt = getLiveMapRuntime('fontessa');
   const cts = sim.actors.filter(a => !a.attacking);
   const ts = sim.actors.filter(a => a.attacking);
 
@@ -229,9 +229,9 @@ test('pop-flash discipline blocks CT self-site waste, noisy retreat flashes, and
 });
 
 test('low-HP players recover dropped bomb without cover-looping and play human off-angle/support roles after surviving a fight', () => {
-  const sim = makeSim('spillway', 5055);
+  const sim = makeSim('fontessa', 5055);
   resetActors(sim);
-  const rt = getLiveMapRuntime('spillway');
+  const rt = getLiveMapRuntime('fontessa');
   const ts = sim.actors.filter(a => a.attacking);
   const cts = sim.actors.filter(a => !a.attacking);
   const bEntry = authoredTactics(rt).B.entries[0];

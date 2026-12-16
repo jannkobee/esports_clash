@@ -95,7 +95,7 @@ test('pickClearSidestepDirection avoids blocked wall and chooses open lateral cl
 });
 
 test('selectClutchIsolationPoint picks a reachable 1v1 position isolated from secondary threat', () => {
-  for (const mapId of ['fontessa', 'spillway']) {
+  for (const mapId of ['fontessa']) {
     const rt = getLiveMapRuntime(mapId);
     const siteB = rt.definition.sites.B;
     const holds = authoredTactics(rt).B.holds;
@@ -135,9 +135,9 @@ test('Contact double-swing triggers synchronously while paired entry teammate is
 });
 
 test('Bait-and-switch crossfire arms partner swing when bait player takes contact and tucks into cover', () => {
-  const sim = makeSim('spillway', 3102);
+  const sim = makeSim('fontessa', 3102);
   resetActors(sim);
-  const rt = getLiveMapRuntime('spillway');
+  const rt = getLiveMapRuntime('fontessa');
   const siteB = rt.definition.sites.B;
   const bHolds = authoredTactics(rt).B.holds;
   const bEntries = authoredTactics(rt).B.entries;
@@ -165,9 +165,9 @@ test('Bait-and-switch crossfire arms partner swing when bait player takes contac
 });
 
 test('Save decision clears stale trade context (preventing Trading|save) and dynamic angle clearing uses map geometry', () => {
-  const sim = makeSim('spillway', 3103);
+  const sim = makeSim('fontessa', 3103);
   resetActors(sim);
-  const rt = getLiveMapRuntime('spillway');
+  const rt = getLiveMapRuntime('fontessa');
   const ts = sim.actors.filter(a => a.attacking);
   const cts = sim.actors.filter(a => !a.attacking);
   const saver = cts[0];

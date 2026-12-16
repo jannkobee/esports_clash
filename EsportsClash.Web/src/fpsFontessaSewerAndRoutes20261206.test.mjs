@@ -47,6 +47,71 @@ test('1. Chiavica storm sewer connects Mid and B below street grade while keepin
   assert.ok((FONTESSA_MAP_RUNTIME.definition.destructibles?.length ?? 0) >= 1);
 });
 
+test('stair shoulders connect to the street routes on both sides of the Chiavica', () => {
+  const { mid, market } = FONTESSA_SEWER_SHAFTS;
+  const cases = [
+    { shaft: mid, x: 2.9, targets: [{ x: .65, z: 15.1 }, { x: 0, z: 14 }] },
+    { shaft: market, x: 17.28, targets: [{ x: 23, z: 18.25 }, { x: 20.2, z: 22 }] },
+  ];
+  for (const { shaft, x, targets } of cases) {
+    for (const z of [shaft.minZ + .45, (shaft.minZ + shaft.maxZ) / 2, shaft.maxZ - .45]) {
+      const step = { x, z };
+      assert.ok(map.walkable(step), `Stair fixture ${JSON.stringify(step)} must be walkable`);
+      for (const street of targets) for (const [from, to] of [[step, street], [street, step]]) {
+        const label = `${JSON.stringify(from)} → ${JSON.stringify(to)}`;
+        const allowance = distance(from, to) + 5;
+        assert.ok(map.pathLength(from, to) < allowance, `Expected a local travel estimate: ${label}`);
+        for (const path of [map.findPath(from, to), map.findPathsFrom(from)(to)]) {
+          assert.deepEqual(path.at(-1), to, `Route reaches its destination: ${label}`);
+          let previous = from, length = 0;
+          for (const next of path) {
+            assert.ok(!next.level && map.movementSegmentClear(previous, next), `Blocked or wrong-floor leg: ${label}`);
+            length += distance(previous, next);
+            previous = next;
+          }
+          assert.ok(length < allowance, `Local route turned into a detour (${length} m): ${label}`);
+        }
+      }
+    }
+  }
+});
+
+test('a lone CT with a street retake goal walks out of the Market sewer stair', () => {
+  const start = { x: 17.28, z: 18.65 }, plant = { x: 23, z: 18.25 };
+  const sim = makeExhibitionSim(202);
+  const ct = sim.actors.find(actor => !actor.attacking), opponent = sim.actors.find(actor => actor.attacking);
+  for (const kit of [false, true]) {
+    Object.assign(sim, { phase: 'live', time: sim.time + 30, round: 2, roundLiveAt: 10, liveElapsed: 50 });
+    for (const actor of sim.actors) {
+      actor.hp = 0;
+      actor.bomb = false;
+      if (actor !== ct && actor !== opponent) sim.confirmedDeaths.add(actor.id);
+    }
+    const groundY = map.terrain.groundHeight(start);
+    Object.assign(ct, { ...start, hp: 100, kit, level: undefined, goal: undefined, path: [], vx: 0, vz: 0, speed: 0,
+      jump: false, jumpY: groundY, groundY, jumpVy: 0, crouch: false, landRecoveryUntil: Infinity,
+      target: undefined, contact: undefined, contactAt: -100, utilityPreparation: undefined, peek: undefined,
+      stuckFor: 0, progressAnchor: start, progressAt: sim.time, routeRepairAt: 0, bombEscape: undefined, escapePlan: undefined,
+      tacticalChoice: undefined, watchPoint: undefined, retreatUntil: 0, channel: 0,
+      bombClockEstimate: { estimatedRemaining: 11.25, updatedAt: sim.time, uncertaintyStd: .1, heardUrgentBeep: true,
+        heardFinalBeep: false, sawBomb: false } });
+    Object.assign(opponent, { ...map.safePoint({ x: 26, z: 23 }), hp: 100 });
+    sim.bomb = { ...plant, status: 'planted', site: 'B', remaining: 12 };
+    Object.assign(sim.informationOrders[ct.team], { opportunityId: 'retake:B:stairs', retakePhase: 'breach', mode: 'retake',
+      site: 'B', until: sim.time + 8 });
+
+    sim.decide(ct);
+    for (let frame = 0; frame < 120 && ct.x < FONTESSA_SEWER_SHAFTS.market.maxX; frame++) {
+      sim.time += 1 / 30;
+      sim.advanceElevation(ct, 1 / 30);
+      sim.move(ct, 1 / 30);
+      assert.equal(ct.jump, false, 'The route leaves by the treads');
+    }
+    assert.ok(ct.x >= FONTESSA_SEWER_SHAFTS.market.maxX, `Kit ${kit}: still on the stairs at (${ct.x}, ${ct.z}), ${ct.action}`);
+    assert.equal(ct.groundY, 0);
+  }
+});
+
 test('2. Forno murder-hole shutter blocks sight until shattered, reveals breaker via lawful sound intel, and resets each round', () => {
   const sim = makeExhibitionSim(101);
   const hole = FONTESSA_FORNO_MURDER_HOLE;
@@ -102,8 +167,8 @@ test('3. Covered Bakery floor, open Oven Lane canal and walkable crossing preser
   assert.ok(map.walkable({ x: 32, z: -17 }) && map.findPath({ x: 32, z: -24 }, { x: 32, z: 8 }).length > 0, 'Delivery lane beside East Garage connects cleanly to Oven Lane');
 });
 
-test('4. discoverSiteCorridors derives multiple distinct corridors from the nav graph on Exhibition, Fontessa and Spillway', () => {
-  for (const rt of [map, FONTESSA_MAP_RUNTIME, SPILLWAY_MAP_RUNTIME]) {
+test('4. discoverSiteCorridors derives multiple distinct corridors from the nav graph on Exhibition and Fontessa', () => {
+  for (const rt of [map, FONTESSA_MAP_RUNTIME]) {
     for (const site of ['A', 'B']) {
       const corridors = discoverSiteCorridors(rt, site);
       assert.ok(corridors.length >= 3, `${rt.definition.runtimeId} ${site}: expected >=3 distinct corridors, got ${corridors.length}`);

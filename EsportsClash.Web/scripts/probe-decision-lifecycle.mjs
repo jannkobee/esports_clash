@@ -30,6 +30,17 @@
 //   --waits           (Wave 1, P10) every actor-second at speed < 0.2 outside fights, classed productive
 //                     (objective, utility, scored hold, coordinated wait, peek) or unproductive (blocked, stalled path,
 //                     unexplained hold, other), by side
+//   --lifecycle       (Wave 2, P11 step 5; P4 budget) per live actor-second: beliefs by information type (confirmed:
+//                     own sight under 3 s; communicated: delivered by a teammate; last-known: older own sight; suspected:
+//                     sound, damage or utility), live angle clears, zone statuses per team with their mean uncertainty,
+//                     and the sector-exposure cache size at the end of each seed
+//   --opportunity     (Wave 4, P13 step 4) decomposition of the opportunity-cost terms: every live call of
+//                     responsibilityLoss, objectiveLateness and utilityReserveValue, by side and by the consumer line that
+//                     charged it (calls, share non-zero, mean when non-zero, max); pure delegation, no behaviour change
+//   --forecast        (P24, P14 coordination) teammate ETA error: every live forecastTeammate() call is followed until the
+//                     teammate comes within 2.5 m of the forecast point (error = actual − forecast seconds), dies, or
+//                     has not arrived by 2 × ETA + 6 s; reported by confidence band (calibration of §68's confidence).
+//                     Bounded: one pending forecast per teammate and point, at most 300 pending; pure delegation
 //   --commit-ends     (Wave 1, P10/P18) lifecycle of tactical choices (by phase), T approach goals (probeGoal) and
 //                     follow links: how each ended (the engine's recorded reason, or expired / replaced / cleared when
 //                     nothing was recorded) and how long it lasted
@@ -37,7 +48,7 @@
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
 //        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--ownership] [--commitment]
-//        [--reassessment] [--waits] [--commit-ends] [--json=FILE] [--check-determinism]
+//        [--reassessment] [--waits] [--commit-ends] [--lifecycle] [--opportunity] [--forecast] [--json=FILE] [--check-determinism]
 import { performance } from 'node:perf_hooks';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -45,6 +56,9 @@ import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from '../src/fps/fpsPlayerArchitect
 import { FpsLiveSimulation } from '../src/fps/fpsLiveSimulation.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from '../src/fps/fpsIdentity.ts';
 import { generateFpsSkillProfile } from '../src/fps/fpsSkillProfile.ts';
+import { liveIntelBeliefs } from '../src/fps/fpsLiveIntel.ts';
+import { liveSectorCacheSize } from '../src/fps/fpsLivePositionDanger.ts';
+import { countPlanBlackboardConflicts } from '../src/fps/fpsLiveBlackboard.ts';
 
 const arg = (k, f) => process.argv.find(v => v.startsWith(`--${k}=`))?.split('=')[1] ?? f;
 const flag = k => process.argv.includes(`--${k}`);
@@ -59,6 +73,10 @@ const commitment = flag('commitment');
 const reassess = flag('reassessment');
 const waits = flag('waits');
 const commitEnds = flag('commit-ends');
+const lifecycle = flag('lifecycle');
+const opportunity = flag('opportunity');
+const forecast = flag('forecast');
+const coopPlan = flag('coop-plan');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -120,16 +138,15 @@ function probedRun(seed, out) {
   // ---- RNG streams: count draws per stream x calling method; optional sticky softmax roll ----
   const lastRoll = new Map(), lastRollSig = new Map();
   let decideActor;
-  for (const stream of ['random', 'worldRandom', 'observationRandom', 'executionRandom', 'movementRandom', 'learningRandom', 'mechanicsRandom']) {
+  for (const stream of ['random', 'worldRandom', 'decisionRandom', 'observationRandom', 'executionRandom', 'movementRandom', 'learningRandom', 'mechanicsRandom']) {
     const orig = sim[stream];
     if (typeof orig !== 'function') continue;
     sim[stream] = () => {
       const v = orig();
       const where = top();
       if (live()) inc(out.rng, `${stream} <- ${where}`);
-      if (stream === 'random' && where === 'decide' && decideActor) {
-        // The only direct this.random draw inside decide() is the tactical-action draw (the softmax roll before
-        // 2026-12-10; since then the draw that seeds a decision episode, used only when an episode reopens).
+      if ((stream === 'decisionRandom' || stream === 'random') && where === 'decide' && decideActor) {
+        // The direct tactical-action draw inside decide() (moved to decisionRandom in Wave 0B inc 4).
         if (live()) out.softmaxRolls++;
         if (stickyRoll) {
           const sig = decideActor.__sig;
@@ -277,6 +294,36 @@ function probedRun(seed, out) {
       return orig.call(this, p, ...rest);
     };
   }
+  // ---- P13 step 4: opportunity-cost terms by consumer (pure delegation) ----
+  if (opportunity) for (const term of ['responsibilityLoss', 'objectiveLateness', 'utilityReserveValue']) {
+    const orig = sim[term];
+    if (typeof orig !== 'function') { out.missingHooks.add(term); continue; }
+    sim[term] = function (p, ...rest) {
+      const value = orig.call(this, p, ...rest);
+      if (live()) {
+        const t = out.opportunityTerms[`${term} ${p.attacking ? 'T' : 'CT'} ${srcOf()}`] ??= { calls: 0, nonzero: 0, sum: 0, max: 0 };
+        t.calls++;
+        if (value > 0) { t.nonzero++; t.sum += value; t.max = Math.max(t.max, value); }
+      }
+      return value;
+    };
+  }
+  // ---- P24: teammate ETA error by forecast confidence (pure delegation; followed in the step loop) ----
+  const pendingForecasts = new Map();
+  const band = c => c >= .75 ? '0.75-1' : c >= .5 ? '0.50-0.75' : c >= .3 ? '0.30-0.50' : '0-0.30';
+  if (forecast) {
+    const orig = sim.forecastTeammate;
+    if (typeof orig !== 'function') out.missingHooks.add('forecastTeammate');
+    else sim.forecastTeammate = function (viewer, mate, point, ...rest) {
+      const r = orig.call(this, viewer, mate, point, ...rest);
+      const key = `${mate.id}@${Math.round(point.x)},${Math.round(point.z)}`;
+      if (live() && r && Number.isFinite(r.eta) && !pendingForecasts.has(key)) {
+        if (pendingForecasts.size >= 300) out.forecasts.dropped++;
+        else pendingForecasts.set(key, { mate, point: { x: point.x, z: point.z }, at: now(), eta: r.eta, band: band(r.confidence ?? 1), side: mate.attacking ? 'T' : 'CT' });
+      }
+      return r;
+    };
+  }
   // ---- IGL evaluation passes ----
   const origReassess = sim.reassessTacticalOpportunity;
   sim.reassessTacticalOpportunity = function (p, ...rest) {
@@ -302,6 +349,37 @@ function probedRun(seed, out) {
   if (reassess) {
     const origFallen = sim.callFallenSiteRotation;
     sim.callFallenSiteRotation = function (...args) { const r = origFallen.apply(this, args); if (r) fallenAnswered = true; return r; };
+  }
+  if (coopPlan) {
+    for (const fn of ['commitTeamPlan', 'reviseTeamPlan', 'abandonTeamPlan']) {
+      const orig = sim[fn];
+      if (typeof orig !== 'function') { out.missingHooks.add(fn); continue; }
+      sim[fn] = function (team, ...rest) {
+        const res = orig.apply(this, [team, ...rest]);
+        if (live()) {
+          const sd = team === sim.attackTeam ? 'T' : 'CT';
+          if (fn === 'commitTeamPlan') {
+            inc(out.coopPlan.commits, `${sd} ${res.mode}`);
+            if (res.planId) out.coopPlan.planKeysSeen.add(res.planId);
+          } else if (fn === 'reviseTeamPlan') {
+            const bump = rest[3] !== false;
+            if (bump) inc(out.coopPlan.revisions, sd);
+          } else if (fn === 'abandonTeamPlan') {
+            inc(out.coopPlan.abandonments, sd);
+            inc(out.coopPlan.cancelReasons, `${sd}: ${rest[0] ?? 'unknown'}`);
+          }
+        }
+        return res;
+      };
+    }
+    const origRepair = sim.repairTeamPlan;
+    if (typeof origRepair === 'function') {
+      sim.repairTeamPlan = function (team, ...rest) {
+        const ok = origRepair.apply(this, [team, ...rest]);
+        if (ok && live()) inc(out.coopPlan.partialRepairs, team === sim.attackTeam ? 'T' : 'CT');
+        return ok;
+      };
+    }
   }
 
   // ---- per-tick sampling ----
@@ -346,6 +424,41 @@ function probedRun(seed, out) {
       }
       if (lastOrderKey[team] === undefined) orderSince[team] = now();
       lastOrderKey[team] = key;
+      if (coopPlan) {
+        const ord = sim.informationOrders[team];
+        inc(out.coopPlan.statusSamples, `${side} ${ord.status ?? 'unset'}`, DT);
+        const conflicts = countPlanBlackboardConflicts(sim.teamBlackboard(team), now());
+        if (conflicts > out.coopPlan.blackboardReservationConflicts) out.coopPlan.blackboardReservationConflicts = conflicts;
+        if (ord.coop) {
+          let concurrentActive = 0;
+          for (const task of ord.coop.tasks) {
+            const tk = `${ord.planId}|${task.id}`;
+            if (task.status === 'accepted' || task.status === 'in_progress') {
+              concurrentActive++;
+              out.coopPlan.acceptedTaskKeys.add(tk);
+            } else if (task.status === 'rejected') {
+              out.coopPlan.rejectedTaskKeys.add(tk);
+            } else if (task.status === 'interrupted') {
+              out.coopPlan.interruptedTaskKeys.add(tk);
+            } else if (task.status === 'completed') {
+              if (task.physicalVerified) out.coopPlan.verifiedTaskKeys.add(tk);
+            } else if (task.status === 'failed') {
+              out.coopPlan.failedTaskKeys.add(tk);
+            }
+          }
+          if (concurrentActive > out.coopPlan.maxConcurrentActiveTasks) out.coopPlan.maxConcurrentActiveTasks = concurrentActive;
+        }
+        for (const p of sim.actors) {
+          if (p.team !== team || p.hp <= 0 || !ord.planId) continue;
+          if (p.heardPlanId !== ord.planId && now() < (ord.readyAt ?? 0) - 1e-6 && p.commitmentEnd?.reason === 'order' && p.commitmentEnd.at >= (ord.issuedAt ?? Infinity) - 1e-6) {
+            const stamp = `${p.id}|${ord.planId}|${p.commitmentEnd.at.toFixed(4)}`;
+            if (!out.coopPlan.preCommsWipeKeys.has(stamp)) {
+              out.coopPlan.preCommsWipeKeys.add(stamp);
+              out.coopPlan.preCommsCommitmentWipes++;
+            }
+          }
+        }
+      }
       if (reassess && pendingEvidence[team] && now() - pendingEvidence[team].at > 15) { inc(out.obsToOrderSource, `${side} unanswered-15s`); delete pendingEvidence[team]; }
     }
     if (reassess) for (const tr of responseTrackers) {
@@ -383,9 +496,10 @@ function probedRun(seed, out) {
       else if (tc) choiceState.get(p.id).until = tc.until;
       // T approach goal
       const ap = approachState.get(p.id);
-      if (ap && ap.key !== p.probeGoal) endOf(approachState, 'approach', p.probeVisited?.has?.(ap.key) ? 'arrived' : now() >= ap.until - 1e-9 ? 'timer' : p.probeGoal === undefined ? 'cleared' : 'replaced');
-      if (p.probeGoal !== undefined && !approachState.has(p.id)) approachState.set(p.id, { key: p.probeGoal, start: now(), until: p.approachUntil ?? 0 });
-      else if (p.probeGoal !== undefined) approachState.get(p.id).until = p.approachUntil ?? 0;
+      const apUntil = p.tacticalChoice?.phase === 'approach' ? p.tacticalChoice.until : undefined;
+      if (ap && ap.key !== p.probeGoal) endOf(approachState, 'approach', p.probeVisited?.has?.(ap.key) ? 'arrived' : ap.until !== undefined && now() >= ap.until - 1e-9 ? 'timer' : p.probeGoal === undefined ? 'cleared' : 'replaced');
+      if (p.probeGoal !== undefined && !approachState.has(p.id)) approachState.set(p.id, { key: p.probeGoal, start: now(), until: apUntil });
+      else if (p.probeGoal !== undefined) approachState.get(p.id).until = apUntil;
       // follow link
       const fl = followState.get(p.id), fid = p.follow?.id;
       if (fl && fl.key !== fid) {
@@ -395,10 +509,35 @@ function probedRun(seed, out) {
       if (fid !== undefined && !followState.has(p.id)) followState.set(p.id, { key: fid, start: now(), until: p.follow.until });
       else if (fid !== undefined) followState.get(p.id).until = p.follow.until;
     }
+    if (forecast) for (const [key, f] of pendingForecasts) {
+      const row = () => out.forecasts.byBand[`${f.side} ${f.band}`] ??= { forecasts: 0, reached: 0, died: 0, roundEnd: 0, notReached: 0, errors: [] };
+      const end = outcome => { const b = row(); b.forecasts++; b[outcome]++; pendingForecasts.delete(key); };
+      if (!live()) end('roundEnd');
+      else if (f.mate.hp <= 0) end('died');
+      else if (Math.hypot(f.mate.x - f.point.x, f.mate.z - f.point.z) < 2.5) { row().errors.push(now() - f.at - f.eta); end('reached'); }
+      else if (now() - f.at > 2 * f.eta + 6) end('notReached');
+    }
+    if (lifecycle && sim.phase === 'live') {
+      for (const p of sim.actors) {
+        if (p.hp <= 0) continue;
+        out.lifecycle.actorSeconds += DT;
+        for (const b of liveIntelBeliefs(p.intel, sim.time)) {
+          const kind = b.via ? 'communicated' : b.source === 'sight' ? (b.age < 3 ? 'confirmed' : 'last-known') : 'suspected';
+          out.lifecycle.beliefs[kind] = (out.lifecycle.beliefs[kind] ?? 0) + DT;
+        }
+        out.lifecycle.angleClears += (p.cleared?.size ?? 0) * DT;
+      }
+      for (const team of ['blue', 'red']) for (const rec of Object.values(sim.territory[team].zones)) {
+        const z = out.lifecycle.zones[rec.status] ??= { seconds: 0, uncertainty: 0 };
+        z.seconds += DT; z.uncertainty += (rec.uncertainty ?? 1) * DT;
+      }
+    }
     if (commitment) for (const p of sim.actors) {
       if (p.hp <= 0) continue;
       const endAt = p.commitmentEnd?.at;
       if (endAt !== undefined && lastEnd.get(p.id) !== endAt) { lastEnd.set(p.id, endAt); inc(out.commitmentEnds, `${p.commitmentEnd.kind}:${p.commitmentEnd.reason}`); }
+      const territoryEndAt = p.territoryEnd?.at;
+      if (territoryEndAt !== undefined && lastEnd.get(`${p.id}:territory`) !== territoryEndAt) { lastEnd.set(`${p.id}:territory`, territoryEndAt); inc(out.commitmentEnds, `territory:${p.territoryEnd.reason}`); }
       if (!p.bomb) continue;
       out.carrierSeconds += DT;
       const mode = p.carrierMode, prevMode = lastMode.get(p.id);
@@ -437,6 +576,8 @@ function probedRun(seed, out) {
   out.score.push({ seed, ...sim.score, rounds: rounds.length, hash: h.digest('hex').slice(0, 16) });
   for (const r of rounds) { out.rounds++; if (r.winner === r.attackTeam || r.winnerSide === 'T' || r.attackersWon) out.tWins++; if (r.planted) out.plants++; }
   for (const [k, v] of Object.entries(cost)) { const c = out.cost[k] ??= { calls: 0, ms: 0, samples: [] }; c.calls += v.calls; c.ms += v.ms; for (const x of v.samples.slice(0, 100000)) c.samples.push(x); }
+  if (forecast) out.forecasts.pendingAtEnd += pendingForecasts.size;
+  if (lifecycle) out.lifecycle.sectorCache.push({ seed, entries: liveSectorCacheSize(sim.map) });
   return { hash: out.score.at(-1).hash, roundsDone: rounds.length, roundSample: rounds[0] };
 }
 
@@ -444,9 +585,10 @@ const side = () => ({ actorSeconds: 0, quietSeconds: 0, stillSeconds: 0, oscilla
   decides: 0, earlyDecides: 0, noEvidenceDecides: 0, decisionChanges: 0, quietDecisionChanges: 0, choiceChanges: 0, goalChanges: 0, quietGoalChanges: 0,
   goalReversals: 0, quietGoalReversals: 0, weaponSwitches: 0, iglCalls: 0, iglPasses: 0, orderChanges: 0,
   thinkGaps: [], decisionDurations: [], reportToDecide: [], orderDurations: [] });
-const out = { T: side(), CT: side(), rng: {}, plants: 0, carrierSeconds: 0, carrierModeChanges: 0, carrierTransitions: {}, commitmentEnds: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
+const out = { forecasts: { byBand: {}, dropped: 0, pendingAtEnd: 0 }, opportunityTerms: {}, lifecycle: { actorSeconds: 0, beliefs: {}, angleClears: 0, zones: {}, sectorCache: [] }, T: side(), CT: side(), rng: {}, plants: 0, carrierSeconds: 0, carrierModeChanges: 0, carrierTransitions: {}, commitmentEnds: {}, externalWrites: {}, externalOutcome: {}, externalOutcomeShort: {}, externalToDecide: [], wakeEvidence: {}, wakeWrites: {}, goalCause: {}, reversalCause: {}, goalIntentPairs: {}, reversalIntentPairs: {}, earlyBySource: {}, decisionTransitions: {}, utilityCancelBy: {}, utilityReleases: 0,
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
   score: [], rounds: 0, tWins: 0, missingHooks: new Set(),
+  coopPlan: { commits: {}, revisions: {}, abandonments: {}, partialRepairs: {}, cancelReasons: {}, statusSamples: {}, planKeysSeen: new Set(), acceptedTaskKeys: new Set(), rejectedTaskKeys: new Set(), interruptedTaskKeys: new Set(), verifiedTaskKeys: new Set(), failedTaskKeys: new Set(), maxConcurrentActiveTasks: 0, blackboardReservationConflicts: 0, preCommsCommitmentWipes: 0, preCommsWipeKeys: new Set() },
   reassessPasses: {}, obsToOrder: {}, obsToOrderSource: {}, orderToResponse: {}, responseOutcome: {}, waitClass: {}, commitEnds: {}, commitDurations: {} };
 
 /** Why a quiet, still actor is still (waits flag). Read-only. */
@@ -497,7 +639,7 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, reassess, waits, commitEnds, node: process.version },
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, reassess, waits, commitEnds, lifecycle, opportunity, forecast, coopPlan, node: process.version },
   rounds: out.rounds, tWins: out.tWins, plants: out.plants, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
@@ -511,6 +653,16 @@ const report = {
   missingHooks: [...out.missingHooks], roundKeys: out.roundKeys,
   ...(goalAttribution ? { goalChangeCauses: top(out.goalCause, 60), goalReversalCauses: top(out.reversalCause, 60),
     quietGoalIntentPairs: top(out.goalIntentPairs, 40), quietReversalIntentPairs: top(out.reversalIntentPairs, 40) } : {}),
+  ...(lifecycle ? { lifecycle: {
+    beliefsPerActor: Object.fromEntries(Object.entries(out.lifecycle.beliefs).map(([k, v]) => [k, +(v / Math.max(1e-9, out.lifecycle.actorSeconds)).toFixed(3)])),
+    angleClearsPerActor: +(out.lifecycle.angleClears / Math.max(1e-9, out.lifecycle.actorSeconds)).toFixed(3),
+    zoneShare: Object.fromEntries(Object.entries(out.lifecycle.zones).map(([k, z]) => [k, { seconds: +z.seconds.toFixed(1), meanUncertainty: +(z.uncertainty / Math.max(1e-9, z.seconds)).toFixed(3) }])),
+    sectorCacheEntries: out.lifecycle.sectorCache } } : {}),
+  ...(forecast ? { forecastEtaError: { dropped: out.forecasts.dropped, pendingAtEnd: out.forecasts.pendingAtEnd, byBand: Object.fromEntries(Object.entries(out.forecasts.byBand).sort().map(([k, v]) => [k, {
+    forecasts: v.forecasts, reachedShare: +(v.reached / Math.max(1, v.forecasts)).toFixed(3), diedShare: +(v.died / Math.max(1, v.forecasts)).toFixed(3),
+    errorSeconds: summary(v.errors), absErrorSeconds: summary(v.errors.map(Math.abs)) }])) } } : {}),
+  ...(opportunity ? { opportunityTerms: Object.fromEntries(Object.entries(out.opportunityTerms).sort((a, b) => b[1].calls - a[1].calls)
+    .map(([k, t]) => [k, { calls: t.calls, nonzeroShare: +(t.nonzero / Math.max(1, t.calls)).toFixed(3), meanNonzero: +(t.sum / Math.max(1, t.nonzero)).toFixed(3), max: +t.max.toFixed(3) }])) } : {}),
   ...(commitment ? { carrierSeconds: +out.carrierSeconds.toFixed(1), carrierModeChangesPerCarrierMinute: perSec(out.carrierModeChanges * 60, out.carrierSeconds),
     carrierTransitions: out.carrierTransitions, commitmentEnds: out.commitmentEnds } : {}),
   ...(ownership ? { externalDecisionWrites: top(out.externalWrites, 40), externalDecisionOutcome: top(out.externalOutcome, 60),
@@ -527,6 +679,23 @@ const report = {
     return { waits: shares };
   })() : {}),
   ...(commitEnds ? { commitEnds: top(out.commitEnds, 80), commitDurationSeconds: Object.fromEntries(Object.entries(out.commitDurations).map(([k, v]) => [k, summary(v)])) } : {}),
+  ...(coopPlan ? { coopPlan: {
+    uniquePlans: out.coopPlan.planKeysSeen.size,
+    commits: out.coopPlan.commits,
+    revisions: out.coopPlan.revisions,
+    abandonments: out.coopPlan.abandonments,
+    partialRepairs: out.coopPlan.partialRepairs,
+    acceptedTasks: out.coopPlan.acceptedTaskKeys.size,
+    rejectedTasks: out.coopPlan.rejectedTaskKeys.size,
+    interruptedTasks: out.coopPlan.interruptedTaskKeys.size,
+    physicallyVerifiedTasks: out.coopPlan.verifiedTaskKeys.size,
+    failedTasks: out.coopPlan.failedTaskKeys.size,
+    maxConcurrentActiveTasks: out.coopPlan.maxConcurrentActiveTasks,
+    blackboardReservationConflicts: out.coopPlan.blackboardReservationConflicts,
+    cancelReasons: top(out.coopPlan.cancelReasons, 30),
+    statusSeconds: Object.fromEntries(Object.entries(out.coopPlan.statusSamples).map(([k, v]) => [k, +v.toFixed(2)])),
+    preCommsCommitmentWipes: out.coopPlan.preCommsCommitmentWipes,
+  } } : {}),
 };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(report, null, 1));

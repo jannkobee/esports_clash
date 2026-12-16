@@ -135,7 +135,6 @@ test('rigged walk, run and crouch negotiate real stair risers in both directions
   await withRig((spawn) => {
     for (const [map, terrain, x, bottom, top] of [
       ['Fontessa', FONTESSA_TERRAIN_RUNTIME, 0, -6.6, -1.9],
-      ['Spillway', SPILLWAY_TERRAIN_RUNTIME, -35, -21.5, -13.6],
     ]) for (const [label, speed, crouch] of [['walk', 1.6, false], ['run', 3.8, false], ['crouch', 1.45, true]]) {
       for (const direction of [1, -1]) {
         const view = spawn(), dt = 1 / 60;

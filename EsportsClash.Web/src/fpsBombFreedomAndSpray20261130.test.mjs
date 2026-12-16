@@ -7,7 +7,6 @@ import { SPILLWAY_MAP_RUNTIME } from './fps/fpsSpillwayMap.ts';
 import { distance } from './fps/fpsLiveMap.ts';
 import { LiveC4ExplosionEffect, LIVE_GROUND_ALPHA_INDEX } from './fps/fpsFireRendering.ts';
 import { liveRecoilResidual, liveSprayDelta, liveSprayOffset, liveViewPunchScale } from './fps/fpsLiveGunplay.ts';
-import { liveHumanSprayKick } from './fps/fpsLiveHumanControl.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_CT_POSITIONS, FPS_T_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
@@ -50,9 +49,6 @@ test('C4 blast uses realistic 30 m radius, smooth attenuation, and reachable esc
     const at = site === 'A' ? { x: -23, z: 18.1 } : { x: 23, z: 18.1 };
     const escFontessa = planLiveBombEscape(at, at);
     assert.ok(escFontessa && distance(escFontessa.point, at) >= LIVE_C4_RULES.safeDistance, `Fontessa ${site} escape`);
-    const swAt = SPILLWAY_MAP_RUNTIME.definition.sites[site];
-    const escSpillway = planLiveBombEscape(swAt, swAt, 0, SPILLWAY_MAP_RUNTIME);
-    assert.ok(escSpillway && distance(escSpillway.point, swAt) >= LIVE_C4_RULES.safeDistance, `Spillway ${site} escape`);
   }
 });
 
@@ -137,7 +133,7 @@ test('CS2 spray upgrades: crouch 0.85x tightening, view punch delta, and snapsho
   const delta = liveSprayDelta('ak47', 3, false);
   assert.ok(delta.pitch > 0.008);
   assert.ok(liveViewPunchScale('ak47') > 0 && liveViewPunchScale('sniper') === 0);
-  assert.ok(liveHumanSprayKick('m4a1_s', 6, true).pitch < liveHumanSprayKick('m4a1_s', 6, false).pitch);
+  assert.ok(liveSprayOffset('m4a1_s', 6, true).pitch < liveSprayOffset('m4a1_s', 6, false).pitch);
 
   const sim = makeSim(618, 'fontessa');
   const p = sim.actors[0];

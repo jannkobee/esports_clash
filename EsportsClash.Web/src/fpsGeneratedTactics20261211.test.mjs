@@ -11,7 +11,7 @@ import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
 
-const MAPS = ['fontessa', 'spillway'];
+const MAPS = ['fontessa'];
 const points = g => ['A', 'B'].flatMap(k => ['entries', 'staging', 'rally', 'holds', 'postPlant', 'retakeStaging', 'plantChoices'].flatMap(f => g[k][f].map(p => [`${k}.${f}`, p])))
   .concat([['mid.control', g.mid.control], ['mid.approach', g.mid.approach], ['mid.window.hold', g.mid.window.hold], ['mid.splits.A', g.mid.splits.A], ['mid.splits.B', g.mid.splits.B],
     ['mid.underpass.west', g.mid.underpass.west], ['mid.underpass.east', g.mid.underpass.east]]);

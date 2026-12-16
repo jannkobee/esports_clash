@@ -33,8 +33,10 @@ test('1. decision draws come only from the decision stream, and only decisions d
   console.log(`shared stream callers ${JSON.stringify(shared)}; decision stream callers ${JSON.stringify(decision)}`);
   for (const c of DECISION_CALLERS) assert.equal(shared[c] ?? 0, 0, `${c} still draws from the shared stream`);
   for (const c of Object.keys(decision)) assert.ok(DECISION_CALLERS.has(c), `${c} draws from the decision stream`);
-  assert.ok((decision.decide ?? 0) > 200 && (decision.nextThinkInterval ?? 0) > 200 && (decision.chooseLiveApproach ?? 0) > 20,
+  assert.ok((decision.decide ?? 0) > 200 && (decision.nextThinkInterval ?? 0) > 200,
     'the run made too few decisions to check');
+  // Episode-seeded chooseLiveApproach uses deterministic Gumbel hashing without consuming decisionRandom draws.
+  assert.equal(decision.chooseLiveApproach ?? 0, 0, 'episode-seeded chooseLiveApproach drew unnecessarily from decisionRandom');
 });
 
 test('2. a report wakes its listeners on separate ticks, rotating order, mean delay unchanged', () => {

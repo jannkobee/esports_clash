@@ -86,11 +86,10 @@ test('1. 5-factor smoke grading rewards deep sightline cuts and penalizes self-b
   assert.equal(fpsSmokeGradeFromScore(30), 'F');
 });
 
-test('2. planned smokes across Fontessa, Exhibition and Spillway are physically throwable and Exhibition T A smokes land deep past Garden bridge', () => {
+test('2. planned smokes across Fontessa and Exhibition are physically throwable and Exhibition T A smokes land deep past Garden bridge', () => {
   const runtimes = [
     FONTESSA_MAP_RUNTIME,
     getFontessaExhibitionRuntime(),
-    getLiveMapRuntime('spillway'),
   ];
   const purposes = [
     [true, 'opening', 'A'], [true, 'execute', 'A'],
@@ -228,7 +227,7 @@ test('5. FpsLiveSimulation emits LiveSmokeGradeRecord into snapshot, player impa
 });
 
 test('6. dynamic nav-graph opening smokes launch near spawn with finite paths and pass canReachLiveOpeningLineup', () => {
-  for (const rt of [FONTESSA_MAP_RUNTIME, getFontessaExhibitionRuntime(), getLiveMapRuntime('spillway')]) {
+  for (const rt of [FONTESSA_MAP_RUNTIME, getFontessaExhibitionRuntime()]) {
     const tSpawn = rt.definition.spawns.attackers;
     const ctSpawn = rt.definition.spawns.defenders;
     for (const [attacking, phase, area] of [
