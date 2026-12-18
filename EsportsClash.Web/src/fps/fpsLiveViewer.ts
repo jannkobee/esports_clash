@@ -1762,8 +1762,9 @@ function* viewmodelStages(
   let leftArmMeshes: Mesh[];
   let pinArm: WeaponViewMetadata['pinArm'];
   if (isGrenade) {
-    arm('r', 'can', [0, weapon === 'he' ? -.012 : -.022, 0]);
     const molotov = weapon === 'incendiary' && (gun.metadata as WeaponViewMetadata | undefined)?.force === 't';
+    const radius = weapon === 'flash' ? .025 : molotov ? .032 : weapon === 'he' ? .043 : .039;
+    arm('r', 'can', [radius - .039, weapon === 'he' ? -.012 : -.022, 0], { radius });
     const node = new TransformNode(`${id}-pin-arm`, scene); node.parent = pose;
     if (molotov) {
       // The lighter meets the short tail of the rag.
@@ -1799,7 +1800,7 @@ function* viewmodelStages(
       // Below and in front of the firing hand, its palm closing the near side of the grip.
       const y = handling.trigger[1] - .068, z = handling.grip.z + (y - handling.grip.y) * Math.tan(handling.grip.rake);
       leftArmMeshes = arm('l', 'pistol', [0, y, z + .004]);
-    } else leftArmMeshes = arm('l', 'support', [profile.leftHand[0], ...(under[weapon] ?? [profile.leftHand[1], profile.leftHand[2]] as const)], { reach: .52 });
+    } else leftArmMeshes = arm('l', 'support', [profile.leftHand[0], ...(under[weapon] ?? [profile.leftHand[1], profile.leftHand[2]] as const)], { reach: .52, radius: weapon === 'm4a1_s' ? .024 : weapon === 'nova' || weapon === 'mag7' ? .023 : undefined });
   }
 
   const reloadFamily: ViewmodelReloadFamily = (weapon === 'ak47' || weapon === 'rifle' || weapon === 'budget_t') ? 'rifle_ak'

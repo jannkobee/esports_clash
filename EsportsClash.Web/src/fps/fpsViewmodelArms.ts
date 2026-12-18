@@ -56,6 +56,8 @@ export interface ViewmodelArmOptions {
   handling?: WeaponHandling;
   /** Overrides of the hold, for a right hand. */
   fingers?: Vec; palmTo?: Vec; forearm?: Vec;
+  /** Outside radius of a round fore-end or canister, in metres. */
+  radius?: number;
   /** Length of forearm to draw. */
   reach?: number;
 }
@@ -141,7 +143,7 @@ export function squeezeTriggerFinger(finger: Mesh, amount: number): void {
 export function buildViewmodelArm(o: ViewmodelArmOptions): Mesh[] {
   const { id, scene, getMat, style, side, parent } = o;
   const pose = solveViewmodelHand(o), { wrist } = pose;
-  const key = JSON.stringify([side, o.hold, o.hold === 'grip' && o.handling, o.fingers, o.palmTo, o.forearm, o.reach, style.sleeveRolled, style.fingerless, style.glove, style.skin, style.fabric, style.trim, style.knuckle, style.secondaryAccent]);
+  const key = JSON.stringify([side, o.hold, o.hold === 'grip' && o.handling, o.fingers, o.palmTo, o.forearm, o.reach, o.radius, style.sleeveRolled, style.fingerless, style.glove, style.skin, style.fabric, style.trim, style.knuckle, style.secondaryAccent]);
   return sculptParts(`arm:${key}`, (put) => sculptViewmodelArm(o, pose, put)).map((part) => {
     const kind = part.hex === style.skin ? 'skin' : part.hex === style.fabric ? 'cloth'
       : part.name === 'knuckle' || part.name === 'strap' ? 'rubber' : 'leather';
@@ -199,15 +201,18 @@ function sculptViewmodelArm(o: ViewmodelArmOptions, pose: ViewmodelHandPose, put
   const digitZ = [0.0310, 0.0107, -0.0102, -0.0302], size = [0.97, 1.05, 1.0, 0.84];
   const fingerHex = style.fingerless ? style.skin : style.glove;
   const knuckles: Vec[] = [];
+  const narrow = o.radius ? clamp01((.040 - o.radius) / .016) : 0;
   const plain = new Sculpt();
   digitZ.forEach((z, d) => {
+    // Narrow objects close the middle and distal joints farther, while the knuckles stay seated.
     const bends = d === 0 && index ? index : hold.curl;
     const spread = d === 0 && index ? 0 : (d - 1.5) * (o.hold === 'relaxed' ? .074 : .028);
     const lengths = [0.041, 0.029, 0.0235].map((l) => l * size[d]);
     const joints: Vec[] = [[0.0010, -0.0765 + Math.abs(d - 1.2) * 0.0018, z * 0.97]];
     let bend = 0;
     lengths.forEach((l, i) => {
-      bend += (bends[i] + (i === 0 ? d * 2.2 : 0)) * (Math.PI / 180);
+      const wrap = o.hold === 'support' ? [-4, 17, 12] : [9, 14, 12];
+      bend += (bends[i] + narrow * wrap[i] + (i === 0 ? d * 2.2 : 0)) * (Math.PI / 180);
       const p = joints[i];
       joints.push([p[0] - Math.sin(bend) * l, p[1] - Math.cos(bend) * l, p[2] - spread * l]);
     });
@@ -272,7 +277,9 @@ function sculptViewmodelArm(o: ViewmodelArmOptions, pose: ViewmodelHandPose, put
   add(row, 'fingers', style.glove);
 
   // --- Thumb, with its pad and, on gloves, a stitched outer seam ---
-  const thumbPts = hold.thumb, thumbRings: Vec[] = [], thumbR: number[] = [];
+  const thumbPts = hold.thumb.map(([x, y, z], i): Vec =>
+    [x + (o.hold === 'support' ? .005 : .021) * narrow * (i / 3) ** 2, y, z - .009 * narrow * (i / 3) ** 2]);
+  const thumbRings: Vec[] = [], thumbR: number[] = [];
   // Span the web from the heel to the base of the thumb, especially visible under a long gun.
   const web = new Sculpt();
   web.tube([H(-.005, -.005, .012), H(-.009, -.019, .021), H(-.013, -.033, .026), H(-.012, -.051, .026)],
