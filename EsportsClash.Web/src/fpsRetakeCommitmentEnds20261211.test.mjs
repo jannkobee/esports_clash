@@ -48,8 +48,11 @@ test('1. a changed post-plant call ends caller choice at issue and teammate choi
         assert.ok(a.tacticalChoice, `seed ${seed} ${site}: ${a.id} lost its commitment before readyAt comms arrived`);
       }
     }
-    if ((order.readyAt ?? sim.time) > sim.time) {
-      sim.time = order.readyAt;
+    // ActorBrain Phase 4: each listener hears the call at their own heardAt, after readyAt.
+    const delivered = Math.max(order.readyAt ?? sim.time,
+      ...cts.map(a => order.coop?.participants[a.id]?.heardAt ?? order.readyAt ?? sim.time));
+    if (delivered > sim.time) {
+      sim.time = delivered;
       for (const a of cts) sim.syncHeardTeamPlan(a);
     }
     for (const a of cts) {

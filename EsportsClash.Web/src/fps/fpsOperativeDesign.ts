@@ -285,7 +285,7 @@ export const T_OPERATIVE_STYLES: readonly OperativeStyleProfile[] = [
   },
 ];
 
-function hashOperativeId(id: string): number {
+export function hashOperativeId(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) {
     hash ^= id.charCodeAt(i);

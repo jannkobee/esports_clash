@@ -1,3 +1,4 @@
+import { equipmentFinish } from './fpsEquipmentFinish.ts';
 import { TransformNode, type Mesh, type Scene, type StandardMaterial } from '@babylonjs/core';
 import { buildBaked, bumpAt, hexTint, Sculpt, sculptParts, smooth01, type SculptedPart, type Tint, type Vec } from './fpsMeshSculpt.ts';
 
@@ -12,10 +13,119 @@ export const GRENADE_RING_HOME = {
 /** The two fire weapons and the lighter: shared by the hand, the belt, the air and the floor. Display only. */
 interface Ctx { id: string; scene: Scene; root: TransformNode; getMat: (hex: string) => StandardMaterial; add: (mesh: Mesh, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => Mesh }
 const BASE = '#8a9199';
-const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene, getMat(part.hex)), part.at[0], part.at[1], part.at[2]); };
+const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene,
+  equipmentFinish(getMat(part.hex), part.name === 'molotov-glass-body' ? 'glass' : part.name === 'molotov-rag' ? 'cloth' : part.name === 'grenade-spoon' ? 'steel' : 'paint')), part.at[0], part.at[1], part.at[2]); };
 const base = hexTint(BASE);
 const tone = (hex: string, shade = 1): Tint => { const c = hexTint(hex, shade); return [c[0] / base[0], c[1] / base[1], c[2] / base[2]]; };
 const blend = (a: Tint, b: Tint, t: number): Tint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+type Canister = 'he' | 'flash' | 'smoke';
+const steel = tone('#778389'), recess = tone('#20292c'), rim = tone('#a5b0a7');
+
+/** Close and world variants share the same profile, palette and attachment coordinates. */
+function shell(kind: Canister, close: boolean): Sculpt {
+  const s = new Sculpt(), segs = close ? 32 : 16;
+  const band = (y: number, radius: number, h: number, color: Tint) =>
+    s.lathe([0, y, 0], [0, 1, 0], [[radius - .002, -h], [radius, -h * .72], [radius, h * .72], [radius - .002, h]],
+      { segs, tint: i => i === 2 ? blend(color, rim, .24) : color });
+  if (kind === 'he') {
+    // Cast shoulders and recessed grooves, all part of a single continuous shell.
+    const profile: [number, number][] = [[.014, -.057]];
+    for (let row = 0; row < 5; row++) {
+      for (const t of [0, .12, .88]) {
+        const y = -.054 + .020 * (row + t);
+        profile.push([.043 * Math.sqrt(1 - ((y + .005) / .055) ** 2) - (t === 0 ? .002 : 0), y]);
+      }
+    }
+    profile.push([.019, .047]);
+    const n = close ? 48 : 24;
+    s.loft(profile.map(([r, y]) => Array.from({ length: n }, (_, i): Vec => {
+      const a = i * Math.PI * 2 / n, depth = i % (n / 12) === 0 ? .0016 : 0;
+      return [Math.cos(a) * (r - depth), y, Math.sin(a) * (r - depth)];
+    })), (row, i) => row % 3 === 1 || i % (n / 12) === 0 ? tone('#34412e') :
+      tone('#62704a', .91 + .13 * Math.sin(i * 17 + row * 4)), 53);
+    band(.047, .023, .006, tone('#b08936'));
+  } else if (kind === 'flash') {
+    s.lathe([0, 0, 0], [0, 1, 0], [[.019, -.078], [.020, .078]], { segs, tint: recess });
+    // The gaps between the stamped ribs expose a darker inner cylinder.
+    for (let j = -2; j <= 2; j++) band(.036 * j, .025, .006, steel);
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5;
+      s.box([.022 * Math.cos(a), 0, .022 * Math.sin(a)], [.004, .144, .007],
+        { rot: [0, -a, 0], bevel: close ? .0012 : 0, tint: tone('#818d91') });
+    }
+    band(.079, .024, .005, tone('#508499'));
+    band(-.079, .024, .005, recess);
+  } else {
+    const paint = tone('#59735f');
+    s.lathe([0, 0, 0], [0, 1, 0], [[.036, -.076], [.039, -.067], [.039, .067], [.036, .076]], { segs, tint: paint });
+    for (const side of [-1, 1]) {
+      band(side * .073, .041, .004, steel);
+      band(side * .055, .0398, .0025, tone('#4b6757'));
+    }
+    band(.031, .0398, .012, tone('#e4dbba'));
+    for (let i = 0; i < 24; i++) {
+      const a = Math.PI * i / 12;
+      s.box([.0399 * Math.cos(a), .031, .0399 * Math.sin(a)], [.0007, i % 3 ? .009 : .015, .004],
+        { rot: [0, -a, 0], tint: recess });
+    }
+    for (const side of [-1, 1]) for (let j = 0; j < 3; j++) {
+      s.tube(Array.from({ length: 9 }, (_, i): Vec => {
+        const a = (i - 4) * .078;
+        return [.039 * Math.sin(a), -.028 + j * .008 + .002 * Math.sin(i * .9), side * .039 * Math.cos(a)];
+      }), .0014, { segs: 5, tint: rim });
+    }
+  }
+  const y = kind === 'he' ? .052 : kind === 'smoke' ? .076 : .084;
+  band(y, .018, .004, recess);
+  s.lathe([0, y, 0], [0, 1, 0], [[.016, 0], [.016, .009], [.011, .014], [.011, .023], [.009, .025]],
+    { segs: close ? 20 : 10, tint: i => i === 2 ? steel : tone('#505b59') });
+  s.lathe([.006, y + .021, -.012], [0, 0, 1], [[.003, 0], [.004, .002], [.004, .022], [.003, .024]], { segs: 8, tint: rim });
+  if (close) for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    s.box([.016 * Math.cos(a), y + .006, .016 * Math.sin(a)], [.0015, .006, .0025], { rot: [0, -a, 0], tint: steel });
+  }
+  return s;
+}
+
+export function buildCanister(ctx: Ctx, kind: Canister, close: boolean): Mesh {
+  const { id, scene, add, getMat } = ctx;
+  const y = kind === 'he' ? .052 : kind === 'smoke' ? .076 : .084;
+  const x = kind === 'he' ? .046 : kind === 'flash' ? .028 : .043;
+  const socket = GRENADE_RING_HOME[kind];
+  addParts(ctx, sculptParts(`can:${kind}:${close}`, put => {
+    const body = shell(kind, close);
+    body.tube([[-.007, y + .018, 0], [socket[0] * .7, y + .009, 0], [socket[0], socket[1] + .014, 0]], .00165, { segs: 6, tint: steel });
+    put(kind === 'he' ? 'he-segmented-shell' : kind === 'flash' ? 'flash-perforated-silver-body' : 'smoke-wide-canister', body, BASE);
+    const path: Vec[] = [[-.009, .026, 0], [.011, .026, 0], [x * .74, .014, 0], [x, -.018, 0], [x, -y - .016, 0], [x + .004, -y - .026, 0]];
+    put('grenade-spoon', new Sculpt().tube(path, path.map(() => [.0019, .0075] as const),
+      { up: [0, 0, 1], segs: 8, tint: (_, a) => blend(steel, rim, .45 * Math.abs(Math.cos(a))) }), BASE, [0, y, 0]);
+  }));
+  const [ring] = sculptParts('utility-wire', put => put('ring', new Sculpt().tube(Array.from({ length: 23 }, (_, i): Vec =>
+    [0, Math.cos(i * Math.PI / 11) * .015, Math.sin(i * Math.PI / 11) * .015]), .0018, { segs: 7 }), BASE));
+  return add(buildBaked(ring.baked, id + '-grenade-pull-ring', scene, getMat(BASE)), socket[0], socket[1], socket[2]);
+}
+
+/** Belt equipment is a single baked mesh that can be hidden independently. */
+export function beltUtility(kind: Canister | 'incendiary', attacking: boolean, id: string, scene: Scene, getMat: Ctx['getMat']): Mesh {
+  const [part] = sculptParts(`belt:${kind}:${attacking}`, put => {
+    const bottle = kind === 'incendiary' && attacking;
+    const body = kind === 'incendiary' ? new Sculpt() : shell(kind, false);
+    if (bottle) {
+      body.lathe([0, 0, 0], [0, 1, 0], [[.029, -.08], [.032, -.075], [.032, .025], [.014, .070], [.014, .116], [.017, .12]],
+        { segs: 12, tint: i => i < 3 ? tone('#73502a') : tone('#556b39') });
+      body.tube([[0, .118, 0], [.011, .14, 0], [.024, .15, .005]], [.011, .009, .006], { tint: tone('#bbac89') });
+    } else {
+      if (kind === 'incendiary') body.lathe([0, 0, 0], [0, 1, 0], [[.035, -.075], [.039, -.070], [.039, .045], [.039, .055], [.039, .074], [.014, .08], [.012, .105]],
+        { segs: 12, tint: i => i >= 4 ? steel : i === 2 ? tone('#e6b747') : tone('#a23e2e') });
+      const [x, y] = GRENADE_RING_HOME[kind];
+      body.tube(Array.from({ length: 13 }, (_, i): Vec => [x * .8, y + .014 * Math.cos(i * Math.PI / 6), .014 * Math.sin(i * Math.PI / 6)]), .002, { segs: 4, tint: rim });
+      body.tube([[0, y + .048, 0], [x * .8, y + .014, 0], [x * .8, 0, 0]], .003, { segs: 5, tint: steel });
+    }
+    put('belt', body, BASE);
+  });
+  return buildBaked(part.baked, id, scene, getMat(BASE));
+}
 
 /** Top of the bottle's rag and of the canister's fuse, where each burns. */
 export const MOLOTOV_FLAME: Vec = [0.024, 0.163, 0.004];
@@ -25,14 +135,14 @@ export const INCENDIARY_FLAME: Vec = [0, 0.112, 0];
 export function buildMolotov(ctx: Ctx): TransformNode {
   const { id, scene, root } = ctx;
   addParts(ctx, sculptParts('molotov', (put) => {
-  const glass = new Sculpt(), SEG = 28;
+  const glass = new Sculpt(), SEG = 36;
   const profile: readonly (readonly [number, number])[] = [
     [0.0225, -0.0905], [0.0285, -0.0900], [0.0318, -0.0860], [0.0325, -0.0790], [0.0320, -0.0400], [0.0325, 0.0000], [0.0325, 0.0180],
     [0.0316, 0.0300], [0.0280, 0.0440], [0.0216, 0.0580], [0.0160, 0.0700], [0.0134, 0.0820], [0.0126, 0.1000], [0.0124, 0.1140],
     [0.0150, 0.1160], [0.0156, 0.1195], [0.0150, 0.1230], [0.0122, 0.1250], [0.0100, 0.1250], [0.0096, 0.1160],
   ];
   const FUEL = 0.026;
-  const green = tone('#6d8a52'), deep = tone('#2f3d24'), fuel = tone('#7c4a12'), fuelDeep = tone('#4a2a0a'), shine = tone('#e6efd6');
+  const green = tone('#486339'), deep = tone('#2f3d24'), fuel = tone('#7c4a12'), fuelDeep = tone('#4a2a0a'), shine = tone('#e6efd6');
   glass.loft(profile.map(([r, y]) => Array.from({ length: SEG }, (_, k) => { const a = (k / SEG) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r] as Vec; })), (ring, k) => {
     const y = profile[ring][1], a = (k / SEG) * Math.PI * 2;
     // Glass darkens where the eye looks through more of it; the fuel is amber below its line.
@@ -44,6 +154,10 @@ export function buildMolotov(ctx: Ctx): TransformNode {
   glass.lathe([0, FUEL - 0.0008, 0], [0, 1, 0], [[0.0318, 0], [0.0327, 0.0006], [0.0318, 0.0016]], { segs: SEG, tint: tone('#b9822f') });
   glass.lathe([0, -0.0870, 0], [0, 1, 0], [[0.0320, 0], [0.0329, 0.0015], [0.0329, 0.0035], [0.0322, 0.0050]], { segs: SEG, tint: tone('#3d2a10') });
   glass.lathe([0, 0.0268, 0], [0, 1, 0], [[0.0322, 0], [0.0331, 0.0014], [0.0322, 0.0030]], { segs: SEG, tint: tone('#8aa56b') });
+  for (const side of [-1, 1]) {
+    const seam = profile.slice(2, 14).map(([r, y]): Vec => [side * r, y, 0]);
+    glass.tube(seam, .00065, { segs: 5, tint: tone('#819358') });
+  }
   // Paper label: laid on the glass, frayed at its corners, with a printed band and lines of type.
   const strip = (from: number, to: number, y0: number, y1: number, lift: number, hex: string, fray = 0) => {
     const n = 14, r = 0.0326 + lift;
@@ -109,13 +223,15 @@ export function buildIncendiary(ctx: Ctx): TransformNode {
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; body.box([Math.cos(a) * 0.0172, 0.0805, Math.sin(a) * 0.0172], [0.0018, 0.0040, 0.0034], { bevel: 0.0004, rot: [0, -a, 0], tint: tone('#4b5357') }); }
   body.box([0.0120, 0.1010, 0], [0.0120, 0.0080, 0.0150], { bevel: 0.0020, tint: tone('#59636b') });
   const lever: Vec[] = [[0.002, 0.1065, 0], [0.016, 0.1070, 0], [0.028, 0.1020, 0], [0.0365, 0.0910, 0], [0.0415, 0.0740, 0], [0.0440, 0.0480, 0], [0.0445, 0.0180, 0], [0.0440, -0.0100, 0], [0.0460, -0.0210, 0]];
-  body.tube(lever, lever.map(() => [0.0076, 0.0013] as const), { segs: 8, up: [0, 0, 1], tint: tone('#aab2ae'), crease: 50 });
-  body.tube([[0.0432, 0.0420, 0], [0.0448, 0.0160, 0], [0.0446, -0.0080, 0]], [[0.0030, 0.0012], [0.0030, 0.0012], [0.0030, 0.0012]], { segs: 6, up: [0, 0, 1], tint: tone('#7f8784') });
+  const spoon = new Sculpt();
+  spoon.tube(lever.map(([x, y, z]): Vec => [x, y - .1065, z]), lever.map(() => [0.0013, 0.0076] as const), { segs: 8, up: [0, 0, 1], tint: tone('#aab2ae'), crease: 50 });
+  put('grenade-spoon', spoon, BASE, [0, .1065, 0]);
+  body.tube([[-.009, .094, 0], [-.033, .087, 0], [-.052, .062, 0]], .0017, { segs: 6, tint: steel });
   put('incendiary-red-canister', body, BASE);
   }));
   // The ring leaves on its own when the pin is pulled.
   const ring = new Sculpt().tube(Array.from({ length: 19 }, (_, i) => { const a = (i / 18) * Math.PI * 2; return [0, Math.cos(a) * 0.0150, Math.sin(a) * 0.0150] as Vec; }), 0.0018, { segs: 7 }).build(`${id}-grenade-pull-ring`, scene, ctx.getMat(BASE));
-  ctx.add(ring, ...GRENADE_RING_HOME.incendiary, 0, Math.PI / 2, 0);
+  ctx.add(ring, ...GRENADE_RING_HOME.incendiary);
   const flame = new TransformNode(`${id}-flame`, scene);
   flame.parent = root;
   flame.position.set(...INCENDIARY_FLAME);

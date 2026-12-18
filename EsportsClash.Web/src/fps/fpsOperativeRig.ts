@@ -1,3 +1,4 @@
+import { equipmentSurface } from './fpsEquipmentFinish.ts';
 import {
   AnimationGroup,
   AssetContainer,
@@ -15,7 +16,7 @@ import {
   VertexBuffer,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/index.js';
-import type { OperativeForce } from './fpsOperativeDesign.ts';
+import { hashOperativeId, type OperativeForce } from './fpsOperativeDesign.ts';
 import type { LiveRagdoll, LiveRagdollPose, RagJoint } from './fpsLiveRagdoll.ts';
 import { createOperativeFeet, GAIT_LEG, operativeAnkle, operativePelvisDrop, stepOperativeFeet, type OperativeFeetState } from './fpsOperativeGait.ts';
 import { utilityOverhandMotion, type UtilityPinPull, type UtilityThrowMotion, type utilityThrowArc } from './fpsOperativeMotion.ts';
@@ -242,6 +243,8 @@ export interface RiggedOperativeInstance {
   ragdollActive: boolean;
   /** World-planted feet and how strongly they drive the legs (0 in the air, 1 on the ground). */
   feet: OperativeFeetState;
+  idlePhase: number;
+  knifeBlend: number;
   legWeight: number;
   /** Smoothed weapon-hold weights, so a hand eases on and off the weapon instead of popping. */
   rightHoldWeight: number;
@@ -270,6 +273,10 @@ export interface RiggedOperativeAnimationInput {
   lateral: number;
   airborne: boolean;
   airVel: number;
+  jumpLead?: 1 | -1;
+  accelForward?: number;
+  accelSide?: number;
+  slopeGrade?: number;
   landSquash: number;
   flinch: number;
   totalPitch: number;
@@ -601,6 +608,9 @@ export class OperativeRigLibrary {
     // even without a heavy IBL environment cubemap.
     for (const mat of container.materials) {
       if (mat instanceof PBRMaterial) {
+        if (mat.name.endsWith('_UniformFabric')) mat.albedoTexture = equipmentSurface(this.scene, 'cloth');
+        if (mat.name.endsWith('_TacticalGear')) mat.albedoTexture = equipmentSurface(this.scene, 'leather');
+        if (mat.name.endsWith('_HeadgearComposite')) mat.albedoTexture = equipmentSurface(this.scene, mat.name.startsWith('CT') ? 'paint' : 'cloth');
         mat.directIntensity = 1.38;
         mat.ambientColor = new Color3(0.22, 0.24, 0.26);
         mat.usePhysicalLightFalloff = false;
@@ -751,6 +761,8 @@ export class OperativeRigLibrary {
       wasFlinching: false,
       ragdollActive: false,
       feet: createOperativeFeet(),
+      idlePhase: (hashOperativeId(id) % 997) / 997,
+      knifeBlend: 0,
       legWeight: 1,
       rightHoldWeight: 1,
       leftHoldWeight: 1,
@@ -1170,7 +1182,7 @@ export function applyRiggedOperativeAnimation(
 
   // Synchronized normalized phase for rhythmic stride clips (zero foot-skating!)
   const gaitU = grounded ? rig.feet.phase : (((input.stridePhase / (Math.PI * 2)) % 1) + 1) % 1;
-  const jumpU = clamp(0.42 - input.airVel * 0.065, 0.16, 0.72);
+  const jumpU = clamp(0.445 - input.airVel * 0.074, 0.16, 0.79);
 
   // Sample & blend base locomotion across all 22 bones
   const boneCount = OPERATIVE_RIG_BONES.length;
@@ -1185,7 +1197,7 @@ export function applyRiggedOperativeAnimation(
     if (!clip) continue;
     const u =
       name === 'Idle' || name === 'CrouchIdle'
-        ? (((input.currentTime / clip.duration) % 1) + 1) % 1
+        ? (((input.currentTime / clip.duration + rig.idlePhase) % 1) + 1) % 1
         : name === 'Jump'
           ? jumpU
           : gaitU;
@@ -1200,9 +1212,14 @@ export function applyRiggedOperativeAnimation(
     }
     const sampled = grounded && rig.legWeight === 1 && rig.feet.initialized ? BONE_INDEX.LeftUpLeg : boneCount;
     for (let bi = 0; bi < sampled; bi++) {
-      const tr = clip.rotTracks[bi];
+      // Mirror only the leg tracks across the sagittal plane. Keep the weapon shoulder fixed.
+      const mirror = name === 'Jump' && input.jumpLead === -1 && bi >= BONE_INDEX.LeftUpLeg;
+      const stride = BONE_INDEX.RightUpLeg - BONE_INDEX.LeftUpLeg;
+      const source = mirror ? bi + (bi < BONE_INDEX.RightUpLeg ? stride : -stride) : bi;
+      const tr = clip.rotTracks[source];
       const q = tr ? tr.evaluate(frame) : IDENTITY_Q;
-      accumulateWeightedQuat(rig.scratchRots[bi], q, w, boneInit[bi] === 0);
+      if (mirror) SCRATCH_Q1.set(q.x, -q.y, -q.z, q.w);
+      accumulateWeightedQuat(rig.scratchRots[bi], mirror ? SCRATCH_Q1 : q, w, boneInit[bi] === 0);
       boneInit[bi] = 1;
     }
   }
@@ -1218,7 +1235,7 @@ export function applyRiggedOperativeAnimation(
   }
 
   // Subtle landing squash compression on hips & knees
-  if (input.landSquash > 0.01 && !input.airborne) {
+  if (input.landSquash > 0) {
     rig.scratchHipPos.y -= 0.055 * input.landSquash;
   }
 
@@ -1311,6 +1328,31 @@ export function applyRiggedOperativeAnimation(
 
   addEuler('Spine1', (-aimPitch * 0.22 - kickPitch * 0.35) * pitchScale, 0, 0);
   addEuler('Chest', (-aimPitch * 0.30 - kickPitch * 0.45) * pitchScale, 0, input.boltCycling * 0.06);
+  // Follow the carry anchors through braking, changes of direction and impact.
+  // Split the load down the spine and stabilize the gaze above it.
+  if (!input.planting && !input.defusing) {
+    const freedom = (1 - .5 * input.crouchPose) * (1 - .85 * input.scopedAds);
+    const travel = (1 - rig.locomotionWeights.Jump) * freedom;
+    const pitch = (.075 * (input.accelForward ?? 0) + .08 * input.walkAmount * (input.slopeGrade ?? 0)) * travel
+      + .14 * input.landSquash;
+    const roll = -.058 * (input.accelSide ?? 0) * travel;
+    addEuler('Spine', pitch * .6, 0, roll * .55);
+    addEuler('Spine1', pitch * .4, 0, roll * .45);
+    addEuler('Neck', -pitch * .44, 0, -roll * .4);
+    addEuler('Head', -pitch * .38, 0, -roll * .52);
+  }
+
+  // The free arm swings opposite the knife, with a slightly trailing wrist.
+  const knife = input.isKnife && !showingThrow && !input.planting && !input.defusing;
+  rig.knifeBlend = mix(rig.knifeBlend, knife ? 1 : 0, weightBlend);
+  if (rig.knifeBlend > .002 && !showingThrow && !input.planting && !input.defusing) {
+    const guard = rig.knifeBlend * (1 - rig.locomotionWeights.Jump);
+    const phase = gaitU * Math.PI * 2;
+    const pump = input.walkAmount * (.12 + .32 * input.runAmount) * (1 - .65 * input.crouchPose);
+    addEuler('LeftUpperArm', guard * (.41 + pump * Math.cos(phase)), .28 * guard, .16 * guard);
+    addEuler('LeftForearm', guard * (-.15 + .32 * pump * Math.cos(phase - .48)), .08 * guard, 0);
+    addEuler('LeftHand', .09 * guard, 0, -.13 * guard);
+  }
   // Subtle directional posture counterbalance for backpedaling, crouch-backpedaling, and lateral strafing.
   if (!input.airborne && !input.planting && !input.defusing && input.walkAmount > 0.05) {
     const backShare = Math.max(0, -input.forward) * input.walkAmount;

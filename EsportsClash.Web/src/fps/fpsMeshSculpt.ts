@@ -232,7 +232,7 @@ export class Sculpt {
         if (index < 0) {
           index = positions.length / 3;
           slots.push(index, a, b, d, r, g, u);
-          positions.push(p[v][0], p[v][1], p[v][2]); normals.push(nx, ny, nz); colors.push(tint[0], tint[1], tint[2], 1); uvs.push(p[v][0] * 4, p[v][2] * 4);
+          positions.push(p[v][0], p[v][1], p[v][2]); normals.push(nx, ny, nz); colors.push(tint[0], tint[1], tint[2], 1); uvs.push((p[v][0] + .68 * p[v][1]) * 4, (p[v][2] + .31 * p[v][1]) * 4);
         }
         indices.push(index);
       }
@@ -267,11 +267,15 @@ const PARTS = new Map<string, readonly SculptedPart[]>(), MOST_PARTS = 192;
  * The parts of one thing, sculpted the first time they are asked for and kept: ten players carrying the same rifle share
  * one sculpting. `key` must name everything `make` reads. The least recently used are let go.
  */
-export function sculptParts(key: string, make: (put: (name: string, sculpt: Sculpt, hex: string, at?: Vec) => void) => void): readonly SculptedPart[] {
+export function sculptParts(key: string, make: (put: (name: string, sculpt: Sculpt, hex: string, at?: Vec) => void) => void, finish?: (data: BakedSculpt) => void): readonly SculptedPart[] {
   let parts = PARTS.get(key);
   if (!parts) {
     const made: SculptedPart[] = [];
-    make((name, sculpt, hex, at = [0, 0, 0]) => { made.push({ name, baked: sculpt.bake(), hex, at }); });
+    make((name, sculpt, hex, at = [0, 0, 0]) => {
+      const baked = sculpt.bake();
+      finish?.(baked);
+      made.push({ name, baked, hex, at });
+    });
     parts = made;
   } else PARTS.delete(key);
   PARTS.set(key, parts);

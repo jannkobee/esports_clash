@@ -93,7 +93,16 @@ test('3. Non-caller teammates retain active commitments before order.readyAt and
       assert.notEqual(mate.heardPlanId, order.planId);
     }
 
+    // ActorBrain Phase 4: each listener takes the call in after readyAt at their own pace.
+    const heardAt = mate => order.coop?.participants[mate.id]?.heardAt ?? order.readyAt;
     sim.time = order.readyAt + 0.01;
+    for (const mate of teammates) {
+      if (heardAt(mate) > sim.time + 1e-6) {
+        sim.syncHeardTeamPlan(mate);
+        assert.notEqual(mate.heardPlanId, order.planId, `${mapId}: ${mate.id} heard before their own heardAt`);
+      }
+    }
+    sim.time = Math.max(...teammates.map(heardAt)) + 0.01;
     for (const mate of teammates) sim.syncHeardTeamPlan(mate);
     for (const mate of teammates) {
       assert.equal(mate.heardPlanId, order.planId);

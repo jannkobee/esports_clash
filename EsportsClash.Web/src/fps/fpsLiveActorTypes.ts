@@ -54,6 +54,8 @@ export interface LivePlayer extends FpsPoint {
 }
 
 export interface LiveActor extends LivePlayer {
+  /** ActorBrain state: who last wrote each movement-intent field (`fpsActorBrain.ts`). */
+  brain?: import('./fpsActorBrain.ts').ActorBrainState;
   /** Private input captured before tracing. Never keep an actor reference after loss of sight. */
   heldInput?: { id: string; weapon: LiveWeapon; yaw: number; pitch: number; range: number; releaseAt: number };
   killCues?: {
@@ -86,7 +88,7 @@ export interface LiveActor extends LivePlayer {
   vx: number; vz: number; nextFootstep: number; nextAudioFootstep: number; stillSince: number; wasCrouched: boolean; nextPeek: number; peek?: { home: FpsPoint; out: FpsPoint; back: boolean; until: number; pause: number; style: 'shoulder' | 'crouch-swing' | 'ferrari' | 'double-pump' | 'bait' | 'fake'; pumps: number; prefired: number };
   jump: boolean; jumpY: number; jumpVy: number; lastBotJumpAt?: number; jumpConfidence?: number; strafeDirection: 1 | -1; strafeUntil: number; glockBurstRemaining: number;
   /** Angle id → when it was cleared; it reopens by reach (`angleChecked`). */
-  cleared: Map<string, number>; clearUntil: number; clearPoint?: FpsPoint; clearId?: string; lookAwayUntil: number;
+  cleared: Map<string, number>; clearUntil: number; nextClearAt?: number; clearPoint?: FpsPoint; clearId?: string; lookAwayUntil: number;
   crouch: boolean; crouchUntil: number;
   holdCrouch?: boolean; holdAnchor?: { origin: FpsPoint; point: FpsPoint; watch: FpsPoint };
   crouchFatigue?: number; crouchCooldownUntil?: number; crouchTransition?: number; lastCrouchToggleAt?: number;
@@ -95,6 +97,8 @@ export interface LiveActor extends LivePlayer {
   aimPoint?: FpsPoint; sampledHeadY?: number; preparedPitch?: number; scopeHoldUntil?: number; postAssignment?: { point: FpsPoint; watch: FpsPoint; reason: string; until: number }; damageLedger?: Map<string, { damage: number; at: number }>; reactionVariation: number; equipUntil: number; swingAt?: number;
   observedWatch?: { point: FpsPoint; at: number };
   aimFocus?: { point: FpsPoint; eyeY?: number; checkAt?: number; wasCrouched?: boolean; offset?: number; evidence?: FpsPoint; source: 'contact' | 'route' | 'hold' | 'clear'; until: number; from: FpsPoint };
+  /** Owner, 2026-12-17: where a living opponent last left this player's sight; the crosshair stays on it for a while. */
+  lostSight?: { id: string; point: FpsPoint; eyeY: number; at: number; until: number };
   intel: LiveIntelMemory; intelManaged: boolean; sentReports: Map<string, number>;
   profile?: FpsSkillProfile; motor: FpsSkillDiagnostics; mentalState: FpsMentalState; patterns: FpsOpponentPattern[];
   pendingCues: { at: number; contact: LiveIntelContact }[]; recoil: number; recoilPitch: number; brakeAt?: number; preparedError: number; panicUntil?: number; flickOvershoot?: number;
@@ -215,7 +219,9 @@ export interface LiveActor extends LivePlayer {
   mouseEdpi?: number;
   mouseSensFactor?: number;
   /** Anchored aim direction during an active spray so bots do not magnetically track targets mid-spray. */
-  sprayAnchor?: FpsPoint & { yaw: number; pitch: number; at: number };
+  sprayAnchor?: FpsPoint & { yaw: number; pitch: number; at: number; glide?: { from: { x: number; z: number; yaw: number; pitch: number }; to: { x: number; z: number; yaw: number; pitch: number }; start: number; end: number } };
+  /** Last recoil pull the hand applied in this spray (owner, 2026-12-17: continuous pull-down). */
+  sprayPull?: { yaw: number; pitch: number };
   /** Per-spray human recoil-pull calibration bias sampled once at spray onset. */
   sprayBias?: { pitchScale: number; yawScale: number; yawLag: number };
 }

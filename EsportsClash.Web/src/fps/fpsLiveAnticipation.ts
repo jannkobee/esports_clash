@@ -53,11 +53,14 @@ export function anticipateLiveContact(memory:LiveIntelMemory,motion:ReadonlyMap<
     if(contact.source==='footstep'||contact.source==='gunfire'){
       const area=liveIntelArea(contact,runtime.intelArea),tactical=generatedTacticalProfile(runtime);
       const entries=area==='Mid'?[tactical.mid.control,tactical.mid.approach,tactical.mid.underpass.west,tactical.mid.underpass.east]
-        :[...tactical[area].entries,...tactical[area].retakeEntrances];
-      const gate=entries.sort((a,b)=>distance(a,contact)-distance(b,contact))[0];
-      if(!gate||distance(gate,contact)>contact.radius+5||!runtime.sightline(from,gate))continue;
+        :[...tactical[area].entries,...tactical[area].holds,...tactical[area].retakeEntrances];
+      const cornerAngles=runtime.clearAngles(from,contact).map(a=>a.point);
+      const gate=[...cornerAngles,...entries]
+        .filter(pt=>distance(pt,contact)<=contact.radius+5&&runtime.sightline(from,pt))
+        .sort((a,b)=>distance(a,contact)-distance(b,contact))[0];
+      if(!gate)continue;
       return {...gate,key:contact.key,observed:contact.observed,until:now+.65,confidence:contact.certainty*(.5+reading*.4),uncertainty:Math.max(2,contact.radius),prefire:false,
-        reason:'Pre-aim the plausible entrance from the reported sound',shots:0};
+        reason:'Pre-aim the plausible entrance or corner from the reported sound',shots:0};
     }
   }
 }

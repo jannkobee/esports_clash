@@ -60,15 +60,26 @@ test('post-plant save eligibility follows kit time across rounds, maps and appro
       const bomb = sim.map.definition.sites[site];
       const distant = sim.map.definition.sites[site === 'A' ? 'B' : 'A'];
       assert.ok(sim.map.pathLength(distant, bomb) / LIVE_RUN_SPEED > 2);
+      // ActorBrain Phase 1 (owner, 2026-12-17): the caller draws among close options, so a feasible retake is a
+      // majority across episode seeds, and an impossible one (no kit, too little time) is never called.
       for (const [point, kit, remaining, expected] of [
         [distant, false, 12, 'retake'], [bomb, false, 12, 'retake'],
         [distant, false, 7, 'save'], [distant, true, 7, 'retake'],
       ]) {
-        const { ct, igl } = setRetakeFixture(sim, site, point, remaining, kit);
-        if (round === 9 || round === 34) Object.assign(ct, { weapon: 'm4a1_s', equipped: 'm4a1_s' });
-        sim.callFromInformation(igl, [ct]);
-        assert.equal(sim.informationOrders[ct.team].opportunityId, `${expected}:${site}`,
-          `${mapId} ${site} round ${round} from ${point.x},${point.z} with ${remaining}s and kit=${kit}`);
+        const label = `${mapId} ${site} round ${round} from ${point.x},${point.z} with ${remaining}s and kit=${kit}`;
+        let hits = 0;
+        const seeds = [11, 23, 37, 41, 59];
+        for (const episodeSeed of seeds) {
+          sim.episodeSeed = episodeSeed;
+          const { ct, igl } = setRetakeFixture(sim, site, point, remaining, kit);
+          if (round === 9 || round === 34) Object.assign(ct, { weapon: 'm4a1_s', equipped: 'm4a1_s' });
+          sim.callFromInformation(igl, [ct]);
+          const called = sim.informationOrders[ct.team].opportunityId;
+          assert.ok(called === `retake:${site}` || called === `save:${site}`, `${label}: ${called}`);
+          if (called === `${expected}:${site}`) hits++;
+        }
+        if (expected === 'save') assert.equal(hits, seeds.length, `${label}: an impossible retake is never called`);
+        else assert.ok(hits * 2 > seeds.length, `${label}: retake in ${hits} of ${seeds.length} episodes`);
       }
     }
   }

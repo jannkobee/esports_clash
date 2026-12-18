@@ -70,6 +70,12 @@ export interface LiveManualAimOptions {
    * ocular reflex following) so the bot must manually pull down and steer against the weapon's recoil.
    */
   spraying?: boolean;
+  /**
+   * Owner, 2026-12-17: the part of this tick's change in the desired angle that is the shooter's own recoil
+   * pull-down. A spraying hand drags through it continuously (`gain` of it, by recoil control) instead of
+   * leaving it all as error for corrective flicks; target motion still gets no tracking.
+   */
+  sprayFeedforward?: { yaw: number; pitch: number; gain: number };
 }
 
 /**
@@ -94,6 +100,12 @@ export function stepLiveManualAim(
   if (options.spraying) {
     aim.velYaw = (aim.velYaw ?? 0) * .25;
     aim.velPitch = (aim.velPitch ?? 0) * .25;
+    const ff = options.sprayFeedforward;
+    if (ff) {
+      const gain = clamp01(ff.gain);
+      handYaw = ff.yaw * gain;
+      handPitch = ff.pitch * gain;
+    }
   } else if (aim.adjustments > 0) {
     // When a strafing target reverses direction, shed stale pan velocity so the hand doesn't keep overshooting.
     if (dYaw * (aim.velYaw ?? 0) < -1e-5) aim.velYaw = (aim.velYaw ?? 0) * .35;

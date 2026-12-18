@@ -439,12 +439,16 @@ export function evaluateActionSaveValue(ctx: {
   }
   // The attackers' caller gave up the plant: weapons go home. Players who hunt exit frags (and an
   // already-visible fight) still weigh it, so a save is a strong pull, not an order that freezes the gun.
+  // Cheap guns / carriers with clock left still weigh the $800/player team plant bonus.
+  const gear = clamp(ctx.weaponCost / 3000, 0, 1.25);
+  const plantObjectivePull =
+    ctx.attacking && !ctx.planted && ctx.remaining > 14
+      ? (ctx.carryingBomb ? 1.1 : 0.6) * (1 - Math.min(0.65, gear * 0.45)) * (0.65 + ctx.teamEconomy * 0.5)
+      : 0;
   if (ctx.teamCalledSave && ctx.attacking && !ctx.planted) {
-    return 2.45 + ctx.teamEconomy * 0.55 - (ctx.exitFrag - 0.5) * 0.35 - (ctx.seenEnemies > 0 ? 0.9 : 0);
+    return 2.45 + ctx.teamEconomy * 0.55 - (ctx.exitFrag - 0.5) * 0.35 - (ctx.seenEnemies > 0 ? 0.9 : 0) - plantObjectivePull * 0.65;
   }
   if (ctx.enemies <= 0) return -4.0;
-
-  const gear = clamp(ctx.weaponCost / 3000, 0, 1.25);
   const a2 = ctx.alive * ctx.alive;
   const e2 = ctx.enemies * ctx.enemies;
   const disadvantage = clamp(1 - (a2 / Math.max(1, a2 + e2)) * 2, -0.5, 0.96);
@@ -464,6 +468,7 @@ export function evaluateActionSaveValue(ctx: {
       lowClock * heavyDeficit * 2.2 +
       lowHp * heavyDeficit * 1.45 +
       sniperBias -
+      plantObjectivePull -
       ctx.outnumberedRisk * 1.15 -
       stakesPenalty -
       bombPenalty -
@@ -510,7 +515,15 @@ export function evaluateCarrierAdvanceDecision(ctx: {
     ctx.distanceToSite - ctx.leadDistanceToSite < 7.5;
   const packFlow = ctx.packAvailable ? 0.15 + 0.75 * activity : 0;
   const retention = Math.max(0, ctx.retention ?? 0);
-  const packDetourCost = 1.25 * (1 - Math.exp(-Math.max(0, ctx.packDetourSeconds ?? 0) / 2.5));
+  const packDetourCost = 0.75 * (1 - Math.exp(-Math.max(0, ctx.packDetourSeconds ?? 0) / 3.0));
+  const unprotectedSolo =
+    ctx.packAvailable &&
+    !ctx.siteAlreadyEntered &&
+    !ctx.alliesClearedAhead &&
+    !ctx.rotating &&
+    ctx.remaining > 24 &&
+    (ctx.packDetourSeconds ?? 0) <= 5.5;
+  const soloPenalty = unprotectedSolo ? 0.65 + ctx.bombProtection * 0.65 : 0;
 
   const advanceScore =
     0.35 +
@@ -520,13 +533,15 @@ export function evaluateCarrierAdvanceDecision(ctx: {
     (ctx.alliesClearedAhead ? 1.0 : 0) +
     (ctx.rotating ? 0.85 : 0) +
     (ctx.breaching ? 0.45 : 0) +
-    ctx.aggression * 0.65;
+    ctx.aggression * 0.65 -
+    soloPenalty;
 
   const packScore = ctx.packAvailable
     ? (1 - Math.min(1, clockUrgency * 0.85)) *
         (0.55 + ctx.bombProtection * 0.75) *
         (0.45 + packFlow * 0.75) +
-      (entryAheadClose ? 0.55 * activity : 0) -
+      (entryAheadClose ? 0.55 * activity : 0) +
+      (unprotectedSolo ? 0.45 : 0) -
       (ctx.siteAlreadyEntered ? 1.2 : 0) -
       (ctx.alliesClearedAhead ? 0.65 : 0) -
       packDetourCost

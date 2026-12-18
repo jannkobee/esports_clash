@@ -56,6 +56,8 @@ export interface WeaponViewMetadata {
   /** Where a lit rag or burning fuse sits. */
   flame?: TransformNode;
   pullRing?: Mesh;
+  spoon?: Mesh;
+  belt?: Mesh;
   ringHome?: Vec;
   pinArm?: { node: TransformNode; lighter?: TransformNode; ring?: Mesh };
   muzzle?: TransformNode; slide?: Mesh; slideHomeZ?: number;
@@ -73,14 +75,14 @@ export function poseUtilityRing(ring: Mesh, home: Vec, pin?: UtilityPinPull, hid
 }
 
 /** Drive pistol slide blowback on firing and cleanly return to rest between shots. */
-export function applyWeaponRecoilMechanics(node: TransformNode | undefined, kick: LiveViewmodelKick, sinceShot: number): void {
+export function applyWeaponRecoilMechanics(node: TransformNode | undefined, kick: LiveViewmodelKick, sinceShot: number, empty = false): void {
   const meta = node?.metadata as WeaponViewMetadata | undefined;
   if (!meta?.slide || meta.slideHomeZ === undefined) return;
   const travel = kick.slideTravel;
   const blowback = travel > 0 && sinceShot >= 0 && sinceShot < .13
     ? Math.sin(Math.min(1, sinceShot / .028) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .025) * 32)
     : 0;
-  meta.slide.position.z = meta.slideHomeZ - travel * blowback;
+  meta.slide.position.z = meta.slideHomeZ - travel * (empty ? Math.max(.94, blowback) : blowback);
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -179,7 +181,8 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
   const armed = inUse && (p.utilityPrep?.phase === 'pin' || p.utilityPrep?.phase === 'ready');
   const pull = inUse && meta.pinArm?.ring ? utilityPinPull(p, time, f.pinAt) : undefined;
   const brace = pull?.brace ?? 0, tug = pull?.kick ?? 0;
-  const lift = throwMotion ? Math.sin(throwMotion.cast * Math.PI) : 0;
+  const heft = item === 'he' ? 1.10 : item === 'incendiary' ? 1.06 : item === 'flash' ? .91 : 1;
+  const lift = throwMotion ? Math.sin(throwMotion.cast * Math.PI) * heft : 0;
   const release = throwMotion ? throwMotion.cast * Math.pow(1 - throwMotion.recovery, 1.35) : 0;
   // Raised as the pin comes out, and held there until the arm comes through.
   const pin = armed ? ramp(time - f.pinAt, 0, .16) : throwMotion ? 1 - throwMotion.cast : 0;
@@ -199,7 +202,8 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
   const kickYaw = kickOf ? (kickOf.yawKick * blow * side + Math.sin(time * 48) * kickOf.chatter * spray * .6) * stanceScale : 0;
   const kickRoll = kickOf ? (kickOf.roll * blow * side + Math.cos(time * 42) * kickOf.chatter * spray) * stanceScale : 0;
   const kickRise = kickOf ? kickPitch * .12 + Math.sin(time * 55) * kickOf.chatter * spray * .18 : 0;
-  if (kickOf) applyWeaponRecoilMechanics(root, kickOf, sinceShot);
+  const empty = inUse && p.ammo === 0;
+  if (kickOf) applyWeaponRecoilMechanics(root, kickOf, sinceShot, empty && (!p.reload || p.reload > p.reloadDuration * .20));
   if (meta.trigger) squeezeTriggerFinger(meta.trigger, firearm && inUse && !view.switching ? viewmodelTriggerSqueeze(time, p.lastShot, f.nextShotAt) : 0);
   else if (meta.slide && meta.slideHomeZ !== undefined) meta.slide.position.z = meta.slideHomeZ;
 
@@ -294,7 +298,16 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
     // The gun's own magazine is out from the moment it drops until its replacement is slapped home.
     meta.magazine?.setEnabled(!(reloading && !tube && progress > .10 && progress < .77));
   }
-  setAction(meta, action);
+  // A reciprocating handle travels with the carrier. Reload and pump gestures own the hand targets.
+  const cycle = inUse && !reloading && !view.switching && sinceShot >= 0 && sinceShot < .091
+    ? Math.sin(Math.PI * Math.sqrt(sinceShot / .091)) : 0;
+  const reciprocating = item === 'ak47' || item === 'rifle' || item === 'mac10' || item === 'tec9';
+  setAction(meta, reciprocating ? Math.max(action, cycle * .78) : action);
+  if (meta.belt) {
+    meta.belt.setEnabled(!empty && !(reloading && progress > .10 && progress < .77));
+    meta.belt.position.y = .0056 * cycle;
+    meta.belt.position.x = .0027 * cycle;
+  }
 
   // --- The arms themselves ---
   if (arms) {

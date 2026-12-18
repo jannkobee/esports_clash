@@ -929,6 +929,36 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       .sort((a, b) => distance(from, a.point) - distance(from, b.point));
   };
 
+  /**
+   * Angles worth checking (owner, 2026-12-17): a corner from `clearAngles` that hides a pocket where a crouched
+   * player could stand unseen from here, which opens up past the corner and could see the route ahead. A box the
+   * player sees over, a corner with nothing behind it, or a pocket that cannot see where the player is going is not
+   * an angle. `pocket` is the hidden spot nearest the corner, where a head would appear.
+   */
+  const POCKET_RING: readonly [number, number][] = [1.4, 2.4].flatMap(r =>
+    Array.from({ length: 12 }, (_, i) => [Math.cos(i * Math.PI / 6) * r, Math.sin(i * Math.PI / 6) * r] as [number, number]));
+  const hiddenAngles = (from: FpsPoint, toward: FpsPoint): { id: string; point: FpsPoint; pocket: FpsPoint }[] => {
+    const eye = terrain.groundHeight(from) + 1.6;
+    const routeLength = Math.hypot(toward.x - from.x, toward.z - from.z);
+    const out: { id: string; point: FpsPoint; pocket: FpsPoint }[] = [];
+    for (const corner of clearAngles(from, toward).slice(0, 8)) {
+      const c = corner.point;
+      let pocket: FpsPoint | undefined, best = Infinity;
+      for (const [ox, oz] of POCKET_RING) {
+        const q: FpsPoint = { x: c.x + ox, z: c.z + oz, level: from.level };
+        if (!walkable(q)) continue;
+        const head = terrain.groundHeight(q) + 1.05;
+        if (sightline(from, q, eye, head)) continue;
+        if (!sightline(c, q, terrain.groundHeight(c) + 1.6, head)) continue;
+        if (routeLength > 2 && !sightline(q, toward, head, terrain.groundHeight(toward) + 1.3)) continue;
+        const d = ox * ox + oz * oz;
+        if (d < best) { best = d; pocket = q; }
+      }
+      if (pocket) out.push({ ...corner, pocket });
+    }
+    return out;
+  };
+
   const callout = (p: FpsPoint): string => {
     const list = definition.tactical.callouts;
     let nearest = list[0], best = distance(p, nearest) + ((nearest.level ?? 'street') === (p.level ?? 'street') ? 0 : 8);
@@ -1020,6 +1050,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     findCover,
     findPeek,
     clearAngles,
+    hiddenAngles,
     callout,
     intelArea: definition.tactical.intelClassify,
     surfaceAt,

@@ -6,6 +6,7 @@ import { liveSmokeOccludes, type LiveSmokeVolume } from './fpsLiveBrain.ts';
 import { distance, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
 import type { FpsOpponentPattern } from './fpsOpponentPatterns.ts';
+import { selectFpsEpisodeOption } from './fpsDecisionEpisode.ts';
 
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -206,6 +207,8 @@ export interface SmartDefenseHoldContext {
   traits?: Partial<SmartDefenseHoldTraits>;
   /** Danger of standing at a hold (open angles no crosshair covers, `livePositionDanger`); Positioning weighs it. */
   danger?: (hold: FpsPoint) => number;
+  /** Round-stable preference draw among the scored holds instead of taking the best (RM-P0-2). */
+  episode?: { seed: number; temperature: number };
 }
 
 /**
@@ -242,6 +245,7 @@ export function selectSmartDefenseHold(
 
   let bestHold = holds[0];
   let bestScore = -Infinity;
+  const scored: { hold: FpsPoint; score: number }[] = [];
 
   // Which entries each hold sees, and (P5) the calibrated duel share there, centred on the mean over the holds
   // that see any: a weapon's own best ranges score above its worst, whatever its share against the enemy mix.
@@ -331,6 +335,7 @@ export function selectSmartDefenseHold(
 
     if (context.danger) score -= (.35 + .45 * traits.positioningSkill) * context.danger(hold);
     score += deterministicUnitHash(`${round}:${actor.id}:hold:${i}`) * 0.12;
+    scored.push({ hold, score });
 
     if (score > bestScore) {
       bestScore = score;
@@ -338,7 +343,15 @@ export function selectSmartDefenseHold(
     }
   }
 
-  return bestHold;
+  const episode = context.episode;
+  if (!episode) return bestHold;
+  return selectFpsEpisodeOption(
+    scored.filter(row => row.score >= bestScore - 6 * episode.temperature),
+    row => row.score - bestScore,
+    row => `${row.hold.x.toFixed(2)}:${row.hold.z.toFixed(2)}:${row.hold.level ?? 'street'}`,
+    episode.temperature,
+    episode.seed,
+  )!.hold;
 }
 
 export interface ComplementaryWatchTraits {

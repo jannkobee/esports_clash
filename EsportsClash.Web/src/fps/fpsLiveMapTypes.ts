@@ -264,6 +264,8 @@ export interface LiveMapRuntime {
   readonly findCover: (from: FpsPoint, threat: FpsPoint, allies: readonly FpsPoint[], quality?: number, knownThreats?: readonly FpsPoint[], heatAt?: (point: FpsPoint) => number) => FpsPoint | undefined;
   readonly findPeek: (from: FpsPoint, contact: FpsPoint) => FpsPoint | undefined;
   readonly clearAngles: (from: FpsPoint, toward: FpsPoint) => { id: string; point: FpsPoint }[];
+  /** Corners from `clearAngles` that hide a standable pocket unseen from `from` and able to see `toward`. */
+  readonly hiddenAngles: (from: FpsPoint, toward: FpsPoint) => { id: string; point: FpsPoint; pocket: FpsPoint }[];
   readonly callout: (point: FpsPoint) => string;
   readonly intelArea: (point: FpsPoint) => 'A' | 'B' | 'Mid';
   readonly surfaceAt: (point: FpsPoint, y?: number) => LiveSurfaceAcoustic;

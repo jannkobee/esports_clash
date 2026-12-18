@@ -1022,3 +1022,748 @@ In `fpsLiveCooperativePlan.ts` separate the committed group from savers, reserve
 - [`reference-scenarios/SCENARIO_VALIDATION_PLAN.md`](../reference-scenarios/SCENARIO_VALIDATION_PLAN.md) (isolated fixtures, counterfactual sweeps, multi-seed/full-match criteria, telemetry extensions).
 - [`reference-scenarios/AGENT_IMPLEMENTATION_HANDOFF.md`](../reference-scenarios/AGENT_IMPLEMENTATION_HANDOFF.md) (mapped to `CHECK.md` §24 stages & owner-decision escalation checklist).
 - [`EsportsClash.Web/scripts/validate-reference-scenarios.mjs`](../EsportsClash.Web/scripts/validate-reference-scenarios.mjs) (isolated read-only Fontessa validation harness).
+
+
+## 2026-12-16 · Read-only review: enemy prediction, conflicting T-execute angle-clearing paths, and FreeLLMAPI integration proposals
+
+**Request & observed symptom.**
+- Owner asked how to improve bot enemy-location prediction, whether conflicting functions exist in the FPS simulation, why T bots run onto the site during executes without clearing angles, and where `tashfeenahmed/freellmapi` could be integrated.
+
+**Confirmed evidence (code review, zero app code edited).**
+- **Conflicting / gated clearing paths (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`):**
+  1. Think-step clear (`L10224-10254`) only fires when `this.duty(p) === "entry"` and `!p.bomb`, uses `.find(...)` (picking the first unranked corner in array order within `18 m` with sightline), and sets `p.clearUntil = this.time + .35` without resetting `p.nextPeek`.
+  2. Movement-step clear (`L12988-13007`) is gated by `p.decision === "prepare"` (excluding `"pressure"` / `"improvise"` / execute breach states) and `Math.abs(angle(heading(p, a.point) - p.yaw)) < .7` (~40° forward cone), which ignores hard 60°–135° site corners; it also sets `p.nextPeek = this.time + 3.2 + peekDelay * 1.1`, which blocks the think-step clear (`L10224`) for 3.2–4.3 s while sprinting.
+  3. `preAim(p, false)` (`L11549-11615`) scans up to 4 `clearAngles` only within `offRoute <= 1.44` (~82°, or `1.18` when `intelStrength < .25 && pressure < .25`), and competes with `p.clearUntil` (`L13034-13049`) which forces `LIVE_WALK_SPEED` + `turn(heading(p, p.clearPoint))`.
+  4. `clearAngles` (`fpsLiveMap.ts:914-930`) only generates `8.5 m` bounding-box corners of non-`*wall` props within `7 m` and in the forward half-plane (`dot > 0`), missing elevated/perch/deep-wall-pocket angles.
+- **Enemy prediction gaps (`fpsLiveTacticalMind.ts`, `fpsLiveInfluenceMap.ts`, `fpsLiveAnticipation.ts`, `fpsOpponentPatterns.ts`):**
+  - `buildLiveTacticalBelief` (`fpsLiveTacticalMind.ts:229-342`) uses a `7 m` cell atlas (`CELL = 7`), a single generic `observedTendency` scalar (`L273, L281`), and `tacticalClears` (`fpsLiveSimulation.ts:365, 8495-8515`) where `stampInfluenceFov` (`fpsLiveInfluenceMap.ts:118-152`) only casts 5 rays (`[-0.74, -0.37, 0, 0.37, 0.74]`) on the actor's current `level`—so elevated spots, narrow cubbies, and multi-round `knownFpsDangerSpots` (`fpsOpponentPatterns.ts:38-61`, currently only read in utility scoring at `fpsLiveSimulation.ts:7744`) do not feed enemy-location belief or site-clear priority.
+  - `anticipateLiveContact` (`fpsLiveAnticipation.ts:24-63`) only looks at `age < 5` beliefs and requires `samples >= 2` firsthand sight observations for velocity projection.
+- **FreeLLMAPI (`https://github.com/tashfeenahmed/freellmapi`):** Open-source self-hosted OpenAI-compatible `/v1` & Anthropic-compatible proxy/router aggregating free LLM tiers with key rotation, failover, and local encrypted key storage; intended for personal experimentation/prototyping rather than low-latency production loops.
+
+**Decisions & next steps.**
+- Presented root causes, concrete improvement plan for enemy prediction & T-execute clearing, and ranked FreeLLMAPI integration proposals (offline/meta-layer coaching, post-match analysis, scenario/bot-profile authoring — explicitly keeping it out of the 60 Hz deterministic simulation tick). No source files or tests were modified.
+
+## 2026-12-16 · Implement T-execute angle clearing & enemy-prediction priors + FreeLLMAPI note (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLiveTacticalMind.ts`:** Added optional `dangerSpots` (`knownFpsDangerSpots` shape) to `LiveTacticalEvidence` and folded proximity-decayed `dangerBoost` (weighted higher for sniper/elevated spots) into `buildLiveTacticalBelief`'s lane `prior`.
+- **`EsportsClash.Web/src/fps/fpsLiveAnticipation.ts`:** Updated `anticipateLiveContact` sound-cue (`footstep`/`gunfire`) targeting to consider `runtime.clearAngles(from, contact)` and `tactical[area].holds` alongside `entries`/`retakeEntrances`, selecting the closest visible plausible corner/entrance to the sound.
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`:**
+  - `tacticalBeliefFor`: passes `knownFpsDangerSpots(this.tacticalPatterns[team], this.round, this.map.intelArea)` into `buildLiveTacticalBelief`.
+  - Think-step site clearing (`L10224+`): enabled for any non-bomb attacker during `executePhase === 'breach'` (not just `duty === 'entry'`), decoupled from `p.nextPeek` during breach, added nearby `jumpablePerches` as clearable angles, and replaced `.find(...)` with threat/uncertainty/`dangerSpots`/turn-cost/ally-deconfliction ranking.
+  - Moving `preAim(p, false)` (`L11587+`): widened `maxOffRoute` from `1.44` to `2.05` (~117°) during `executePhase === 'breach'` and relaxed the `offRoute > 1.18` quiet-intel filter during breach.
+  - Movement-step clear (`L12988+`): allowed `pressure`/`improvise` decisions during `executePhase === 'breach'`, widened the clear cone from `.7` to `1.85` during breach, ranked angles by uncertainty minus turn cost, and shortened `p.nextPeek` cooldown to `1.1 s` during breach.
+- **`docs/freellmapi-integration-proposals.md`:** Documented standalone FreeLLMAPI integration proposals for later implementation.
+
+**Verification.**
+- Skipped all tests, builds, and linters (`tsc -b`, `npm run check:game`, `npm run build`, `node --test`) per explicit owner instruction (`"don't test anything yet"`).
+
+## 2026-12-16 · Implement CT retake & T execute coordination package (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **CT retake staging & utility (`updateRetake`, `chooseGoal`):**
+  - Scoped `activeFightOnSite` so a single site-anchor duel only forces team-wide `breach` when `stagingSlack <= 9.5` or all allies are already within `18 m`; nearby allies (`< 16 m` of a fighting CT) drop `iglStaging` to trade locally while distant rotators keep staging.
+  - Updated `pairReady` to require `Math.min(allies.length, 3)` staged CTs when `stagingSlack > 10` and `maxRemainingTravel <= 1.8 s` before advancing out of `regroup`.
+  - Held `retakePhase === 'utility'` while coop retake grenades are actively prepping or in flight (`inFlightIds.size > 0`), bounded by `age < 3.2` when `stagingSlack > 8.5`.
+- **T execute coordination & entry-clearing pace (`advanceExecutePlan`, `executeGoal`, movement step):**
+  - Extended utility wait in `advanceExecutePlan` up to `min(8.0, remaining - 22)` only while coop grenades are actively prepping or in flight.
+  - Replaced premature `abandonTeamPlan` on incomplete regroup with partial-squad proceed (`grouped.length >= 2 && carrierReady && remaining > 25`) or bounded carrier-wait (`age < 8.5 && remaining > 28`).
+  - Replaced the flat `2 s` staged-cover timer in `executeGoal` with event-driven release (`leadEntered || duelCommitted || flashSent || age >= 4.5`).
+  - Added entry-pace trade spacing in the movement step so non-entry teammates within `5 m` of a clearing `entry` match walk pace instead of overtaking in chokes.
+
+**Verification.**
+- Skipped all tests, builds, and linters per prior owner instruction (`"don't test anything yet"`).
+
+## 2026-12-16 · Fix bot utility safety, landing accuracy, and molotov targeting (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **`safeUtilitySetup` (`L3424+`):** Projected `movingToward` allies by `2.8 m` for `incendiary` (matching `he`), and rejected attacking `incendiary` forecasts within `3.2 m` of `this.tactics[this.site].entries` during an active site push unless `p.contact` is confirmed at that spot.
+- **`throwUtility` (`L3644-3680`):** Removed double-applied `target - desired` jitter on `jittered` and added a `distance(forecast, desired) > 3.8` landing-accuracy gate for non-lineup `incendiary`, `he`, and `smoke`.
+- **`tight_angle_molly` & `danger_pre_molly` (`L7873-7891`, `L8178-8189`):** Scoped attacker `dangerSpots` to `focusSite` / `this.site` and `>= 5.5 m` away from `entries`, tightened `known` audio radius to `<= 4.0` (or `sight`), and excluded spots within `4.5 m` of any ally's `goal`.
+- **`burn_crossing` (`L8339-8345`):** Tightened `known` to `sight` or `radius < 3.8` and moved `!fireAt`, `!smokeAt`, and ally/goal clearance checks onto the final `burnLead` point.
+
+**Verification.**
+- Started `npm run check:game` (`validate-design.js` passed all integrity checks; test suite progressed cleanly through `ok 26`), then stopped the running task and skipped remaining checks (`npm run check:game` / `npm run build`) per owner instruction (`"skip tests."`).
+
+## 2026-12-16 · Improve post-plant cover selection & multi-angle hold scanning (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLivePlanning.ts` (`planLivePostPlant`):** Added `multiAnglePenalty` counting open sightlines from distinct `retakeEntrances` + `entries` to each candidate spot, and softened `bombPenalty` when `bombWatched` is already true so T post-plant favors tucked cover over multi-entrance crossfire exposure.
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`:**
+  - `play_time` post-plant (`L9213+`): Checked `exposedToThreat` against all `retakeEntrances` (plus fresh `p.contact`) instead of only `retakeEntrances[0]`.
+  - T post-plant `watchPoint` (`L9244+`): Used `chooseLiveObservationWatch` (matching CT defense) when `!staticRoles && livingEnemies > 0`.
+  - `preAim(p, true)` (`L11528+`): Included `livePositionDangerWeighted` (`dangerHere.watch`) and nearby `jumpablePerches` in `rawCandidates`, and added `glanceScan` when `focus.source === 'hold' && this.time >= focus.until` to relax the current-focus lock and weight `unchecked` threats by `awarenessSkill` so holding bots periodically check secondary open angles.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction (`"just don't do tests remember."`).
+
+## 2026-12-16 · Resolve state/timer conflicts across clearing, peeking, trades, AWP reposition, and fake-plant hold (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLiveActorTypes.ts`:** Added `nextClearAt?: number` to `Actor` so angle-clearing cooldowns do not collide with `nextPeek`.
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`:**
+  - Separated `p.nextClearAt` (`L1199`, `L10274`, `L13075-13086`) from `p.nextPeek`, and gated `L10524` (`p.nextPeek = this.time + 5`) inside `if (out)` so failed `findPeek` queries do not lock out peeks or clears.
+  - Cleared `p.clearUntil = 0` and `p.clearId = undefined` on `contactPt` trade responses and `tradeSwing` (`L10396`, `L10443+`) so walk-speed clearing does not override trade swings.
+  - Guarded AWP smoke-reposition (`L10624+`) with `this.bomb.status !== "planted"` and cleared `p.perchGoal` when `bestPos` is selected.
+  - Updated `fakePlantHoldUntil` (`L13349+`) to fall back to `this.preAim(p, true)` when `aimRep` is missing or smoke-occluded.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction (`"don't do tests remember"`).
+
+## 2026-12-16 · Scope angle clearing to reachable radius when sole remaining enemy is known (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **Think-step & movement-step clearing (`L10275+`, `L13083+`):** When `livingEnemies === 1` and `beliefs` / `liveIntelBeliefs` has a fresh, high-certainty contact (`age < 3.5 && certainty >= .45`), restricted candidate clear angles to those within `age * LIVE_RUN_SPEED + radius + 3.5` m of the sole known enemy so bots do not clear unrelated corners in known 1v1 situations.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Generalize accounted-enemy clear scoping to all player counts (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- Added shared `accountedEnemyContacts(beliefs, livingEnemies)` helper that deduplicates fresh, high-certainty intel (`age < 3.5 && certainty >= .45`, excluding `confirmedDeaths`) by `enemyId` (or `5 m` separation for anonymous cues) and returns the list when `accounted.length >= livingEnemies`.
+- Replaced the `livingEnemies === 1` sole-enemy check in both think-step (`L10290+`) and movement-step (`L13100+`) clearing with `accountedEnemyContacts`, restricting clears to angles within `e.age * LIVE_RUN_SPEED + e.radius + 3.5` m of any accounted enemy across all `1v1`, `2v2`, `3v3`, and `5v5` counts.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Share incoming-fire/damage intel with teammates and route closer allies to punish shooters (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **`scoreTradeCandidate` (`L5022+`):** Used `Math.min(pathLength(ally, victim), pathLength(ally, threatPoint))` for `routeLen` so an ally closer to the shooter than to the victim is not penalized by distance back to the victim.
+- **`reactToIncomingFire` (`L14357+`):** Pushed throttled, comms-delayed `this.reports` contacts to `actor.team` on sustained incoming fire (`underFireCount >= 2` or `hit` with `strength >= .35`).
+- **`damage` (`L14515-L14620`):**
+  - Pushed comms-delayed `victimContact` reports to `victim.team` when `p !== victim` and `actualDamage >= 8`.
+  - Allowed non-`identified` (flank/smoke/unseen) hits with `actualDamage >= 12` to wake and assign `tradeContext` / `tradeSwing` to the highest-scoring ally using `tradeTarget` (`p` if `identified`, else `point`), and set `tradeSwing.via` to `tradeTarget` when the partner is closer to the shooter than to `victim`.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Fix outnumbered & open-lane duel retreat (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **`stepDuelMovement` (`L5053-L5145`):**
+  - Replaced hardcoded `(1, 1)` enemy counts with real `seenCount` and `knownNearby` in `computeDuelCommitment` and `scoreContactPosition`.
+  - Added `emergencyDisadvantage` (`hp < 45 || seenCount >= 2 || knownNearby >= 2 || (damageAge < .4 && hp < 60)`) to bypass the `1.4 s` retreat cooldown, prevent `fightValue` from canceling an active disadvantage retreat, and raise the cover reach limit from `6.2 m` to `12.5 m` (matching `openCoverTooFar` up to `13 m`).
+- **`chooseGoal` (`L10112-L10128`):** Added `emergencyDisadvantage` bypass for the `2.0 s` retreat cooldown and widened `maxCoverReach` to `12.5 m` when at a disadvantage or `resetValue > fightValue + .35`.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Fix dropped-bomb recoverer/guard ping-pong loop (checks skipped per owner)
+
+**Observed symptom.** Two T bots (`Zypoo` and teammate) alternated every think between `Recover the dropped device` and `Anchor recovery perimeter around the dropped bomb`.
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`, `L9396-L9422`).**
+- Added hysteresis to dropped-bomb recoverer selection: kept `currentRecoverer` (`intent === 'Recover the dropped device' && stuckFor < 1.2`) and passed `currentRecoverer?.id` to `assignLiveObjective`, only switching if another healthy ally is `>= 4.5 m` closer to `this.bomb` or the current recoverer stalls/drops low HP.
+- Avoided calling `replaceTacticalChoice` on every think when `kept` `bomb-guard` cover is already valid.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Prevent bomb carrier from walking onto site alone (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLiveSidePriorities.ts` (`evaluateCarrierAdvanceDecision`):** Added `unprotectedSolo` penalty (`0.65 + bombProtection * 0.65`) on `advanceScore` and `+0.45` on `packScore` when `packAvailable && !siteAlreadyEntered && !alliesClearedAhead && !rotating && remaining > 24 && packDetourSeconds <= 5.5` (and softened `packDetourCost`), keeping solo `1vX`, low-clock (`<= 24 s`), and far-detour (`> 5.5 s`) plants unblocked.
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts` (`L9431-L9475`):**
+  - Included staging teammates during active `execute` orders in `packMates` (`order.mode === 'execute'`).
+  - Computed `packTarget` / `packDetourSeconds` before `advanceEnd` and allowed `carrier-advance` to invalidate if `!livePlantSite(p) && !siteAlreadyEntered && !alliesClearedAhead && !rotating && packAvailable && packDetourSeconds <= 5.5 && remaining > 24`.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Fix 6 movement gate conflicts in move() (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`, `L12728-L13335`).**
+- **`flash?.swing` (`L12728+`):** Added `!p.utilityPreparation`, `!this.activeFireAt(p, .5, p.jumpY)`, and `!this.activeFireAt(peek, .4)` so bots don't flash-swing mid-throw or straight into active fire.
+- **Early flash-wait brake (`L12740+`):** Added `!urgent`, `p.retreatUntil <= this.time`, `!this.activeFireAt(p, .5, p.jumpY)`, and `!this.inImmediateFight(p)` so retreating/burning/urgent bots aren't frozen for 0.75 s.
+- **`clearUntil` walk-lock (`L13162+`):** Yielded to `activeFireAt(next, .35)` (unless `urgent` or `stickingFinalDefuse`) so clearing bots bypass or wait out fire instead of walking into it.
+- **`laneUtilityIncoming` (`L13225+`):** Added `!p.bombEscape`, `p.retreatUntil <= this.time`, and `!this.activeFireAt(p, .5, p.jumpY)`.
+- **Smoke-edge brake (`L13309+`):** Added `!p.bombEscape`, `p.retreatUntil <= this.time`, and `!this.activeFireAt(p, .5, p.jumpY)` so bots escaping C4, retreating to cover, or standing in fire aren't braked at smoke edges.
+- **`liveArrivalSpeed` (`L13329+`):** Added `p.retreatUntil <= this.time` so retreating bots sprint all the way into cover instead of decelerating at the end.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Fix quiet-site execute stall and CT hold/retake freeze (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLiveExecuteOpportunity.ts` (`L50-L53`):** Reduced `prepared` bias (`-0.35`) and softened `contact` smoke penalty (`-0.1` instead of `-0.25` per smoke) when `quiet && knownDefenders === 0`, so quiet-site executes don't stall in `prepared` utility loops.
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`:**
+  - `advanceExecutePlan` (`L2518+`): Added `executeUtilityDone` (`clearToCommit && !waitingForFlash && !coopActiveUtility && !!order.mollySent && !!order.flashSent && age >= 1.0`) so a `prepared` execute immediately transitions to `breach` once utility finishes instead of waiting 12+ s for `smokeTimedOut`.
+  - `updateRetake` (`L2860+`): Scoped `withinSyncWindow` to the nearest 2 non-defuser arrivals (`<= 2.0 s`) so staged retakers don't freeze waiting for a far-flank teammate.
+  - `chooseDefensePosition` (`L6126`): Scoped post-expiry `quietHoldKeep` to `this.liveElapsed <= 25 && otherPressure < .18` so CTs re-evaluate rotations, probes, and off-angles instead of staying frozen on initial holds all round.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Improve proactive choke-blocking utility & CT retake utility (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- **`ct:angle_smoke` (`L7674+`):** Removed the `covered &&` requirement so CTs can smoke off dangerous T post-plant angles before or without smoking the bomb itself.
+- **`ct:hold_fire` (`L7687+`) & `ct:staged_retake_flash` (`L7736+`):** Allowed proactive post-plant molotovs and flashes onto high-uncertainty `tactics[site].postPlant` holds during `retakeUtilityPhase > 0` (even without fresh `cuePoint` sight/sound), instead of only flashing `this.bomb` where CTs are running.
+- **`ct_early_molly` (`L7897+`):** Lowered trigger window to `liveElapsed >= 4.0` and allowed high-uncertainty (`unc >= .62`) proactive choke molotovs at `earlyHomeGate`.
+- **`ct_tendency_smoke` (`L8011+`):** Enabled proactive CT choke-delay smokes at `tactical[homeSite].entries[0]` (`liveElapsed >= 3.5 && liveElapsed < 24`, `unc >= .45` or matching early tendency) instead of requiring prior-round tendency alone.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Raise T bomb-plant loss bonus to $800 and weight plant as an economy objective when disadvantaged (checks skipped per owner)
+
+**Exact changes implemented.**
+- **`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`:**
+  - `endRound` (`L15406+`): Raised the T-loss bomb-plant bonus from `$450` to `$800` per attacker (alongside the planter's `+$300` at `completePlant`).
+  - `scoreTacticalActions` (`L9090+`): Added `plantForMoneyDrive` to `pressure` when Ts are outnumbered pre-plant with `remaining > 14`, scaled up for the carrier and cheap/eco loadouts (`cost < 2400`).
+- **`EsportsClash.Web/src/fps/fpsLiveSidePriorities.ts` (`evaluateActionSaveValue`, `L440-L475`):** Added `plantObjectivePull` for pre-plant attackers with `remaining > 14` (stronger for cheap guns, carriers, and high team-economy priority) so outnumbered/eco Ts weigh securing the `$800/player` plant instead of prematurely saving.
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Stop preAim from looking toward own side of map instead of enemy dangers (checks skipped per owner)
+
+**Exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`, `L11575-L11735`).**
+- **Hold `preAim(p, true)`:**
+  - Removed own-side `tactical.A.staging` / `tactical.B.staging` from `rawCandidates`, and filtered `nearbyPerches` to `distance(perch.top, ownSpawn) >= ownSpawnDist - 1`.
+  - Marked `dangerHere.watch` and `predictions` with `isDanger: true`, and gated `glanceScan`'s boosted `unchecked` weight on `credibleThreat` (`isWatch || isDanger || predicted > .12 || pressure > .06 || intelStrength > .15`) so bots don't glance at empty side boxes.
+  - Strengthened `spawnBackPen` (`1.15 * max(.35, alignOwn)`) whenever `distance(candidate, ownSpawn) < ownSpawnDist - 1.5 || alignOwn > .25` without real intel/pressure.
+- **Moving `preAim(p, false)`:** Strengthened `spawnPen` to `1.1` when `intelStrength < .2 && pressure < .1` and the point is closer to `ownSpawn` (`< ownDist - 1.5`) or angled back (`cos > .35`).
+
+**Verification.**
+- Skipped all tests, builds, and linters per owner instruction.
+
+## 2026-12-16 · Scan and fix TypeScript errors in fpsLiveSimulation.ts
+
+**Scan & exact changes implemented (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts`).**
+- Ran `npx tsc -p tsconfig.app.json --noEmit` and `npx oxlint src/fps/fpsLiveSimulation.ts`:
+  - `L55`: Imported `type LiveIntelBelief` from `./fpsLiveIntel.ts` (fixed 3 `TS2304` errors in `accountedEnemyContacts`).
+  - `L2840-L2847`: Moved `fightingOnSite` / `activeFightOnSite` below `const stagingSlack = slack - stageDetour` (fixed `TS2448` / `TS2454` block-scoped-before-declaration).
+  - `L9405`: Restored `undefined` as the 3rd argument (`remaining`) to `assignLiveObjective` while keeping `currentRecoverer` hysteresis (fixed `TS2345`).
+
+**Verification.**
+- `npx oxlint src/fps/fpsLiveSimulation.ts`: `0` errors, `0` warnings.
+- `npx tsc -p tsconfig.app.json --noEmit`: `0` errors in `fpsLiveSimulation.ts` (only 2 pre-existing unrelated errors remain in `src/fps/fpsLiveViewer.ts` at `L1312` `jumpLead` and `L1418` `landSquash`).
+
+## 2026-12-17 · Read the ActorBrain conversation and AGENTS.md (read-only)
+
+**Request.** Read `docs/ideas/Teamfight_ActorBrain_Full_Conversation.pdf` and `AGENTS.md`.
+
+**What was done.** Extracted the PDF's text (44 pages, five exchanges: per-actor AI, native TypeScript without third-party AI, mapping to the existing codebase, expected gameplay impact, `ActorBrain` internals) and read it with the handoff. No application code changed; no checks run.
+
+**Open.** The PDF is a proposal, not an owner decision. Its codebase mapping (team-shared `tacticalBeliefs`/`influenceGrids`, no per-actor planner, central writes of actor goals) was not verified against the source in this prompt.
+
+## 2026-12-17 · Detailed ActorBrain explanation and implementation proposal (read-only)
+
+**Request.** Read the ActorBrain conversation in full and give a detailed explanation and a proposal for implementing it.
+
+**Interpretation.** A proposal grounded in the current source, not the PDF's assumptions. No application code changes; each phase needs the owner's approval.
+
+**Evidence gathered (source read 2026-12-17, local `main` plus the staged tree).**
+- `fpsLiveSimulation.ts` is 39,428 lines; `decide()` spans `24888–29868`.
+- Beliefs: `tacticalBeliefFor` caches one belief per team and builds it with the first caller's perceived bomb clock (`:17378–17405`), which breaks the cache-key rule.
+- Clears and contacts follow different rules. `perceive()` stamps each teammate's view into the team clearance grid at once (`:23899`). Contacts reach team memory only on report delivery (`:11999–12016`).
+- Controllers act for players. `updateExecute`/`updateRetake` call `assignSmokeLineup`, `workSmokeLineup` and `throwUtility` on players (`:7060`, `:7079`, `:7116`, `:7152`, `:7330`, `:7376`, `:7583`, `:7608`, `:7775`, `:8052`). They also accept tasks "on dispatch" (`:7014`, `:8037`).
+- Acceptance elsewhere is a feasibility check (`:1169–1174`).
+- Non-utility tasks are skipped (`:6969`, `:7985`).
+- Writer inventory of actor fields by enclosing method:
+
+  | Field | Writes | Methods |
+  |---|---|---|
+  | `goal` | 21 | 10 |
+  | `path` | 28 | 12 |
+  | `watchPoint` | 46 | 9 |
+  | `peek` | 35 | 15 |
+  | `aimFocus` | 22 | 14 |
+
+  All of them sit in the player's own update path. `decision` has one writer. `tacticalChoice` is written only in `decide()`, `selectTacticalApproach` and round setup, so the roadmap's claim that `executeGoal` writes it is out of date.
+- Still open from the 2026-12-14 roadmap:
+  - `RM-P0-2`: the T approach argmax bypasses its episode draw (`fpsLiveBrain.ts:133–160`).
+  - `RM-P1-3`: five mental channels return 0.5 (`fpsAbilityUnit`).
+  - Five tendency keys (`aggression`, `lurkTiming`, `tempoControl`, `tradeSupport`, `retakeCommitment`) are absent from the v4 catalog and read as 0.5.
+
+**Deliverable.** [ActorBrain proposal](fps-actorbrain-proposal-20261217.md):
+- the explanation;
+- verified gaps against the PDF's claims;
+- the design: ownership, state, lifecycle, capabilities and planner, personal beliefs, offers instead of dispatch, plan health;
+- eight phases mapped to `RM-P0-1/2/3`, `RM-P1-3` and `RM-P2-1`;
+- property tests, risks, six owner decisions, and a five-step first increment.
+
+**Not done.** No baseline probe or scorecard was run (the 2026-12-14 numbers are quoted and marked for re-measurement). No tests or builds were run, because no code changed. The proposal index is not updated until the owner approves the direction.
+
+## 2026-12-17 · ActorBrain approved; Phase 0 baseline and authority telemetry
+
+**Request.** "Approved, go with your recommendations and start phase 0."
+
+**Decisions recorded.** All §9 recommendations in [the proposal](fps-actorbrain-proposal-20261217.md): direction and phase order, radar-equivalent instant sharing of spotted enemies and cleared space, temperament sources, preference-based task acceptance, in-match learning only for now, per-phase checks. Durable rules are in `AGENTS.md` ("ActorBrain migration"); the proposal index has a pointer.
+
+**Plan (Phase 0).**
+1. Record the decisions.
+2. Fontessa baseline on the current tree, seeds 101/202/303: decision probe with determinism, scorecard.
+3. An observation-only `--authority` probe flag: which method writes each player's `goal`/`path`, and the final status of each coop task by kind.
+4. A writer-inventory ratchet in `validate-design.js`.
+5. Verify and compare.
+
+No engine behaviour change is intended; the determinism check must still report `probed === plain`.
+
+**Found first: the 2026-12-16 TypeScript fixes were missing from the tree.** The first one-round probe threw `ReferenceError: Cannot access 'stagingSlack' before initialization` in `updateRetake()`. The three fixes recorded on 2026-12-16 were reapplied in `fpsLiveSimulation.ts`:
+- `fightingOnSite` / `activeFightOnSite` now follow `stagingSlack`. Any round with exactly one retaker fighting on site used to throw.
+- `assignLiveObjective` receives `(…, undefined, false, this.map)` instead of a player id as its clock. Hysteresis still applies afterwards, through `recoverer` within 4.5 m.
+- `LiveIntelBelief` is imported.
+
+`AGENTS.md` gains "Confirm a recorded fix is still in the tree before building on it." The baseline below is measured after these fixes, so they are part of it.
+
+**Changes.**
+- `scripts/probe-decision-lifecycle.mjs` has a `--authority` flag. It is observation only and records:
+  - goal and path writers by method and line;
+  - owner seconds;
+  - ticks where two methods wrote a goal;
+  - the last status of each coop task by kind.
+- New `scripts/actor-authority-inventory.mjs` and `scripts/actor-authority-baseline.json` list the methods that write `goal`, `path`, `watchPoint`, `peek` and `tacticalChoice` (10, 12, 9, 15 and 4 methods).
+- `validate-design.js` §7 fails on any writer outside that baseline.
+- New test `src/fpsActorAuthority20261217.test.mjs`.
+
+**Baseline** (Fontessa, seeds 101/202/303 × 8 rounds). Saved in `docs/data/actorbrain/phase0-probe-fontessa-20261217.json` and `phase0-scorecard-fontessa-20261217.json`.
+- **Determinism.** Identical on all three seeds (`b9b6d446…`, `8d8ad3e7…`, `24b0a157…`).
+- **Probe.**
+
+  | | T | CT |
+  |---|---|---|
+  | Goal changes per actor-minute (quiet) | 22.1 (12.0) | 12.7 (6.0) |
+  | Goal reversals per actor-minute (quiet) | 5.31 (2.94) | 3.56 (1.62) |
+  | Tactical-choice changes per actor-minute | 10.8 | 7.9 |
+
+  - Goal owner share: `decide` holds 97.8% of T and 97.2% of CT goal-seconds. 98% of `decide`'s goal writes come from one line, the cascade's final assignment.
+  - Seven distinct goal writers. There were 136 contended ticks, mostly `decide` against `stepDuelMovement` or `settleHoldCorner`.
+  - Coop tasks:
+    - T `entry_flash`, `entry_breach`, `burn_clear` and `trade_support` end mostly `canceled`. Of 353 accepted tasks, 6 were physically verified.
+    - Abandoned plans: T 98, CT 13.
+  - Commitment ends: "T approach: replaced" 1,382, "CT defense: outscored" 521.
+  - Live step time: p50 4.0 ms, p95 37 ms, p99 73 ms. The machine was not quiet; use these for comparison only.
+- **Scorecard.** A, 80.6 overall, 8-pillar 86.1. The rows below are percentages.
+
+  | Measure | % |
+  |---|---|
+  | T win | 58.3 |
+  | Plant rate | 62.5 |
+  | Post-plant T win | 66.7 |
+  | CT post-plant save | 40 |
+  | T traded | 17.4 |
+  | CT traded | 14.4 |
+  | Take route variety | 76.2 |
+  | Retake route variety | 40 |
+  | CT rotation response | 36.8 |
+
+**Checks.**
+- `tsc -b`: the simulation is clean. Two `fpsLiveViewer.ts` errors remain, at lines 1312 (`jumpLead`) and 1418 (`landSquash`). These are renderer-only extra properties that were already present. They mean those two animation inputs never play. Not touched.
+- `validate-design.js` passes, including the ratchet.
+- `fpsActorAuthority20261217` passes 3/3. Three in-place breaks each failed as intended, and the file hash was restored each time.
+- The worker was rebuilt and passes `node --check`.
+- Not run: `check:game` and the broader suites.
+
+## 2026-12-17 · ActorBrain Phase 1: individuality (RM-P0-2, RM-P1-3, tendency keys)
+
+**Request.** "When the baseline finishes, continue to phase 1."
+
+**Interpretation.** Phase 1 of [the proposal](fps-actorbrain-proposal-20261217.md) has three parts:
+- the held episode draw for scored choices that still took the best option;
+- mental channels from each player's own data, as the owner decided on 2026-12-17 (Q3);
+- the tendency keys the simulation reads that the v4 catalog does not define.
+
+It is map-agnostic, with no Fontessa branch.
+
+**Plan.**
+1. Episode draws in four places, each held per decision episode and reopening when the player's evidence revision changes. No RNG draw is consumed: the seed is hashed from the match episode seed, the player, the domain, the round and the evidence revision. The temperature is `fpsDecisionTemperature(decisionMaking)`, 0.42 at average skill. Options more than 6 × the temperature below the best are excluded. Retention, momentum and commitment stay as score terms. The pure functions keep argmax when no episode is passed.
+   - The T scored-approach branch of `chooseLiveApproach`.
+   - CT `chooseDefensePosition`.
+   - `selectSmartDefenseHold`.
+   - The caller's `evaluateLiveTacticalOpportunities`. Inertia toward the current call is unchanged. `fixedTactics` and `staticRoles` stay argmax.
+2. `fpsMentalChannels(personality, values)`:
+   - composure by temperament (VOLATILE / STEADY / ICE_COLD): .3 / .55 / .8;
+   - resilience by temperament: .35 / .55 / .7;
+   - concentration = .25 + .5 × positioning;
+   - stamina = .25 + .5 × entry;
+   - adaptability = `fpsBehaviorPreferences(...).reassessment`.
+
+   `skill()` reads these values for those channels, and they also feed the mental-state tick and `detailedInputError`'s composure. Previously all five were 0.5 for every player.
+3. Tendency keys:
+
+   | Old key | New key |
+   |---|---|
+   | `tradeSupport` | `tradePriority` |
+   | `aggression` (think cadence) | `earlyAggression` |
+   | `lurkTiming` (lurk preference) | `lurkFlank` |
+   | `lurkTiming` (lurk patience) | `delayedExecution` |
+   | `tempoControl` | `fastTempo` (simulation), `tempoSwitching` (IGL tactic weights) |
+   | `retakeCommitment` | `retakePreference` |
+
+   The old keys silently read as 0.5.
+4. Property tests, break-tested.
+5. Checks and comparison with Phase 0.
+
+**Files.** `fpsLiveBrain.ts`, `fpsSpatialAwareness.ts`, `fpsLiveOpportunities.ts`, `fpsPlayerArchitecture.ts`, `fpsDetailedExecution.ts`, `fpsLiveSimulation.ts`, `fpsLiveTactics.ts`, and the new `src/fpsActorIndividuality20261217.test.mjs`.
+
+**Course of the work.**
+- The first measurement re-drew the noise on every evidence revision. CT churned: goal changes per actor-minute rose from 12.7 to 23.0, and T won 87.5%.
+- Round-stable preference noise (`preferenceDraw`: per player, domain and round, with no revision) brought churn back to the Phase 0 levels:
+
+  | Measure | Phase 0 | Round-stable |
+  |---|---|---|
+  | T goal changes per actor-minute | 22.1 | 21.8 |
+  | CT goal changes per actor-minute | 12.7 | 13.2 |
+  | Contended ticks | 136 | 101 |
+
+  Determinism held on all three seeds.
+- **Scorecard** (seeds 101/202/303, 24 rounds), 8-pillar score:
+
+  | Run | 8-pillar |
+  |---|---|
+  | Phase 0 | 86.1 |
+  | Phase 1 | 76.7 |
+  | Ablation: no draws | 72.9 |
+  | Ablation: no mental channels | 76.2 |
+  | Ablation: old tendency keys | 77.8 |
+
+  No single component restores Phase 0. Removing the draws alone scores lowest. The drop looks like 24-round sample sensitivity, but this is unproven. A 48-round comparison was started and then stopped on the owner's request.
+
+**Owner correction (2026-12-17).** "Why are we so slow? Can we just skip baselines and just implement." The running checks were stopped. ActorBrain phases now use `tsc -b`, the worker build and focused tests only; see `AGENTS.md`, "Checks per phase".
+
+**Tests.**
+- New: `fpsActorIndividuality20261217` passes 5/5. Six in-place breaks were each caught, and hashes were verified after each revert.
+- `fpsLiveOpportunityDefense`: two tests that pinned one decision at one seed were converted to properties over episode seeds:
+  - support for B is the usual call, and every support call keeps its invariants;
+  - a still-wanted call is extended in place.
+
+  Both were break-tested. The file passes 7/7.
+- Related suites, 37 files: 46 failures after against 45 before, the same names. The one difference was the defence test above, now fixed. Those 45 failures were already present.
+- `tsc -b`: only the two existing viewer errors.
+- `validate-design.js` passes. The worker was rebuilt and passes `node --check`.
+
+**Open.** The Phase 1 balance effect is unqualified and goes to the reviewers. The Phase 0 and Phase 1 probe and scorecard data is in `docs/data/actorbrain/`. The ablation scorecards were not kept.
+
+## 2026-12-17 · ActorBrain Phase 2: personal beliefs and the radar
+
+**Request.** Continue the phases; skip baselines and just implement (owner, 2026-12-17).
+
+**Changes.** All in `fpsLiveSimulation.ts`, plus `liveIntelIdentity` in `fpsLiveIntel.ts`.
+- **Radar** (Q2 option a).
+  - A player's own sighting of an enemy is shared with the team at once, with its precision intact. There is no comms delay and no confidence or uncertainty degradation.
+  - Sounds, damage and utility reports keep the caller's comms delay and degradation.
+  - The radio callout and the 0.7 s re-report interval are unchanged.
+- **Personal beliefs.**
+  - `tacticalBeliefFor(p)` builds from the team's delivered memory merged with the player's own first-hand evidence, where that evidence is newer than the team's copy or missing from it (`privateEvidence`).
+  - After the plant, a defender also uses its own perceived bomb clock.
+  - A player with neither reads the shared team layer, cached per team every 0.35 s as before. Personal builds are cached per player, keyed by that private evidence and the clock to 0.5 s.
+- **Cache-key fix.** The team layer's clock is now `this.remaining`, or `bomb.remaining` after the plant. Only attackers read it then, and they know their own clock. Previously the first caller's perceived clock was cached for the whole team.
+- **Not done in this phase.**
+  - Interpretation differences (fade by information reading, projection by game sense). Personal memory uses the default span, so a player's belief does not jump when private evidence appears.
+  - Clears were already shared at once, which matches the radar decision.
+
+**Tests.**
+- New: `fpsActorBeliefs20261217` passes 4/4.
+  - Private sound: the hearer's belief differs, and the teammate's is unchanged.
+  - An event nobody perceived changes no belief.
+  - The result does not depend on which teammate asks first.
+  - A sighting is instant and exact; a sound waits for comms.
+- Breaks of the radar flag and of private evidence were each caught, with hashes restored.
+- `fpsActorIndividuality20261217` and `fpsActorAuthority20261217` pass 8/8.
+
+**Checks.** `tsc -b` shows only the two existing viewer errors. The worker builds and passes `node --check`. `validate-design.js` passes.
+
+**Not checked.** Probes, scorecards, balance and step cost: the owner asked to skip them. Teams now react to sightings sooner, which may shift balance. Personal builds after the plant add up to five belief builds per 0.35 s for defenders; the cost is unmeasured.
+
+## 2026-12-17 · ActorBrain Phase 3: one writer for movement intent (RM-P0-1, slice a)
+
+**Request.** "go ahead with all the phases" (owner, 2026-12-17). Checks per the owner's correction: `tsc -b`, worker build, focused tests; no baselines.
+
+**Changes.**
+- New `fpsActorBrain.ts`: `commitActorIntent(actor, field, value, writer)` is the only place that assigns an actor's `goal`, `path`, `watchPoint` or `peek`. It records the last writer and its kind (`plan`, `interrupt`, `repair`, `reset`) on `actor.brain.intent`.
+- `LiveActor.brain?` added in `fpsLiveActorTypes.ts`.
+- All 130 direct assignments in `fpsLiveSimulation.ts` go through the executor, each naming its enclosing method. `actor-authority-inventory.mjs` counts executor calls per method, so the ratchet baseline is unchanged and still passes.
+
+**Tests.** New `fpsActorSingleWriter20261217` passes 3/3:
+- A source scan finds no direct assignment outside `fpsActorBrain.ts`.
+- Each writer is recorded with its kind.
+- A played round records `plan` writers.
+
+**Not done.** Slices b–c: converting the trade-swing, bait-switch, punish-window and hold-anchor writers into scored interrupts, and shrinking the writer list. Writers are now visible and recorded, but their number has not been reduced.
+
+## 2026-12-17 · ActorBrain Phase 4: team tasks become offers (RM-P0-3)
+
+**Changes** (`fpsLiveSimulation.ts`; [contract](fps-cooperative-planning-contract.md) updated from dispatch to adoption).
+- **Hearing.** Each participant's `heardAt` is `readyAt` plus their own listener delay: 0.05–0.30 s, from coordination. The caller hears at once, and `syncHeardTeamPlan` gates on the listener's own `heardAt`.
+- **Offers.** `taskOfferAnswer()` weighs the task kind (defuse and cover high), the player's coordination, the active caller's leadership, the player's own belief of pressure at entry-type targets, and a held commitment.
+  - The draw is fixed per player, task and revision.
+  - Acceptance is 15–98%.
+  - A player may defer for 1.5–3 s, then accepts or declines.
+  - A decline is `rejected` with a `Declined: …` reason and is sent to `repairTeamPlan`.
+- **Dispatch.** `updateExecute` and `updateRetake` skip unaccepted tasks. The "Accepted on dispatch" path is removed.
+- **Positional progress.** Staging, retake-corridor and breach tasks complete on arrival within 3 m (`physicalVerified`). Holds and covers move to `in_progress` on arrival.
+
+**Tests.**
+- New `fpsActorTaskOffers20261217` passes 6/6. Breaks of the defer window and of the arrival radius were each caught.
+- Updated for Phase 4 semantics:
+  - `fpsCoopPlanAuthority` #3 now checks each listener's own `heardAt`.
+  - `fpsCoopExecutionRepair`'s retake test now checks that no throw happens before the owner accepts.
+- `fpsDeadIglAndRetakeStaging`'s save-eligibility test was a single-seed decision pin. It failed because of Phase 1's caller draw; with Phase 4 disabled in place it still failed. It is now a property across five episode seeds: an impossible retake is never called, and a feasible one wins the majority. A ×40 temperature break was caught.
+- Related suites: 55 tests. The one remaining failure is `fpsCoopPlanAuthority` #1, an existing source-format regex.
+
+**Checks.** `tsc -b` shows only the two existing viewer errors. The worker builds and passes `node --check`. `validate-design.js` passes.
+
+**Not checked.** Balance, plan completion rates and how often declines trigger repair in matches. Declines may add repair churn.
+
+## 2026-12-17 · ActorBrain Phases 5–7: planner, plan health, personal experience
+
+**Changes.**
+- **Phase 5: planner.**
+  - New `fpsActorCapabilities.ts`. Seven capabilities (travel to staging, throw smoke, flash or fire, wait for a teammate's utility, entry peek, defuse) carry preconditions and effects over a small symbolic state.
+  - Costs come from the world the simulation measures: route seconds, the player's own belief of contest, teammates' pending utility tasks, the clock and caution. A grenade also costs 1.5 s of value kept for later.
+  - New `fpsActorPlanner.ts`: exhaustive search of depth at most 4 with a budget of 400 expansions. Among plans within 0.5 + 2 × temperature seconds of the best, the player's episode draw picks one.
+  - In the simulation, `stepActorPlan()` plans toward an accepted entry, staging, retake-corridor or defuse task when the goal changes or plan health asks.
+  - The plan's own throw steps are carried out: a flash at the target, and a smoke or fire only at a believed holder beyond it, never on the entry itself. Movement stays with the existing executors.
+  - A goal with no feasible plan sends the task back through `repairTeamPlan` (`task_failed`), except a defuse.
+- **Phase 6: plan health.** New `fpsActorPlanHealth.ts`.
+  - The checks are an overdue step, a lost dependency, a clock that no longer allows the rest of the plan, and new evidence (at most once per second).
+  - An overdue step's capability is marked, so it replans once.
+  - Replans not caused by new evidence end a held choice through `endTacticalChoice()`.
+  - `roundDeathSpots` (teammates lost this round) lowers task offers and raises the believed contest there: 0.35 a death, at most 0.9.
+- **Phase 7: experience.**
+  - `fpsActorBrain.ts` keeps up to 24 episodes per player for the match: own death, own kill, own finished task.
+  - `actorExperienceBias` shifts that player's own offers and plan contest by at most ±0.3, fading with age in rounds.
+  - Nothing reaches playbooks, learning reports or official paths. A source scan restricts experience to the brain and the live simulation.
+
+**Tests.**
+- `fpsActorPlanner20261217` passes 6/6:
+  - Plans replay through the capabilities' own effects.
+  - Different inventory, belief and teammates give different plans.
+  - Near-equal plans vary across episodes.
+  - An impossible goal gives no plan, and the task goes back.
+  - The plan stays within budget (worst case under 2 ms).
+  - The player throws its own planned flash, and nothing when it believes the space is empty.
+  - A hardcoded-sequence break failed 3 tests.
+- `fpsActorPlanHealth20261217` passes 6/6:
+  - An overdue step triggers one replan, and the commitment ends with `overdue`.
+  - Quiet thinks never replan.
+  - Team deaths at a spot lower the offer monotonically, never to zero.
+  - Health reasons are covered.
+  - Experience is bounded and shifts offers in the direction the player lived.
+  - In a 90 s played round, episodes match each player's own deaths and kills.
+  - Breaks of the once-only mark, the death penalty and death recording were each caught; hashes restored.
+- `fpsRetakeCommitmentEnds` #1 was updated for per-listener `heardAt`.
+- The related suites (coop, actor, retake, dead IGL, defense, execute opportunity) pass apart from format-sensitive source regexes that already failed before this work. They match compact or LF-formatted source: `fpsCoopPlanAuthority` #1, `fpsRetakeCommitmentEnds` #3, `fpsRetakeLawfulClock` #2 and `fpsRetakeStructure` #4.
+
+**Checks.** `tsc -b` shows only the two existing viewer errors. The worker builds and passes `node --check`. `validate-design.js` passes, and the writer ratchet is unchanged.
+
+**Not checked** (owner: no baselines). Balance, step cost in full matches, how often players throw their own planned utility, decline and repair rates, and plan completion. Phase 3 slices b–c (the interrupt conversion) are still open, as is Phase 8 qualification by the reviewers.
+
+## 2026-12-17 · Human angle clearing: only angles that can hide someone and matter
+
+**Request.** "How can we make the bots' movements more human specially the clearing of angles, I see bots clear an angle even if there's nothing to clear and they just clear everything even if does not make any sense." Owner, 2026-12-17. The owner runs their own dev server on port 8088; do not start one.
+
+**Diagnosis (code read).**
+- `map.clearAngles(from, toward)` turns every collision box within 8.5 m into four "angles", one per corner (0.65 m out), keeping those that are walkable, visible and ahead. It never asks whether anyone could stand behind the corner unseen. A planter in open space, a crate the player can see over, or a corner whose far side is already in view all count.
+- Both selectors always take the best candidate, whatever its value: the near-site clear in `decide()` and the moving clear in `move()`. In `decide()` a priority of zero or below is still picked. The moving clear needs only a heading cone and the cooldown.
+- Candidates also include the site's labelled holds and entries and nearby perches, under the same rule.
+- Nothing asks whether an enemy could have reached the spot yet this round.
+
+**Changes.**
+- **`map.hiddenAngles(from, toward)`** (`fpsLiveMap.ts`, typed in `fpsLiveMapTypes.ts`). Of the nearest eight `clearAngles` corners, it keeps those that hide a pocket where a crouched player could stand. The pocket is found on a 1.4 m and 2.4 m ring around the corner and must be:
+  - walkable;
+  - hidden from the player's standing eye at a crouched head height of 1.05 m;
+  - visible from the corner;
+  - able to see `toward`, the route look-ahead.
+
+  It returns the pocket nearest the corner. `clearAngles` is unchanged, because anticipation still uses it.
+- **`angleClearValue` and `angleClearBar`** (`fpsLiveSimulation.ts`).
+  - The value is unexplained uncertainty at the pocket, counted only once an enemy could have reached it (earliest arrival from their spawn at a run, ramping in over 4 s), plus the player's own belief of pressure and remembered danger spots, minus the turn cost.
+  - The bar is 0.14 + 0.24 × early aggression, so careful players look more. A breach multiplies it by 0.6.
+- **Selectors.**
+  - The near-site clear in `decide()` and the moving clear in `move()` use `hiddenAngles` and the shared value. A candidate must beat the bar; nothing is checked just for being the best available.
+  - The clear aims at the hidden pocket, and the clear is credited only when the pocket becomes visible (`sampleWatch`). The bot therefore slices the corner as it walks past, instead of staring at open floor.
+  - The site's labelled holds and entries and nearby perches must now beat the same bar.
+  - Moving pre-aim uses `hiddenAngles` corners too.
+
+**Measured** (geometry only, not behaviour). Across 332 Fontessa points with a 6 m look-ahead, 408 of 1,879 corners (22%) hide a real angle, and 125 of the 332 points have at least one.
+
+**Tests.** New `fpsHumanAngleClearing20261217` passes 5/5:
+- Every angle hides a standable pocket unseen from the player and open from the corner; most corners are not angles.
+- A spot no enemy could have reached yet is below the bar; the same spot later is worth more, and a believed enemy there counts at any time.
+- With nothing unexplained and nobody believed there, no check happens at any caution.
+- Careful players have a lower bar than aggressive ones, and a breach lowers it.
+- A played 70 s round aims its clears only at standable spots.
+- Breaks of the hidden-pocket check and of the reachability term were each caught; hashes restored.
+
+**Other suites.** The ActorBrain tests and this file pass 38/38. Five files touch clearing; they show 16 failures, and the same 16 fail with the change neutralised in place (old candidates, no bar). Two that mention clearing fail in their fixtures (`Cannot set property fakeSite … only a getter`) before reaching clearing.
+
+**Checks.** `tsc -b` shows only the two existing viewer errors. The worker builds and passes `node --check`. `validate-design.js` passes.
+
+**Not checked** (owner: no probes). How many clears per minute happen now compared with before, and any balance or step-cost effect. A selector-level test for the move-time clear was not written; the bar and value are tested directly. Pocket detection uses straight-line sightlines on the corner's floor only.
+
+## 2026-12-17 · Hold crosshair placement, fight-exit jumps, smoother sprays
+
+**Request.** "How can we make bots' holding an angle better? Bots are not pre-aiming on a good angle." "Can you check if jumping out of the fight is hardcoded?" "Can you make spraying better? Smooth?" Owner, 2026-12-17.
+
+**Diagnosis (code read).**
+- **Holds.** `preAim(p, holding)` ranks map points: the planned watch, the danger watch, belief pockets, choke centres, labelled mid, hold and entry points, and site centres. It aims at the chosen point itself at 1.55 m. The crosshair therefore sits in the middle of a choke or on a labelled point, not where an enemy coming down that lane first appears. `resolveVisibleContactAim` already finds that emergence edge, but only for a known contact.
+- **Jumps.** `tryBotEvasiveJump` ("Jumping for cover") is not a script. It needs the player retreating under real fire from a gun, and a landing behind different, non-penetrable cover that the threat cannot see. It is priced by `scoreLiveBotJump`: gain from fire pressure and health, against noise, aim readiness, exposure while airborne, the task held and recent jumps. It is, however, a fixed threshold (value > 0) with no per-player draw: identical situations always give the same answer. The other jumps are traversal (perch climbs, railing vaults, ledge drops, run hops). Run hops already use a per-tick hazard draw.
+- **Spray.** The pull-down target jumps one pattern step per bullet (`livePredictedSprayPull` at the integer `sprayIndex`). With target tracking off during a spray, the whole jump becomes hand error that quick corrective flicks remove, so the crosshair moves in steps. When the target moves, the anchor jumps 36–70% of the way every 0.24 s or more.
+
+**Changes.**
+- **Hold crosshair (`fpsLiveSimulation.ts`, new `holdEdgeAim`).** After `preAim` picks the watched point for a hold with no live contact, it follows the route an enemy would take into that point. The route starts at the player's own most confident believed pocket beyond the point (confidence > 0.13, within 25 m of it), or at the enemy spawn. The crosshair goes where that route first comes into view from the eye, at head height, 0.3 m past the edge of cover. The segment is scanned from the hidden end in 0.25 m steps, then refined, so the first exposure wins. A lane in view all the way from the enemy's end keeps the watched point, and an edge under 3 m away is refused. Inputs are lawful only: the player's belief, the map and the public spawns.
+- **Spray (`fpsLiveSimulation.ts` `manualAimPoint`, `fpsLiveGunplay.ts`, `fpsLiveActorTypes.ts`).**
+  - The pull-down target moves continuously through the fire cycle: the fractional spray index rises over 0.8 of the weapon's interval. At the next shot it equals the old per-bullet target.
+  - The hand feeds the change in its own pull forward. The gain is 0.8 + 0.18 × recoil control, so the pull is not left as error for corrective flicks to remove.
+  - The reassessed anchor drag toward a moving target is unchanged in size (36–70%). It is now a smoothstep glide of 0.12–0.20 s by tracking skill, instead of a jump.
+  - The anchor fields are written in one `Object.assign`, because `validate-design.js` read `anchor.yaw =` as an actor yaw write.
+- **Jumps.** Reported only (see the diagnosis): scored, not hardcoded, but deterministic. A hazard draw, as run hops use, is a possible follow-up for the owner to decide.
+
+**Measured (scratch, not a scorecard).** AK and M4 sprays at 22–30 m, 18 seeds each (n = 36), against the old code restored in place:
+
+| | Hit rate | Head rate | Largest step (rad) | Jerk ratio |
+|---|---|---|---|---|
+| New | 83.0% | 6.96% | 0.0165 | 0.81 |
+| Old | 82.0% | 6.47% | 0.0200 | 1.87 |
+
+Jerk ratio is the summed change in per-tick crosshair speed divided by the summed motion.
+
+**Tests.** New `src/fpsHoldAimAndSpray20261217.test.mjs`, 4/4:
+1. The edge is visible and at least 3 m away, and the route 1 m earlier is hidden, over Fontessa holds.
+2. An open lane keeps the watched point.
+3. Feedforward halves the hand's error on a steady pull.
+4. Real sprays have a jerk ratio under 1.25 and a hit rate over 70%.
+
+Breaks in place, each caught, with hashes restored: first-exposure scan off (#1), no feedforward (#3, #4), stepped pull (#4).
+
+The first version of test 2 replaced `findPath` and `sightline` on the map runtime, which every simulation shares. The spray test that ran after it then recorded 0% hits. The test now restores both functions in a `finally`.
+
+**Checks.**
+- `tsc -b`: only the two `fpsLiveViewer.ts` errors (`jumpLead`, `landSquash`), which belong to other work.
+- `validate-design.js` passes.
+- Worker rebuilt; `node --check` passes.
+- Related suites (gunplay, fight quality, hold angle, watch awareness, angle clearing, gameplay polish): 61/64. The same three tests fail with the change neutralised in place: fight-quality #2 and #3, and gameplay-polish #7. The neutralised run also failed hold-angle #1, which passes with the change.
+
+**Not checked.** No probe, scorecard, match or browser review (owner rule, 2026-12-17). Hold quality was not measured in matches; only the geometry property is tested. The 0.8 lead and the feedforward gain were tuned on one scratch fixture.
+
+## 2026-12-18 · Moving and shooting like people, fight-exit jump draw, crosshair after losing sight
+
+**Request.**
+- "Okay do it": add a per-player draw to the jump for cover.
+- "Running and gunning exist right? I can't see bots doing it, also the shoot-strafe method. Check the internet for shooting mechanics in CS2. Bots should move and shoot like real humans … situational and depending on the actor."
+- Later the same turn: "Why do bots' crosshair flick back up to the middle every time their target didn't die and got removed from their sight, and flick back to the target when it appears again?"
+
+**Research (CS2, community sources; Valve publishes no figures).**
+- Shots are accurate up to about 34% of a weapon's top speed. Above it, running inaccuracy ramps in. Counter-strafing reaches the accurate speed in about 80 ms instead of about 200 ms.
+- Running and gunning is a close-range tool. SMGs, shotguns and light pistols (Glock, USP) stay usable on the move; rifles, the Deagle and snipers go wild.
+- Strafe-shooting (ADAD): strafe out, stop, fire, strafe back.
+- The exact per-weapon numbers disagree between sources. The values used here are approximate and were not checked against `weapons.vdata`.
+
+**Diagnosis (code read, plus a 2-seed, 4-round probe on the pre-change tree).**
+- **Moving fire.** Firing was hard-gated twice: by `p.speed <= liveShotSpeedLimit` (rifles 0.3–1.1 m/s) and by `liveAccurateShotReady`, which needs a standstill beyond 8 m for precision weapons. Bots could not fire while moving at all. Movement spread was only 0.022 rad at full run, about a tenth of CS2's rifle figure, which is why a ban stood in for the physics.
+  - Probe: 460 of 527 shots (87%) were fired below 0.3 m/s.
+  - "Strafing" was 2.0% of duel ticks.
+- **Jump.** `tryBotEvasiveJump` took every jump whose score was above 0.
+- **Crosshair.** Losing a living target ran `p.pitch = 0` in `perceive()`, snapping the view to the horizon in one tick. After a spray the pitch was pulled down, so the snap looked like a flick up. Nothing kept the view on the spot the opponent left.
+  - Measured over 133 losses: the pitch jumped up to 0.089 rad (p90) on the losing tick.
+  - The view drifted from the spot up to 1.13 rad (p90).
+  - The error on reacquiring the same opponent within 3 s was 0.45 rad (p90).
+
+**Changes.**
+- **`fpsLiveWeapons.ts`.** New `LIVE_MOVE_INACCURACY`, running inaccuracy per weapon (approximate CS2 magnitudes).
+- **`fpsLiveMovement.ts`.**
+  - `liveMovingInaccuracy`: zero up to 34% of run speed, a linear ramp to full at 95%, and zero for crouch-walking.
+  - `liveMovingFireFit`: a torso-sized target against the weapon's running inaccuracy at the range.
+  - `evaluateLiveDuelFootwork` takes an optional `movingFire`: strafing gains value, and the first-shot and commitment penalties shrink, where the weapon still hits on the move.
+- **`fpsLiveSimulation.ts`.**
+  - `shotSpread` adds the moving inaccuracy once, after the stance and settling multipliers. It replaces the old 0.022 term.
+  - New `movingFireWorth(p, target)` decides whether to fire on the move. It compares the hit chance at the current speed with the hit chance once stopped, using the engine's own spread and hit volumes (`liveSpreadSigma`, `liveAimRegionHit`). The bar is lowered by urgency (recent fire, or an opponent close and visibly aiming this way), the shots lost while braking, `duelInitiative` and `sprayCommitment`, and panic. Composure raises it. The duel fire gate is now "stopped and accurate, or `movingFireWorth`". Actions are labelled "Shooting on the move" and "Strafe-spraying".
+  - Strafe-shooting: a tap fired after the strafe ends releases the settle. The next strafe starts once the shot is out (interval × 0.6 + up to 0.1 s for poor movers).
+  - Jump for cover: a positive value is taken with chance `1 - exp(-value × 5 × dt)` per tick from `decisionRandom`, as run hops are.
+  - Lost sight:
+    - `perceive()` no longer resets pitch.
+    - A lost living target leaves `p.lostSight`: the last lawful sighting (`previousSight` and `sampledHeadY`), held for 0.6 + 1.1 × crosshair placement + 0.5 × (1 − `duelInitiative`) seconds.
+    - `preAim()` turns to that spot and eases pitch to it through `followPitch`.
+    - The hold ends when its time runs out, when the death is public (`confirmedDeaths`), when the player is shot from more than 3 m away from the spot, when the player reaches the spot, when a new target is acquired, or at round start.
+  - The first version stored the opponent's position after they left view, which is unlawful. The test exposed it, and the code now uses only `previousSight`.
+- **`fpsLiveActorTypes.ts`.** `lostSight` field.
+
+**Measured (scratch probes, not scorecards).**
+- **Duel mix.** Shots at 1.4 m/s or faster went from 22 to 83 of 544. "Strafing" went from 2.0% to 3.1% of duel ticks.
+- **Over 3 seeds × 4 rounds:**
+  - Moving pistol shots: 60, hitting 28% (stopped: 31%) at a mean 19 m.
+  - Moving rifle shots: 14, at a mean 7 m.
+  - SMGs were rare in these early rounds.
+- **Lost sight (seeds 11 and 12):**
+  - Pitch jump on the losing tick: p90 0.089 → 0.030 rad.
+  - Error at reacquire: p90 0.45 → 0.27 rad.
+  - While the hold is active, the remaining time off the spot comes mostly from grenade preparation, handoffs and jiggle peeks, which steer the view on their own.
+
+**Tests.** New `src/fpsMoveShootAndLostSight20261217.test.mjs`, 8/8:
+1. The moving inaccuracy ramp and weapon order.
+2. The duel spread with a running rifle and a running Glock.
+3. Footwork fit.
+4. Moving fire chosen in close SMG fights under fire and almost never with a running rifle at range (6 seeds).
+5. The strafe reversal restart (source scan).
+6. The jump draw (source scan).
+7. The lost-sight hold over seeded duels: no pitch reset, the crosshair stays within 0.06 rad of the vanish point, and the hold ends.
+8. A public death ends the hold.
+
+Seven in-place breaks were each caught by their guard test. One revert pattern matched twice and left a break in place for the next three runs; it was restored by a unique pattern and the hash confirmed. Those three breaks still failed their own guard tests (3, 5, 6).
+
+**Checks.**
+- `tsc -b`: only the two `fpsLiveViewer.ts` errors from other work.
+- `validate-design.js` passes.
+- Worker rebuilt; `node --check` passes.
+- **Related suites,** run one file at a time on the final source, 115/124:
+  - gunplay-polish 2020-11-20: 6/7.
+  - gunplay-upgrade: 6/6.
+  - live-brain: 27/29.
+  - model-movement: 9/10.
+  - movement-interactions: 14/15, after the update below.
+  - live-gunplay: 30/30.
+  - fight-quality: 10/12.
+  - hold-angle quality: 5/5.
+  - hold-aim-and-spray: 4/4.
+  - angle clearing: 5/5.
+  - move-shoot-lost-sight: 8/8.
+- **Failures.** The remaining failures also occur with every change in this entry switched off in place, with hashes restored: gameplay-polish #7, live-brain #26 and #27, model-movement #9, movement-interactions #12, and fight-quality #2 and #3. Their player-visible cause was not investigated in this pass.
+- **Changed by this pass.** Movement-interactions #4 expected a jump for cover on the first tick. That is the deterministic behaviour the owner asked to replace. It now requires the jump within 45 ticks (1.5 s), and it still fails when the jump value check is broken in place. The test that the jump declines on weak evidence or an unsafe landing is unchanged and passes.
+
+**Not checked.** No scorecard, match balance or browser view (owner rule, 2026-12-17). It was not measured whether moving fire changes T/CT balance or time-to-kill. The per-weapon running inaccuracies are approximate. Jiggle peeks and grenade preparation can still pull the view off a lost opponent's spot while the hold is active.
+
+## 2026-12-18 · CT and T model and animation pass
+
+Owner requested direct visual changes without proposals or new tests. Preserve the [rig](fps-rig-only-models-20261202.md) and [foot placement](fps-operative-gait-models-and-crouch-20261206.md). Both teams share idle timing and the viewer supplies jump lead and inertia that the skinned body ignores. Initial tsc -b reports TS2353 for jumpLead and a stale landSquash initializer. Fontessa seed 101 completed a round. CT 14,966 vertices, T 13,623. Keep changes in the rendered body and generated kit across locations and equipment.
+
+**Outcome.** Regenerated both assets and their metadata with layered CT shoulder plates and magazine cords, T cap welts, woven bib and leather keepers. CT now has 15,935 vertices and T 15,172, both with four groups, 22 bones and 15 clips. The generator offsets shoulder motion and reshapes breathing. The viewer and rig use the existing operative ID hash for independent timing, mirror jump legs by stride, follow acceleration and slopes, swing the free knife arm and compress on contact. Timing alone left the landing check failing because a snapshot could carry zero velocity through a visible descent. Falling frames now use height change in that case. No simulation changes or new tests.
+
+**Verification.** npm install and dev server succeeded, HTTP 200 and both GLBs served. Final npm run build passed. Six existing Web files went from 36/38 to 37/38 including landing recovery, gait, weapon clearance and model budgets. The HE sound check calls playHeExplode with numeric arguments instead of the spatial object used during play, skipping debris. Left audio and tests untouched. Name-filtered npm run check:game also encountered a missing LIVE_MID import in fpsLiveDecisionPolish.test.mjs that blocks that suite and the earlier landing failure, subsequently passed in the focused rerun. No full game suite or in-browser visual review. Fontessa coverage includes the existing stairs, crouch, strafe and stance fixtures.
+
+## 2026-12-18 · Local server and equipment realism follow-up
+
+Owner already runs a development server. Stopped the extra Vite listener on 5173 (PID 14348) on request.
+
+Owner asked for proposals for more realistic grenade and weapon models. Source review of fpsLiveViewer.ts, fpsWeaponDetail.ts, [handling](fps-viewmodel-framing-and-switching-20261130.md), [belt attachment](fps-operative-model-polish-20261129.md) and [timing](fps-feel-and-models-20261205.md) found a sphere with rings for HE, bands on a solid flash body, a simple smoke cylinder and much more detailed firearm parts. Flight scales grenades by 1.35. Recommended sculpting grenade silhouettes first, improving firearm shapes and surface finishes by family, then matching moving and distant versions within staged loading. Considered texture work versus geometry and proposed keeping flight readability pending visual comparison. Proposals only. No assets or app code changed, no tests or rendered inspection. Appearance and performance remain unmeasured.
+
+## 2026-12-18 · Implement equipment realism and finish operative hands
+
+Owner approved the six equipment proposals and supplied two visual references highlighting blocky hands and unfinished characters. Use original team designs with articulated-looking finger contours, fitted cuffs, distinct fabrics and visible hardware. [Grip and belt record](fps-operative-model-polish-20261129.md), [viewmodel](fps-walk-and-viewmodel-20261130.md), [action timing](fps-feel-and-models-20261205.md). Source baseline is the previous model pass above. World hands use circular finger paths with five sides and a single rectangular guard. First-person fingers already have joint targets but the padding and nails use boxes. HE and flash use primitive rings. Preserve existing grip anchors, rig, draw and release clocks. Keep the extra dev server stopped.
+
+## 2026-12-18 · Bots stopping in gunfights and looking away when the target is unavailable
+
+**Request.** "Check why bots sometimes stop when on a gunfight and randomly look away when their target becomes unavailable to shoot… investigate all the conflicts on shootings and make it humanly."
+
+**Investigation** (scratch probe `fightprobe2.mjs`/`fightprobe3.mjs`, Fontessa seeds 11 and 12, 4 rounds each, living opponents only; each actor's `yaw` wrapped to capture the writer's stack frames on a turn away from the opponent):
+- **Stops with the target in view are counter-strafe pauses, not freezes.** Runs of standing still without firing while the target was visible: 442 under 0.125 s, 65 at 0.125–0.25 s, 15 at 0.25–0.5 s, 2 at 0.5–1 s. The longer ones were aim-off, reaction, trigger-discipline, bolt-cycle or draw gates.
+- **The visible "stop" is standing after a loss.** 1,667 ticks of `Holding` at speed < 0.2 within 0.3–3 s of losing a living target; 1,368 of them out of the opponent's line (holding the angle from cover), 299 in it.
+- **Look-aways: 140.** 81 came from `move()` → `preAim()` while `p.target` was still kept but unseen (the 0.2 s occlusion retention or the target/shot commit): `preAim` aimed along the route, the reload or the draw. 47 overrode the lost-sight hold: a grenade draw (`tickBt` utility prep, 11), a handoff (`stepHandoff`, 6), the angle-clearing slice and vault-down in `move()` (17), and route focus once the hold had ended (13). 12 came from `manualAimAt` with the target in view.
+
+**Changes** (`fpsLiveSimulation.ts`):
+1. `preAim()`: a target kept but unseen keeps the view on its last lawful sighting (`previousSight` and `sampledHeadY`) with a `contact` focus, until it is lost or its death is public.
+2. New `watchingLostContact(p)`. The angle-clearing slice defers to it.
+3. `stepHandoff` drops a handoff while the hold is live, as it already does in a fight.
+4. A grenade draw keeps the eyes on the lost spot until `equipAt`, then turns to the throw (both the utility-prep tree and `preAim`'s preparation branch). Release timing is unchanged.
+Vault-down still faces its landing (a physical action).
+
+**After** (same probe): look-aways 140 → 89. None while the target is still kept (81 → 0). Most of what remains is the end of the hold, when the player turns back to the route. Standing in the lost opponent's line 299 → 97 ticks. Sustained (≥ 0.5 s) stops with a target: 5 → 1. The runs diverge after the change, so the counts are indicative.
+
+**Verification.** New `src/fpsFightLookAway20261218.test.mjs` 4/4. Each of the five guards was broken alone in place and failed exactly its own test, with the file hash restored after each revert. `tsc -b` is clean, the worker rebuilt and passed `node --check`, and `validate-design.js` passed. Related suites: `fpsMoveShootAndLostSight20261217` 8/8, `fpsHoldAimAndSpray20261217` 4/4, `fpsLiveGunplay` 30/30, `fpsHoldAngleQuality20261202` 5/5. Three suites have 17 failures: `fpsUtilityBrain` 9, `fpsBridgeBombAndBuy` 7 and `fpsMovementInteractionsAndAntiHesitation20261122` 1. The same 17 test names fail with the changes neutralised in place, so they pre-date this work.
+
+**Not checked / open.** No scorecard, balance or browser check (owner's per-phase rule). The 12 `manualAimAt` turns with the target in view were not traced. Standing after a loss out of the opponent's line was left as a hold from cover; whether to re-peek or reposition there instead is not scored yet.

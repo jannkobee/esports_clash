@@ -1,6 +1,7 @@
 import type { LiveIntelAssessment } from './fpsLiveIntel.ts';
 import { evaluateAttackVsSaveEV, evaluateRetakeVsSaveEV, liveOutnumbered } from './fpsLiveSidePriorities.ts';
 import type { LiveRotationRead, LiveTacticalBelief } from './fpsLiveTacticalMind.ts';
+import { selectFpsEpisodeOption } from './fpsDecisionEpisode.ts';
 
 export type LiveTacticalOption = 'continue'|'contact'|'execute'|'split'|'rotate'|'regroup'|'probe'|'contain'|'reinforce'|'retake'|'save'|'fake';
 export interface LiveOpportunitySite {
@@ -38,6 +39,8 @@ export interface LiveCrossingOption {
   supported: boolean;
 }
 export interface LiveOpportunityContext {
+  /** The caller's round-stable preference draw among eligible calls instead of taking the best (RM-P0-2). */
+  episode?:{seed:number;temperature:number};
   attacking:boolean;
   planted:boolean;
   bombCarried:boolean;
@@ -375,7 +378,11 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
     }
   }
   const eligible=options.filter(o=>o.eligible).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-  let selected=eligible[0]??options[0];
+  const top=eligible[0];
+  let selected=top&&ctx.episode
+    ?selectFpsEpisodeOption(eligible.filter(o=>o.score>=top.score-6*ctx.episode!.temperature),o=>o.score-top.score,o=>o.id,
+      ctx.episode.temperature,ctx.episode.seed)!
+    :top??options[0];
   const previous=eligible.find(o=>o.id===ctx.current?.id);
   // Continuous decaying commitment inertia: survives minor jitter without locking out clear new evidence. A move
   // call fades over its walk (the time spent plus what is left), not in a fixed few seconds, so it is not called

@@ -128,6 +128,16 @@ if (errors.length === 0) {
   console.log('✅ FPS Simulation Core Integrity: core module pure, dead code gone, zero RNG/map-ID conflicts');
 }
 
+// 7. ActorBrain ratchet (owner, 2026-12-17): no new method may write an actor's movement intent.
+const { currentActorAuthority, compareActorAuthority, AUTHORITY_BASELINE } = await import('./actor-authority-inventory.mjs');
+const authority = compareActorAuthority(currentActorAuthority(), JSON.parse(fs.readFileSync(AUTHORITY_BASELINE, 'utf8')));
+for (const writer of authority.added) {
+  errors.push(`CRITICAL: New movement-intent writer ${writer} in fpsLiveSimulation.ts; route it through the ActorBrain plan step (docs/fps-actorbrain-proposal-20261217.md) or get the owner's approval to extend scripts/actor-authority-baseline.json.`);
+}
+if (authority.added.length === 0) {
+  console.log(`✅ ActorBrain authority ratchet: no new movement-intent writers${authority.retired.length ? ` (${authority.retired.length} retired; shrink the baseline with node scripts/actor-authority-inventory.mjs --write)` : ''}`);
+}
+
 console.log('================================================================');
 if (errors.length > 0) {
   console.error('❌ DESIGN VALIDATION FAILED:');

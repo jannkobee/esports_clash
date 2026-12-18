@@ -181,7 +181,10 @@ function escapeFixture({ runsIntoCover = false, flooded = false, exposedLanding 
 test('a bot can jump into cover during a sustained burst it heard without seeing the shooter', () => {
   const { sim, player } = escapeFixture();
   assert.equal(player.target, undefined);
-  assert.equal(sim.tryBotEvasiveJump(player, 1 / 30), true);
+  // Owner, 2026-12-18: a worthwhile jump is a per-tick chance (like run hops), not certain on the first tick.
+  let tries = 1;
+  while (!sim.tryBotEvasiveJump(player, 1 / 30) && tries < 45) tries++;
+  assert.ok(tries < 45, `jumped within 1.5 s of ticks (${tries})`);
   assert.equal(player.action, 'Jumping for cover');
   assert.ok(player.jumpVy > 0 && player.airLaunchVx > 0);
   assert.equal(player.lastBotJumpAt, sim.time);

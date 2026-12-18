@@ -1,6 +1,26 @@
+import { equipmentFinish } from './fpsEquipmentFinish.ts';
 import type { Mesh, Scene, StandardMaterial } from '@babylonjs/core';
-import { buildBaked, bumpAt, hexTint, Sculpt, sculptParts, smooth01, type SculptedPart, type Tint, type Vec } from './fpsMeshSculpt.ts';
+import { buildBaked, bumpAt, hexTint, Sculpt, sculptParts as cachedParts, smooth01, type SculptedPart, type Tint, type Vec } from './fpsMeshSculpt.ts';
 import type { LiveEquippedWeapon } from './fpsLiveWeapons.ts';
+
+// The small rubbed edges are baked once in model space. They stay fixed to slides and magazines.
+function sculptParts(key: string, make: Parameters<typeof cachedParts>[1]): readonly SculptedPart[] {
+  return cachedParts(key, make, baked => {
+    const { positions, normals, colors } = baked;
+    if (!colors) return;
+    for (let i = 0, c = 0; i < positions.length; i += 3, c += 4) {
+      const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+      const up = normals[i + 1];
+      const bevel = 1 - Math.max(Math.abs(normals[i]), Math.abs(up), Math.abs(normals[i + 2]));
+      const brush = .5 + .5 * Math.sin(913 * x + 1830 * y + 47 * z + Math.sin(203 * z));
+      const rub = smooth01(bevel * 4) * (.025 + .092 * brush);
+      const shade = .975 + .05 * brush + .055 * up;
+      for (let channel = c; channel < c + 3; channel++) {
+        colors[channel] = colors[channel] * shade + rub * (1 - Math.min(1, colors[channel]));
+      }
+    }
+  });
+}
 
 /** Modelled weapon detail shared by the first-person view and the weapons carried in the world. Display only. */
 type GetMat = (hex: string) => StandardMaterial;
@@ -12,7 +32,8 @@ const METAL = '#8a9199', POLYMER = '#283236';
 const over = (base: string) => { const b = hexTint(base); return (hex: string, shade = 1): Tint => { const c = hexTint(hex, shade); return [c[0] / b[0], c[1] / b[1], c[2] / b[2]]; }; };
 const metal = over(METAL);
 
-const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene, getMat(part.hex)), part.at[0], part.at[1], part.at[2]); };
+const addParts = ({ id, scene, getMat, add }: Ctx, parts: readonly SculptedPart[]): void => { for (const part of parts) add(buildBaked(part.baked, `${id}-${part.name}`, scene,
+  equipmentFinish(getMat(part.hex), part.hex === '#4e3725' ? 'wood' : part.hex === POLYMER ? 'rubber' : part.name === 'frame' ? 'paint' : 'steel')), part.at[0], part.at[1], part.at[2]); };
 
 /** A crisp block with bevelled edges, in place of the old swollen one. Carries no vertex colours, so it still batches. */
 export function createBevelBlock(name: string, scene: Scene, w: number, h: number, d: number, shape?: (p: Vec) => Vec): Mesh {
@@ -83,11 +104,24 @@ export function buildDetailedKnife(ctx: Ctx, attacking: boolean): void {
   }
   const gripBase = wood ? '#4e3725' : POLYMER, rel = over(gripBase);
   grip.loft(rings, (r, k) => rel(wood ? '#5e4128' : '#2a3136', (0.86 + 0.16 * Math.sin((k / n) * Math.PI * 2) + (r % 2 ? -0.05 : 0.03)) * (r > 1 && r < 19 && (k === 0 || k === n / 2) ? 0.72 : 1)), 70);
+  // Diagonal grooves down both grip scales.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 8; i++) {
+      const z = -.030 + i * .009;
+      const x = side * (.0136 + .0016 * Math.sin((.064 - z) / .132 * Math.PI));
+      grip.box([x, 0, z], [.0013, .017, .0024], { rot: [.36, 0, 0], bevel: .0005,
+        tint: rel(wood ? '#392a20' : '#161d21') });
+    }
+  }
   put('knife-grip', grip, gripBase);
   const trim = new Sculpt();
   for (const z of [0.040, -0.002, -0.044]) for (const side of [-1, 1]) trim.lathe([side * 0.0132, 0.0012, z], [side, 0, 0], [[0.0036, -0.002], [0.0036, 0.0012], [0.0026, 0.0020], [0.0012, 0.0016]], { segs: 10, tint: metal('#c0a878') });
   trim.lathe([0, 0, -0.068], [0, 0, -1], [[0.0150, -0.004], [0.0182, 0], [0.0178, 0.006], [0.0125, 0.0095]], { segs: 14, tint: metal('#3f4850') });
   trim.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [0, Math.cos(a) * 0.0075, -0.077 - Math.sin(a) * 0.0105] as Vec; }), 0.0022, { segs: 7, tint: metal('#6d7881') });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) blade.box([side * .003, .001, .097 + .003 * i],
+      [.0009, i === 0 ? .008 : .005, .0013], { bevel: .0003, tint: metal(attacking ? '#434b4c' : '#a3a7a7') });
+  }
   // All the steel is one mesh: blade, guard, pins and butt.
   put('knife-blade', blade.place(guard, [0, 0, 0]).place(trim, [0, 0, 0]), METAL);
   }));
@@ -209,16 +243,24 @@ const ROUND = (r: number): Tint => (r < 4 ? metal('#c99b45') : metal('#a5673a'))
  * The magazine is its own mesh, so a reload can take it out of the weapon. The same shape, moved to its own centre, is
  * what the hand carries. Tube-fed and unmodelled weapons have none.
  */
-export function buildWeaponMagazine({ id, scene, getMat }: Omit<Ctx, 'add'>, weapon: LiveEquippedWeapon, name = `${id}-mag`, centre: Vec = [0, 0, 0]): Mesh | undefined {
+export function buildWeaponMagazine({ id, scene, getMat }: Omit<Ctx, 'add'>, weapon: LiveEquippedWeapon, name = `${id}-mag`, centre: Vec = [0, 0, 0], separateBelt = false): Mesh | undefined {
   // Welded once, where it sits in the gun. The hand's copy is moved, not welded again: welding rounds positions to a grid,
   // so a moved sculpt can weld a few points differently and no longer match the magazine it replaces.
-  const [part] = sculptParts(`magazine:${weapon}`, (put) => { const s = sculptMagazine(weapon); if (s) put('mag', s, METAL); });
+  const [part] = sculptParts(`magazine:${weapon}:${separateBelt}`, (put) => { const s = sculptMagazine(weapon, separateBelt); if (s) put('mag', s, METAL); });
   if (!part) return undefined;
   const moved = part.baked.positions.slice();
   for (let i = 0; i < moved.length; i += 3) { moved[i] -= centre[0]; moved[i + 1] -= centre[1]; moved[i + 2] -= centre[2]; }
-  return buildBaked({ ...part.baked, positions: moved }, name, scene, getMat(METAL));
+  return buildBaked({ ...part.baked, positions: moved }, name, scene, equipmentFinish(getMat(METAL), 'steel'));
 }
-function sculptMagazine(weapon: LiveEquippedWeapon): Sculpt | undefined {
+function addBelt(s: Sculpt): void {
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5, x = -0.0355 - 0.004 * Math.sin(t * Math.PI), y = -0.0010 + t * 0.0560;
+      s.lathe([x, y, 0.024], [0, 0, 1], [[0.0046, 0], [0.0050, 0.002], [0.0050, 0.040], [0.0034, 0.048], [0.0030, 0.058], [0.0006, 0.068]], { segs: 9, tint: ROUND });
+      s.box([x + 0.0010, y + 0.0058, 0.044], [0.0090, 0.0026, 0.0140], { bevel: 0.0006, tint: metal('#262b2f') });
+    }
+}
+
+function sculptMagazine(weapon: LiveEquippedWeapon, separateBelt: boolean): Sculpt | undefined {
   const s = new Sculpt(), pistol = PISTOLS[weapon];
   /** A straight box magazine: body, pressed ribs, floor plate and the top round between its lips. */
   const straight = (at: Vec, size: Vec, rake: number, hex: string, ribHex: string, ribs: number) => {
@@ -261,11 +303,7 @@ function sculptMagazine(weapon: LiveEquippedWeapon): Sculpt | undefined {
     s.box([-0.012, -0.0620, 0.1452], [0.0400, 0.0560, 0.0030], { bevel: 0.0010, tint: metal(olive, 1.18) });
     for (const z of [0.058, 0.126]) s.box([-0.012, -0.0600, z], [0.0660, 0.0980, 0.0090], { bevel: 0.0015, tint: metal('#2f3426') });
     s.box([-0.012, -0.1090, 0.092], [0.0520, 0.0040, 0.0860], { bevel: 0.0012, tint: metal('#2f3426') });
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5, x = -0.0355 - 0.004 * Math.sin(t * Math.PI), y = -0.0010 + t * 0.0560;
-      s.lathe([x, y, 0.024], [0, 0, 1], [[0.0046, 0], [0.0050, 0.002], [0.0050, 0.040], [0.0034, 0.048], [0.0030, 0.058], [0.0006, 0.068]], { segs: 9, tint: ROUND });
-      s.box([x + 0.0010, y + 0.0058, 0.044], [0.0090, 0.0026, 0.0140], { bevel: 0.0006, tint: metal('#262b2f') });
-    }
+    if (!separateBelt) addBelt(s);
   } else if (pistol) {
     const [gy, gz, gw, gh, gd] = pistol.grip;
     const part = new Sculpt().box([0, gh * 0.02, 0], [gw * 0.56, gh * 0.92, gd * 0.66], { bevel: 0.0030, tint: metal('#59636b') });
@@ -324,6 +362,13 @@ export function buildDetailedPistol(ctx: Ctx, weapon: LiveEquippedWeapon): void 
   }
   for (const side of [-1, 1]) slide.lathe([side * 0.0092, top + 0.0072, rearZ - 0.0060], [0, 0, -1], [[0.0017, 0], [0.0017, 0.0006]], { segs: 8, tint: S('#77d99d', 1.25) });
   slide.lathe([0, top + 0.0072, hd - 0.0342], [0, 0, -1], [[0.0017, 0], [0.0017, 0.0006]], { segs: 8, tint: S('#77d99d', 1.25) });
+  // Witness marks and a machined relief on the rear face, visible over the firing hand.
+  for (const side of [-1, 1]) {
+    slide.box([side * hw * .69, -.001, -hd], [.0015, sh * .44, .0011], { bevel: .0004, tint: S('#161b21') });
+    slide.box([side * hw * .69, hh * .36, -hd - .0005], [.0021, .002, .0008], { tint: S('#c9ccb4') });
+  }
+  slide.lathe([0, -.001, -hd], [0, 0, -1], [[.0042, -.0004], [.0037, .001], [.0025, .0012], [.002, .0009]],
+    { segs: 12, tint: i => S(i === 3 ? '#181d20' : '#59616a') });
   put('slide', slide, METAL, [0, sy, sz]);
 
   // --- Frame, guard and controls ---
@@ -395,7 +440,7 @@ export const SCULPTED_RECEIVERS: ReadonlySet<LiveEquippedWeapon> = new Set<LiveE
  */
 export function buildReceiver({ id, scene, getMat }: Omit<Ctx, 'add'>, weapon: LiveEquippedWeapon): Mesh {
   const [part] = sculptParts(`receiver:${weapon}`, (put) => put('rec', sculptReceiver(weapon), METAL));
-  return buildBaked(part.baked, `${id}-rec`, scene, getMat(METAL));
+  return buildBaked(part.baked, `${id}-rec`, scene, equipmentFinish(getMat(METAL), 'paint'));
 }
 function sculptReceiver(weapon: LiveEquippedWeapon): Sculpt {
   const s = new Sculpt(), M = (hex: string, shade = 1) => metal(hex, shade);
@@ -707,6 +752,37 @@ export const stockShape = (h: number, d: number, neck: number) => (p: Vec): Vec 
   return [p[0] * (1 - 0.10 * t), h / 2 - (h / 2 - p[1]) * scale, p[2]];
 };
 
+/** Rounded walnut with continuous grain across the comb, sides and underside. */
+export function woodFurniture(ctx: Ctx, close: boolean): void {
+  addParts(ctx, sculptParts(`walnut:${close}`, put => {
+    const timber = new Sculpt(), walnut = over('#4e3725');
+    const piece = (y: number, z: number, w: number, h: number, depth: number, stock = false) => {
+      const count = close ? 32 : 12, steps = close ? 20 : 7;
+      const taper = stockShape(h, depth, .52);
+      const power = (v: number) => Math.sign(v) * Math.abs(v) ** (stock ? .58 : .72);
+      const rows = Array.from({ length: steps + 1 }, (_, j) => {
+        const t = j / steps, edge = j === 0 || j === steps ? .92 : 1;
+        return Array.from({ length: count }, (_, k): Vec => {
+          const a = Math.PI * 2 * k / count;
+          const blank: Vec = [w / 2 * power(Math.cos(a)) * edge, h / 2 * power(Math.sin(a)) * edge, depth * (t - .5)];
+          const p = stock ? taper(blank) : blank;
+          return [p[0], y + p[1], z + p[2]];
+        });
+      });
+      timber.loft(rows, (j, k) => {
+        const a = k * Math.PI * 2 / count, t = j / steps;
+        const grain = Math.sin(11 * a + 2 * Math.sin(5 * t + a) + .4 * Math.sin(12 * t + 4 * a));
+        const edge = j === 0 || j === steps;
+        return walnut('#744129', (.92 + .19 * grain + .09 * Math.cos(7 * a - 3 * t)) * (edge ? .73 : 1));
+      }, 60);
+    };
+    piece(.025, .24, .056, .058, .21);
+    piece(.055, .23, .048, .034, .185);
+    piece(-.002, -.24, .044, .112, .20, true);
+    put('stock', timber, '#4e3725');
+  }));
+}
+
 /** How far back the bolt, pump or charging handle of a long gun is drawn. */
 export const ACTION_TRAVEL: Partial<Record<LiveEquippedWeapon, number>> = { ak47: .072, rifle: .072, budget_t: .072, sniper: .078, scout: .070, nova: .062, mag7: .050, smg: .060, mp9: .050, mac10: .050, tec9: .050 };
 /**
@@ -732,6 +808,21 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
   /** Slots cut around a round barrel part. */
   const slots = (z0: number, n: number, step: number, y: number, r: number, hex = '#0f1315') => { for (let i = 0; i < n; i++) for (const a of [0.5, 1.6, 2.7, 3.8, 4.9, 6.0]) s.box([Math.cos(a) * r, y + Math.sin(a) * r, z0 + i * step], [0.0030, 0.0062, step * 0.55], { bevel: 0.0006, rot: [0, 0, a], tint: M(hex) }); };
 
+  // Rack inlay and inspection punches on the near wall, legible during a reload.
+  if ((ak || m4) && moving) {
+    const x = ak ? -.026 : -.025;
+    box(x - .00045, .027, -.059, .0014, .021, .073, '#1c2226');
+    for (let i = 0; i < 18; i++) {
+      const tall = i % 5 === 0 || i % 7 === 0;
+      box(x - .00125, .029, -.087 + i * .0023, .00055, tall ? .007 : .004, i % 3 ? .0008 : .0014,
+        '#92988f', 1, [0, 0, 0], 0);
+    }
+    for (const z of [-.12, -.098, .098]) {
+      pin(x, .043, z, .004, '#43484b');
+      box(x - .0021, .043, z, .0006, .0011, .005, '#111718', 1, [.46, 0, 0], 0);
+    }
+    box(x, .055, -.008, .003, .003, .25, '#50575b');
+  }
   addTrigger(s, weapon, '#4a535b', false);
   addLongGrip(s, weapon);
   if (ak) {
@@ -742,6 +833,12 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
       for (let i = 0; i < 4; i++) box(side * 0.0286, 0.014, 0.170 + i * 0.044, 0.0016, 0.0120, 0.026, '#12100c');
       box(side * 0.0236, 0.010, -0.315, 0.0014, 0.030, 0.016, '#1a1c20');
     });
+    // Rear trunnion, scalloped cover latch and the folded seam over the stock.
+    box(0, .045, -.155, .046, .038, .011, '#252e34');
+    box(0, .058, -.162, .021, .016, .011, '#515a5d');
+    for (let j = -1; j <= 1; j++) box(0, .058 + .0035 * j, -.168, .016, .0013, .0015, '#242a30');
+    box(0, .053, -.178, .014, .003, .048, '#3b4347');
+    s.lathe([0, .054, -.187], [0, 1, 0], [[.004, 0], [.004, .001], [.002, .002]], { segs: 10, tint: M('#828785') });
     // Selector lever, charging handle and bolt
     s.plate([[-0.058, -0.0045], [0.030, -0.0065], [0.046, 0.0020], [0.030, 0.0065], [-0.050, 0.0050], [-0.066, 0.0005]], 0.0030, { at: [0.0282, 0.030, -0.048], bevel: 0.0009, tint: M('#4a535b') });
     box(0.0300, 0.030, -0.106, 0.0070, 0.0070, 0.0090, '#59636b');
@@ -756,6 +853,14 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
     box(0, 0.024, 0.052, 0.034, 0.018, 0.010, '#2a3036');
     box(0, -0.014, 0.108, 0.022, 0.028, 0.007, '#4a535b', 1, [-0.3, 0, 0]);
   } else if (m4) {
+    for (let i = 0; i < 10; i++) {
+      const z = .157 + .014 * i;
+      s.lathe([0, .035, z], [0, 0, 1], [[.0228, 0], [.0243, .002], [.0243, .006], [.0228, .008]],
+        { segs: moving ? 20 : 12, tint: i => M(i === 2 ? '#394047' : '#242a2d') });
+    }
+    // Ribbed rear collar catches the light along the stock.
+    for (let j = 0; j < 3; j++) s.lathe([0, .042, -.154 - .005 * j], [0, 0, 1],
+      [[.024, 0], [.026, .001], [.026, .003], [.024, .004]], { segs: 16, tint: M(j === 1 ? '#202429' : '#424a50') });
     // Carry handle: two legs and an arched bar, with daylight between them
     for (const [z, lean] of [[-0.040, 0.25], [0.074, -0.35]] as const) box(0, 0.083, z, 0.0200, 0.0320, 0.0150, '#2b3237', 1, [lean, 0, 0], 0.0030);
     s.tube([[0, 0.090, -0.052], [0, 0.1010, -0.030], [0, 0.1030, 0.020], [0, 0.0990, 0.066], [0, 0.088, 0.082]], [[0.0060, 0.0100], [0.0068, 0.0112], [0.0068, 0.0112], [0.0064, 0.0106], [0.0056, 0.0092]], { segs: 12, up: [1, 0, 0], tint: M('#30373d') });
@@ -796,6 +901,11 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
     // Prong slots in the flash hider
     if (muzzle) for (const a of [0.39, 1.96, 3.53, 5.11]) s.box([Math.cos(a) * 0.0128, muzzle.y + Math.sin(a) * 0.0128, muzzle.z - 0.020], [0.0030, 0.0050, 0.0300], { bevel: 0, rot: [0, 0, a], tint: M('#0c0f11') });
   } else if (awp) {
+    for (let i = 0; i < 24; i++) {
+      const a = Math.PI * i / 12;
+      box(.011 * Math.cos(a), .14, .040 + .011 * Math.sin(a), .0014, i % 4 ? .006 : .011, .001,
+        i % 4 ? '#1c2225' : '#d6d1b9', 1, [0, -a, 0], 0);
+    }
     both((side) => {
       const x = side * 0.0312;
       for (let i = 0; i < 5; i++) box(x, 0.018, 0.080 + i * 0.036, 0.0022, 0.0150, 0.0220, '#141a14');
@@ -823,6 +933,9 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
     box(-0.0140, 0.0400, -0.100, 0.0030, 0.0070, 0.0120, '#59636b', 1, [0, 0, 0], 0.0010);
     if (muzzle) s.lathe([0, muzzle.y, muzzle.z - 0.020], [0, 0, 1], [[0.0102, 0], [0.0102, 0.002]], { segs: 14, tint: M('#14181b') });
   } else if (nova || mag7) {
+    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+      box(side * .0255, .022, -.105 + .007 * i, .0013, .016, .002, '#454c50', 1, [.28, 0, 0], .0004);
+    }
     const pz = nova ? 0.28 : 0.22, pr = nova ? 0.0222 : 0.0212, len = nova ? 0.14 : 0.10;
     for (let i = 0; i < Math.round(len / 0.0115); i++) act.lathe([0, 0.015, pz - len / 2 + 0.006 + i * 0.0115], [0, 0, 1], [[pr, 0], [pr + 0.0016, 0.0016], [pr + 0.0016, 0.0056], [pr, 0.0072]], { segs: 16, tint: M('#1e2428') });
     both((side) => {
@@ -844,6 +957,7 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
     both((side) => {
       const x = side * (weapon === 'smg' ? 0.0252 : weapon === 'mp9' ? 0.0232 : weapon === 'mac10' ? 0.0242 : 0.0232);
       for (const z of weapon === 'smg' ? [-0.080, 0.020, 0.180] : [-0.060, 0.010, 0.110]) pin(x, 0.012, z, 0.0030);
+      for (let i = 0; i < 4; i++) box(x, .027, -.044 + i * .006, .0016, .009, .0025, '#59636b', 1, [.22, 0, 0], .0004);
       box(x, 0.044, 0.020, 0.0016, 0.0018, weapon === 'smg' ? 0.300 : 0.190, '#0f1315');
       if (!SCULPTED_RECEIVERS.has(weapon)) for (let i = 0; i < 5; i++) box(x, 0.026, (weapon === 'smg' ? 0.110 : 0.050) + i * 0.0150, 0.0018, 0.0180, 0.0080, '#101417', 1, [0.25, 0, 0]);
     });
@@ -859,6 +973,12 @@ export function addLongGunDetail(ctx: Ctx, weapon: LiveEquippedWeapon, muzzle?: 
   put('hardware', s, METAL);
   if (moving && ACTION_TRAVEL[weapon] !== undefined) put('action', act, METAL);
   }));
-  const magazine = buildWeaponMagazine(ctx, weapon);
+  const separateBelt = negev && moving;
+  if (separateBelt) addParts(ctx, sculptParts('feed-belt', put => {
+    const rounds = new Sculpt();
+    addBelt(rounds);
+    put('feed-belt', rounds, METAL);
+  }));
+  const magazine = buildWeaponMagazine(ctx, weapon, undefined, undefined, separateBelt);
   if (magazine) ctx.add(magazine, 0, 0, 0);
 }

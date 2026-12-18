@@ -1,0 +1,62 @@
+{
+  "goal": [
+    "completePlant",
+    "decide",
+    "finishRound",
+    "fire",
+    "move",
+    "settleHoldCorner",
+    "startRound",
+    "stepDuelMovement",
+    "stepPostRound",
+    "stepPostRoundCombat"
+  ],
+  "path": [
+    "completePlant",
+    "decide",
+    "finishRound",
+    "fire",
+    "move",
+    "settleHoldCorner",
+    "startRound",
+    "stepDuelMovement",
+    "stepPostRound",
+    "stepPostRoundCombat",
+    "travelShortcut",
+    "updateBombEscape"
+  ],
+  "watchPoint": [
+    "aimSmokeLineup",
+    "announceDefuseStart",
+    "damage",
+    "decide",
+    "executeGoal",
+    "objective",
+    "startRound",
+    "stepGrenades",
+    "syncTradePartner"
+  ],
+  "peek": [
+    "assignSmokeLineup",
+    "callFallenSiteRotation",
+    "callFromInformation",
+    "completePlant",
+    "damage",
+    "decide",
+    "move",
+    "perceive",
+    "reassessTacticalOpportunity",
+    "startRound",
+    "stepDuelMovement",
+    "stepJobs",
+    "stepPostRoundCombat",
+    "syncHeardTeamPlan",
+    "updateBombEscape"
+  ],
+  "tacticalChoice": [
+    "decide",
+    "endTacticalChoice",
+    "replaceTacticalChoice",
+    "startRound"
+  ]
+}

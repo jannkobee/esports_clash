@@ -42,6 +42,7 @@
 - **Check both faces of interactive cards.** Hide the front face while showing the profile, and verify the return button with an actual pointer click. A visually hidden front-face selection button can intercept clicks through a 3D transform.
 - **Remove unused code and files.** When replacing or refactoring a subsystem, delete obsolete code paths, unused fields, and unreferenced files (verify repo-wide with `git grep` before deleting) instead of leaving dead fallbacks around.
 - **Record a baseline for each prompt.** Capture a reproducible pre-change baseline (relevant audit metrics and test counts) before editing code, compare before vs. after during verification, and record it in the handoff record.
+- **Confirm a recorded fix is still in the tree before building on it.** On 2026-12-17 the three fixes recorded on 2026-12-16 ("Scan and fix TypeScript errors") were missing from the working tree: `updateRetake()` read `stagingSlack` before its declaration, so any round with exactly one retaker fighting on site threw, and `assignLiveObjective` received a player id as its clock. Start each session with `tsc -b` and a one-round probe before measuring anything.
 - **Run checks on a stable source snapshot.** If an in-flight edit leaves a suite loading mixed versions, rerun the affected files against the final source. Do not edit engine files while a check runs on them: on 2026-12-10 the next increment's gate was written into `fpsLiveSimulation.ts` during W1-1's suites and had to be undone. Keep the next patch as a script in the scratchpad until the run ends.
 - **Verify cold-start peaks before disabling container swap.** Setting `memswap_limit == mem_limit` at `1024m` caused Vite 8's cold dependency bundler in `frontend-dev` to OOM-loop until given `1536m` + `NODE_OPTIONS=--max-old-space-size=1024`; always test a cold HTTP load after tightening container memory/swap limits.
 - **Scale continuous action utilities to the softmax temperature and feed lawful uncertainty into gun readiness.** `scoreTacticalActions()` uses `temperature = 0.42`, so leaving an unfavorable action like `save` around `-0.5..-1.5` causes accidental mid-round rolls; keep low-EV options near `-3.5..-4.0`, and include influence-map uncertainty + choke proximity in knife-vs-gun readiness so players draw rifles before uncleared chokes.
@@ -153,7 +154,20 @@
 - **Keep a generated spot with its own watch point.** Holds were paired with entries by list index, so 7 of 10 faced something solid, and the correct copies were skipped as duplicates (2026-12-12). Carry the point and its watch together, and test the sightline (audit §73).
 - **Search the tests before deleting an export.** The garden redesign removed `FONTESSA_GARDEN_BOULDER`, which a test file still imported, so all 16 of its tests failed to load (2026-12-12). `tsc -b` does not check `.mjs` tests: run `git grep` on each removed name over `src/*.test.mjs`.
 - **End the lawn inside the wall.** Ground finishes carry a depth bias and show through a wall face they touch. Cut the hole to the middle of the wall, and cut curved stairs in slices that follow the curve.
+- **Restore stubs on the shared map runtime.** Every simulation shares one map runtime. A test that replaced `findPath` and `sightline` on it left a later spray test at 0% hits (2026-12-17). Save the originals and put them back in a `finally`.
 - **Before the next build.** Re-read these rules and the applicable subsystem record.
+
+## ActorBrain migration (owner, 2026-12-17)
+
+Read [the ActorBrain proposal](docs/fps-actorbrain-proposal-20261217.md) before changing who decides a player's goal, path, watch, peek or task acceptance, a player's beliefs, or how team tasks reach players. The owner approved the proposal and every recommendation in its §9:
+
+- **Direction.** ActorBrain is the route for `RM-P0-1`, `RM-P0-2`, `RM-P0-3`, `RM-P1-3` and `RM-P2-1`, in the proposal's phase order (0 baseline, 1 individuality, 2 personal beliefs, 3 one movement writer, 4 offers, 5 planner, 6 plan health, 7 experience). Do not run those roadmap items separately, and do not add new `decide()` behaviour work that bypasses the phases while Phases 3–5 are open.
+- **Radar.** Enemies a teammate spots and space a teammate clears are shared within the team at once, as CS2's radar does. Personal beliefs differ through hearing, memory, attention and interpretation.
+- **Temperament.** Composure and resilience come from personality (temperament); concentration and stamina from attributes; adaptability from reassessment.
+- **Task acceptance.** A player may accept, defer or decline a caller's task on its own belief and preferences, not only on feasibility. The caller's leadership and the player's coordination raise acceptance. The Cooperative Planning Contract changes from dispatch to adoption when Phase 4 lands.
+- **Learning.** Per-player experience stays within a match for now; local learning books may keep it later; official matches stay frozen.
+- **Checks per phase (owner, 2026-12-17, later).** Implement without baselines: `tsc -b`, the worker rebuild with `node --check`, and the phase's focused tests only. No probes, scorecards, ablations or baseline comparisons unless the owner asks; they belong to the reviewers. Report what was not checked.
+- **Movement-intent writers are ratcheted.** `scripts/validate-design.js` fails when a method not in `scripts/actor-authority-baseline.json` writes an actor's `goal`, `path`, `watchPoint`, `peek` or `tacticalChoice`. Shrink the list as phases land; never grow it without the owner.
 
 ## Start here: FPS AI Stage A open items (2026-12-11)
 

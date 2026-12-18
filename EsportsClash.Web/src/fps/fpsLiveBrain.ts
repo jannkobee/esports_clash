@@ -35,6 +35,9 @@ export interface LiveApproachPlanInput {
   behavior?:import('./fpsPlayerArchitecture.ts').FpsBehaviorPreferences;decision?:string;
   /** Held Gumbel seed of the caller's decision episode: the weighted choice stays put until the episode reopens. */
   episodeSeed?:number;
+  /** The player's round-stable preference draw among tactically scored approaches: Gumbel values fixed per player,
+   * round and phase, at a temperature that scales with decision-making. Evidence moves the scores, not the noise. */
+  preference?:{seed:number;temperature:number};
   tendencies?:import('./fpsPlayerTendencies.ts').FpsTendencyValues;
   position:FpsPoint;role:FpsPrimaryRole;remaining:number;judgment:number;
   allies:readonly FpsPoint[];beliefs:readonly LiveIntelBelief[];
@@ -131,7 +134,7 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
     +(context.routeTo?.(candidate.point).exposure??0)*.06
     +(context.heatAt?.(candidate.point)??0)*.9;
   if(tacticalScores){
-    return selectLivePosition(candidates.flatMap(candidate=>{
+    const rows=candidates.flatMap(candidate=>{
       const base=tacticalScores.get(candidate.key);
       if(base===undefined)return [];
       const momentum=candidate.key===context.previous&&context.committed&&!context.visited.has(candidate.key)
@@ -157,7 +160,14 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       const nearGoals=(context.alliedGoals??[]).filter(g=>(g.level??'street')===(candidate.point.level??'street')&&distance(g,candidate.point)<5.0).length;
       const closeCrowdPen=-(nearAllies*(floodDrive>.55?.45:1.05)+nearGoals*(floodDrive>.55?.55:1.35));
       return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue+closeCrowdPen}];
-    }))?.candidate;
+    });
+    // A preference draw among the scored plays (RM-P0-2): the same situation no longer yields the same route for every
+    // player and round. The noise is fixed for the round, so only a change in the scores changes the play; re-drawing
+    // on every evidence revision churned goals (ActorBrain Phase 1 measurement). Without one the best play is taken.
+    const best=selectLivePosition(rows),preference=context.preference;
+    if(!best||!preference)return best?.candidate;
+    return selectFpsEpisodeOption(rows.filter(r=>r.score>=best.score-6*preference.temperature),r=>r.score-best.score,
+      r=>r.candidate.key,preference.temperature,preference.seed)!.candidate;
   }
   const previous=context.committed?candidates.find(c=>c.key===context.previous&&!context.visited.has(c.key)):undefined;
   const legal=candidates.filter(c=>!context.routeTo||Number.isFinite(context.routeTo(c.point).distance));

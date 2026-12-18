@@ -24,8 +24,10 @@ export function liveScorePressure(own: number, opponent: number, target: number,
   return Math.min(1, stakes * (1 - .78 * composure) + setback * (1 - .8 * resilience));
 }
 
-export function tickFpsMentalState(p:FpsSkillProfile,state:FpsMentalState,dt:number,speed:number,engaged:boolean,quiet:number):FpsMentalState {
-  const stamina=ability(p,'stamina'),focus=ability(p,'concentration'),resilience=ability(p,'resilience');
+export function tickFpsMentalState(p:FpsSkillProfile,state:FpsMentalState,dt:number,speed:number,engaged:boolean,quiet:number,
+  channels?:{stamina?:number;concentration?:number;resilience?:number}):FpsMentalState {
+  const stamina=channels?.stamina??ability(p,'stamina'),focus=channels?.concentration??ability(p,'concentration'),
+    resilience=channels?.resilience??ability(p,'resilience');
   return {setback:Math.max(0,state.setback-dt*(.018+resilience*.075)),
     attentionDebt:Math.max(0,Math.min(1,state.attentionDebt+dt*(quiet>18?(1-focus)*.008:engaged?-.04:-.012))),
     exertion:Math.max(0,Math.min(1,state.exertion+dt*(engaged||speed>2.5?.0015+(1-stamina)*.0015:-.003-stamina*.002)))};
@@ -43,9 +45,9 @@ export function detailedAimYaw(yaw:number,desired:number,p:FpsSkillProfile,phase
   return Math.abs(error)<.001?targetYaw:liveAimAngle(yaw+Math.max(-maxStep,Math.min(maxStep,eased)));
 }
 /** Symmetric input error has zero mean. No clipping of latent skill or favorable-outcome selection. */
-export function detailedInputError(p:FpsSkillProfile,pressure:number,random:()=>number,sniper=false,consistency?:number):number {
+export function detailedInputError(p:FpsSkillProfile,pressure:number,random:()=>number,sniper=false,consistency?:number,composure?:number):number {
   const precision=.001+(1-ability(p,'precision',sniper))*.016;
-  const pressureNoise=pressure*(1-ability(p,'composure'))*.013;
+  const pressureNoise=pressure*(1-(composure??ability(p,'composure')))*.013;
   // Per-player hidden consistency (with match form) when the live simulation supplies it.
   const variance=.65+(1-(consistency??ability(p,'consistency')))*.7;
   return (random()+random()-1)*(precision+pressureNoise)*variance;

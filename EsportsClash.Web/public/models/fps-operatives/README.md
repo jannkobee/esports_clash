@@ -6,8 +6,8 @@ Deterministic, industry-standard **glTF 2.0 binary (`.glb`)** humanoid character
 
 | File | Force | Bones | Sub-meshes (Draw Calls) | Vertices | Triangles | Size | Standing Height |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `ct-operative.glb` | Counter-Terrorist | 22 | 4 | 14966 | 18984 | 1407.7 KB | 1.7213 m |
-| `t-operative.glb` | Terrorist | 22 | 4 | 13623 | 19116 | 1319.3 KB | 1.718 m |
+| `ct-operative.glb` | Counter-Terrorist | 22 | 4 | 15851 | 20256 | 1474.0 KB | 1.7213 m |
+| `t-operative.glb` | Terrorist | 22 | 4 | 15603 | 22276 | 1469.3 KB | 1.7198 m |
 
 ## 22-Bone Humanoid Skeleton (Matches `LIVE_HITBOX`)
 

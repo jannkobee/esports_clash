@@ -122,6 +122,17 @@ export const LIVE_WEAPONS:Record<LiveWeapon,LiveWeaponStats>={
  scout:{name:'Trailfinder S8',cost:1900,magazine:10,reserve:40,damage:68,interval:1.12,...accuracy(.003, .00023, .0317, .00028),reload:2.9,headshotMultiplier:2.5,category:'sniper',rangeLoss:.10,killReward:250},
  negev:{name:'Bulwark N100',cost:2200,magazine:100,reserve:200,damage:26,interval:.076,...accuracy(.01017, .002),reload:4.5,headshotMultiplier:3,category:'heavy',rangeLoss:.22,killReward:300},
 };
+/**
+ * Owner, 2026-12-17: extra inaccuracy (same tangent units as the standing cone) a weapon reaches at a full run.
+ * Magnitudes follow CS2's running inaccuracy: light pistols and SMGs stay usable on the move, shotguns barely care,
+ * rifles, the Deagle, snipers and the Negev go wild. Approximate community figures, not checked against vdata.
+ */
+export const LIVE_MOVE_INACCURACY:Record<LiveWeapon,number>={
+ pistol:.02,usp_s:.027,glock:.014,p250:.014,fiveseven:.012,tec9:.15,cz75:.04,deagle:.25,
+ rifle:.17,m4a1_s:.14,ak47:.215,budget_ct:.135,budget_t:.16,
+ smg:.07,mp9:.083,mac10:.057,mag7:.06,nova:.06,
+ sniper:.21,scout:.088,negev:.205,
+};
 export const LIVE_WEAPON_TIERS:Record<LiveWeapon,number>={sniper:5,scout:3,rifle:4,m4a1_s:4,ak47:4,budget_ct:3,budget_t:3,negev:3,smg:2,mp9:2,mac10:2,mag7:2,nova:2,deagle:1.9,fiveseven:1.7,tec9:1.7,cz75:1.6,p250:1.4,pistol:1,usp_s:1,glock:1};
 
 /** Purchase exclusivity; recovered enemy equipment remains usable. Legacy IDs stay replay-compatible. */

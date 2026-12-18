@@ -77,10 +77,12 @@ export function liveIntelBeliefs(memory:LiveIntelMemory,now:number):LiveIntelBel
 
 /** Reports preserve the original observation time and evidence key; copies cannot manufacture sightings. */
 /** Stores a contact; returns whether the memory changed (false for an older or duplicate report). */
+/** The identity a memory keeps one entry for: an identified enemy, else the contact's own key. */
+export const liveIntelIdentity=(c:{key:string;enemyId?:string}):string=>c.enemyId?`enemy:${c.enemyId}`:c.key;
 export function rememberLiveIntel(memory:LiveIntelMemory,contact:LiveIntelContact,now:number):boolean {
   memory.contacts=liveIntelBeliefs(memory,now).map(({age:_,certainty:__,radius:___,...c})=>c);
-  const key=contact.enemyId?`enemy:${contact.enemyId}`:contact.key;
-  const at=memory.contacts.findIndex(c=>(c.enemyId?`enemy:${c.enemyId}`:c.key)===key);
+  const key=liveIntelIdentity(contact);
+  const at=memory.contacts.findIndex(c=>liveIntelIdentity(c)===key);
   if(at>=0){
     const previous=memory.contacts[at];
     if(contact.observed<previous.observed)return false;

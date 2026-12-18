@@ -210,6 +210,7 @@ export interface LiveTacticalEvidence {
   motion?: ReadonlyMap<string, LiveTacticalMotion>;
   plantedBomb?: FpsPoint;
   observedTendency?: { area: LiveIntelArea; strength: number };
+  dangerSpots?: readonly { x: number; z: number; danger: number; sniper: boolean; elevated: boolean }[];
   clearedAt(point: FpsPoint): number;
 }
 
@@ -276,9 +277,16 @@ export function buildLiveTacticalBelief(map: LiveMapRuntime, evidence: LiveTacti
     const objectivePull = Math.exp(-objectiveRange / 17);
     const savePull = Math.exp(-distance(point, enemySpawn) / 24);
     const saveValue = evidence.plantedBomb && evidence.attackers ? urgency / Math.max(1, count) : 0;
+    const dangerBoost = evidence.dangerSpots?.reduce((best, spot) => {
+      const dist = distance(point, spot);
+      if (dist > 9) return best;
+      const weight = Math.min(.38, spot.danger * .12) * Math.exp(-dist / 5) * (spot.sniper || spot.elevated ? 1.25 : 1);
+      return Math.max(best, weight);
+    }, 0) ?? 0;
     const prior = .09 + .44 * early * Math.exp(-distance(point, enemySpawn) / 19)
       + (.16 + .36 * (evidence.plantedBomb ? 1 : urgency)) * (1 - saveValue) * objectivePull
-      + .65 * saveValue * savePull + (tendency?.area === lane.area ? tendency.strength * .12 : 0);
+      + .65 * saveValue * savePull + (tendency?.area === lane.area ? tendency.strength * .12 : 0)
+      + dangerBoost * (1 - saveValue);
     HORIZONS.forEach((horizon, layer) => {
       const clear = Math.exp(-(clearAge + horizon) / 5);
       let density = prior * background * (1 - .83 * clear);

@@ -60,6 +60,16 @@ export function fpsBehaviorPreferences(p:FpsPersonality):FpsBehaviorPreferences 
     reassessment:p.decisionStyle==='ADAPTIVE'?.85:p.decisionStyle==='INSTINCTIVE'?.6:.4,
     pressureSensitivity:p.temperament==='VOLATILE'?1:p.temperament==='STEADY'?.45:.1};
 }
+/** Execution channels with no attribute of their own (owner, 2026-12-17): composure and resilience come from
+ * temperament, concentration and stamina from attributes, adaptability from reassessment. Inputs are 1-10 values. */
+export type FpsMentalChannel='composure'|'resilience'|'concentration'|'stamina'|'adaptability';
+export function fpsMentalChannels(p:FpsPersonality,values:{positioning:number;entry:number}):Record<FpsMentalChannel,number> {
+  const unit=(v:number)=>Math.max(0,Math.min(1,(v-1)/9));
+  return {composure:p.temperament==='ICE_COLD'?.8:p.temperament==='STEADY'?.55:.3,
+    resilience:p.temperament==='ICE_COLD'?.7:p.temperament==='STEADY'?.55:.35,
+    concentration:.25+.5*unit(values.positioning),stamina:.25+.5*unit(values.entry),
+    adaptability:fpsBehaviorPreferences(p).reassessment};
+}
 export const FPS_BEHAVIOR_METRICS=['engagement','firstContact','coordination','rotation','improvisation','failedExecuteAdjustment','opponentAdjustment','sacrifice','retake','utilitySupport','lurkTiming','risk','strategyCompliance'] as const;
 export type FpsBehaviorMetric=typeof FPS_BEHAVIOR_METRICS[number];
 export interface FpsBehaviorObservation {opportunities:number;attempts:number}

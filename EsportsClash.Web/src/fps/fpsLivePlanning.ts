@@ -58,6 +58,8 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
  const route=routePlanner??createLiveRoutePlanner(from,beliefs,0,undefined,runtime);
  const bombWatched=occupied.some(a=>distance(a,bomb)<24&&runtime.sightline(a,bomb));
  const maxRouteSec=distance(from,bomb)>22?24:12;
+ const siteEntries=generatedTacticalProfile(runtime)[site].entries;
+ const angleThreats=[...entrances,...siteEntries].filter((pt,i,all)=>all.findIndex(o=>distance(pt,o)<3)===i);
  const scored=candidates.filter(p=>Number.isFinite(route(p).seconds)&&route(p).seconds<maxRouteSec&&runtime.sightline(p,watch,runtime.terrain.groundHeight(p)+1.55,runtime.terrain.groundHeight(watch)+1.55)&&distance(p,bomb)<24).map(point=>{
   const spacing=occupied.reduce((n,a)=>n+Math.max(0,3-distance(a,point))*12,0);
   // Prefer tradeable crossfire separation (4.5-15 m from an ally) over stacking (<3 m) or splitting across the map (>18 m).
@@ -72,10 +74,13 @@ export function planLivePostPlant(from:FpsPoint,site:LivePlantSite,bomb:FpsPoint
   },0);
   const isolationPenalty=occupied.length>0&&Math.min(...occupied.map(a=>distance(a,point)))>18?2.2:0;
   const exposed=evidence.reduce((n,b)=>n+(runtime.sightline(b,point)?b.certainty:0),0);
-  const bombPenalty=runtime.sightline(point,bomb)?0:(bombWatched?2.2:5);
+  const pointEye=runtime.terrain.groundHeight(point)+1.55;
+  const openThreatAngles=angleThreats.filter(t=>distance(t,point)>3&&runtime.sightline(point,t,pointEye,runtime.terrain.groundHeight(t)+1.55)).length;
+  const multiAnglePenalty=Math.max(0,openThreatAngles-1)*(1.6+quality*1.4);
+  const bombPenalty=runtime.sightline(point,bomb)?0:(bombWatched?1.1:3.6);
   // Anti-repeat memory: avoid post-plant positions where this player recently died.
   const deathPenalty=recentDeathPoints.filter(d=>distance(d,point)<4.8).length*(5.2+quality*2.0);
-  return {point,score:route(point).seconds*.7+spacing+isolationPenalty+exposed*quality*9+bombPenalty+deathPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
+  return {point,score:route(point).seconds*.7+spacing+isolationPenalty+exposed*quality*9+multiAnglePenalty+bombPenalty+deathPenalty-crossfireBonus*2.6*quality-Math.min(15,distance(point,watch))*.12};
  }).sort((a,b)=>a.score-b.score);
  let point=scored[0]?.point;
  const repeatDeath=!!point&&recentDeathPoints.some(d=>distance(d,point!)<4.8);

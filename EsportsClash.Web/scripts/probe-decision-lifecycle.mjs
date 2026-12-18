@@ -41,6 +41,10 @@
 //                     teammate comes within 2.5 m of the forecast point (error = actual − forecast seconds), dies, or
 //                     has not arrived by 2 × ETA + 6 s; reported by confidence band (calibration of §68's confidence).
 //                     Bounded: one pending forecast per teammate and point, at most 300 pending; pure delegation
+//   --authority       (ActorBrain Phase 0, 2026-12-17) who writes each actor's goal and path: writes and >3 m goal changes
+//                     by engine method, the share of live actor-seconds each method was in charge of the current goal,
+//                     ticks where two methods wrote the same goal, and every coop task's last observed status by kind;
+//                     pure observation (property interception), no behaviour change
 //   --commit-ends     (Wave 1, P10/P18) lifecycle of tactical choices (by phase), T approach goals (probeGoal) and
 //                     follow links: how each ended (the engine's recorded reason, or expired / replaced / cleared when
 //                     nothing was recorded) and how long it lasted
@@ -48,7 +52,7 @@
 // Usage (from EsportsClash.Web):
 //   node --experimental-strip-types scripts/probe-decision-lifecycle.mjs [--map=fontessa] [--seeds=101,202]
 //        [--rounds=8] [--think-scale=1] [--sticky-roll] [--goal-attribution] [--ownership] [--commitment]
-//        [--reassessment] [--waits] [--commit-ends] [--lifecycle] [--opportunity] [--forecast] [--json=FILE] [--check-determinism]
+//        [--reassessment] [--waits] [--commit-ends] [--authority] [--coop-plan] [--lifecycle] [--opportunity] [--forecast] [--json=FILE] [--check-determinism]
 import { performance } from 'node:perf_hooks';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -77,6 +81,7 @@ const lifecycle = flag('lifecycle');
 const opportunity = flag('opportunity');
 const forecast = flag('forecast');
 const coopPlan = flag('coop-plan');
+const authority = flag('authority');
 const jsonOut = arg('json', '');
 const DT = 1 / 30;
 
@@ -197,6 +202,51 @@ function probedRun(seed, out) {
         value = v;
       },
     });
+  }
+
+  // ---- ActorBrain Phase 0: who writes each actor's goal and path (observation only) ----
+  // Attributes every assignment to the innermost named FpsLiveSimulation method on the stack. Values pass through
+  // unchanged, so behaviour and every RNG draw are identical (checked by --check-determinism).
+  const goalOwner = new Map(), tickWriters = new Map();
+  if (authority) {
+    Error.stackTraceLimit = Math.max(Error.stackTraceLimit, 40);
+    const writerOf = () => {
+      for (const l of new Error().stack.split('\n').slice(2)) {
+        const m = l.match(/at (?:FpsLiveSimulation\.)?([\w$]+) (?:\[as [\w$]+\] )?\(.*fpsLiveSimulation\.ts:(\d+)/);
+        if (m) return { method: m[1], line: `${m[1]}:${m[2]}` };
+      }
+      return { method: 'other', line: 'other' };
+    };
+    for (const p of sim.actors) {
+      for (const field of ['goal', 'path']) {
+        let value = p[field];
+        Object.defineProperty(p, field, {
+          configurable: true, enumerable: true,
+          get() { return value; },
+          set(v) {
+            if (live()) {
+              const w = writerOf(), sideKey = p.attacking ? 'T' : 'CT', a = out.authority;
+              inc(a[`${field}Writes`], `${sideKey} ${w.method}`);
+              if (field === 'goal') {
+                inc(a.goalWriteLines, `${sideKey} ${w.line}`);
+                const moved = v && (!value || Math.hypot(v.x - value.x, v.z - value.z) > 3);
+                if (moved) { inc(a.goalChanges, `${sideKey} ${w.method}`); inc(a.goalChangeLines, `${sideKey} ${w.line}`); goalOwner.set(p.id, w.line); }
+                if (!v) goalOwner.set(p.id, `${w.line} (cleared)`);
+                // Distinct methods writing this actor's goal within one tick, in write order (last one wins).
+                const tw = tickWriters.get(p.id);
+                if (!tw || tw.at !== now()) tickWriters.set(p.id, { at: now(), methods: [w.method] });
+                else if (!tw.methods.includes(w.method)) {
+                  tw.methods.push(w.method);
+                  if (tw.methods.length === 2) a.contendedTicks++;
+                  inc(a.contention, `${sideKey} ${tw.methods.at(-2)} > ${w.method}`);
+                }
+              }
+            }
+            value = v;
+          },
+        });
+      }
+    }
   }
 
   // ---- evidence signature (material evidence only; unchanged repeated visibility is not new) ----
@@ -396,7 +446,7 @@ function probedRun(seed, out) {
     if (step % 15 === 0) for (const p of sim.actors) h.update(`${p.x.toFixed(4)},${p.z.toFixed(4)},${p.hp},${p.decision};`);
     if (sim.round !== lastRound) { lastRound = sim.round; trail.clear(); lastDecide.clear(); decisionSince.clear(); pendingDelivery.clear(); lastSig.clear(); for (const k of Object.keys(lastOrderKey)) delete lastOrderKey[k];
       for (const k of Object.keys(pendingEvidence)) delete pendingEvidence[k]; for (const k of Object.keys(lastPassSet)) delete lastPassSet[k]; for (const k of Object.keys(lastPassKind)) delete lastPassKind[k];
-      callerSeen.clear(); responseTrackers.length = 0; choiceState.clear(); approachState.clear(); followState.clear(); }
+      callerSeen.clear(); goalOwner.clear(); tickWriters.clear(); responseTrackers.length = 0; choiceState.clear(); approachState.clear(); followState.clear(); }
     if (!live()) { out.stepMsOther.push(stepMs); continue; }
     out.stepMsLive.push(stepMs);
     // report deliveries (removed from the queue during this step)
@@ -509,6 +559,14 @@ function probedRun(seed, out) {
       if (fid !== undefined && !followState.has(p.id)) followState.set(p.id, { key: fid, start: now(), until: p.follow.until });
       else if (fid !== undefined) followState.get(p.id).until = p.follow.until;
     }
+    if (authority) {
+      for (const p of sim.actors) if (p.hp > 0) inc(out.authority.ownerSeconds, `${p.attacking ? 'T' : 'CT'} ${goalOwner.get(p.id) ?? 'round-start'}`, DT);
+      for (const team of ['blue', 'red']) {
+        const ord = sim.informationOrders[team];
+        if (ord.coop) for (const task of ord.coop.tasks)
+          out.authority.taskLast.set(`${ord.planId}|${task.id}`, { side: team === sim.attackTeam ? 'T' : 'CT', kind: task.kind, status: task.status, verified: !!task.physicalVerified });
+      }
+    }
     if (forecast) for (const [key, f] of pendingForecasts) {
       const row = () => out.forecasts.byBand[`${f.side} ${f.band}`] ??= { forecasts: 0, reached: 0, died: 0, roundEnd: 0, notReached: 0, errors: [] };
       const end = outcome => { const b = row(); b.forecasts++; b[outcome]++; pendingForecasts.delete(key); };
@@ -589,6 +647,7 @@ const out = { forecasts: { byBand: {}, dropped: 0, pendingAtEnd: 0 }, opportunit
   switchKinds: {}, stillActions: {}, reportDelay: [], reportQueueAge: [], stepMsLive: [], stepMsOther: [], cost: {}, softmaxRolls: 0,
   score: [], rounds: 0, tWins: 0, missingHooks: new Set(),
   coopPlan: { commits: {}, revisions: {}, abandonments: {}, partialRepairs: {}, cancelReasons: {}, statusSamples: {}, planKeysSeen: new Set(), acceptedTaskKeys: new Set(), rejectedTaskKeys: new Set(), interruptedTaskKeys: new Set(), verifiedTaskKeys: new Set(), failedTaskKeys: new Set(), maxConcurrentActiveTasks: 0, blackboardReservationConflicts: 0, preCommsCommitmentWipes: 0, preCommsWipeKeys: new Set() },
+  authority: { goalWrites: {}, pathWrites: {}, goalWriteLines: {}, goalChanges: {}, goalChangeLines: {}, ownerSeconds: {}, contention: {}, contendedTicks: 0, taskLast: new Map() },
   reassessPasses: {}, obsToOrder: {}, obsToOrderSource: {}, orderToResponse: {}, responseOutcome: {}, waitClass: {}, commitEnds: {}, commitDurations: {} };
 
 /** Why a quiet, still actor is still (waits flag). Read-only. */
@@ -639,7 +698,7 @@ const sideReport = s => ({
 const top = (obj, n = 25) => Object.fromEntries(Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, +(+v).toFixed(2)]));
 const liveTicks = out.stepMsLive.length;
 const report = {
-  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, reassess, waits, commitEnds, lifecycle, opportunity, forecast, coopPlan, node: process.version },
+  config: { mapId, seeds, roundsPerSeed, thinkScale, stickyRoll, goalAttribution, ownership, commitment, reassess, waits, commitEnds, lifecycle, opportunity, forecast, coopPlan, authority, node: process.version },
   rounds: out.rounds, tWins: out.tWins, plants: out.plants, scores: out.score, determinism,
   T: sideReport(out.T), CT: sideReport(out.CT),
   softmaxRollsPerLiveSecond: perSec(out.softmaxRolls, liveTicks * DT),
@@ -679,6 +738,22 @@ const report = {
     return { waits: shares };
   })() : {}),
   ...(commitEnds ? { commitEnds: top(out.commitEnds, 80), commitDurationSeconds: Object.fromEntries(Object.entries(out.commitDurations).map(([k, v]) => [k, summary(v)])) } : {}),
+  ...(authority ? { authority: (() => {
+    const a = out.authority, taskFinal = {}, taskKinds = {};
+    for (const t of a.taskLast.values()) {
+      inc(taskFinal, `${t.side} ${t.kind}: ${t.status}${t.status === 'completed' && t.verified ? ' (verified)' : ''}`);
+      inc(taskKinds, `${t.side} ${t.kind}`);
+    }
+    // Owner keys are `method:line`; byMethod folds the lines together.
+    const shares = (side, byMethod, n = 25) => { const acc = {};
+      for (const [k, v] of Object.entries(a.ownerSeconds)) if (k.startsWith(`${side} `)) { const key = k.slice(side.length + 1); inc(acc, byMethod ? key.replace(/:\d+/, '') : key, v); }
+      const tot = Object.values(acc).reduce((s, v) => s + v, 0);
+      return Object.fromEntries(Object.entries(acc).sort((x, y) => y[1] - x[1]).slice(0, n).map(([k, v]) => [k, +(v / Math.max(1e-9, tot)).toFixed(3)])); };
+    return { goalWrites: top(a.goalWrites, 40), goalChanges: top(a.goalChanges, 40), pathWrites: top(a.pathWrites, 40), goalWriteLines: top(a.goalWriteLines, 40),
+      goalOwnerShare: { T: shares('T', true), CT: shares('CT', true) }, goalOwnerShareByLine: { T: shares('T', false), CT: shares('CT', false) }, goalChangeLines: top(a.goalChangeLines, 40), contendedTicks: a.contendedTicks, contendedTicksPerLiveSecond: perSec(a.contendedTicks, liveTicks * DT), contention: top(a.contention, 30),
+      distinctGoalWriters: new Set(Object.keys(a.goalWrites).map(k => k.slice(k.indexOf(' ') + 1))).size,
+      coopTasksByKind: taskKinds, coopTaskLastStatus: Object.fromEntries(Object.entries(taskFinal).sort()) };
+  })() } : {}),
   ...(coopPlan ? { coopPlan: {
     uniquePlans: out.coopPlan.planKeysSeen.size,
     commits: out.coopPlan.commits,

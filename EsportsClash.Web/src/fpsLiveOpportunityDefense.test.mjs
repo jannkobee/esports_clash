@@ -64,24 +64,33 @@ for(const mapId of ['fontessa']){
 }
 
 test('a reinforce call moves a player from the other site, never the defender already standing on it',()=>{
-  const {sim,defenders}=game(),caller=sim.activeCaller(defenders);
-  const attackers=sim.actors.filter(p=>p.attacking);
-  const entry=authoredTactics(sim.map).B.entries[0];
-  // One identified attacker plus corroborating sounds at B: support, not a full commitment.
-  seen(sim,caller,attackers[0],entry);
-  for(const [i,source] of ['footstep','gunfire'].entries())rememberLiveIntel(caller.intel,{key:`b-noise:${i}`,
-    observerId:caller.id,source,observed:sim.time,confidence:.9,uncertainty:2,x:entry.x+i,z:entry.z},sim.time);
-  sim.callFromInformation(caller,defenders);
-  const order=sim.informationOrders[caller.team];
-  if(order.mode!=='reinforce'&&order.mode!=='rotate')return assert.fail(`Expected support for B, got ${order.mode} (${order.opportunityId})`);
-  assert.equal(order.site,'B');
-  assert.ok(order.responders.length>0);
-  for(const id of order.responders){
-    const p=defenders.find(a=>a.id===id);
-    assert.notEqual(sim.defenseHome(p),'B','The responder must actually move to B');
+  // The caller draws its call per decision episode (ActorBrain Phase 1, 2026-12-17), so this is a property over
+  // episodes: support is the usual answer, and every support call keeps its invariants.
+  let support=0;
+  const episodes=[1337,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+  for(const episodeSeed of episodes){
+    const {sim,defenders}=game();sim.episodeSeed=episodeSeed;
+    const caller=sim.activeCaller(defenders);
+    const attackers=sim.actors.filter(p=>p.attacking);
+    const entry=authoredTactics(sim.map).B.entries[0];
+    // One identified attacker plus corroborating sounds at B: support, not a full commitment.
+    seen(sim,caller,attackers[0],entry);
+    for(const [i,source] of ['footstep','gunfire'].entries())rememberLiveIntel(caller.intel,{key:`b-noise:${i}`,
+      observerId:caller.id,source,observed:sim.time,confidence:.9,uncertainty:2,x:entry.x+i,z:entry.z},sim.time);
+    sim.callFromInformation(caller,defenders);
+    const order=sim.informationOrders[caller.team];
+    if(order.mode!=='reinforce'&&order.mode!=='rotate')continue;
+    support++;
+    assert.equal(order.site,'B');
+    assert.ok(order.responders.length>0);
+    for(const id of order.responders){
+      const p=defenders.find(a=>a.id===id);
+      assert.notEqual(sim.defenseHome(p),'B','The responder must actually move to B');
+    }
+    assert.ok(order.evidence==='sighted'||order.evidence==='noise');
+    assert.ok(defenders.some(p=>sim.defenseHome(p)==='A'&&!order.responders.includes(p.id)),'A keeps a guard');
   }
-  assert.ok(order.evidence==='sighted'||order.evidence==='noise');
-  assert.ok(defenders.some(p=>sim.defenseHome(p)==='A'&&!order.responders.includes(p.id)),'A keeps a guard');
+  assert.ok(support>episodes.length/2,`support for B is the usual call (${support}/${episodes.length})`);
 });
 
 test('call evidence, not reason wording, decides whether responders verify a noise-only call',()=>{
@@ -133,21 +142,29 @@ test('three defenders up in numbers can still send an information pair',()=>{
 });
 
 test('a call still wanted after it lapses is extended without a fresh acknowledgement',()=>{
-  const {sim,defenders}=game(),caller=sim.activeCaller(defenders);
-  // Early in the round nothing is quiet for long, so holding the setup stays the call.
-  sim.liveElapsed=6;
-  sim.callFromInformation(caller,defenders);
-  const first=sim.informationOrders[caller.team];
-  assert.ok(first.opportunityId);
-  const issuedAt=first.issuedAt;
-  sim.time=first.until+.1;
-  sim.nextOpportunityAt[caller.team]=0;
-  sim.callFromInformation(caller,defenders);
-  const second=sim.informationOrders[caller.team];
-  assert.equal(second.opportunityId,first.opportunityId,'Nothing changed, so the same call is wanted');
-  assert.equal(second,first,'The call is extended in place');
-  assert.equal(second.issuedAt,issuedAt,'Same call keeps its original call time');
-  assert.ok(second.until>sim.time);
+  // The caller draws its call from round-stable preference noise (ActorBrain Phase 1, 2026-12-17), so the first call
+  // varies by episode seed. Property: whenever the same call is still wanted after it lapses, it is extended in place.
+  let extended=0;
+  for(const episodeSeed of [1337,1,2,3,4,5,6,7,8,9,10,11]){
+    const {sim,defenders}=game();sim.episodeSeed=episodeSeed;
+    const caller=sim.activeCaller(defenders);
+    // Early in the round nothing is quiet for long, so holding the setup is the usual call.
+    sim.liveElapsed=6;
+    sim.callFromInformation(caller,defenders);
+    const first=sim.informationOrders[caller.team];
+    assert.ok(first.opportunityId);
+    const issuedAt=first.issuedAt;
+    sim.time=first.until+.1;
+    sim.nextOpportunityAt[caller.team]=0;
+    sim.callFromInformation(caller,defenders);
+    const second=sim.informationOrders[caller.team];
+    if(second.opportunityId!==first.opportunityId)continue;
+    extended++;
+    assert.equal(second,first,'The call is extended in place');
+    assert.equal(second.issuedAt,issuedAt,'Same call keeps its original call time');
+    assert.ok(second.until>sim.time);
+  }
+  assert.ok(extended>=6,`the same call is usually still wanted (${extended}/12)`);
 });
 
 test('a non-lurker needs contact or a rotation to exploit before taking a flank',()=>{

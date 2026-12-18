@@ -1,5 +1,5 @@
 import type { FpsPoint } from './fpsSpatialWorld.ts';
-import { LIVE_KNIFE, LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_KNIFE, LIVE_MOVE_INACCURACY, LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
 
 export const LIVE_RUN_SPEED=4.1;
 export const LIVE_WALK_SPEED=1.65;
@@ -80,13 +80,22 @@ interface LiveDuelFootworkInput {
   fatigue: number;
   swingCommitment: number;
   movementBias?: number;
+  /** Owner, 2026-12-17: how well this weapon still hits at this range while strafing, 0..1 (`liveMovingFireFit`). */
+  movingFire?: number;
+}
+
+/** A torso-sized target against the weapon's running inaccuracy at this range: 1 is a Glock up close, 0 a running AK at range. */
+export function liveMovingFireFit(weapon:LiveWeapon,range:number):number {
+  const miss=(LIVE_MOVE_INACCURACY[weapon]??.1)*Math.max(.5,range)/.5;
+  return 1/(1+miss*miss);
 }
 
 export function evaluateLiveDuelFootwork(input: LiveDuelFootworkInput): { strafe: number; crouch: number } {
   const close = 1 / (1 + input.range / 14);
   return {
     strafe: close * (.45 * input.initiative + .21 * input.control) + .33 * input.danger - .16
-      - .58 * input.firstShotValue - .58 * input.firingCommitment - .39 * input.scopedAim - .20 * input.followupAim
+      + .38 * (input.movingFire ?? 0) * (.45 + .55 * input.initiative)
+      - .58 * input.firstShotValue * (1 - .6 * (input.movingFire ?? 0)) - .58 * input.firingCommitment * (1 - .5 * (input.movingFire ?? 0)) - .39 * input.scopedAim - .20 * input.followupAim
       + (input.movementBias ?? 0),
     crouch: input.spray * (.18 + .36 * input.crouchPreference) * (.55 + .45 * close)
       - .21 - .42 * input.fatigue - .28 * input.swingCommitment,
@@ -783,6 +792,16 @@ export function liveShotSpeedLimit(weapon:string,mechanics:number,crouch=false):
   return crouch&&category!=='sniper'?Math.max(base,LIVE_CROUCH_SPEED+.05):base;
 }
 
+/**
+ * Owner, 2026-12-17: CS2-style moving inaccuracy. Up to 34% of run speed a shot is as accurate as standing; above
+ * it the weapon's running inaccuracy ramps in linearly and is complete at 95%. Crouch-walking stays under the line.
+ */
+export function liveMovingInaccuracy(weapon:LiveWeapon,speed:number,crouch=false):number {
+  const accurate=LIVE_RUN_SPEED*.34;
+  if(crouch&&speed<=LIVE_CROUCH_SPEED+.05)return 0;
+  const frac=Math.max(0,Math.min(1,(speed-accurate)/(LIVE_RUN_SPEED*.95-accurate)));
+  return (LIVE_MOVE_INACCURACY[weapon]??.1)*frac;
+}
 export const liveAccuracySettleTime=(crouch:boolean):number=>crouch?.03:.05;
 
 /** Use the same stationary recovery window as ballistic spread before a precision shot. */

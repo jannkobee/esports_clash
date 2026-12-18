@@ -142,8 +142,8 @@ export function liveTacticWeights(
     let weight=pistol?(tactic.startsWith('rush')?2:1):1;
     if(tactic==='rush_a'||tactic==='rush_b')weight*=(0.7+tempo*.38+aggression*.32)*(igl?0.65+tUnit('rushCalling')*.75:1);
     else if(tactic==='default_pick')weight*=(0.75+prep*.45+(1-tempo)*.2)*(igl?0.65+(tUnit('defaultPreference')+tUnit('structuredCalling'))*.38+(tUnit('informationDemand')-.5)*.25+(tUnit('sniperPriority')-.5)*.2:1);
-    else if(tactic==='split_a'||tactic==='split_b')weight*=(0.8+prep*.3+aggression*.25)*(igl?0.65+(tUnit('splitCalling')+tUnit('tacticalComplexity'))*.38+(tUnit('tempoControl')-.5)*.22:1);
-    else if(tactic==='fake_execute')weight*=(0.75+freedom*.45+prep*.2)*(igl?0.60+tUnit('fakeCalling')*.85+(tUnit('tempoControl')-.5)*.22:1);
+    else if(tactic==='split_a'||tactic==='split_b')weight*=(0.8+prep*.3+aggression*.25)*(igl?0.65+(tUnit('splitCalling')+tUnit('tacticalComplexity'))*.38+(tUnit('tempoSwitching')-.5)*.22:1);
+    else if(tactic==='fake_execute')weight*=(0.75+freedom*.45+prep*.2)*(igl?0.60+tUnit('fakeCalling')*.85+(tUnit('tempoSwitching')-.5)*.22:1);
     else if(tactic==='mid_control')weight*=(0.8+freedom*.3+aggression*.25)*(igl?0.65+(tUnit('mapControlCalling')+tUnit('pickBasedCalling'))*.38+(tUnit('informationDemand')-.5)*.25+(tUnit('sniperPriority')-.5)*.2:1);
     if(enemyAggression){
       if(tactic==='rush_a'&&enemyAggression.A>=2)weight*=0.62;

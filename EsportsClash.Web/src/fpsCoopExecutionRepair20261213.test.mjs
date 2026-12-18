@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { composeRetakeCooperativePlans, matchesCoopPreparation, waitForCoopSupport, createCoopPlanState, validateCoopPlanInvariants } from './fps/fpsLiveCooperativePlan.ts';
+import { composeRetakeCooperativePlans, matchesCoopPreparation, waitForCoopSupport, createCoopPlanState, validateCoopPlanInvariants, acceptOrRejectCoopTask } from './fps/fpsLiveCooperativePlan.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
@@ -467,6 +467,9 @@ for (const mapId of ['fontessa']) {
       sim.updateRetake();
       assert.equal(attempts,0);
       sim.time=31.1;
+      sim.updateRetake();
+      assert.equal(attempts,0,'ActorBrain Phase 4: an offered task is not acted on before its owner accepts it');
+      assert.equal(acceptOrRejectCoopTask(o.coop,support.id,'help',true,sim.time,o.coop.revision,'Accepted cooperative task').ok,true);
       sim.updateRetake();
       assert.equal(attempts,1);
       sim.grenades.push({id:900,team:lead.team,detonateAt:34});

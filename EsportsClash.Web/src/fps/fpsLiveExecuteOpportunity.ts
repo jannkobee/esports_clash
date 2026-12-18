@@ -47,9 +47,9 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
   const preference=(style:LiveExecuteStyle)=>c.prior===style?(style==='fast'?.9:.35):0;
   const notReadyPenalty=canCommit?0:3.8;
   const options:{style:LiveExecuteStyle;score:number;reason:string}[]=[
-    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+Math.min(2,c.smokeCount)*.2+(canCommit?0:1.2),
+    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+Math.min(2,c.smokeCount)*.2+(canCommit?0:1.2)-(c.quiet&&c.knownDefenders===0?.35:0),
       reason:'Establish cover and clear credible defender holds before committing'},
-    {style:'contact',score:.4+support*.25+(c.quiet?.75:-.95)+(c.utilityCount===0?1.15:0)-Math.min(2,c.smokeCount)*.25-c.knownDefenders*.75-c.pressure*1.8-notReadyPenalty,
+    {style:'contact',score:.4+support*.25+(c.quiet?.75:-.95)+(c.utilityCount===0?1.15:0)-Math.min(2,c.smokeCount)*(c.quiet?.1:.25)-c.knownDefenders*.75-c.pressure*1.8-notReadyPenalty,
       reason:'A supported quiet entry is in position with no current evidence demanding utility'},
     {style:'fast',score:.5+c.aggression*.65+localAdvantage+opening+urgency*1.5+support*.4-c.pressure*.35-notReadyPenalty,
       reason:'A ready pair can exploit cover, numbers or time before the defense resets'},
