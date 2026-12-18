@@ -4,6 +4,26 @@
 
 For each owner prompt, record the request and interpretation, the evidence and its limits, the choices made and why, the files or mechanisms involved, the verification results, and unresolved work. Record which change the owner approved before editing application code.
 
+## 2026-12-18 · Continue shadow perception and shooting animation
+
+The owner asked to continue implementation after the previous pass stopped at baseline inspection. The approved scope is personal, uncertain shadow cues and smoother firing poses in both views, with the original shot timing and gunplay rules. The TypeScript and source baselines are recorded below. The checks were interrupted after the implementation and initial focused passes. The owner asked to keep going through verification. The matched seed 101 Fontessa round completed before and after with 1,896 live steps, a 0–1 score, and the same sampled hash `edbae76062d03a89`. Host load differed, so the timing readings do not establish a performance delta.
+
+The map atmosphere now supplies the viewer's existing sun direction. The simulation core projects head and torso samples onto dry floor surfaces and rejects patches cut off from the sun by map geometry or intact destructibles. The observer must have the patch in view and outside occluding smoke. A brief personal cue turns the bot's crosshair toward the area when it has no stronger contact. The cue contains only the exposed patch and expiration time. This pass models floor and deck shadows using gameplay geometry. Wall silhouettes, decorative scenery matching, and routing to conceal the bot's own shadow remain outside the implementation.
+
+Both camera views now blend the visual responses of recent shots on the display clock. The response starts smoothly at release, settles over 170 ms, and limits overlap to keep bursts from exaggerating weapon travel. The existing firing and timing rules remain in place. The viewer receives shot history from both interpolation snapshots and groups it by actor. The checked-in engine worker was rebuilt.
+
+Verification covered A Heaven, the Bakery market arch, the Garden bridge, the raised canal bridge deck, Town Hall Council Room and the covered sewer on Fontessa. Seven focused tests passed, including the drawn gun vertex across a burst boundary, first-person framing and pistol slide travel. Disabling both features in a deliberate break triggered the corresponding shadow and recoil assertions. The production build, design and architecture checks, and worker syntax check passed. Headless Chrome rendered 14 firing frames across the first- and third-person views. At the simulated A Heaven patch, the average RGB channel value across an 11×11 pixel sample increased from 190.6 to 227.8 after removing the actor's two shadow casters. The unfiltered game suite includes fixtures outside the active map scope. Focused checks used TypeScript transform mode because the current viewer imports a parameter property. The one matched round does not estimate balance, and the animation check samples the shot boundary without measuring frame pacing on other hardware.
+
+## 2026-12-18 · Approval to implement shadow perception and smoother shooting
+
+The owner approved the preceding plan. Baseline TypeScript build passed. Source inspection confirmed that the existing held-object observation supplies uncertain personal intel, while shadow perception needs geometry and sunlight alignment before it can safely use a similar path. The one-round Fontessa timing probe was interrupted before it produced results. No application changes were made. Implementation, animation measurements, tests and browser verification remain open.
+
+## 2026-12-18 · Plan for visible shadows and smoother shooting
+
+The owner requested a plan for bots to exploit shadows and for smoother firing animations. Source baseline from the working tree showed ten body samples in `computeVisiblePoint`, no shadow cue there, and a final Fontessa sun direction of (-.45, -1, -.3) in `fpsLiveViewer.ts` that differs from map atmosphere data. First- and third-person kick both restart from the latest shot with different rise times (35 and 40 ms). The visible effect during bursts still needs frame measurements.
+
+Proposed sharing the effective sun, testing exposed shadow patches separately from body sight and letting anonymous, fading observations influence attention only. Compare rendered and predicted patches in sun, shade and multi-level cover. Measure overlapping recoil on the display clock in both views while preserving gameplay. Check matched rounds for performance and side effects. See [vision](fps-rotation-hold-vision-camera-20261205.md), [display timing](fps-feel-and-models-20261205.md) and [shadow performance](fps-render-lag-20261122.md). Plan delivered, documentation only. No runtime checks or gameplay changes. Cue accuracy, animation discontinuities and balance remain unmeasured.
+
 ## 2026-12-12 · Roadmap and weapon-aware fights
 
 The owner asked what came next in the FPS AI roadmap and whether bots chose fights suited to their weapons. The repository review put Stage B core verification next. P21 predictive wakes depended on showing that changes in quiet think frequency preserve behavior.
@@ -1771,3 +1791,256 @@ Vault-down still faces its landing (a physical action).
 **Verification.** New `src/fpsFightLookAway20261218.test.mjs` 4/4. Each of the five guards was broken alone in place and failed exactly its own test, with the file hash restored after each revert. `tsc -b` is clean, the worker rebuilt and passed `node --check`, and `validate-design.js` passed. Related suites: `fpsMoveShootAndLostSight20261217` 8/8, `fpsHoldAimAndSpray20261217` 4/4, `fpsLiveGunplay` 30/30, `fpsHoldAngleQuality20261202` 5/5. Three suites have 17 failures: `fpsUtilityBrain` 9, `fpsBridgeBombAndBuy` 7 and `fpsMovementInteractionsAndAntiHesitation20261122` 1. The same 17 test names fail with the changes neutralised in place, so they pre-date this work.
 
 **Not checked / open.** No scorecard, balance or browser check (owner's per-phase rule). The 12 `manualAimAt` turns with the target in view were not traced. Standing after a loss out of the opponent's line was left as a hold from cover; whether to re-peek or reposition there instead is not scored yet.
+
+## 2026-12-18 · Review bot coordination and decision quality
+
+**Request and scope.** The owner asked how to optimize coordination and make bots smarter overall. Investigate the live team and individual decision paths and prioritize improvements. No specific incident was reported. Review only, with no changes to play or balance. Start from the cooperative and core contracts, the ActorBrain proposal and the recent task adoption, planner and combat records. Check whether declined tasks get repaired, whether accepted plans guide action and whether observed support matches the call. TypeScript passed on the initial snapshot.
+
+**Evidence from generated plans.** Used the setup in `fpsCoopProspectivePlan20261213.test.mjs` with Fontessa A and B, seeds 101 and 202, 1/2/3/5 living allies against five, pre-plant attack at 80 s or retake with a perceived 35 s, and either zero utility or one each of smoke, flash and incendiary. These are 64 composition cases, not played rounds. Instantiated each candidate with `instantiateCoopPlanState`, marked each task accepted individually and checked whether `plannedTask` returned it.
+
+| Candidate task | Generated | With target | Eligible for individual planner |
+| --- | ---: | ---: | ---: |
+| Entry breach | 96 | 0 | 0 |
+| Defuse | 80 | 0 | 0 |
+| Retake corridor | 176 | 176 | 176 |
+| Trade support | 48 | 8 | 0 |
+| Defuser cover | 72 | 0 | 0 |
+
+The [composer](../EsportsClash.Web/src/fps/fpsLiveCooperativePlan.ts) omits targets on entry and defuse. The [simulation](../EsportsClash.Web/src/fps/fpsLiveSimulation.ts) requires one for both in `plannedTask`. The entry tests supply their own targets. Trade and cover are outside this planner's supported kinds. Team execution, physical defusing and reactive trading have independent paths. These counts show missing input to personal planning, not a failure to enter, defuse or trade.
+
+**Reproductions and priorities.**
+
+1. **Keep the correct task when someone declines.** In `syncPlanParticipation`, `acceptOrRejectCoopTask` marks the offer terminal before `repairPlanTasksOnFailure` collects affected tasks. That filter skips terminal tasks and matches either the task or the owner. With two participants, A declining a flash and B holding a spare, repair returned false. Adding an already accepted trade to A transferred the trade to B and left the flash rejected. The offer test checks that repair was called. Check what it changes too. Preserve the rejected offer for history, explicitly replace or retire its dependency and reservation, and re-offer only affected work with fresh hearing times. Reserve actor-wide invalidation for events such as death. Reconcile the active entry lead with the accepted replacement.
+2. **Give accepted work a usable objective.** Bind entry to a reachable approach on the correct floor from the current call and defuse to the known device and live assignment. Keep physical defuse completion tied to the channel. For trade and cover, identify the teammate and the opening to protect. Use route time to a firing line, sight, facing and weapon readiness to decide whether help is actually available. Feed this through the existing movement intent owner. Recheck plan identity, relevant changes and feasibility when reusing a task ID. Preserve independent decisions and emergency action under pressure.
+3. **Make lost support change the decision.** In a controlled `planActorGoal` case with a staged player, no utility, contest 1.3, risk weight 8 and a teammate flash expected in 1.5 s, the plan was wait then peek. With unchanged evidence and plenty of time, [currentActorPlanStep](../EsportsClash.Web/src/fps/fpsActorPlanner.ts) advanced to step 1 both on cancellation with zero cover and on successful cover. [Plan health](../EsportsClash.Web/src/fps/fpsActorPlanHealth.ts) saw no need to replan in either case. Checking the original step detected the lost dependency. Also, `carryOutPlanStep` records a throw when `throwUtility` starts preparation and the observation then credits cover. Track the specific promised effect, release, cancellation and useful duration. Let the bot reassess a dry peek, alternate route, own utility or hold with the remaining clock. A planner step alone does not prove a physical peek.
+4. **Price the time each player needs.** All 36 multi-grenade candidates in the matrix gave at least two throws to one owner. In 28, one owner held every throw. A controlled smoke plus flash and entry scored 1.81135 with 23.855 s slack whether one or two equal-skill throwers handled it (ETAs 2/2/4 s, clock 32 s, coordination 0.7, comms 0.3 s, preference 0.6, uncertainty 0.5, three opponents). `scoreCooperativePlanCandidate` uses the longest ETA and a package allowance. Compare feasible schedules by serializing each player's actions, overlapping independent work and considering actual effect windows and weapon recovery. Keep a solo sequence viable when time allows.
+
+**Verification strategy.** Prefer these fixes over higher obedience, longer blanket waits or a larger planner search. Run generated calls through acceptance, execution and interruption. Check successful replacement, unaffected commitments, timing of actual flashes against first exposure, time to a usable trade sightline, uncovered defuse attempts, walkable route progress and reversals on unchanged evidence. Compare matched rounds with varied buys, short clocks, lost teammates and blocked approaches. Keep legal information, player preferences and existing simulation and cooperative contracts intact.
+
+**Outcome (2026-12-18, continued in Claude Code).** Re-read each finding against the current tree, with no application edits. (1) `syncPlanParticipation` calls `acceptOrRejectCoopTask` first, which sets the task to terminal `rejected`; `repairPlanTasksOnFailure` then skips terminal tasks and matches by `actorId`, so the declined task is never reassigned while the decliner's other live tasks move. (2) The `entry_breach` and `defuse_stick` drafts in `fpsLiveCooperativePlan.ts` carry no `target`, and `plannedTask` requires one. (3) `currentActorPlanStep` treats `wait_for_team` as done when `!teammateUtilityPending`, so a cancelled flash advances the plan exactly like a landed one. (4) `scoreCooperativePlanCandidate` takes `Math.max` of task ETAs, so serial throws by one owner cost nothing extra. `tsc -b` is clean. Recommended order: 1, 3, 2, 4. Items 1 and 3 are bounded fixes in the cooperative-plan and planner modules. Item 2 touches who sets movement intent, so it belongs in ActorBrain Phase 5 and must respect the movement-writer ratchet. Item 4 changes plan selection and needs reviewer balance runs.
+
+**Not checked.** No matches, scorecards or balance runs. The case counts come from the composition matrix, not played rounds, so how often these paths fire in real rounds is unmeasured. No fix was implemented, and no break tests were run.
+
+## 2026-12-18 · Implement the four coordination fixes and fork a T-spawn circling check
+
+**Request.** The owner asked to implement the fixes from the review above, and to run a fork that checks why some bots still circle around T spawn.
+
+**Plan.** (1) Repair a declined task: reassign that task itself, skip earlier decliners, deliver the reassignment with a comms delay, and keep actor-wide repair for triggers without a task (death). (2) Treat `wait_for_team` as done only when cover landed, so lost support reaches the existing `dependency lost` replan; credit the player's own throw only at release. (3) Give `entry_breach` a reachable site entry for its owner and `defuse_stick` the device point; movement stays with the existing executors, so the authority ratchet does not grow. (4) Price serial actions per owner in `scoreCooperativePlanCandidate`. Checks follow the owner's per-phase rule: focused tests with breaks, `tsc -b`, the worker rebuild with `node --check`, `validate-design.js` and the coop suites. No baselines, probes or balance runs.
+
+**Fork.** A read-only fork traces T-spawn circling (Q6 was recorded as fixed on 2026-12-11) and reports cause and a proposed fix without editing files.
+
+**Changes.**
+
+1. **Declined tasks** (`fpsLiveCooperativePlan.ts`). A trigger that names a task repairs that task only. Actor-wide repair is kept for triggers without one (an eliminated player). The just-declined task is the one that gets a new owner. Tasks record `declinedBy`, and repair never offers a task to a decliner again. A reassignment carries `offeredAt`, from the caller's `teamCallDelay` plus the listener's `listenerDelay`. Until then the new owner can neither see nor answer it, and a non-participant who receives it becomes a participant. With nobody to take it, the task stays `rejected` and its dependents relax as before. `updateExecute` takes the accepted `entry_breach` owner as entry lead.
+2. **Lost support** (`fpsActorPlanner.ts`, `fpsLiveSimulation.ts`, `fpsActorBrain.ts`). `wait_for_team` is done only when cover > 0, so a cancelled teammate grenade reaches plan health's existing `dependency lost` replan. Starting a preparation sets `throwStartedAt`, and the grenade's release stamps `thrownAt`. Own cover counts only from then, and a preparation that ends without a grenade clears the attempt. A teammate's completed (physically popped) grenade gives cover only for its effect duration: `flashFacingDuration`, `smokeDuration` or `fireDuration`.
+3. **Objectives.** The attack composer gets `entryTargets`: per player, the generated site entry with the shortest finite `pathLength` (`reachableEntryTargets`). All four `entry_breach` drafts use it. The retake composer gets `devicePoint`, used as the `defuse_stick` target. `plannedTask` now adopts accepted entry and defuse tasks. Movement stays with the existing executors, and `validate-design.js` passes with no change to the authority baseline. Trade and defuser cover still have no planner objective.
+4. **Timing.** `cooperativeScheduleSeconds` gives each owner their farthest ETA plus draw and release (`liveDrawTime` + `ACTOR_THROW`, now exported) for every extra throw. Different owners overlap. The CT slack subtracts the largest serial time. `allocateInventorySlot` gives each throw to the listed holder with the fewest throws so far, with list order breaking ties. A solo sequence costs nothing when another player's travel already dominates.
+
+**Verification.** New `src/fpsCoordinationFixes20261218.test.mjs` 9/9. Eleven deliberate in-place breaks, one per guard, each failed its own test, and every file hash matched after its revert. The script is in the session scratchpad. `fpsActorTaskOffers20261217` was updated for the new contract (a decline is recorded and re-offered or left rejected) and passes 6/6. The coordination, planner, plan-health, offer, execution-repair, semantics and prospective suites pass 43/44. The failure is `fpsCoopPlanAuthority20261213` test 1, which regex-scans the source for `resolveRetakeClockSlack(perceivedClock,stickSeconds,directWalkSeconds)`. HEAD's source does not contain that string either, so the failure pre-dates this work. It is a formatting-sensitive source assertion with no effect on play. `tsc -b` is clean, the worker rebuilt and passed `node --check`, and `validate-design.js` passed.
+
+**Not checked.** No matches, scorecards, balance or timing runs (owner's per-phase rule). Entry players now plan their own throws and waits, and throws spread across more players, so execute timing and T win rate can move. The reviewers should measure both. The full `check:game` suite was not run.
+
+**Fork: T-spawn circling (read-only, HEAD `93f60c3` without these fixes).** Seeds 101, 202 and 303, 6 rounds each. Detector: at least 4 s within 22 m of spawn, over 4 m walked, net displacement under 30% of it. Result: 22 episodes in 18 rounds, 115 of about 3,188 T-seconds (3.6%), across all buy states. 84 of 90 goal writes came from `decide()` via `commitActorIntent`, and 57 of those 84 were on unchanged evidence. No blocked bodies or failed paths. Q6 is therefore not fixed. The 2026-12-10 measurement (<0.8%) used a different detector, so this is not a strict regression comparison. Causes found:
+- (a) `regroupGoal` reads its 3.5 m keep radius from `p.intent`, which the carrier branch overwrites earlier in the same `decide()`. The carrier oscillates on the 6 m ring (10 goal changes in 9 s).
+- (b) The carrier's pack point is the lead plus 3.6 m away from the site in a straight line, which is deeper in spawn while the entry is still there. The advance is committed only within 26 m of the site.
+- (c) `evaluateLiveFlankOpportunity`'s hard `eligible: score > .55` flips with moving teammate distances. When the list empties, `attackLurkGoal` returns without `endTacticalChoice`.
+
+The fork proposed a regroup choice held per order id and revision, a route-based pack point priced by path length with the advance commitment everywhere, and a continuous lurk score with retention that decays with stall. All are scored, with no authored points. Not implemented; awaiting the owner, since it touches `decide()` writers covered by the ActorBrain Phase 3 rule.
+
+## 2026-12-18 · Utility gift loop, deliberate bomb drop and T-spawn circling
+
+**Request.** The owner asked whether carriers can drop the bomb the way pro CS2 players do, and pick it up again once there is a plan. Separately, they asked why bots hand utility back and forth: in a 2v2 retake, CT 1 gave CT 2 a smoke, CT 2 gave it back, and they took the site without throwing it. They also approved the circling fixes. **Owner decision (recorded in AGENTS.md):** a smarter bot outranks the balance band. If the T win rate rises, improve the CT side next, and don't keep baselines just to protect balance.
+
+**Gift loop: reproduced and cause.** Script: `donate-loop.mjs` in the session scratchpad, 2v2 after the plant, with the two CTs alternating who walks in front. Before the fix the smoke went c1 → c2 → c1 → c2 and was never thrown. Three causes:
+1. `stepLiveDrops` gave a smoke to "whoever is closer to the device with none" (`distance(r, bomb) <= distance(donor, bomb)`), and that flips as the two walk in.
+2. Nothing records who gave an item, and the per-donor cooldown does not stop the receiver from handing it back.
+3. There is no purpose check: a grenade the donor's own task needs can be given away, and a smoke can be handed over when the defuse step's own margin (6.8 s with a kit, 11.8 s without) cannot be met.
+
+**Changes** (`fpsLiveSimulation.ts`, `fpsLiveActorTypes.ts`).
+1. **Gifts.**
+   - The post-plant smoke goes to the designated defuser only, and only when the donor's perceived clock covers the defuse step's smoke margin plus the walk to the device. "Whoever is closer to the device" is gone.
+   - Gifted utility records `droppedBy`, and a pickup records `receivedUtility` (reset each round). A gift is never handed back to its giver, and a received grenade is not passed on again unless the holder is below 42 HP.
+   - A grenade that the donor's own live team task needs (`ownsLiveUtilityTask`) is not given away.
+2. **Deliberate bomb drop (`stepBombPass`).**
+   - Before the plant, out of a fight and in cover, the carrier compares a scored `bombCarryFit` with each teammate within 6.5 m and in sight. The fit counts:
+     - round job: trade 1.0, support 0.9, anchor 0.6, sniper 0.35, entry 0.25, lurker 0.1;
+     - health;
+     - an entry, flank or lurk task;
+     - a held lurk;
+     - an AWP.
+   - The carrier passes through the existing handoff (draw, face, release) when the difference exceeds a margin that shrinks with the `utilitySharing` tendency.
+   - The dropped device is reserved for the receiver for its flight plus 3 s. Others cannot take it, and recovery sends no other runner or guards meanwhile.
+   - Nobody passes it back to the player who handed it over, and there is a 12 s cooldown on each side.
+   - Opponents learn of the drop only by seeing it, as before.
+   - Not built: parking the bomb in spawn and recovering it when the plan is called, which needs a deferred-recovery state. The pass covers the pro habit of "drop it for the player who will plant".
+3. **T-spawn circling (the fork's causes).**
+   - **Regroup:** arrival is kept per call (`regroupFor`), not read from `p.intent`. A player walks in to 3.5 m and answers again only after drifting beyond 6 m.
+   - **Carrier pack point:** the point now sits on the walkable route, 3.6 m short of the lead. When the lead is not ahead, the carrier waits where it stands. The detour is priced by `pathLength`.
+   - **Carrier advance commitment:** the advance commits at any range. Its key records whether a pack was on offer when it was chosen (only a pack offered later ends it) and whether it was chosen in plant range (only then does leaving range end it).
+   - **Lurk:** a held lurk keeps a retention margin of 0.45 that decays with stall, applied against the 0.55 eligibility score. A dropped lurk ends through `endTacticalChoice` (`outscored` or `stall`).
+
+**Verification.**
+- The reproduction now shows one gift and no gift back.
+- New `src/fpsDropsAndSpawnFlow20261218.test.mjs` passes 8/8. Nine in-place breaks each failed their own test (regift, back-to-giver, defuser-only, clock, own task, reservation, no pass back, pass margin, regroup arrival), and every file hash was restored after its revert.
+- Two breaks first passed for the wrong reason: one left the donor-defuser line in place, and one left a dangling `else`, so the file failed to load. Both were corrected, and two direct guard tests were added.
+- `tsc -b` is clean, the worker rebuilt and passed `node --check`, and `validate-design.js` passed.
+- Twelve related suites ran 68/77. All 9 failures pre-date this work:
+  - The seven `fpsBridgeBombAndBuy` names fail identically on the HEAD snapshot.
+  - `fpsApproachCommitment20261210` test 1 and `fpsRetakeCommitmentEnds20261211` test 3 regex-scan unformatted source (`heldApproach&&heldApproach.key===`, `goal=this.rankGeneratedSpots`) that HEAD's formatted file does not contain either.
+- The fork's circling tracer ran with the same seeds (101/202/303 × 6 rounds) and the same detector, before → after:
+  - episodes 22 → 17, and 115 → 88.5 s;
+  - carrier regroup ↔ pack 2 → 0;
+  - carrier advance ↔ pack 6 (28 s) → 2 (11 s, 0 changes on unchanged evidence);
+  - lurk flips 6 (35.5 s) → 3 (13.5 s);
+  - other goal churn 5 → 6 and low-HP cover 3 → 4 (not addressed);
+  - goal changes on unchanged evidence 57 → 25.
+- The runs diverge after the first changes, so the samples are matched by seed, not by situation.
+
+**Not checked / open.** No balance, scorecard or timing runs. Under the owner's decision, the T win rate may rise further (fewer wasted seconds, carriers with the pack); if so, improve the CT side next. The lurk and carrier pack changes are covered by the tracer only, with no unit tests. Remaining circling: "other goal churn" (trade spacing ↔ watch-from-cover) and low-HP cover. The full `check:game` suite was not run.
+
+## 2026-12-18 · Parked bomb
+
+**Request.** "Build the parked bomb. It can be anywhere bots know it will be safe to pick up." This follows the deliberate drop in the entry above.
+
+**Interpretation.** Before a play is called, a carrier pulled away from the pack (with nobody suited close enough to hand to) may leave the device where it stands. "Safe" is judged on the carrier's own lawful beliefs, not engine truth, and the team fetches the device when a play is called. Where to park is not authored: any spot the carrier occupies can qualify. No new movement writer.
+
+**Changes** (`fpsLiveSimulation.ts`, `fpsLiveActorTypes.ts`).
+1. **Park (`stepBombPark`).** Conditions:
+   - pre-plant, live, no `execute` order active (`attackPlanCalled`);
+   - out of a fight, in cover, the 12 s pass cooldowns, standing on walkable floor;
+   - `bombCarryFit` of the best healthy teammate exceeds the carrier's by a margin. The margin grows with low `utilitySharing` and with `bombProtection`.
+   - The carrier's own `tacticalBeliefFor().pressureAt(spot, 10)` is at most 0.2, and none of its intel beliefs younger than 6 s lies within 22 m.
+   - The clock leaves the nearest teammate's fetch, the walk to the site, the plant and 30 s.
+   The carrier releases through the existing handoff ("Parking the bomb"), sets `bomb.parked`, and calls the spot on comms.
+2. **While parked.**
+   - No walk-past pickup, and no recoverer or guards.
+   - `bombWithTeam()` counts a parked device as with the team for team smokes, smoke lineups, `updateExecute`, the execute pre-aim gate and lurks.
+   - The execute's carrier distance and call scoring's `carrierSeconds` use `parkedFetchSeconds` plus the walk from the device. Without this, `updateExecute` saw a distance of 0 and call scoring saw Infinity.
+3. **Recall (`stepParkedBombRecall`).** Triggered by a called play, by a clock at or below fetch + walk + plant + 18 s, or by the nearest teammate's believed pressure at the device above 0.5. The caller says to grab it, and ordinary recovery takes over.
+4. **Lawful knowledge.** `knowsBombDown(p)`: attackers always know; defenders only from their own `dropped-bomb` sighting or the team's device memory this round. It replaces engine reads of a dropped device in:
+   - the CT advantage-pair and two CT smoke gates;
+   - `preAim`'s bomb watch candidate;
+   - the fallback facing;
+   - the utility intent's `bombNear`.
+   These reads previously pointed CTs at a dropped device they had not seen.
+
+**Verification.** `src/fpsDropsAndSpawnFlow20261218.test.mjs` now 13/13. The five new tests cover:
+- parking;
+- no parking when unsafe, after a call, or on a short clock;
+- staying put until the call, then pickup;
+- threat and clock recall;
+- defender knowledge.
+
+Nine in-place breaks, one per guard, each failed its own test, with hashes restored. The suppressed recovery runner while parked has no unit test (it lives in `decide()`).
+
+**In play (seeded run, 3 seeds × 6 rounds, Fontessa).** 0 parks and 2 passes. A diagnostic over 2 seeds × 3 rounds tallied the first failing check per consideration:
+- "plan called": 1,309 (the team commits to an `execute` early);
+- not carried or not live: 736;
+- the fit gap, below its margin of 0.6–0.7 in every case: about 1,080. The carrier's own duty was trade or support each time, with gaps from −0.4 to +0.3.
+- fight: 265; busy: 244.
+
+The round-job allocator already never makes the carrier the entry, and lurk is refused to a carrier. So the case parking exists for, a carrier whose job pulls them away, almost never arises. The feature is correct but dormant under the current job allocation. Making it matter would mean letting duties ignore the device and letting the carrier pass or park it to play its job. That is an owner decision because it changes `fpsRoundResponsibilities`.
+
+**Checks.** `tsc -b` is clean, the worker rebuilt and passed `node --check`, and `validate-design.js` passed. Ten related suites: 70/77, and the 7 failures are the `fpsBridgeBombAndBuy` names that fail identically on HEAD. No balance or scorecard runs.
+
+## 2026-12-18 · Any player can take any job, and anyone can carry
+
+**Request (owner).** "Let the carrier take any job and any bots can take any job. Their titles like IGL or Rifler are just a title and its main job, but in a CS2 match anyone can be anyone if the round gets messy, so anyone can be a bomb carrier as long as they just planted the bomb." This answers the open question at the end of the parked-bomb entry.
+
+**Interpretation.** Roster positions and titles stay as each player's main job: the allocator's roster prior is unchanged. The device stops being an input to job election and to task or role picks. Who holds the device is decided by the existing pass (`stepBombPass`, through `bombCarryFit`) and park (`stepBombPark`). Whoever holds it still walks it to the plant. Scope: every map and round type, because the change is to shared allocation and selection code.
+
+**Changes.**
+1. **`fpsRoundResponsibilities.ts`.** Removed the carrier penalties: entry −3, support −0.45 and lurker −0.7. Removed the now-unread `bomb` field from `FpsDutyCandidate`, and its writers in the live sim and in the recorded engine (`fpsIdentityMatch.ts`). The recorded version-4 engine shares the allocator, so its duty election changes the same way.
+2. **`fpsLiveCooperativePlan.ts`.** The attack composer picks entry, trader, utility order and pincher from all living players. The `nonBomb` filter and the unread `hasBomb` snapshot field are removed.
+3. **`fpsLiveSimulation.ts`.** Dropped the "not the carrier" filters from:
+   - plan-repair fallbacks;
+   - plan-task feasibility for utility tasks;
+   - the entry's kept trader;
+   - the `updateExecute` entry election;
+   - local and execute utility throwers and execute smoke throwers;
+   - the "outside the group" set;
+   - the smoke-flood actor;
+   - the flash requester;
+   - the call utility front;
+   - T responder pools;
+   - mid split separation and the split runner;
+   - `next.entryId`;
+   - the entry-support read;
+   - probe scouts;
+   - the contact entry id.
+
+   Kept on purpose:
+   - `executeGoal`'s carrier gate, now commented: the holder walks it to the plant.
+   - `attackLurkGoal`'s carrier gate: a lurker lurks after handing the device on.
+   - Smoke-donor exclusions (the carrier keeps their smoke).
+   - The `allowBomb` parameter.
+
+**Expected in play.** Carriers are elected entry, lurker or support when they suit those jobs. `bombCarryFit` then rates them low (entry 0.25), so the pass hands the device to a nearby trader or support at the start of the round, or it is parked before a call. A carrier with no suited teammate in reach keeps it and walks it to the plant. Balance direction: probably more T plants from fitter entries and lurks, plus some lost-device rounds when an entry carrier dies first. Per the owner's 2026-12-18 rule, the reviewers measure this, and CT play is improved next if T rises.
+
+**Verification.**
+- Tests:
+  - `fpsRoundResponsibilities.test.mjs`: the uniqueness property now asserts that moving the device to any player leaves every job identical. The live start test no longer requires a non-entry carrier.
+  - `fpsDropsAndSpawnFlow20261218.test.mjs` adds two tests: live election is invariant to who holds the device (3 seeds × 5 holders), and an entry holding the device drops it for a trader and keeps the entry job.
+- Breaks, all caught, with hashes restored after each:
+  - the allocator penalty → uniqueness property;
+  - the penalty plus the sim passing `bomb` → live invariance;
+  - entry carry fit raised to 1.25 → both pass tests.
+- `tsc -b` clean; worker rebuilt and passed `node --check`; `validate-design.js` passed.
+- Related suites: coop prospective 3/3, coop repair 6/6, coordination fixes 9/9, role interaction 7/7, task offers 6/6, match simulation 10/10, flank 6/6, trade conversion 3/3. The drops suite plus round responsibilities: 31/33, with both failures (CT anchor re-election, outnumbered anchor fallback) identical on the HEAD snapshot. `fpsLiveFormationDependencies` has 4 failures and `fpsLiveAutonomy` cannot load in strip-only mode, both identical on HEAD.
+- No balance or scorecard runs.
+
+**In play (the same seeded run as the parked-bomb entry: seeds 101/202/303 × 6 rounds, Fontessa).**
+- 3 parks, all recalled ("Grab the bomb, we're going.") and all followed by a plant. Previously 0.
+- 5 deliberate passes, previously 2.
+- 11 plants in 18 rounds.
+- No round ended with the device still parked.
+- The carrier's job, sampled every 30 ticks while carried: trade 905, support 176, entry 157, lurker 2. Previously only trade and support.
+
+This is one small sample with no baseline, at the owner's direction. It shows the paths running, not a balance result.
+
+## 2026-12-18 · Make the CT side smarter to match
+
+**Request (owner).** "Now make the CT side smarter to match. How can we do it?" This follows the T-side work from the same day: the coordination fixes, the bomb pass and park, and any player taking any job. Under the owner's 2026-12-18 rule, a rising T win rate is answered by improving CT play, never by weakening T.
+
+**Interpretation.** Find CT weaknesses from evidence: a seeded diagnostic on the current tree, plus a code read of the CT evaluator, holds, trades and retakes. Then propose and implement CT-side improvements as scored, lawful-information decisions that apply on every map.
+
+**Evidence (current tree, seeds 101/202/303 × 6 rounds, Fontessa; scripts `ct-diag.mjs` and `ct-trace.mjs` in the session scratchpad).**
+
+| | T | CT |
+|---|---|---|
+| Deaths traded within 3 s | 7/56 (12.5%) | 5/65 (7.7%) |
+| Died with no teammate within 15 m | 26/56 (46%) | 39/65 (60%) |
+| Alive at the plant (mean) | 3.2 | 2.0 |
+
+- T won 10/18 rounds and planted in 11, converting 9 of the 11 plants.
+- Retake arrival spread across CTs: 8.7, 18.3 and 2.3 s.
+- CT AWP or scout players died 9 times and got 1 kill.
+- The death trace attributes 17 of 65 CT deaths (26%) to `action: "Disengaging"`, and 5 of the 9 sniper deaths. The killer was visible to the victim in 43 of 65 CT deaths, at a mean distance of 19.6 m.
+
+**Cause of the disengage deaths.** `stepDuelMovement` chooses to "reset behind cover — unfavorable fight" from `scoreContactPosition`. Its cover term comes from probes within about 4.3 m (`coverSeconds` of 0.8 s or less, or availability 0.22 with no cover time). The execution then uses `map.findCover` and accepts a route of up to 12.5 m in an emergency (`hp < 45` or two seen), and nothing prices the run itself. A hurt player turns away from a visible opponent and runs for up to about 3 s without returning fire. The decision's self-estimate did not match what it executed (AGENTS: calibrate a bot's self-estimate against the engine it predicts).
+
+**Decision.** Price the retreat by the route it actually takes, before committing. The cost is the share of the opponent's calibrated time to kill (`engagementForecast().theirs`) that the run spends in their sight. The rule is map-agnostic and applies to both sides. CTs pay most because they fight from holds, often outnumbered.
+
+**Changes.**
+1. **`fpsLiveSidePriorities.ts`, `evaluateLiveContactPosition`.** New optional `retreatExposedSeconds`. The reset score loses `1.2 × min(1, visible) × (1 − e^(−exposed / theirs))`. It is 0 with no engagement forecast, no visible opponent, or no exposure, so every existing caller is unchanged.
+2. **`fpsLiveSimulation.ts`.**
+   - New `retreatExposedSeconds(p, route, threat)`: walks the route in about 1 m samples until the first point out of the threat's sight.
+   - `scoreContactPosition` passes the value through.
+   - In `stepDuelMovement`'s reset branch, after the cover route is built, the choice is re-scored with the route's exposure. The run starts only if the priced reset still beats the fight by the original margins: −0.08 in an emergency, +0.14 otherwise. Otherwise the player keeps fighting.
+
+**Verification.**
+- New `src/fpsCtRetreatPricing20261218.test.mjs`, 3/3:
+  - a longer exposed run lowers reset and leaves fight unchanged, a faster opponent costs more, and an unseen run costs nothing;
+  - in the engine, a hurt player resets to cover 1.2 m away but keeps fighting rather than run 11 m in sight (3 seeds; geometry stubbed and restored in `finally`);
+  - the exposure ends where the route first breaks the line.
+- Four in-place breaks, each caught, with hashes restored:
+  - no run cost;
+  - run cost ignoring visibility;
+  - the engine ignoring the priced check;
+  - exposure counting the whole route.
+- `tsc -b` clean; worker rebuilt and passed `node --check`; `validate-design.js` passed.
+- Related suites:
+  - `fpsFightAndScorePressure20261207` 4/4, `fpsTradeConversion20261117` 3/3, `fpsDropsAndSpawnFlow20261218` 15/15.
+  - `fpsFightQualityUtilAndSens20261202` 10/12 and `fpsSidePriorities20261201` 11/13: the same failures by name on the HEAD snapshot.
+  - `fpsLiveCombatDecisions` 19/22: its 3 failures are among HEAD's 5.
+  - `fpsRoundResponsibilities` 16/18: the same 2 as HEAD (stale authored-staging and home-borrow fixtures). Its last carrier-not-entry assertion was removed under the owner's any-job decision.

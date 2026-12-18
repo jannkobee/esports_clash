@@ -43,9 +43,10 @@ test('job uniqueness holds for every team size, phase and inventory (no duplicat
     const count=d=>result.filter(r=>r.duty===d).length;
     assert.equal(count('entry'),phase!=='post-plant'&&n>=2?1:0,`trial ${trial}: entries`);
     assert.ok(count('lurker')<=1&&count('support')<=1);
-    const carrier=team.find(p=>p.bomb);
-    // With a healthy rifler available, the carrier is not sent into first contact.
-    if(carrier&&n>=3&&team.some(p=>p!==carrier&&p.hp>=60&&p.weapon!=='sniper'))assert.notEqual(byId(result)[carrier.id].duty,'entry',`trial ${trial}: carrier on entry`);
+    // Owner 2026-12-18: any player can take any job. Who carries the device never changes the jobs;
+    // the carrier hands it on or parks it to play theirs.
+    const moved=team.map(p=>({...p,bomb:false}));moved[Math.floor(rnd()*n)].bomb=true;
+    assert.deepEqual(assignFpsRoundDuties(moved,tContext({phase})),result,`trial ${trial}: the device changed a job`);
     for(const r of result)if(r.duty==='sniper')assert.equal(team.find(p=>p.id===r.id).weapon,'sniper');
     assert.deepEqual(assignFpsRoundDuties(team,tContext({phase})),result,'deterministic');
   }
@@ -140,11 +141,11 @@ const identity={players:Object.fromEntries(cards.map((p,i)=>[p.id,{id:p.id,assig
 const game=(options={})=>new FpsLiveSimulation(cards.slice(0,5),cards.slice(5),1337,identity,{mapId:'fontessa',...options});
 const live=sim=>{for(let i=0;i<900&&sim.phase!=='live';i++)sim.step();assert.equal(sim.phase,'live');};
 
-test('live rounds start with one job per player, a protected carrier, and the jobs are broadcast',()=>{
+test('live rounds start with one job per player, a carrier, and the jobs are broadcast',()=>{
   const sim=game();live(sim);
   for(const team of ['blue','red']){
     const squad=sim.actors.filter(a=>a.team===team),jobs=squad.map(a=>sim.duty(a));
-    if(squad[0].attacking){assert.equal(jobs.filter(j=>j==='entry').length,1);const carrier=squad.find(a=>a.bomb);assert.ok(carrier);assert.notEqual(sim.duty(carrier),'entry');}
+    if(squad[0].attacking){assert.equal(jobs.filter(j=>j==='entry').length,1);assert.ok(squad.find(a=>a.bomb));}
     else assert.ok(jobs.filter(j=>j==='anchor').length>=1);
   }
   const snap=sim.snapshot();
@@ -229,12 +230,11 @@ test('an isolated bomb carrier gets one escort from his traders',()=>{
   assert.equal(escorts.length,1);assert.equal(sim.duty(escorts[0]),'trade');
 });
 
-test('a round after a planted round still elects an entry and keeps the device off him',()=>{
+test('a round after a planted round still elects an entry',()=>{
   const sim=game();live(sim);
   sim.bomb={...sim.bomb,status:'planted'};sim.round++;sim.startRound();
   const attackers=sim.actors.filter(a=>a.attacking),entries=attackers.filter(a=>sim.duty(a)==='entry');
   assert.equal(entries.length,1,'freeze time is an opening, whatever last round\'s device did');
-  assert.ok(!entries[0].bomb,'the carrier is not the entry');
 });
 
 test('jobs dissolved by the plant or the retake say so in their reason',()=>{

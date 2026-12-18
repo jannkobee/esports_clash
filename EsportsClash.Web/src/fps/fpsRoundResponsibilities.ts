@@ -31,7 +31,7 @@ export type FpsAttributeUnits = { rifling: number; sniping: number; entry: numbe
 
 export interface FpsDutyCandidate {
   id: string; slot: number; position: FpsPosition; isIgl: boolean;
-  hp: number; weapon: FpsDutyWeapon; bomb: boolean;
+  hp: number; weapon: FpsDutyWeapon;
   /** Carried grenades. */
   smoke: number; flash: number; incendiary: number; he: number;
   /** Walkable route seconds to this side's objective lane (T: the target site's generated corridors, CT: own home site). Undefined when unknown. */
@@ -138,22 +138,19 @@ export function scoreFpsDuty(c: FpsDutyCandidate, duty: FpsRoundDuty, team: read
     // 2.7 s is the old 11 m at run speed.
     spawn = -Math.min(1.6, behind / 2.7) * (.45 + (context.leader ? lead('spawnExploitation') * .8 : .3)) * wSituation;
   }
-  // Physical feasibility: health, weapon, grenades and the device.
+  // Physical feasibility: health, weapon and grenades. The device never decides a job; its carrier hands it on or parks it.
   let state = 0;
   const util = fpsDutyUtilityValue(c);
   if (duty === 'entry') {
     // A hurt entry hands first contact over (around 30 HP on a neutral team; earlier on a flexible one).
     if (c.hp < 60) state -= (60 - c.hp) / 12 * wSituation;
     state += c.weapon === 'sniper' ? -1.5 : c.weapon === 'shotgun' || c.weapon === 'smg' ? .15 : c.weapon === 'pistol' ? -.15 : 0;
-    if (c.bomb) state -= 3; // first contact with the device usually loses it
   } else if (duty === 'trade') {
     if (c.hp < 35) state -= .35;
     if (c.weapon === 'sniper') state -= .8;
   } else if (duty === 'support') {
     state += util <= 0 ? -1.4 : Math.min(1.2, util * .35) + Math.min(.4, c.flash * .2);
-    if (c.bomb) state -= .45;
   } else if (duty === 'lurker') {
-    if (c.bomb) state -= .7;
     if (c.hp < 40) state -= .3;
   } else if (duty === 'anchor') {
     if (c.hp < 40) state -= .45;

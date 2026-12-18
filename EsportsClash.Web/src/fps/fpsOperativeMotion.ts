@@ -1,5 +1,5 @@
 import { operativeGaitParams } from './fpsOperativeGait.ts';
-import type { LivePlayer } from './fpsLiveActorTypes.ts';
+import type { LivePlayer, LiveShot } from './fpsLiveActorTypes.ts';
 import type { LiveGrenadeKind, LiveThrowStyle } from './fpsLiveGrenades.ts';
 import { liveSprayOffset } from './fpsLiveGunplay.ts';
 import { LIVE_WEAPONS, liveDrawTime, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
@@ -494,6 +494,38 @@ export interface LiveViewmodelKick {
   decay: number;
   chatter: number;
   slideTravel: number;
+}
+
+const RECOIL_POSE_SECONDS = .17;
+
+/** Sum actual shot impulses on the display clock. Each starts and ends at rest. */
+export function liveFiringPose(
+  player: Pick<LivePlayer, 'id' | 'equipped' | 'lastShot' | 'crouch'>,
+  time: number,
+  kick: LiveViewmodelKick,
+  shots?: readonly LiveShot[],
+): { forward: number; lateral: number; vibration: number } {
+  let forward = 0, lateral = 0, vibration = 0;
+  const add = (shotAt: number) => {
+    const age = time - shotAt;
+    if (age <= 0 || age >= RECOIL_POSE_SECONDS) return;
+    const rise = smoothstep01(age / .028);
+    const settle = 1 - smoothstep01((age - .105) / (RECOIL_POSE_SECONDS - .105));
+    const decay = Math.max(0, age - .028);
+    const strength = rise * settle * Math.exp(-decay * kick.decay);
+    forward += strength;
+    lateral += strength * ((Math.round(shotAt * 17) & 1) ? 1 : -1);
+    vibration += rise * settle * Math.exp(-age * 26);
+  };
+  if (shots === undefined) add(player.lastShot);
+  else {
+    for (const shot of shots) {
+      if (shot.actorId === player.id && shot.weapon === player.equipped) add(shot.time);
+    }
+  }
+  const stance = player.crouch ? .85 : 1;
+  const gain = forward > 1 ? (1 + .5 * Math.tanh(2 * (forward - 1))) / forward : 1;
+  return { forward: forward * gain * stance, lateral: lateral * gain * stance, vibration: vibration * gain * stance };
 }
 
 const kickCache = new Map<string, LiveViewmodelKick>();

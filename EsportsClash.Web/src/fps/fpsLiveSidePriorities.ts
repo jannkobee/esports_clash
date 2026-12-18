@@ -81,6 +81,11 @@ export function evaluateLiveContactPosition(ctx: {
   multiEnemy?: number;
   /** 0..1 ease of stepping immediately into nearby cover (1 = <=2.5m away, 0 = open). */
   coverAvailability?: number;
+  /**
+   * Seconds the actual retreat route stays in the threat's sight before it breaks the line. The run is spent
+   * with no return fire, so the chance of being killed on the way is priced against the opponent's time to kill.
+   */
+  retreatExposedSeconds?: number;
 }): { fight: number; peek: number; reset: number } {
   const {visibleContact,confidence,readiness,support,danger,health,commitment,initiative,repeatCost,taskCost,returnMomentum}=ctx;
   const rangeFit=ctx.rangeFit!==undefined?clamp(ctx.rangeFit,0,1):.85;
@@ -96,13 +101,16 @@ export function evaluateLiveContactPosition(ctx: {
     : Math.max(0, .82 - rangeFit);
   const coverScale=.45+.55*coverAvail;
   const injuryRisk=(1-health)**2*(.35+danger)*coverScale*(1.35-.75*initiative)*(1-.45*support);
+  // Turning to run gives the opponent free time: the share of their time-to-kill the run spends in sight.
+  const runRisk=engagement&&ctx.retreatExposedSeconds!==undefined
+    ?Math.min(1,visibleContact)*(1-Math.exp(-Math.max(0,ctx.retreatExposedSeconds)/Math.max(.05,engagement.theirs))):0;
   return {
     fight:.17+visibleContact*(.74*readiness+.22*support+.18*initiative)+.29*commitment-.26*danger
       -rangePenalty*.68-dwellFade*.48-multiEnemy*.30-injuryRisk*.48,
     peek:.1+.63*confidence*(1-visibleContact)+.28*readiness+.17*initiative+.24*support-.35*danger-.24*repeatCost-.25*taskCost-injuryRisk*.42
       -rangePenalty*.62-multiEnemy*.34,
     reset:.25+.39*danger+.35*(1-readiness)+.23*(1-health)+.19*returnMomentum-.26*commitment-.15*support
-      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale+injuryRisk*.65,
+      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale+injuryRisk*.65-runRisk*1.2,
   };
 }
 

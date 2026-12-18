@@ -149,6 +149,13 @@ export interface LiveActor extends LivePlayer {
   holsteredPrimary?: { weapon: LiveWeapon; ammo: number; reserve: number; nextShot?: number };
   sidearmLoadout?: { weapon: LiveWeapon; ammo: number; reserve: number; nextShot?: number };
   lastDropAt?: number;
+  /** Grenades handed to this player this round, and by whom; a gift is never handed straight back. */
+  receivedUtility?: Partial<Record<LiveGrenadeKind, { from: string; at: number }>>;
+  /** Who last handed this player the device on purpose this round, and when. */
+  bombReceived?: { from: string; at: number };
+  bombPassedAt?: number;
+  /** The regroup call this player is answering and whether they reached its point; owned by `regroupGoal`. */
+  regroupFor?: { key: string; arrived: boolean };
   /** When the optic finished raising: a bolt-action shot needs a brief look through the scope first. */
   scopedAt?: number;
   /** Passing an item to a teammate: draw the item, turn to face them, then drop/toss it (never a teleport). */
@@ -280,7 +287,7 @@ export interface LiveSimulationOptions {
   skillProfiles?: Record<string, FpsSkillProfile>; learning?: FpsLearningOptions; mechanicsLearning?: FpsMechanicsOptions; movementLearning?: FpsMovementOptions;
 }
 export interface DroppedWeapon extends FpsPoint { id: number; weapon: LiveWeapon; ammo: number; reserve: number; y?: number; airUntil?: number; from?: FpsPoint; fromY?: number; reservedFor?: string; at?: number; droppedBy?: string }
-export interface LiveDroppedUtility extends FpsPoint { id: number; kind: LiveGrenadeKind; team: FpsTeamId; at: number; from?: FpsPoint; fromY?: number; airUntil?: number; reservedFor?: string }
+export interface LiveDroppedUtility extends FpsPoint { id: number; kind: LiveGrenadeKind; team: FpsTeamId; at: number; from?: FpsPoint; fromY?: number; airUntil?: number; reservedFor?: string; droppedBy?: string }
 /** Cosmetic fatal-hit metadata; never used by perception, targeting or damage. */
 export interface LiveFatalImpact { region: 'head' | 'torso' | 'legs' | 'blast' | 'burn'; point: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; strength: number }
 export interface LiveCorpse extends FpsPoint { id: number; playerId: string; attacking: boolean; at: number; y: number; yaw: number; vx: number; vz: number; vy?: number; crouch: boolean; impact?: LiveFatalImpact }
@@ -368,6 +375,6 @@ export interface LiveSnapshot {
   smokeGrades?: LiveSmokeGradeRecord[];
   utilityGrades?: LiveUtilityGradeRecord[];
   destructibles?: { id: string; broken: boolean; hp: number }[];
-  bomb: { level?: FpsPoint['level']; status: 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; z: number; remaining: number; site?: 'A' | 'B'; plantStyle?: string; defuseStartedAt?: number; defusing?: boolean };
+  bomb: { level?: FpsPoint['level']; status: 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; z: number; remaining: number; site?: 'A' | 'B'; plantStyle?: string; defuseStartedAt?: number; defusing?: boolean; /** A device dropped on purpose for one teammate; others leave it until the reservation ends. */ reservedFor?: string; reservedUntil?: number; droppedBy?: string; /** Parked on purpose where the team believes it is safe, until a plan, the clock or a threat recalls it. */ parked?: boolean; recalled?: boolean; parkedAt?: number };
   learning?: FpsLearningStats; mechanicsLearning?: FpsMechanicsStats; movementLearning?: FpsMovementStats; utilityLearning?: FpsUtilityLearningStats; utilityLearningByTeam?: Record<FpsTeamId, FpsUtilityLearningStats>;
 }

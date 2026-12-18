@@ -61,7 +61,7 @@ export function assignRecordedRoundDuties(players:FpsPlayerState[],context:FpsId
   const utilities=p.loadout.utilities,count=(id:string)=>utilities.filter(u=>u===id).length,stats=p.card.stats as unknown as Record<string,number>;
   const unit=(key:string)=>Math.max(0,Math.min(1,(stats?.[key]??50)/100));
   return {id:p.playerId,slot:players.indexOf(p),position:p.tactics!.position!,isIgl:!!p.tactics!.isCaller,hp:p.hp,
-   weapon:category==='sniper'?'sniper':category==='smg'?'smg':category==='rifle'?'rifle':'pistol',bomb:p.loadout.hasBomb,
+   weapon:category==='sniper'?'sniper':category==='smg'?'smg':category==='rifle'?'rifle':'pistol',
    smoke:count('utility_smoke'),flash:count('utility_flash'),incendiary:count('utility_molotov'),he:count('utility_he'),
    home:p.tactics!.position==='CT_ANCHOR_A'?'A':p.tactics!.position==='CT_ANCHOR_B'?'B':undefined,
    attributes:{rifling:unit('rifling'),sniping:unit('sniping'),entry:unit('entry'),utility:unit('utility'),positioning:unit('positioning'),shotcalling:unit('shotcalling')},

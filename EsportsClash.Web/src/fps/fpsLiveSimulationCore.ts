@@ -273,6 +273,44 @@ export function querySimulationSightline(
   );
 }
 
+const SHADOW_RECEIVER_LEVELS = ['upper', 'street', 'canal'] as const;
+
+/** Find the first dry floor under a sample of a player's silhouette. Walls
+ * and roofs between the sample and the floor are handled by the light ray. */
+export function castPlayerShadow(
+  map: LiveMapRuntime,
+  destructibles: readonly SimDestructibleEntry[],
+  sample: LiveWorldPoint,
+): LiveWorldPoint | undefined {
+  const sun = map.definition.atmosphere.sunDirection;
+  if (sun.y >= -.1) return undefined;
+  const dx = sun.x / -sun.y, dz = sun.z / -sun.y;
+  const bounds = map.definition.bounds;
+  for (let drop = .125; drop <= 4; drop += .125) {
+    const at = { x: sample.x + dx * drop, z: sample.z + dz * drop };
+    if (at.x < bounds.minX || at.x > bounds.maxX || at.z < bounds.minZ || at.z > bounds.maxZ) return undefined;
+    let floor: LiveWorldPoint | undefined;
+    for (const level of SHADOW_RECEIVER_LEVELS) {
+      const point = { ...at, level };
+      if (!map.terrain.levelAllowed(point)) continue;
+      const y = map.terrain.groundHeight(point);
+      if (y < sample.y && y >= sample.y - drop && (!floor || y > floor.y)) floor = { ...point, y };
+    }
+    if (!floor) continue;
+    // Solve the offset at the measured floor height. Reject a discontinuity
+    // if stepping onto a new surface was what caused the ray to cross it.
+    const travel = sample.y - floor.y - .025;
+    const patch = { x: sample.x + dx * travel, y: floor.y + .025, z: sample.z + dz * travel, level: floor.level };
+    if (travel < .15 || map.terrain.riverWater(patch) || !map.terrain.levelAllowed(patch)
+      || Math.abs(map.terrain.groundHeight(patch) - floor.y) > .1) return undefined;
+    const towardsSun = { x: patch.x - dx * 32, y: patch.y + 32, z: patch.z - dz * 32 };
+    return querySimulationSightline(map, destructibles, patch, towardsSun, patch.y, towardsSun.y)
+      ? patch
+      : undefined;
+  }
+  return undefined;
+}
+
 /** 3D grenade/flash/HE line-of-sight check respecting static map geometry and intact destructibles. */
 export function queryGrenadeSightline(
   map: LiveMapRuntime,

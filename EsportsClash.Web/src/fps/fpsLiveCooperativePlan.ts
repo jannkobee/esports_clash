@@ -1,5 +1,7 @@
 import type { LiveGrenadeKind } from './fpsLiveGrenades.ts';
 import { resolveRetakeClockSlack } from './fpsLiveSimulationCore.ts';
+import { liveDrawTime } from './fpsLiveWeapons.ts';
+import { ACTOR_THROW } from './fpsActorCapabilities.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 
 export type LiveCoopSide = 'T' | 'CT';
@@ -76,6 +78,10 @@ export interface LiveCoopTask {
   purpose?: string;
   reason?: string;
   physicalVerified?: boolean;
+  /** Players who declined this task; repair never offers it to them again. */
+  declinedBy?: string[];
+  /** When a reassigned owner hears the task; the owner cannot see or answer it before. */
+  offeredAt?: number;
 }
 
 export type LiveCoopParticipantStatus = 'pending' | 'accepted' | 'rejected' | 'executing' | 'interrupted' | 'completed';
@@ -253,6 +259,7 @@ export function canActorSeePlanTask(plan: LiveCoopPlanState, actorId: string, ta
   if (!task || task.ownerId !== actorId) return false;
   const participant = plan.participants[actorId];
   if (!participant) return false;
+  if (task.offeredAt !== undefined && now < task.offeredAt - 1e-6) return false;
   return participant.heardAt === undefined || now >= participant.heardAt - 1e-6;
 }
 
@@ -301,6 +308,9 @@ export function acceptOrRejectCoopTask(
   const participant = plan.participants[actorId];
   if (!participant) return { ok: false, reason: 'unknown_participant' };
   if (participant.heardAt !== undefined && now < participant.heardAt - 1e-6) {
+    return { ok: false, reason: 'unheard_comms' };
+  }
+  if (task.offeredAt !== undefined && now < task.offeredAt - 1e-6) {
     return { ok: false, reason: 'unheard_comms' };
   }
   if (isTerminalCoopTaskStatus(task.status)) {
@@ -449,17 +459,30 @@ export function repairPlanTasksOnFailure(
   plan: LiveCoopPlanState,
   trigger: CoopPlanFailureTrigger,
   now: number,
-  eligibleFallbackOwners: readonly { actorId: string; spareUtility?: Readonly<Partial<Record<LiveGrenadeKind, number>>> }[] = [],
+  eligibleFallbackOwners: readonly {
+    actorId: string;
+    spareUtility?: Readonly<Partial<Record<LiveGrenadeKind, number>>>;
+    /** When this player would hear a reassignment; defaults to `now`. */
+    heardAt?: number;
+  }[] = [],
 ): CoopPlanRepairResult {
   const affectedIds = new Set<string>();
   const reassignedTaskIds: string[] = [];
   const canceledTaskIds: string[] = [];
+  // A trigger that names a task repairs that task only; the owner's other commitments stand. Only a trigger without
+  // a task (an eliminated player) repairs everything the player owned.
+  const actorWide = !trigger.taskId;
 
   for (const task of plan.tasks) {
-    if (isTerminalCoopTaskStatus(task.status)) continue;
-    const matchesTask = trigger.taskId && task.id === trigger.taskId;
-    const matchesActor = trigger.actorId && task.ownerId === trigger.actorId;
-    if (!matchesTask && !matchesActor) continue;
+    if (actorWide) {
+      if (isTerminalCoopTaskStatus(task.status)) continue;
+      if (!trigger.actorId || task.ownerId !== trigger.actorId) continue;
+    } else {
+      if (task.id !== trigger.taskId) continue;
+      // The decline itself has already made the offer terminal; that offer is exactly what needs a new owner.
+      const justDeclined = trigger.kind === 'task_rejected' && task.status === 'rejected';
+      if (isTerminalCoopTaskStatus(task.status) && !justDeclined) continue;
+    }
     affectedIds.add(task.id);
   }
 
@@ -476,15 +499,31 @@ export function repairPlanTasksOnFailure(
     const task = plan.tasks.find(t => t.id === taskId);
     if (!task) continue;
     const utilKind = task.utilityKind;
+    if (trigger.kind === 'task_rejected' && trigger.actorId) {
+      task.declinedBy = [...new Set([...(task.declinedBy ?? []), trigger.actorId])];
+    }
+    const declined = new Set(task.declinedBy ?? []);
+    const open = (c: { actorId: string }) => c.actorId !== task.ownerId && !declined.has(c.actorId);
     const replacement = utilKind
-      ? eligibleFallbackOwners.find(c => c.actorId !== task.ownerId && (c.spareUtility?.[utilKind] ?? 0) > 0)
+      ? eligibleFallbackOwners.find(c => open(c) && (c.spareUtility?.[utilKind] ?? 0) > 0)
       : trigger.kind !== 'task_rejected'
         ? undefined
-        : eligibleFallbackOwners.find(c => c.actorId !== task.ownerId);
+        : eligibleFallbackOwners.find(open);
 
     if (replacement && task.status !== 'in_progress') {
-      const heardAt = plan.participants[replacement.actorId]?.heardAt ?? now;
+      // A reassignment is a new call: the new owner hears it after their own delay, not when they heard the plan.
+      const participant = plan.participants[replacement.actorId];
+      const heardAt = Math.max(now, replacement.heardAt ?? now, participant?.heardAt ?? now);
+      if (!participant) {
+        plan.participants[replacement.actorId] = {
+          actorId: replacement.actorId,
+          acknowledgedRevision: 0,
+          heardAt,
+          state: 'pending',
+        };
+      }
       task.ownerId = replacement.actorId;
+      task.offeredAt = heardAt;
       task.status = heardAt <= now + 1e-6 ? 'communicated' : 'pending';
       task.updatedAt = now;
       task.reason = `Reassigned after ${trigger.reason}`;
@@ -511,11 +550,12 @@ export function repairPlanTasksOnFailure(
         : trigger.kind === 'task_failed' || trigger.kind === 'actor_dead' || trigger.kind === 'resource_unavailable'
           ? 'failed'
           : 'canceled';
-    transitionCoopTask(plan, task.id, nextStatus, now, trigger.reason);
+    // A decline with nobody to take it stays rejected, with its own reason, for the plan's history.
+    if (!isTerminalCoopTaskStatus(task.status)) transitionCoopTask(plan, task.id, nextStatus, now, trigger.reason);
     canceledTaskIds.push(task.id);
   }
 
-  if (trigger.actorId && plan.participants[trigger.actorId]) {
+  if (actorWide && trigger.actorId && plan.participants[trigger.actorId]) {
     plan.participants[trigger.actorId].state = trigger.kind === 'task_rejected' ? 'rejected' : 'interrupted';
     plan.participants[trigger.actorId].reason = trigger.reason;
   }
@@ -564,7 +604,6 @@ export interface LiveCoopActorSnapshot {
   actorId: string;
   position: FpsPoint;
   hp: number;
-  hasBomb: boolean;
   duty: string;
   role: string;
   weaponCost: number;
@@ -639,6 +678,8 @@ export interface LiveCoopAttackComposeInput {
   regroupPreference: number;
   utilityPreference: number;
   tempoPreference: number;
+  /** Per player: the site entry they can reach on the walkable path, so an accepted entry has a usable objective. */
+  entryTargets?: Readonly<Record<string, FpsPoint>>;
 }
 
 export interface LiveCoopRetakeComposeInput {
@@ -648,6 +689,8 @@ export interface LiveCoopRetakeComposeInput {
   stickSeconds: number;
   directWalkSeconds?: number;
   defuserId?: string;
+  /** The planted device as the defenders know it; the defuse task's objective. */
+  devicePoint?: FpsPoint;
   enemyCount: number;
   actors: readonly LiveCoopActorSnapshot[];
   corridors: readonly LiveCoopCorridorOption[];
@@ -671,25 +714,58 @@ function pointDistance2D(a: FpsPoint, b: FpsPoint): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
+type InventoryPool = Map<string, { smoke: number; flash: number; incendiary: number; he: number; assigned: number }>;
+
+/** The listed player with this grenade and the fewest throws already given, so independent throws run in parallel;
+ *  the list order breaks ties. */
 function allocateInventorySlot(
-  pool: Map<string, { smoke: number; flash: number; incendiary: number; he: number }>,
+  pool: InventoryPool,
   actorIds: readonly string[],
   kind: LiveGrenadeKind,
 ): string | undefined {
+  let chosen: string | undefined;
   for (const id of actorIds) {
     const inv = pool.get(id);
-    if (inv && inv[kind] > 0) {
-      inv[kind]--;
-      return id;
-    }
+    if (!inv || inv[kind] <= 0) continue;
+    if (chosen === undefined || inv.assigned < pool.get(chosen)!.assigned) chosen = id;
   }
-  return undefined;
+  if (chosen === undefined) return undefined;
+  const inv = pool.get(chosen)!;
+  inv[kind]--;
+  inv.assigned++;
+  return chosen;
 }
 
-function makeInventoryPool(
-  actors: readonly LiveCoopActorSnapshot[],
-): Map<string, { smoke: number; flash: number; incendiary: number; he: number }> {
-  return new Map(actors.map(a => [a.actorId, { smoke: a.smoke, flash: a.flash, incendiary: a.incendiary, he: a.he }]));
+function makeInventoryPool(actors: readonly LiveCoopActorSnapshot[]): InventoryPool {
+  return new Map(actors.map(a => [a.actorId, { smoke: a.smoke, flash: a.flash, incendiary: a.incendiary, he: a.he, assigned: 0 }]));
+}
+
+/** Seconds one player spends drawing and releasing one more grenade after their first. */
+export function serialThrowSeconds(kind: LiveGrenadeKind): number {
+  const release = kind === 'he' ? ACTOR_THROW.flash.seconds : ACTOR_THROW[kind].seconds;
+  return liveDrawTime(kind) + release;
+}
+
+/**
+ * When the plan can start: each owner reaches their farthest task, then throws their grenades one after another;
+ * different owners work at the same time. `serialSeconds` is the largest serial-throw time any one owner adds.
+ */
+export function cooperativeScheduleSeconds(tasks: readonly LiveCoopTaskDraft[]): { travelSeconds: number; serialSeconds: number } {
+  const owners = new Map<string, { eta: number; throws: LiveGrenadeKind[] }>();
+  for (const t of tasks) {
+    const o = owners.get(t.ownerId) ?? { eta: 0, throws: [] };
+    const eta = t.eta ?? 0;
+    if (Number.isFinite(eta) && eta >= 0) o.eta = Math.max(o.eta, eta);
+    if (t.utilityKind) o.throws.push(t.utilityKind);
+    owners.set(t.ownerId, o);
+  }
+  let travelSeconds = 0, serialSeconds = 0;
+  for (const o of owners.values()) {
+    const serial = o.throws.slice(1).reduce((sum, k) => sum + serialThrowSeconds(k), 0);
+    travelSeconds = Math.max(travelSeconds, o.eta + serial);
+    serialSeconds = Math.max(serialSeconds, serial);
+  }
+  return { travelSeconds, serialSeconds };
 }
 
 export function scoreCooperativePlanCandidate(params: {
@@ -715,8 +791,7 @@ export function scoreCooperativePlanCandidate(params: {
   const participatingIds = [...new Set(params.tasks.map(t => t.ownerId))];
   const participatingActors = participatingIds.map(id => actorById.get(id)).filter((a): a is LiveCoopActorSnapshot => !!a);
 
-  const travels = params.tasks.map(t => t.eta ?? 0).filter(v => Number.isFinite(v) && v >= 0);
-  const travelSeconds = travels.length ? Math.max(...travels) : 0;
+  const { travelSeconds, serialSeconds } = cooperativeScheduleSeconds(params.tasks);
 
   let hasSmoke = false;
   let hasBurnOrHe = false;
@@ -753,7 +828,7 @@ export function scoreCooperativePlanCandidate(params: {
   );
 
   const slackSeconds = params.side === 'CT' && params.perceivedBombRemaining !== undefined
-    ? resolveRetakeClockSlack(params.perceivedBombRemaining, params.stickSeconds ?? 10, params.directWalkSeconds) - prepSeconds
+    ? resolveRetakeClockSlack(params.perceivedBombRemaining, params.stickSeconds ?? 10, params.directWalkSeconds) - prepSeconds - serialSeconds
     : params.remainingSeconds - (travelSeconds + prepSeconds * 0.45 + 3.2);
 
   const deadlinePenalty = params.opportunityKind === 'save'
@@ -791,14 +866,14 @@ export function composeAttackCooperativePlans(
   const alive = input.actors.filter(a => a.hp > 0);
   if (!alive.length) return [];
 
-  const nonBomb = alive.filter(a => !a.hasBomb);
-  const entry = [...(nonBomb.length ? nonBomb : alive)].sort(
+  // Any player can take any task; the carrier hands the device on or parks it (live sim).
+  const entry = [...alive].sort(
     (a, b) => Number(b.duty === 'entry') - Number(a.duty === 'entry') || a.travelBySite[input.site] - b.travelBySite[input.site] || a.actorId.localeCompare(b.actorId),
   )[0];
-  const trader = [...nonBomb].filter(a => a.actorId !== entry?.actorId).sort(
+  const trader = [...alive].filter(a => a.actorId !== entry?.actorId).sort(
     (a, b) => Number(b.duty === 'trade') - Number(a.duty === 'trade') || pointDistance2D(a.position, entry.position) - pointDistance2D(b.position, entry.position) || a.actorId.localeCompare(b.actorId),
   )[0];
-  const utilityOrder = [...nonBomb]
+  const utilityOrder = [...alive]
     .sort((a, b) =>
       Number(b.duty === 'support') - Number(a.duty === 'support')
       || Number(b.role === 'caller') - Number(a.role === 'caller')
@@ -923,6 +998,7 @@ export function composeAttackCooperativePlans(
         id: `t:${input.site}:prep:entry`,
         kind: 'entry_breach',
         ownerId: entry.actorId,
+        ...(input.entryTargets?.[entry.actorId] ? { target: { ...input.entryTargets[entry.actorId] } } : {}),
         label: `Breach ${input.site}`,
         resourceKind: 'entry',
         resourceKey: `entry:${input.site}`,
@@ -1013,7 +1089,7 @@ export function composeAttackCooperativePlans(
 
   // 3. Split / pinch execute (distinct flank/control corridor + main entry)
   const pinchCorridor = input.corridors.find(c => c.purpose === 'flank' || c.purpose === 'control');
-  const pincher = nonBomb.find(a => a.actorId !== entry?.actorId && a.actorId !== trader?.actorId);
+  const pincher = alive.find(a => a.actorId !== entry?.actorId && a.actorId !== trader?.actorId);
   if (pinchCorridor && pincher && entry) {
     const pool = makeInventoryPool(alive);
     const tasks: LiveCoopTaskDraft[] = [
@@ -1049,6 +1125,7 @@ export function composeAttackCooperativePlans(
       id: `t:${input.site}:split:entry`,
       kind: 'entry_breach',
       ownerId: entry.actorId,
+      ...(input.entryTargets?.[entry.actorId] ? { target: { ...input.entryTargets[entry.actorId] } } : {}),
       label: `Split main entry ${input.site}`,
       resourceKind: 'entry',
       resourceKey: `split_entry:${input.site}`,
@@ -1079,6 +1156,7 @@ export function composeAttackCooperativePlans(
         id: `t:${input.site}:contact:entry`,
         kind: 'entry_breach',
         ownerId: entry.actorId,
+        ...(input.entryTargets?.[entry.actorId] ? { target: { ...input.entryTargets[entry.actorId] } } : {}),
         label: `Contact ${input.site} entry`,
         resourceKind: 'entry',
         resourceKey: `contact_entry:${input.site}`,
@@ -1125,6 +1203,7 @@ export function composeAttackCooperativePlans(
         id: `t:${input.site}:partial:entry`,
         kind: 'entry_breach',
         ownerId: entry.actorId,
+        ...(input.entryTargets?.[entry.actorId] ? { target: { ...input.entryTargets[entry.actorId] } } : {}),
         label: `Partial hit ${input.site}`,
         resourceKind: 'entry',
         resourceKey: `partial_entry:${input.site}`,
@@ -1264,6 +1343,7 @@ export function composeRetakeCooperativePlans(
       id: `ct:${input.site}:defuse`,
       kind: 'defuse_stick',
       ownerId: defuser.actorId,
+      ...(input.devicePoint ? { target: { ...input.devicePoint } } : {}),
       label: `Defuse ${input.site}`,
       resourceKind: 'defuse',
       resourceKey: `bomb:${input.site}`,

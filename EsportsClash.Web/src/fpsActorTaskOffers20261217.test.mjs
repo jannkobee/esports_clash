@@ -63,7 +63,7 @@ test('disagreement lowers acceptance and leadership raises it, but acceptance ne
   assert.ok(chance(1.5, 0, 0) >= .15, 'acceptance never falls to zero');
 });
 
-test('a player defers, then accepts or declines; a decline is terminal, says why, and goes to repair', () => {
+test('a player defers, then accepts or declines; a decline is final for that player, says why, and goes to repair', () => {
   let accepted = 0, declined = 0, deferredFirst = 0;
   for (let s = 1; s <= 24; s++) {
     const { sim, team, allies } = live();
@@ -81,11 +81,16 @@ test('a player defers, then accepts or declines; a decline is terminal, says why
     if (task.status === 'pending' || task.status === 'communicated') deferredFirst++;
     sim.time += 3.5;
     sim.syncPlanParticipation(owner);
-    if (task.status === 'accepted') accepted++;
+    if (task.status === 'accepted' && task.ownerId === owner.id) accepted++;
     else {
-      assert.ok(isTerminalCoopTaskStatus(task.status), `seed ${s}: after the defer window the offer is answered (${task.status})`);
-      assert.equal(task.status, 'rejected');
-      assert.match(task.reason ?? '', /^Declined:/);
+      // The decline is recorded on the player; repair either re-offers the task to someone else or, with nobody able
+      // to take it, leaves it rejected.
+      assert.ok(task.declinedBy?.includes(owner.id), `seed ${s}: the decline is recorded (${task.status})`);
+      assert.match(order.coop.participants[owner.id].reason ?? '', /^Declined:/);
+      assert.ok(
+        task.status === 'rejected' || (task.ownerId !== owner.id && !isTerminalCoopTaskStatus(task.status)),
+        `seed ${s}: a declined offer goes to another player or stays rejected (${task.status}, ${task.ownerId})`,
+      );
       assert.ok(repairs.some(e => e.kind === 'task_rejected' && e.taskId === 'stage'), `seed ${s}: a decline goes to plan repair`);
       declined++;
     }

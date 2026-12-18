@@ -1359,7 +1359,7 @@ const FONTESSA_BASE_DEFINITION: LiveMapDefinition = {
   },
   atmosphere: {
     sky: FONTESSA_SKY_ATMOSPHERE,
-    sunDirection: { x: .58, y: -1, z: .42 },
+    sunDirection: { x: -.45, y: -1, z: -.3 },
     sunHex: '#fff3db',
     sunIntensity: 1.55,
     hemiSkyHex: '#d7e7f0',

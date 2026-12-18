@@ -19,7 +19,7 @@ import { createLiveSmokeRenderVolume, disposeLiveSmokeRenderVolume, prewarmLiveS
 import { LiveVolumeDepth } from './fpsVolumeDepth.ts';
 import { LIVE_KNIFE, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
-import { liveSprayDelta } from './fpsLiveGunplay.ts';
+import type { LiveShot } from './fpsLiveActorTypes.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import { liveSmokeCloudLobes } from './fpsLiveBrain.ts';
 import { stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind } from './fpsLiveGrenades.ts';
@@ -38,7 +38,7 @@ import { createViewmodelSwitch, stepViewmodelSwitch } from './fpsViewmodelSwitch
 import type {Vec} from './fpsMeshSculpt.ts';
 import {liveDeathCamPose,liveHeadshotRattle,liveShotSide,setLiveViewRoll} from './fpsCameraKick.ts';
 import {woodFurniture,addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, ACTION_TRAVEL, buildReceiver, buildWeaponMagazine, SCULPTED_RECEIVERS, weaponHandling } from './fpsWeaponDetail.ts';
-import {createViewmodelMotion,liveViewmodelKick,operativeDrawPose,operativeGaitPose,operativeLandingSpeed,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
+import {createViewmodelMotion,liveFiringPose,liveViewmodelKick,operativeDrawPose,operativeGaitPose,operativeLandingSpeed,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
 import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,operativeTorsoFrontAt,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
 
 /**
@@ -661,7 +661,7 @@ export function updateOperativeUtilityCarry(rig: OperativeView, player: Pick<Liv
   }
 }
 
-export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number, releaseAt?: number): void {
+export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number, releaseAt?: number, shots?: readonly LiveShot[]): void {
   updateOperativeUtilityCarry(view.operative, player);
   if (player.hp <= 0) return;
   const rig=view.operative;
@@ -772,10 +772,9 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   const sinceShot = currentTime - player.lastShot;
   const tpKick = Object.hasOwn(LIVE_WEAPONS, player.equipped) ? liveViewmodelKick(player.equipped) : undefined;
   const hasRecentShot = sinceShot >= 0 && sinceShot < .28;
-  const tpStanceScale = player.crouch ? .85 : 1;
-  const recoilImpulse = tpKick && hasRecentShot ? Math.sin(Math.min(1, sinceShot / .04) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .02) * tpKick.decay) * tpStanceScale : 0;
-  const tpDelta = Object.hasOwn(LIVE_WEAPONS, player.equipped) ? liveSprayDelta(player.equipped as LiveWeapon, Math.max(1, Math.round(player.sprayIndex ?? 1)), !!player.crouch) : { pitch: 0, yaw: 0 };
-  const shotBurstSign = Math.abs(tpDelta.yaw) > .0004 ? Math.sign(tpDelta.yaw) : ((Math.round(player.lastShot * 17) & 1) ? 1 : -1);
+  const firingPose = tpKick && player.weaponReady <= 0 ? liveFiringPose(player, currentTime, tpKick, shots) : undefined;
+  const recoilImpulse = firingPose?.forward ?? 0;
+  const lateralRecoil = firingPose?.lateral ?? 0;
   const shotKick = recoilImpulse * (tpKick ? tpKick.pitch * 12 : .8);
 
   const isBoltWeapon = player.equipped === 'sniper' || player.equipped === 'scout';
@@ -982,7 +981,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     gunRotX += draw.tilt + holdBreatheX;
     gunRotZ = player.equipped === 'knife'
       ? Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / .35)) * Math.PI)
-      : reloadWeight * .34 + pouchReach * .16 - magSlap * .18 + rackPhase * .08 + boltCycling * .38 + draw.cant + (tpKick ? recoilImpulse * tpKick.roll * .65 * shotBurstSign : 0) + holdBreatheZ + strideRoll;
+      : reloadWeight * .34 + pouchReach * .16 - magSlap * .18 + rackPhase * .08 + boltCycling * .38 + draw.cant + (tpKick ? lateralRecoil * tpKick.roll * .65 : 0) + holdBreatheZ + strideRoll;
     if (player.equipped === 'knife' && !airborne) {
       // Move the carried prop first. Both the hand target and the visible prop follow it.
       const phase = (rig.rigged?.feet.phase ?? rig.stridePhase / (Math.PI * 2)) * Math.PI * 2;
@@ -1035,7 +1034,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   }
   if (view.gunNode) {
     view.gunNode.position.set(player.x + forwardX * gunFwd + rightX * gunRight, gunY, player.z + forwardZ * gunFwd + rightZ * gunRight);
-    view.gunNode.rotation.y = player.yaw + gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? recoilImpulse * tpKick.yawKick * .6 * shotBurstSign : 0);
+    view.gunNode.rotation.y = player.yaw + gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? lateralRecoil * tpKick.yawKick * .6 : 0);
     view.gunNode.rotation.x = gunRotX;
     view.gunNode.rotation.z = gunRotZ;
     if (tpKick) applyWeaponRecoilMechanics(view.gunNode, tpKick, sinceShot, player.ammo === 0 && (player.reload <= 0 || reloadProgress < .8));
@@ -1049,7 +1048,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     : profile.leftHand;
   const leftGripTarget = rotateGunAnchorToRoot(leftGripAnchor, gunRight, localGunY, gunFwd, gunRotX, gunYawOffset, gunRotZ);
   // The skinned rig holds the weapon exactly as drawn, including the recoil yaw.
-  const gunYawDrawn = gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? recoilImpulse * tpKick.yawKick * .6 * shotBurstSign : 0);
+  const gunYawDrawn = gunYawOffset + (player.recoilYaw ?? 0) * .35 + (tpKick ? lateralRecoil * tpKick.yawKick * .6 : 0);
   const onDrawnGun = (anchor: readonly [number, number, number]) => rotateGunAnchorToRoot(anchor, gunRight, localGunY, gunFwd, gunRotX, gunYawDrawn, gunRotZ);
   let rigRightTarget: readonly [number, number, number] = onDrawnGun(profile.rightHand);
   let rigLeftTarget: readonly [number, number, number] = onDrawnGun(leftGripAnchor);
@@ -2321,13 +2320,13 @@ export class FpsLiveViewer {
       // Pale paving under a strong sky term sat ~1.5x brighter than the facades and clipped to a flat glow.
       // Less sky from above and more warm bounce from the street keep walls as bright while floors drop ~15%.
       this.skyLight.intensity=.62;this.skyLight.diffuse=new Color3(.8,.88,1);this.skyLight.groundColor=new Color3(.47,.41,.33);
-      this.sunLight.direction=new Vector3(-.55,-1,.32);this.sunLight.position.set(35,65,-35);
       this.sunLight.intensity=1.04;this.sunLight.diffuse=new Color3(1,.91,.77);
 
       const staticStart=this.scene.meshes.length;
       const exhibition=true;
       this.skyLight.intensity=.74;this.skyLight.groundColor=new Color3(.56,.5,.4);
-      this.sunLight.direction.set(-.45,-1,-.3);this.sunLight.position.set(35,65,35);
+      const sun = runtime.definition.atmosphere.sunDirection;
+      this.sunLight.direction.set(sun.x, sun.y, sun.z);this.sunLight.position.set(35,65,35);
       this.sunLight.diffuse.set(1,.94,.82);
       for(const [index,rect] of runtime.terrain.cutPavingRect(runtime.definition.bounds).entries()){
         const w=rect.maxX-rect.minX,d=rect.maxZ-rect.minZ;
@@ -3007,6 +3006,17 @@ export class FpsLiveViewer {
         for(const m of meshes)if(m.isVisible!==intact)m.isVisible=intact;
       }
     }
+    // A shot can leave the newer snapshot before the interpolated pose has finished settling.
+    const poseShots = new Map(current.shots.map(shot => [shot.id, shot]));
+    if (previous.round === current.round) {
+      for (const shot of previous.shots) poseShots.set(shot.id, shot);
+    }
+    const poseShotsByActor = new Map<string, LiveShot[]>();
+    for (const shot of poseShots.values()) {
+      const history = poseShotsByActor.get(shot.actorId);
+      if (history) history.push(shot);
+      else poseShotsByActor.set(shot.actorId, [shot]);
+    }
     const players=current.players.map(p=>{
       const before=previous.round===current.round?previous.players.find(a=>a.id===p.id):undefined;
       const displayed=interpolateLivePlayer(before,p,alpha,renderTime);
@@ -3083,7 +3093,7 @@ export class FpsLiveViewer {
       view.operative.root.rotation.y=player.yaw;
 
       if (alivePlayer) {
-        applyOperativeAnimation(view, player, renderTime, elapsed, releaseAt);
+        applyOperativeAnimation(view, player, renderTime, elapsed, releaseAt, poseShotsByActor.get(player.id) ?? []);
         this.equipmentDetail(view.gunNode);
       } else updateOperativeUtilityCarry(view.operative, player);
     }
@@ -3329,7 +3339,7 @@ export class FpsLiveViewer {
       this.fpRaise=joining?arming:mix(this.fpRaise,arming,1-Math.exp(-Math.max(0,Math.min(.1,renderTime-this.fpMotionTime))*9));
       this.fpMotionTime=renderTime;
       poseViewmodel(this.fpGunRoot,{player:followed,time:renderTime,view:held,sway,pinAt:followedOp?.utilityPinAt??this.fpPinAt,raise:this.fpRaise,
-        crouchPose:followedOp?.crouchPose, releaseAt:releaseOf(followed),nextShotAt:current.players.find(p=>p.id===followed.id)?.lastShot});
+        crouchPose:followedOp?.crouchPose, releaseAt:releaseOf(followed),shots:poseShotsByActor.get(followed.id) ?? [],nextShotAt:current.players.find(p=>p.id===followed.id)?.lastShot});
 
       const muzzle=(this.fpGunRoot.metadata as WeaponViewMetadata|undefined)?.muzzle;
       if(!this.fpMuzzleFlash&&muzzle)this.fpMuzzleFlash=this.createMuzzleFlash('fp-muzzle-flash',muzzle);

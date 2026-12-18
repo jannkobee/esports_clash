@@ -19,7 +19,7 @@ export interface ActorIntentRecord { writer: string; kind: ActorIntentKind; writ
 export interface ActorBrainState {
   intent: Partial<Record<ActorIntentField, ActorIntentRecord>>;
   /** Phase 5: the player's own plan toward an adopted task, with the evidence revision it was made on. */
-  plan?: import('./fpsActorPlanner.ts').ActorPlan & { taskId: string; evidenceRevision: number; lastReplanAt: number; replans: number; thrownAt?: number; pocket?: import('./fpsSpatialWorld.ts').FpsPoint };
+  plan?: import('./fpsActorPlanner.ts').ActorPlan & { taskId: string; evidenceRevision: number; lastReplanAt: number; replans: number; /** When the plan's own grenade left the hand. */ thrownAt?: number; /** A throw the plan started preparing, and its kind. */ throwStartedAt?: number; throwKind?: 'smoke' | 'flash' | 'incendiary'; pocket?: import('./fpsSpatialWorld.ts').FpsPoint };
   /** Phase 7: what this player itself lived through this match. */
   experience?: ActorExperience;
 }

@@ -205,6 +205,7 @@ import {
 } from "./fpsRoundResponsibilities.ts";
 import { evaluateLiveFlankOpportunity } from "./fpsLiveFlankOpportunity.ts";
 import {
+  castPlayerShadow,
   cellAnchoredTravelSeconds,
   computeEarlyRaceAdvantage,
   earliestEnemyArrivalSeconds,
@@ -773,6 +774,7 @@ export class FpsLiveSimulation {
   private nextBombTick = -1;
   private events: LiveEvent[] = [];
   private shots: LiveShot[] = [];
+  private shadowObservations = new WeakMap<Actor, { patch: LiveWorldPoint; until: number }>();
   private smokes: LiveSmoke[] = [];
   private fires: LiveFire[] = [];
   private blasts: LiveBlast[] = [];
@@ -1083,18 +1085,24 @@ export class FpsLiveSimulation {
     const reservedDefuser = order.retakePhase
       ? this.designatedDefuser(allies)?.id
       : undefined;
+    // A reassignment is spoken by the caller and taken in at each listener's own pace.
+    const caller = this.activeCaller(allies);
     const fallbacks = allies
       .filter(
         (a) =>
           a.id !== reservedDefuser &&
           !order.retakePlan?.saving?.includes(a.id) &&
-          !a.bomb &&
           !this.duelCommitted(a) &&
           a.channel === 0 &&
           !this.activeFireAt(a, 0.5, a.jumpY),
       )
       .map((a) => ({
         actorId: a.id,
+        heardAt:
+          this.time +
+          (caller && caller.id !== a.id
+            ? this.teamCallDelay(caller) + this.listenerDelay(a)
+            : 0),
         spareUtility: {
           smoke: Math.max(
             0,
@@ -1210,7 +1218,6 @@ export class FpsLiveSimulation {
       const feasible =
         p.hp > 0 &&
         p.channel === 0 &&
-        !(p.bomb && !!task.utilityKind) &&
         spare &&
         utilClear;
       const offer = feasible
@@ -1287,7 +1294,17 @@ export class FpsLiveSimulation {
           : t.utilityKind === "smoke" ? 0.55
             : t.utilityKind === "incendiary" ? 0.45
               : 0.2;
-      if (t.status === "completed") { done = true; cover = Math.max(cover, value); }
+      if (t.status === "completed") {
+        // Completion is the physical pop; the cover lasts only as long as the effect does.
+        const lasts =
+          t.utilityKind === "flash" ? LIVE_UTILITY_RULES.flashFacingDuration
+            : t.utilityKind === "smoke" ? LIVE_UTILITY_RULES.smokeDuration
+              : t.utilityKind === "incendiary" ? LIVE_UTILITY_RULES.fireDuration
+                : 0.5;
+        if (this.time - t.updatedAt > lasts) continue;
+        done = true;
+        cover = Math.max(cover, value);
+      }
       else if (!isTerminalCoopTaskStatus(t.status)) {
         pending = true;
         cover = Math.max(cover, value);
@@ -1373,6 +1390,9 @@ export class FpsLiveSimulation {
     const plan = brain.plan;
     let overdueStep: string | undefined;
     if (plan && plan.taskId === task.id) {
+      // A preparation that ended without a grenade leaving the hand was cancelled: no cover, and the step may retry.
+      if (plan.throwStartedAt !== undefined && plan.thrownAt === undefined && !p.utilityPreparation)
+        plan.throwStartedAt = plan.throwKind = undefined;
       // Health runs on a cheap observation each think; the full world is measured only to plan.
       const target = task.target!;
       const dist = Math.hypot(target.x - p.x, target.z - p.z);
@@ -1380,7 +1400,10 @@ export class FpsLiveSimulation {
       const observed: ActorPlanState = {
         atStaging: dist <= 10.5,
         atTarget: dist <= 3 && (target.level ?? p.level) === p.level,
-        cover: Math.max(mate.done ? mate.cover : 0, plan.thrownAt !== undefined ? 0.5 : 0),
+        cover: Math.max(
+          mate.done ? mate.cover : 0,
+          plan.thrownAt !== undefined && this.time >= plan.thrownAt ? 0.5 : 0,
+        ),
         smoke: 0,
         flash: 0,
         incendiary: 0,
@@ -1451,7 +1474,13 @@ export class FpsLiveSimulation {
   ): void {
     const pocket = plan.pocket;
     const step = plan.steps[plan.index];
-    if (!step || !step.capability.startsWith("throw_") || plan.thrownAt !== undefined) return;
+    if (
+      !step ||
+      !step.capability.startsWith("throw_") ||
+      plan.thrownAt !== undefined ||
+      plan.throwStartedAt !== undefined
+    )
+      return;
     const kind = step.capability.slice(6) as "smoke" | "flash" | "incendiary";
     const spot = kind === "flash" ? task.target! : pocket;
     if (
@@ -1464,8 +1493,11 @@ export class FpsLiveSimulation {
       Math.hypot(spot.x - p.x, spot.z - p.z) > 30
     )
       return;
-    if (this.throwUtility(p, kind, spot, undefined, undefined, kind === "flash" ? false : undefined))
-      plan.thrownAt = this.time;
+    // Starting the preparation is not a throw: the release stamps `thrownAt` when the grenade leaves the hand.
+    if (this.throwUtility(p, kind, spot, undefined, undefined, kind === "flash" ? false : undefined)) {
+      plan.throwStartedAt = this.time;
+      plan.throwKind = kind;
+    }
   }
   /** ActorBrain Phase 4 (owner, 2026-12-17, Q4): a caller's task is an offer. The player weighs it on their own
    *  belief and preferences; the caller's leadership and the player's coordination raise acceptance. Acceptance never
@@ -3229,7 +3261,6 @@ export class FpsLiveSimulation {
         isIgl: p.role === "caller",
         hp: p.hp,
         weapon: this.dutyWeapon(bought?.weapon ?? p.weapon),
-        bomb: p.bomb,
         smoke: inv.smoke,
         flash: inv.flash,
         incendiary: inv.incendiary,
@@ -3329,8 +3360,7 @@ export class FpsLiveSimulation {
             (a) =>
               a.tradeFor === entry.id &&
               a !== entry &&
-              ["trade", "support"].includes(this.duty(a)) &&
-              !a.bomb,
+              ["trade", "support"].includes(this.duty(a)),
           )
         : undefined;
       for (const a of allies) if (a !== kept) a.tradeFor = undefined;
@@ -3796,6 +3826,7 @@ export class FpsLiveSimulation {
     this.bloodMarks = [];
     this.postPlantPlanterId = undefined;
     this.shots = [];
+    this.shadowObservations = new WeakMap();
     this.noiseMasks = [];
     this.reports = [];
     this.droppedWeapons = [];
@@ -3902,6 +3933,10 @@ export class FpsLiveSimulation {
       p.scopeHoldUntil = 0;
       p.scopedAt = undefined;
       p.handoff = undefined;
+      p.receivedUtility = undefined;
+      p.bombReceived = undefined;
+      p.bombPassedAt = undefined;
+      p.regroupFor = undefined;
       p.postAssignment = undefined;
       p.sampledHeadY = undefined;
       p.damageLedger?.clear();
@@ -4619,7 +4654,7 @@ export class FpsLiveSimulation {
       (a) => a !== p && a.team === p.team && a.hp > 0,
     );
     const bombNear =
-      (this.bomb.status === "planted" || this.bomb.status === "dropped") &&
+      (this.bomb.status === "planted" || this.knowsBombDown(p)) &&
       near(this.bomb, 7);
     const plannedSmoke = lineupId
       ? this.roundSmokes.find((l) => l.id === lineupId)?.phase
@@ -6174,7 +6209,7 @@ export class FpsLiveSimulation {
       this.phase === "freeze" && this.remaining <= 3.2 && this.remaining > 0.4;
     if (
       (this.phase !== "live" && !freezePrep) ||
-      this.bomb.status !== "carried" ||
+      !this.bombWithTeam() ||
       team !== this.attackTeam
     )
       return;
@@ -6328,6 +6363,7 @@ export class FpsLiveSimulation {
         fromY: donor.jumpY + 1.25,
         airUntil: this.time + this.handoffFlight(donor, landing, 1.15),
         reservedFor: util.id,
+        droppedBy: donor.id,
       });
       donor.smoke--;
       util.nextThink = Math.min(util.nextThink, this.time + 0.35);
@@ -6750,7 +6786,7 @@ export class FpsLiveSimulation {
     if (
       p.smoke <= 0 ||
       p.bomb ||
-      this.bomb.status !== "carried" ||
+      !this.bombWithTeam() ||
       this.remaining < 18 ||
       this.time > (p.smokeLineupUntil ?? 0) ||
       this.duelCommitted(p) ||
@@ -6836,7 +6872,7 @@ export class FpsLiveSimulation {
     if (
       order.mode !== "execute" ||
       !liveOrderActive(order, this.time) ||
-      this.bomb.status !== "carried"
+      !this.bombWithTeam()
     )
       return;
     const allies = this.actors.filter(
@@ -6848,14 +6884,23 @@ export class FpsLiveSimulation {
     const positions = this.tactics[executeSite],
       age = this.time - (order.phaseAt ?? this.time);
     const sitePt = this.map.definition.sites[executeSite];
-    const named = allies.find((actor) => actor.id === order.entryId),
+    // The owner of an accepted entry task leads the breach, including a replacement after a decline.
+    const adoptedEntry = order.coop?.planId === order.planId
+      ? order.coop?.tasks.find(
+          (t) =>
+            t.kind === "entry_breach" &&
+            (t.status === "accepted" || t.status === "in_progress"),
+        )
+      : undefined;
+    const named =
+        allies.find((actor) => actor.id === adoptedEntry?.ownerId) ??
+        allies.find((actor) => actor.id === order.entryId),
       elected = this.diagnostics.staticRoles
         ? undefined
-        : allies.find((actor) => this.duty(actor) === "entry" && !actor.bomb);
+        : allies.find((actor) => this.duty(actor) === "entry");
     const entry =
-      (named && !named.bomb ? named : elected) ??
+      (named ?? elected) ??
       allies
-        .filter((actor) => !actor.bomb)
         .sort(
           (a, b) =>
             Number(this.duty(b) === "entry") -
@@ -6972,9 +7017,13 @@ export class FpsLiveSimulation {
         nearApproach(actor, positions.rally, 8.5),
     );
     const carrier = allies.find((actor) => actor.bomb);
+    // A parked device still has to be fetched: its delivery is the walk to it plus the walk to the plant.
     const carrierMeters = carrier
       ? this.executeTravel(carrier, executeSite)
-      : 0;
+      : this.bombParked()
+        ? this.parkedFetchSeconds(allies) * LIVE_RUN_SPEED +
+          this.executeTravel(this.bomb, executeSite)
+        : 0;
     const carrierReady = carrierMeters < 29;
     const supportTimes = entry
       ? this.entrySupportTimes(entry, allies, order.midSplitId)
@@ -6989,7 +7038,6 @@ export class FpsLiveSimulation {
     const localUtility = allies.filter(
       (actor) =>
         actor !== entry &&
-        !actor.bomb &&
         actor.id !== order.midSplitId &&
         !!entry &&
         distance(actor, entry) < 26,
@@ -7226,7 +7274,6 @@ export class FpsLiveSimulation {
         );
         const outside = allies.filter(
           (a) =>
-            !a.bomb &&
             a !== entry &&
             !grouped.includes(a) &&
             !a.smokeLineupId &&
@@ -7634,7 +7681,7 @@ export class FpsLiveSimulation {
     const specialist = this.utilitySpecialist(allies);
     const utilityPlayers = allies.filter(
       (actor) =>
-        actor !== entry && actor.id !== order.midSplitId && !actor.bomb,
+        actor !== entry && actor.id !== order.midSplitId,
     );
     const candidates = utilityPlayers
       .filter(
@@ -7760,7 +7807,6 @@ export class FpsLiveSimulation {
         (actor) =>
           actor !== entry &&
           actor.id !== order.midSplitId &&
-          !actor.bomb &&
           actor.smoke > 0,
       );
       const inRange = carriers
@@ -8732,7 +8778,7 @@ export class FpsLiveSimulation {
       !p.attacking ||
       order.mode !== "execute" ||
       !liveOrderActive(order, this.time) ||
-      this.bomb.status !== "carried" ||
+      !this.bombWithTeam() ||
       this.duelCommitted(p) ||
       p.channel > 0 ||
       allies.some((a) => a.bomb && (a.channel > 0 || a.equipped === "bomb")) ||
@@ -8740,6 +8786,8 @@ export class FpsLiveSimulation {
       this.remaining < 15
     )
       return;
+    // Whatever their job, the player holding the device walks it to the plant; the job decides who
+    // holds it (stepBombPass / stepBombPark), not whether it is planted.
     if (p.bomb) return;
     const siteKey = order.site ?? this.site,
       site = this.map.definition.sites[siteKey],
@@ -9276,11 +9324,17 @@ export class FpsLiveSimulation {
       return;
     const site = order.site ?? this.site,
       point = order.point;
-    if (
-      !point ||
-      distance(p, point) < (p.intent.startsWith("Regroup at ") ? 3.5 : 6)
-    )
-      return;
+    if (!point) return;
+    // Arrival is kept per call, not read from `p.intent`, which other branches of the same think overwrite: a player
+    // walks in to 3.5 m, then answers again only after drifting beyond 6 m. Reading the intent flipped the carrier
+    // between the 3.5 m and 6 m rings, ten goal changes in nine seconds with nothing new seen or heard.
+    const key = `${order.planId ?? ""}:${order.opportunityId}`;
+    const state =
+      p.regroupFor?.key === key ? p.regroupFor : (p.regroupFor = { key, arrived: false });
+    const d = distance(p, point);
+    if (d < 3.5) state.arrived = true;
+    else if (d > 6) state.arrived = false;
+    if (state.arrived) return;
     p.intent = `Regroup at ${this.map.callout(
       point,
     )} before the next ${site} hit`;
@@ -9345,7 +9399,7 @@ export class FpsLiveSimulation {
       this.diagnostics.staticRoles ||
       p.bomb ||
       p.channel > 0 ||
-      this.bomb.status !== "carried" ||
+      !this.bombWithTeam() ||
       this.duelCommitted(p) ||
       this.inImmediateFight(p) ||
       p.smokeLineupId ||
@@ -9431,10 +9485,19 @@ export class FpsLiveSimulation {
         mainGroupEngaged:
           order.mode === "execute" && liveOrderActive(order, this.time),
       });
+    // The route a player already holds keeps a margin that fades as they stall. A hard cut at the eligibility score
+    // flipped the lurk on and off as teammates walked, and the player wandered between other jobs meanwhile.
+    const retention = 0.45 * Math.exp(-Math.max(0, p.stuckFor) / 1.5);
+    const heldLurk = p.tacticalChoice?.key.startsWith("lurk:")
+      ? p.tacticalChoice.key
+      : undefined;
+    const keeps = (point: FpsPoint, held: boolean) =>
+      assess(point).score > 0.55 - (held ? retention : 0);
     if (p.flankTiming) {
       const timing = p.flankTiming;
-      if (!assess(timing.targetPoint).eligible) {
+      if (!keeps(timing.targetPoint, true)) {
         p.flankTiming = undefined;
+        if (heldLurk) this.endTacticalChoice(p, p.stuckFor >= 1.5 ? "stall" : "outscored");
         return;
       }
       const patienceScale =
@@ -9492,7 +9555,7 @@ export class FpsLiveSimulation {
         point: tactical.mid.splits[this.site],
         purpose: "flank",
       });
-    const feasible = candidates.filter((c) => assess(c.point).eligible);
+    const feasible = candidates.filter((c) => keeps(c.point, c.key === heldLurk));
     const selected = this.selectTacticalApproach(
       p,
       feasible,
@@ -9502,7 +9565,11 @@ export class FpsLiveSimulation {
       this.remaining,
       routeTo,
     );
-    if (!selected) return;
+    if (!selected) {
+      // Every commitment ends with a reason: a dropped lurk was outscored by the main group, or stalled.
+      if (heldLurk) this.endTacticalChoice(p, p.stuckFor >= 1.5 ? "stall" : "outscored");
+      return;
+    }
     p.intent =
       this.duty(p) === "lurker"
         ? "Take the off-site lurk route and watch rotations"
@@ -10955,6 +11022,14 @@ export class FpsLiveSimulation {
             ? "Run-jump throwing"
             : "Jump throwing";
     this.grenades.push(grenade);
+    const ownPlan = p.brain?.plan;
+    if (
+      ownPlan &&
+      ownPlan.throwStartedAt !== undefined &&
+      ownPlan.thrownAt === undefined &&
+      ownPlan.throwKind === grenade.kind
+    )
+      ownPlan.thrownAt = Math.max(this.time, grenade.releaseAt);
     if (preparation.intent) {
       this.grenadeIntents.set(grenade.id, preparation.intent);
       this.utilityLog.push({
@@ -11527,7 +11602,7 @@ export class FpsLiveSimulation {
                   (a) => a.team === coopLink.team && a.hp > 0,
                 );
                 const floodActor = teamAllies.find(
-                  (a) => !a.bomb && !this.duelCommitted(a),
+                  (a) => !this.duelCommitted(a),
                 );
                 const floodCaller = this.activeCaller(teamAllies) ?? floodActor;
                 if (floodCaller && floodActor) {
@@ -12215,7 +12290,6 @@ export class FpsLiveSimulation {
             const requester = allies.find(
               (a) =>
                 a !== helper &&
-                !a.bomb &&
                 (this.duty(a) === "entry" || this.duty(a) === "trade"),
             );
             if (helper && !this.map.sightline(helper, comm.flashTargetPoint)) {
@@ -13093,6 +13167,7 @@ export class FpsLiveSimulation {
       if (index >= 0) {
         const [item] = this.droppedUtility.splice(index, 1);
         p[item.kind]++;
+        this.noteReceivedUtility(p, item);
         this.emit(
           "economy",
           `${p.name} collected a dropped ${item.kind}`,
@@ -13101,6 +13176,281 @@ export class FpsLiveSimulation {
         );
       }
     }
+  }
+  /** How well a player's round job and state suit carrying the device to the plant: trading and supporting keep
+   *  them with the pack; an entry, lurker or AWPer is pulled away from it. Scored, never a fixed rule. */
+  private bombCarryFit(p: Actor): number {
+    const duty = this.duty(p);
+    const dutyFit =
+      duty === "trade" ? 1
+        : duty === "support" ? 0.9
+          : duty === "anchor" ? 0.6
+            : duty === "sniper" ? 0.35
+              : duty === "entry" ? 0.25
+                : 0.1;
+    const order = this.informationOrders[p.team];
+    const awayTask = order.coop?.planId === order.planId &&
+      order.coop?.tasks.some(
+        (t) =>
+          t.ownerId === p.id &&
+          (t.kind === "entry_breach" || t.kind === "flank_pinch" || t.kind === "lurk_hold") &&
+          !isTerminalCoopTaskStatus(t.status),
+      );
+    const lurking = p.tacticalChoice?.key.startsWith("lurk") ? 0.5 : 0;
+    return (
+      dutyFit +
+      0.6 * (p.hp / 100) -
+      (awayTask ? 0.5 : 0) -
+      lurking -
+      (p.weapon === "sniper" ? 0.2 : 0)
+    );
+  }
+  /** Before the plant, a carrier whose job pulls them away from the pack drops the device for a nearby teammate
+   *  who suits carrying it, as players do. The pass is called on comms and reserved for that teammate; it never goes
+   *  back to the player who just handed it over, and only out of a fight, in cover. */
+  private stepBombPass(
+    allies: readonly Actor[],
+    throwSight: (a: Actor, pt: FpsPoint, y?: number) => boolean,
+  ): void {
+    if (this.phase !== "live" || this.bomb.status !== "carried") return;
+    const carrier = allies.find((a) => a.bomb);
+    if (
+      !carrier ||
+      carrier.channel > 0 ||
+      carrier.handoff ||
+      carrier.utilityPreparation ||
+      carrier.reload > 0 ||
+      this.duelCommitted(carrier) ||
+      this.inImmediateFight(carrier) ||
+      this.activeFireAt(carrier, 0.5, carrier.jumpY) ||
+      this.time - (carrier.lastShot ?? -100) < 3 ||
+      this.time - (carrier.damageAt ?? -100) < 3 ||
+      !this.isInCoverForDrop(carrier) ||
+      this.time - (carrier.bombReceived?.at ?? -100) < 12 ||
+      this.time - (carrier.bombPassedAt ?? -100) < 12
+    )
+      return;
+    const own = this.bombCarryFit(carrier);
+    let best: Actor | undefined, bestFit = -Infinity;
+    for (const r of allies) {
+      if (
+        r === carrier ||
+        r.id === carrier.bombReceived?.from ||
+        r.hp < 50 ||
+        r.channel > 0 ||
+        this.duelCommitted(r) ||
+        this.inImmediateFight(r) ||
+        distance(carrier, r) > 6.5 ||
+        !throwSight(carrier, r)
+      )
+        continue;
+      const fit = this.bombCarryFit(r);
+      if (fit > bestFit) { best = r; bestFit = fit; }
+    }
+    if (!best) return;
+    // Players who share readily pass on a smaller difference; the margin keeps a near-equal pair from trading it.
+    const margin = 0.3 + 0.3 * (1 - this.tVal(carrier, "utilitySharing"));
+    if (bestFit - own < margin) return;
+    const recipient = best;
+    this.beginHandoff(
+      carrier,
+      recipient,
+      `Dropping the bomb for ${recipient.name}`,
+      "bomb",
+      () => {
+        if (!carrier.bomb || recipient.hp <= 0 || this.bomb.status !== "carried") return;
+        const landing = this.computeDropLandingPoint(
+          carrier,
+          this.map.safePoint({
+            x: recipient.x + (carrier.x < recipient.x ? -0.25 : 0.25),
+            z: recipient.z - 0.18,
+            level: recipient.level,
+          }),
+        );
+        carrier.bomb = false;
+        carrier.bombPassedAt = this.time;
+        if (carrier.equipped === "bomb") this.equip(carrier, carrier.weapon);
+        this.bomb = {
+          ...this.bomb,
+          status: "dropped",
+          x: landing.x,
+          z: landing.z,
+          level: landing.level,
+          reservedFor: recipient.id,
+          reservedUntil: this.time + this.handoffFlight(carrier, landing, 0.85) + 3,
+          droppedBy: carrier.id,
+          parked: undefined,
+          recalled: undefined,
+          parkedAt: undefined,
+        };
+        recipient.nextThink = Math.min(recipient.nextThink, this.time + 0.05);
+        this.radio(carrier, `Dropped the bomb for you ${recipient.name}!`);
+        this.emit("objective", `${carrier.name} drops the device for ${recipient.name}`, carrier.team, carrier.id, recipient.id);
+      },
+      recipient.id,
+    );
+  }
+  private bombParked(): boolean {
+    return this.bomb.status === "dropped" && !!this.bomb.parked;
+  }
+  /** Carried, or parked by the team on purpose: the attack plays on as if a teammate still had it. */
+  private bombWithTeam(): boolean {
+    return this.bomb.status === "carried" || this.bombParked();
+  }
+  /** Seconds for the nearest living attacker to walk to the parked device. */
+  private parkedFetchSeconds(allies: readonly Actor[]): number {
+    let best = Infinity;
+    for (const a of allies) {
+      if (a.hp <= 0) continue;
+      const length = this.map.pathLength(a, this.bomb);
+      if (Number.isFinite(length)) best = Math.min(best, length);
+    }
+    return best / LIVE_RUN_SPEED;
+  }
+  /** Whether this player lawfully knows the device is on the ground: attackers from their radar, defenders only
+   *  from their own sighting or the team's memory of one this round. */
+  private knowsBombDown(p: Actor): boolean {
+    if (this.bomb.status !== "dropped") return false;
+    if (p.attacking) return true;
+    if (hasObservedBomb(p.intel, this.time)?.key === "dropped-bomb") return true;
+    const memory = this.deviceMemory[p.team];
+    return !!memory && memory.round === this.round && !!memory.dropped;
+  }
+  /** A play the caller has committed the team to: the moment a parked device is fetched. */
+  private attackPlanCalled(team: FpsTeamId): boolean {
+    const order = this.informationOrders[team];
+    return (
+      !!order.site &&
+      liveOrderActive(order, this.time) &&
+      this.time >= (order.readyAt ?? 0) &&
+      order.mode === "execute"
+    );
+  }
+  /** Seconds the clock must keep after fetching and delivering the device: the plant and a fight for the site. */
+  private parkedBombReserve(allies: readonly Actor[]): number {
+    const site = this.informationOrders[allies[0]?.team ?? this.attackTeam].site ?? this.site;
+    return this.parkedFetchSeconds(allies) + this.siteTravelSeconds(this.bomb, site) + 3.2 + 18;
+  }
+  /**
+   * Before a plan is called, a carrier whose job pulls them away from the pack, with nobody suited close enough to
+   * hand it to, may park the device where they stand, when the spot is one they believe is safe: little believed
+   * enemy presence there over the next seconds, no enemy they know of in sight of it, and a clock that leaves the
+   * fetch, the walk and the round. Players who guard the device closely park less. The team hears where.
+   */
+  private stepBombPark(allies: readonly Actor[]): void {
+    if (this.phase !== "live" || this.bomb.status !== "carried") return;
+    const carrier = allies.find((a) => a.bomb);
+    if (
+      !carrier ||
+      carrier.handoff ||
+      carrier.channel > 0 ||
+      carrier.utilityPreparation ||
+      carrier.reload > 0 ||
+      this.attackPlanCalled(carrier.team) ||
+      this.duelCommitted(carrier) ||
+      this.inImmediateFight(carrier) ||
+      this.activeFireAt(carrier, 0.5, carrier.jumpY) ||
+      this.time - (carrier.lastShot ?? -100) < 4 ||
+      this.time - (carrier.damageAt ?? -100) < 4 ||
+      !this.isInCoverForDrop(carrier) ||
+      this.time - (carrier.bombReceived?.at ?? -100) < 12 ||
+      this.time - (carrier.bombPassedAt ?? -100) < 12 ||
+      !this.map.walkable(carrier)
+    )
+      return;
+    const others = allies.filter((a) => a !== carrier && a.hp >= 50);
+    if (!others.length) return;
+    const own = this.bombCarryFit(carrier);
+    const bestFit = Math.max(...others.map((a) => this.bombCarryFit(a)));
+    const margin =
+      0.3 +
+      0.3 * (1 - this.tVal(carrier, "utilitySharing")) +
+      0.35 * this.tVal(carrier, "bombProtection");
+    if (bestFit - own < margin) return;
+    const spot: FpsPoint = { x: carrier.x, z: carrier.z, level: carrier.level };
+    const belief = this.tacticalBeliefFor(carrier);
+    if (belief.pressureAt(spot, 10) > 0.2) return;
+    const knownNear = liveIntelBeliefs(carrier.intel, this.time).some(
+      (b) => b.age < 6 && Math.hypot(b.x - spot.x, b.z - spot.z) < 22,
+    );
+    if (knownNear) return;
+    const fetch = Math.min(
+      ...others.map((a) => this.map.pathLength(a, spot)).filter(Number.isFinite),
+    ) / LIVE_RUN_SPEED;
+    if (!Number.isFinite(fetch)) return;
+    if (this.remaining < fetch + this.siteTravelSeconds(spot, this.site) + 3.2 + 30) return;
+    this.beginHandoff(
+      carrier,
+      spot,
+      "Parking the bomb",
+      "bomb",
+      () => {
+        if (!carrier.bomb || this.bomb.status !== "carried") return;
+        carrier.bomb = false;
+        carrier.bombPassedAt = this.time;
+        if (carrier.equipped === "bomb") this.equip(carrier, carrier.weapon);
+        this.bomb = {
+          ...this.bomb,
+          status: "dropped",
+          x: spot.x,
+          z: spot.z,
+          level: spot.level,
+          reservedFor: undefined,
+          reservedUntil: undefined,
+          droppedBy: carrier.id,
+          parked: true,
+          recalled: false,
+          parkedAt: this.time,
+        };
+        this.radio(carrier, `Bomb parked at ${this.map.callout(spot)}, grab it when we go.`);
+        this.emit("objective", `${carrier.name} parks the device at ${this.map.callout(spot)}`, carrier.team, carrier.id);
+      },
+    );
+  }
+  /** A parked device is fetched once the team commits to a play, the clock needs it, or the team believes the
+   *  enemy is near it. Recovery then runs as for any device on the ground. */
+  private stepParkedBombRecall(allies: readonly Actor[]): void {
+    if (!this.bombParked() || this.bomb.recalled) return;
+    const team = allies[0]?.team;
+    if (!team) return;
+    const near = allies
+      .slice()
+      .sort((a, b) => distance(a, this.bomb) - distance(b, this.bomb))[0];
+    const threatened =
+      !!near && this.tacticalBeliefFor(near).pressureAt(this.bomb, 3) > 0.5;
+    const reason = this.attackPlanCalled(team)
+      ? "plan"
+      : this.remaining <= this.parkedBombReserve(allies)
+        ? "clock"
+        : threatened
+          ? "threat"
+          : undefined;
+    if (!reason) return;
+    this.bomb.recalled = true;
+    const caller = this.activeCaller(allies.filter((a) => a.hp > 0)) ?? near;
+    if (caller)
+      this.radio(
+        caller,
+        reason === "threat"
+          ? "Someone grab the bomb, they might be close to it!"
+          : "Grab the bomb, we're going.",
+      );
+  }
+  private noteReceivedUtility(p: Actor, item: LiveDroppedUtility): void {
+    if (!item.droppedBy || item.droppedBy === p.id) return;
+    (p.receivedUtility ??= {})[item.kind] = { from: item.droppedBy, at: this.time };
+  }
+  /** Whether the player owns a live team-plan task that throws this kind of grenade. */
+  private ownsLiveUtilityTask(p: Actor, kind: LiveGrenadeKind): boolean {
+    const order = this.informationOrders[p.team];
+    const coop = order.coop;
+    if (!coop || coop.planId !== order.planId) return false;
+    return coop.tasks.some(
+      (t) =>
+        t.ownerId === p.id &&
+        t.utilityKind === kind &&
+        !isTerminalCoopTaskStatus(t.status),
+    );
   }
   /** Mid-round sharing: drop spare utility (to teammates or execute lineups) and upgraded guns/sidearms out of combat. */
   private utilityHandoffPriority(
@@ -13195,8 +13545,17 @@ export class FpsLiveSimulation {
     for (const team of ["blue", "red"] as const) {
       const allies = this.actors.filter((a) => a.team === team && a.hp > 0);
       if (allies.length < 2) continue;
+      if (team === this.attackTeam) {
+        this.stepBombPass(allies, throwSight);
+        this.stepBombPark(allies);
+        this.stepParkedBombRecall(allies);
+      }
       const upcomingLineups =
         team === this.attackTeam ? this.nextUncoveredSmokeLineups(team) : [];
+      const defuserId =
+        this.bomb.status === "planted" && team !== this.attackTeam
+          ? this.designatedDefuser(allies)?.id
+          : undefined;
       for (const donor of allies) {
         if (
           donor.channel > 0 ||
@@ -13224,6 +13583,11 @@ export class FpsLiveSimulation {
         let dropped = false;
         for (const kind of ["smoke", "flash", "incendiary", "he"] as const) {
           if (donor[kind] <= 0) continue;
+          // A grenade the donor's own team task needs stays with the donor, and a grenade the donor was just handed
+          // was handed for a reason: it is not passed on again, except by a badly hurt player.
+          if (this.ownsLiveUtilityTask(donor, kind)) continue;
+          const gift = donor.receivedUtility?.[kind];
+          if (gift && donor.hp >= 42) continue;
           if (
             this.droppedUtility.some(
               (w) =>
@@ -13286,6 +13650,7 @@ export class FpsLiveSimulation {
                     fromY: donor.jumpY + 1.25,
                     airUntil: this.time + this.handoffFlight(donor, pt, 1.05),
                     reservedFor: specialist?.id,
+                    droppedBy: donor.id,
                   });
                   donor.smoke--;
                   this.radio(
@@ -13309,6 +13674,7 @@ export class FpsLiveSimulation {
             .filter(
               (r) =>
                 canCarryLiveUtility(r, kind) &&
+                gift?.from !== r.id &&
                 !this.droppedUtility.some(
                   (w) => w.reservedFor === r.id && w.kind === kind,
                 ),
@@ -13323,12 +13689,20 @@ export class FpsLiveSimulation {
                 ["entry", "trade", "support"].includes(this.duty(r))
               )
                 return true;
+              // After the plant the defuser gets a smoke for the stick. "Whoever is closer to the device" flipped as
+              // the two walked in, and the smoke went back and forth without ever being thrown.
               if (
                 kind === "smoke" &&
                 !donor.attacking &&
                 this.bomb.status === "planted" &&
                 r[kind] === 0 &&
-                distance(r, this.bomb) <= distance(donor, this.bomb)
+                r.id === defuserId &&
+                donor.id !== defuserId &&
+                // Only when the donor believes the clock leaves the defuser time to smoke the stick (the defuse
+                // step's own margin); otherwise the smoke is handed over and never thrown.
+                this.knownEnemyCount(donor.team) > 0 &&
+                this.perceivedBombRemaining(donor).remaining >=
+                  (r.kit ? 6.8 : 11.8) + distance(r, this.bomb) / LIVE_RUN_SPEED
               )
                 return true;
               if (
@@ -13383,6 +13757,7 @@ export class FpsLiveSimulation {
                 fromY: donor.jumpY + 1.25,
                 airUntil: this.time + this.handoffFlight(donor, landing, 0.85),
                 reservedFor: recipient.id,
+                droppedBy: donor.id,
               });
               donor[kind]--;
               this.radio(donor, `Dropped you a ${kind} ${recipient.name}!`);
@@ -13841,6 +14216,7 @@ export class FpsLiveSimulation {
     returnMomentum = 0,
     target?: Actor,
     engagement?: LiveEngagementForecast,
+    retreatExposedSeconds?: number,
   ) {
     const recentDamage = Math.exp(-Math.max(0, this.time - p.damageAt) / 0.8);
     const recentFire = Math.exp(
@@ -13974,7 +14350,34 @@ export class FpsLiveSimulation {
       dwellFade,
       multiEnemy,
       coverAvailability,
+      retreatExposedSeconds,
     });
+  }
+  /** Seconds a run along `route` from `p` stays in `threat`'s sight, sampled about every metre of walkable path. */
+  private retreatExposedSeconds(
+    p: FpsPoint,
+    route: readonly FpsPoint[],
+    threat: FpsPoint,
+  ): number {
+    let exposed = 0,
+      prev: FpsPoint = p;
+    for (const wp of route) {
+      const len = distance(prev, wp),
+        steps = Math.max(1, Math.ceil(len));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const at: FpsPoint = {
+          x: prev.x + (wp.x - prev.x) * t,
+          z: prev.z + (wp.z - prev.z) * t,
+          level: wp.level ?? prev.level,
+        };
+        if (!this.map.sightline(at, threat))
+          return (exposed + (len * (i - 1)) / steps) / LIVE_RUN_SPEED;
+      }
+      exposed += len;
+      prev = wp;
+    }
+    return exposed / LIVE_RUN_SPEED;
   }
   /** Compare an optional contact check with continuing the current assignment. */
   private shouldCheckRouteContact(
@@ -14298,7 +14701,27 @@ export class FpsLiveSimulation {
           routeLen += distance(prev, wp);
           prev = wp;
         }
-        if (route.length && routeLen <= maxCoverDist + 0.4) {
+        // The choice above assumed cover a step away. Price the run this route actually takes in the
+        // opponent's sight, and keep fighting when turning away costs more than the fight.
+        const runExposed = this.retreatExposedSeconds(p, route, target);
+        const priced = this.scoreContactPosition(
+          p,
+          seenCount,
+          knownNearby,
+          0,
+          target,
+          forecast,
+          runExposed,
+        );
+        const pricedFight =
+          priced.fight +
+          0.24 * commit.score +
+          0.7 * this.objectiveTimePressure(p) +
+          tradeValue;
+        const runWorthIt =
+          priced.reset >
+          pricedFight + (emergencyDisadvantage ? -0.08 : 0.14);
+        if (route.length && routeLen <= maxCoverDist + 0.4 && runWorthIt) {
           commitActorIntent(p, "goal", cover, "stepDuelMovement");
           commitActorIntent(p, "path", route, "stepDuelMovement");
           p.retreatUntil =
@@ -15754,6 +16177,7 @@ export class FpsLiveSimulation {
       if (uIdx >= 0) {
         const [item] = this.droppedUtility.splice(uIdx, 1);
         player[item.kind]++;
+        this.noteReceivedUtility(player, item);
         this.emit(
           "economy",
           `${player.name} collected a dropped ${item.kind}`,
@@ -18209,7 +18633,6 @@ export class FpsLiveSimulation {
         });
       }
       const front = [...squad]
-        .filter((a) => !a.bomb)
         .sort(
           (a, b) =>
             distance(a, this.map.definition.sites[targetSite]) -
@@ -18511,6 +18934,27 @@ export class FpsLiveSimulation {
       LIVE_RUN_SPEED,
     );
   }
+  /** For each living player, the generated site entry with the shortest walkable path from where they stand. */
+  private reachableEntryTargets(
+    allies: readonly Actor[],
+    entries: readonly FpsPoint[],
+  ): Record<string, FpsPoint> {
+    const out: Record<string, FpsPoint> = {};
+    const options = entries.slice(0, 4);
+    for (const a of allies) {
+      if (a.hp <= 0) continue;
+      let best: FpsPoint | undefined, bestLength = Infinity;
+      for (const pt of options) {
+        const length = this.map.pathLength(a, pt);
+        if (Number.isFinite(length) && length < bestLength) {
+          best = pt;
+          bestLength = length;
+        }
+      }
+      if (best) out[a.id] = { ...best };
+    }
+    return out;
+  }
   private buildCoopActorSnapshots(
     caller: Actor,
     allies: readonly Actor[],
@@ -18522,7 +18966,6 @@ export class FpsLiveSimulation {
         actorId: a.id,
         position: { x: a.x, z: a.z, level: a.level },
         hp: a.hp,
-        hasBomb: a.bomb,
         duty: this.duty(a),
         role: a.role,
         weaponCost: LIVE_WEAPONS[a.weapon].cost,
@@ -18643,6 +19086,7 @@ export class FpsLiveSimulation {
           stickSeconds,
           directWalkSeconds,
           defuserId: resolvedDefuse?.id,
+          devicePoint: { x: this.bomb.x, z: this.bomb.z, level: this.bomb.level },
           enemyCount,
           actors: snapshots,
           corridors,
@@ -18700,6 +19144,7 @@ export class FpsLiveSimulation {
           regroupPreference: this.tVal(caller, "regroupPreference"),
           utilityPreference: utilityPref,
           tempoPreference: this.identity.teams[caller.team].plan.tempo,
+          entryTargets: this.reachableEntryTargets(allies, generated.entries),
         },
         6,
       );
@@ -18959,7 +19404,7 @@ export class FpsLiveSimulation {
       )[0];
     };
     const responderPool = (key: "A" | "B", kind: "move" | "probe"): Actor[] => {
-      if (attacking) return available.filter((a) => !a.bomb);
+      if (attacking) return available;
       const other = key === "A" ? "B" : "A",
         keep: Actor[] = [],
         walking = kind === "move" ? movers(key) : [];
@@ -19052,7 +19497,6 @@ export class FpsLiveSimulation {
       const separate =
         available.some(
           (a) =>
-            !a.bomb &&
             distance(a, split) < 12 &&
             Number.isFinite(siteTravel(a, key)) &&
             near.filter((b) => b !== a).length >= 2 &&
@@ -19075,7 +19519,11 @@ export class FpsLiveSimulation {
         ),
         ready: ready.length,
         travelSeconds: travel[Math.min(1, travel.length - 1)] ?? Infinity,
-        carrierSeconds: carrier ? siteTravel(carrier, key) : Infinity,
+        carrierSeconds: carrier
+          ? siteTravel(carrier, key)
+          : this.bombParked()
+            ? this.parkedFetchSeconds(allies) + this.siteTravelSeconds(this.bomb, key)
+            : Infinity,
         splitReady: separate,
         utility:
           near.reduce(
@@ -20007,7 +20455,6 @@ export class FpsLiveSimulation {
           (t) => t.kind === "entry_breach" || t.kind === "smoke_flood",
         )?.ownerId ??
         allies
-          .filter((a) => !a.bomb)
           .sort(
             (a, b) =>
               Number(this.duty(b) === "entry") -
@@ -20031,7 +20478,6 @@ export class FpsLiveSimulation {
         const runner = available
           .filter(
             (a) =>
-              !a.bomb &&
               a.id !== next.entryId &&
               this.duty(a) !== "trade" &&
               distance(a, split) < 12 &&
@@ -20415,7 +20861,7 @@ export class FpsLiveSimulation {
         const lateClockCommit =
           this.remaining <= 26 + timeMgmt * 8 && nearSite >= 1;
         const entryActor = allies.find(
-          (a) => !a.bomb && this.duty(a) === "entry",
+          (a) => this.duty(a) === "entry",
         );
         const entrySupported =
           !entryActor ||
@@ -20448,7 +20894,7 @@ export class FpsLiveSimulation {
           const probeEntry =
             siteTactical.entries[0] ?? this.map.definition.sites[this.site];
           const scouts = allies
-            .filter((a) => !a.bomb && !a.target && a.hp >= 55)
+            .filter((a) => !a.target && a.hp >= 55)
             .sort((a, b) => distance(a, probeEntry) - distance(b, probeEntry))
             .slice(0, 2);
           if (scouts.length >= 2) {
@@ -20539,7 +20985,7 @@ export class FpsLiveSimulation {
               smokesSent: 0,
               flashSent: false,
               mollySent: false,
-              entryId: entryOrder.find((a) => !a.bomb)?.id,
+              entryId: entryOrder[0]?.id,
               issuedAt: this.time,
               callerId: p.id,
               readyAt: callReadyDelay(0.8),
@@ -20598,7 +21044,7 @@ export class FpsLiveSimulation {
       advantage = allies.length - enemiesLeft;
     // Track 8 Man-Advantage discipline: up >= 2 CTs with 2+ attackers left & bomb not dropped -> hold paired crossfires (3v1/4v1 still sends a 2-man trade sweep).
     const holdAdvantagePair =
-      advantage >= 2 && enemiesLeft >= 2 && this.bomb.status !== "dropped";
+      advantage >= 2 && enemiesLeft >= 2 && !this.knowsBombDown(p);
     const pushForInfo =
       !holdAdvantagePair &&
       advantage >= 1 &&
@@ -22086,7 +22532,7 @@ export class FpsLiveSimulation {
       p.channel === 0 &&
       this.remaining > 18 &&
       p.retreatUntil <= this.time &&
-      this.bomb.status !== "dropped"
+      !this.knowsBombDown(p)
     ) {
       const movingTowardGoal =
         !!p.goal &&
@@ -22659,7 +23105,7 @@ export class FpsLiveSimulation {
       this.remaining > 20 &&
       !p.bomb &&
       p.retreatUntil <= this.time &&
-      this.bomb.status !== "dropped"
+      !this.knowsBombDown(p)
     ) {
       const siteEntries = tactical[this.site].entries;
       const nearLane =
@@ -24481,6 +24927,49 @@ export class FpsLiveSimulation {
     }
     return best;
   }
+  /** A visible floor patch can draw attention without creating a contact or a target. */
+  private perceiveShadow(p: Actor, visible: readonly Actor[]) {
+    if (visible.length || p.blinded >= 0.2) {
+      this.shadowObservations.delete(p);
+      return;
+    }
+    if (p.target || p.channel || p.utilityPreparation || this.diagnostics.staticRoles)
+      return;
+    const awareness = this.skill(p, "awareness", p.skills.gameSense);
+    const range = 8 + awareness * 7;
+    const eyeY = p.jumpY + (p.crouch ? 1.08 : 1.6);
+    const destructibles = [...this.destructibles.values()];
+    let best: LiveWorldPoint | undefined;
+    let bestScore = 0;
+    for (const caster of this.actors) {
+      if (caster.team === p.team || caster.hp <= 0 || distance(p, caster) > range + 2)
+        continue;
+      // The body can be behind the edge of view while its shadow is inside it.
+      if (Math.abs(angle(heading(p, caster) - p.yaw)) > 1.2 && distance(p, caster) > 3)
+        continue;
+      const head = liveActorHeadY(caster);
+      for (const y of [head, (head + caster.jumpY) * 0.5]) {
+        const patch = castPlayerShadow(this.map, destructibles, { x: caster.x, y, z: caster.z });
+        if (!patch) continue;
+        const meters = distance(p, patch);
+        const direction = Math.abs(angle(heading(p, patch) - p.yaw));
+        const elevation = Math.atan2(patch.y - eyeY, meters);
+        if (meters < 0.65 || meters > range || direction > 0.8 || Math.abs(elevation - p.pitch) > 0.65)
+          continue;
+        const score = (1 - meters / range) * (1 - direction) + Math.min(caster.speed, 5) * 0.025;
+        if (score <= bestScore || !querySimulationSightline(this.map, destructibles, p, patch, eyeY, patch.y))
+          continue;
+        if (this.smokes.some((smoke) =>
+          liveSmokeOccludes(p, patch, eyeY, patch.y, smoke, this.time) ||
+          liveSmokeOccludes(caster, patch, y, patch.y, smoke, this.time),
+        )) continue;
+        best = patch;
+        bestScore = score;
+      }
+    }
+    if (best) this.shadowObservations.set(p, { patch: best, until: this.time + 0.35 + awareness * 0.25 });
+  }
+
   private perceive(p: Actor) {
     this.sampleWatch(p);
     p.knownSmokes = p.knownSmokes.flatMap((known) => {
@@ -24573,6 +25062,7 @@ export class FpsLiveSimulation {
     const visible = this.actors.filter(
       (t) => t.team !== p.team && t.hp > 0 && this.visible(p, t),
     );
+    this.perceiveShadow(p, visible);
     if (p.blinded < 0.2)
       for (const enemy of this.actors) {
         if (enemy.team === p.team || enemy.hp <= 0 || visible.includes(enemy))
@@ -26922,7 +27412,19 @@ export class FpsLiveSimulation {
         // A dropped device is the recoverer's job with one guard (two with four or more alive); everyone else
         // keeps taking space for the plan. Prefer a healthy nearby teammate over a severely hurt one so a low-HP
         // player does not get locked ping-ponging behind cover while the bomb sits unrecovered.
-        const recoveryPool = this.bomb.status === "dropped" ? allies : [];
+        // A device dropped on purpose for a teammate is theirs to pick up; nobody else runs for it or guards it.
+        const passReserved =
+          this.bomb.status === "dropped" &&
+          !!this.bomb.reservedFor &&
+          this.time < (this.bomb.reservedUntil ?? 0) &&
+          allies.some((a) => a.id === this.bomb.reservedFor);
+        const parkedQuiet = this.bombParked() && !this.bomb.recalled;
+        const recoveryPool =
+          this.bomb.status !== "dropped" || parkedQuiet
+            ? []
+            : passReserved
+              ? allies.filter((a) => a.id === this.bomb.reservedFor)
+              : allies;
         const healthyRecoveryPool = recoveryPool.filter(
           (a) => a.hp >= 38 && distance(a, this.bomb) < 32,
         );
@@ -26955,7 +27457,7 @@ export class FpsLiveSimulation {
             ? currentRecoverer
             : closestCandidate;
         const bombGuards =
-          this.bomb.status === "dropped"
+          this.bomb.status === "dropped" && !passReserved && !parkedQuiet
             ? allies
                 .filter((a) => a !== recoverer)
                 .sort(
@@ -27090,14 +27592,30 @@ export class FpsLiveSimulation {
               ? 0
               : this.siteTravelSeconds(p, this.site);
             if (lead && packAvailable) {
-              const dx = lead.x - primary.x,
-                dz = lead.z - primary.z,
-                len = Math.hypot(dx, dz) || 1;
-              const meetingPoint = this.map.safePoint({
-                x: lead.x + (dx / len) * 3.6,
-                z: lead.z + (dz / len) * 3.6,
-                level: lead.level,
-              });
+              // Trail the lead along the walkable route, 3.6 m short of them. A lead who is not yet ahead (still in
+              // spawn) is let past from where the carrier stands. The straight-line point "behind the lead, away from
+              // the site" lay deeper in spawn and walked the carrier back and forth.
+              const leadAhead =
+                this.siteTravelSeconds(lead, this.site) < prelimSiteTravel - 0.5;
+              let meetingPoint = this.map.safePoint({ x: p.x, z: p.z, level: p.level });
+              if (leadAhead) {
+                const route = this.map.findPath(p, lead);
+                let left = 3.6;
+                for (let i = route.length - 1; i > 0; i--) {
+                  const a = route[i], b = route[i - 1], seg = distance(a, b);
+                  if (seg >= left) {
+                    const t = left / Math.max(seg, 1e-6);
+                    meetingPoint = this.map.safePoint({
+                      x: a.x + (b.x - a.x) * t,
+                      z: a.z + (b.z - a.z) * t,
+                      level: b.level ?? a.level,
+                    });
+                    break;
+                  }
+                  left -= seg;
+                  if (i === 1) meetingPoint = this.map.safePoint(b);
+                }
+              }
               const held = previousFollow?.id === lead.id ? p.goal : undefined;
               const retainTarget =
                 held &&
@@ -27107,8 +27625,10 @@ export class FpsLiveSimulation {
                 distance(held, meetingPoint) < 3.6 &&
                 this.map.walkable(held);
               packTarget = retainTarget ? held : meetingPoint;
+              const toPack = this.map.pathLength(p, packTarget);
               const viaPack =
-                distance(p, packTarget) / LIVE_RUN_SPEED +
+                (Number.isFinite(toPack) ? toPack : distance(p, packTarget) * 1.4) /
+                  LIVE_RUN_SPEED +
                 this.siteTravelSeconds(packTarget, this.site);
               packDetourSeconds = Number.isFinite(viaPack)
                 ? Math.max(0, viaPack - prelimSiteTravel)
@@ -27127,7 +27647,8 @@ export class FpsLiveSimulation {
                 ? ("enemy" as const)
                 : advanceChoice.point && distance(p, advanceChoice.point) < 1.5
                   ? ("arrived" as const)
-                  : !livePlantSite(p, this.map) &&
+                  : advanceChoice.key.includes(":solo") &&
+                      !livePlantSite(p, this.map) &&
                       !siteAlreadyEntered &&
                       !alliesClearedAhead &&
                       !rotating &&
@@ -27139,7 +27660,8 @@ export class FpsLiveSimulation {
                       ? ("evidence" as const)
                       : p.stuckFor >= 1.5
                         ? ("stall" as const)
-                        : distance(p, primary) >= 26
+                        : advanceChoice.key.endsWith(":near") &&
+                            distance(p, primary) >= 26
                           ? ("range" as const)
                           : this.time >= advanceChoice.until
                             ? ("overdue" as const)
@@ -27149,14 +27671,16 @@ export class FpsLiveSimulation {
             const committedAdvance = !!advanceChoice && !advanceEnd;
             const commitAdvance = (point: FpsPoint) => {
               // Bounded age: the expected walk to the site, with the same slack again, from the moment of choosing.
-              // Only inside plant range: farther out the advance is re-weighed on every think, as before.
-              if (!committedAdvance && distance(p, primary) < 26)
+              // Held at any range. The key records whether a pack was on offer when chosen (a pack offered later is
+              // new and may end it) and whether it was chosen in plant range (leaving that range ends it).
+              const packOnOffer = packAvailable && packDetourSeconds <= 5.5;
+              if (!committedAdvance)
                 this.replaceTacticalChoice(
                   p,
                   this.relevantChoice(
                     p,
                     {
-                      key: "carrier:advance",
+                      key: `carrier:advance:${packOnOffer ? "pack" : "solo"}:${distance(p, primary) < 26 ? "near" : "far"}`,
                       phase: "carrier-advance",
                       until:
                         this.time +
@@ -31989,7 +32513,7 @@ export class FpsLiveSimulation {
     const targetRef =
       prefTarget && distance(p, prefTarget) > 1.5
         ? prefTarget
-        : this.bomb.status === "planted" || this.bomb.status === "dropped"
+        : this.bomb.status === "planted" || this.knowsBombDown(p)
           ? this.bomb
           : enemySpawn;
     let prefHeading: number | undefined;
@@ -32264,6 +32788,14 @@ export class FpsLiveSimulation {
         ? p.contact
         : undefined) ??
       mateOrientation?.point;
+    const shadow = this.shadowObservations.get(p);
+    if (!contact && !p.target && !p.channel && p.blinded < 0.2 && shadow && shadow.until > this.time) {
+      const { patch } = shadow;
+      const eye = p.jumpY + (p.crouch ? 1.08 : 1.6);
+      this.turn(p, heading(p, patch));
+      this.followPitch(p, Math.atan2(patch.y + 1.2 - eye, Math.max(2.5, distance(p, patch))));
+      return;
+    }
     const source = contact ? "contact" : holding ? "hold" : "route";
     const focus = p.aimFocus;
     const offForwardFocus =
@@ -32417,7 +32949,7 @@ export class FpsLiveSimulation {
               rawCandidates.push({ point: pt, roleBonus: 0.12 });
           }
         } else {
-          if (this.bomb.status === "dropped")
+          if (this.knowsBombDown(p))
             rawCandidates.push({
               point: this.bomb,
               roleBonus: 0.22,
@@ -36062,12 +36594,21 @@ export class FpsLiveSimulation {
     if (
       p.attacking &&
       this.bomb.status === "dropped" &&
+      (!this.bomb.reservedFor ||
+        this.bomb.reservedFor === p.id ||
+        this.time >= (this.bomb.reservedUntil ?? 0)) &&
+      // A parked device is left where it is until the team recalls it; nobody picks it up by walking past.
+      !(this.bomb.parked && !this.bomb.recalled) &&
       distance(p, this.bomb) < 1.2 &&
       Math.abs(p.jumpY - this.map.terrain.groundHeight(this.bomb)) < 0.8 &&
       this.map.sightline(p, this.bomb)
     ) {
       p.bomb = true;
+      const passedBy = this.bomb.droppedBy;
+      if (passedBy && passedBy !== p.id) p.bombReceived = { from: passedBy, at: this.time };
       this.bomb.status = "carried";
+      this.bomb.reservedFor = this.bomb.reservedUntil = this.bomb.droppedBy = undefined;
+      this.bomb.parked = this.bomb.recalled = this.bomb.parkedAt = undefined;
       this.emit("objective", `${p.name} recovered the device`, p.team, p.id);
     }
     if (p.bomb && this.bomb.status === "carried") {
@@ -39326,6 +39867,12 @@ export class FpsLiveSimulation {
           x: victim.x,
           z: victim.z,
           level: victim.level,
+          reservedFor: undefined,
+          reservedUntil: undefined,
+          droppedBy: undefined,
+          parked: undefined,
+          recalled: undefined,
+          parkedAt: undefined,
         };
         // The carrier's team sees the drop on its radar; opponents learn of it only by seeing the body.
         for (const a of this.actors)

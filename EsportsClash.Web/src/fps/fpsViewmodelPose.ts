@@ -1,9 +1,8 @@
 import type { Mesh, TransformNode } from '@babylonjs/core';
-import type { LivePlayer } from './fpsLiveActorTypes.ts';
-import { liveSprayDelta } from './fpsLiveGunplay.ts';
+import type { LivePlayer, LiveShot } from './fpsLiveActorTypes.ts';
 import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
 import { smooth01, vAdd, vMix, vSub, type Vec } from './fpsMeshSculpt.ts';
-import { GRENADE_RING_PULL_X, liveViewmodelKick, utilityOverhandMotion, utilityPinPull, utilityThrowArc, utilityThrowMotion, type LiveViewmodelKick, type UtilityPinPull, type ViewmodelMotion } from './fpsOperativeMotion.ts';
+import { GRENADE_RING_PULL_X, liveFiringPose, liveViewmodelKick, utilityOverhandMotion, utilityPinPull, utilityThrowArc, utilityThrowMotion, type LiveViewmodelKick, type UtilityPinPull, type ViewmodelMotion } from './fpsOperativeMotion.ts';
 import { isThrowable, switchWork, type SwitchWork, type ViewmodelSwitchView } from './fpsViewmodelSwitch.ts';
 import { squeezeTriggerFinger } from './fpsViewmodelArms.ts';
 
@@ -143,6 +142,7 @@ export interface ViewmodelFrame {
   raise?: number;
   /** A shot the newer snapshot holds that the display clock has not reached yet. */
   nextShotAt?: number;
+  shots?: readonly LiveShot[];
 }
 /** The squeeze leads the shot by this much, so the trigger breaks as the bullet leaves (seconds). */
 export const TRIGGER_LEAD = .045;
@@ -193,14 +193,11 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
 
   // --- Shots ---
   const sinceShot = firearm && !view.switching ? time - p.lastShot : Infinity, kickOf = firearm ? liveViewmodelKick(item) : undefined;
-  const blow = kickOf && sinceShot >= 0 && sinceShot < 2 ? Math.sin(Math.min(1, sinceShot / .035) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .02) * kickOf.decay) : 0;
-  const spray = kickOf && sinceShot >= 0 && sinceShot < .22 ? Math.exp(-sinceShot * 16) : 0;
-  const sprayStep = firearm ? liveSprayDelta(item as LiveWeapon, Math.max(1, Math.round(p.sprayIndex ?? 1)), !!p.crouch) : { pitch: 0, yaw: 0 };
-  const side = Math.abs(sprayStep.yaw) > .0004 ? Math.sign(sprayStep.yaw) : ((Math.round(p.lastShot * 17) & 1) ? 1 : -1);
-  const stanceScale = p.crouch ? .85 : 1;
-  const kick = kickOf ? kickOf.push * blow * stanceScale : 0, kickPitch = kickOf ? kickOf.pitch * blow * stanceScale : 0;
-  const kickYaw = kickOf ? (kickOf.yawKick * blow * side + Math.sin(time * 48) * kickOf.chatter * spray * .6) * stanceScale : 0;
-  const kickRoll = kickOf ? (kickOf.roll * blow * side + Math.cos(time * 42) * kickOf.chatter * spray) * stanceScale : 0;
+  const firingPose = kickOf && !view.switching ? liveFiringPose(p, time, kickOf, f.shots) : undefined;
+  const blow = firingPose?.forward ?? 0, side = firingPose?.lateral ?? 0, spray = firingPose?.vibration ?? 0;
+  const kick = kickOf ? kickOf.push * blow : 0, kickPitch = kickOf ? kickOf.pitch * blow : 0;
+  const kickYaw = kickOf ? kickOf.yawKick * side + Math.sin(time * 48) * kickOf.chatter * spray * .6 : 0;
+  const kickRoll = kickOf ? kickOf.roll * side + Math.cos(time * 42) * kickOf.chatter * spray : 0;
   const kickRise = kickOf ? kickPitch * .12 + Math.sin(time * 55) * kickOf.chatter * spray * .18 : 0;
   const empty = inUse && p.ammo === 0;
   if (kickOf) applyWeaponRecoilMechanics(root, kickOf, sinceShot, empty && (!p.reload || p.reload > p.reloadDuration * .20));

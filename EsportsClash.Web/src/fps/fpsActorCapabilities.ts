@@ -61,7 +61,7 @@ export interface ActorCapability {
 }
 
 /** Cover each grenade gives against the believed contest, and how long it takes to prepare and release. */
-const THROW = {
+export const ACTOR_THROW = {
   smoke: { cover: 0.55, seconds: 1.6 },
   flash: { cover: 0.65, seconds: 1.0 },
   incendiary: { cover: 0.45, seconds: 1.3 },
@@ -70,11 +70,11 @@ const THROW = {
 /** What a grenade is worth kept for later, in seconds of plan time. */
 export const GRENADE_SPEND = 1.5;
 
-const throwCapability = (kind: keyof typeof THROW): ActorCapability => ({
+const throwCapability = (kind: keyof typeof ACTOR_THROW): ActorCapability => ({
   id: `throw_${kind}` as ActorCapabilityId,
-  applicable: (s) => s[kind] > 0 && s.atStaging && !s.atTarget && s.cover < THROW[kind].cover,
-  apply: (s) => ({ ...s, [kind]: s[kind] - 1, cover: Math.max(s.cover, THROW[kind].cover) }),
-  cost: (_s, w) => ({ seconds: THROW[kind].seconds, risk: 0.3 * w.throwExposure * w.contested, spend: GRENADE_SPEND }),
+  applicable: (s) => s[kind] > 0 && s.atStaging && !s.atTarget && s.cover < ACTOR_THROW[kind].cover,
+  apply: (s) => ({ ...s, [kind]: s[kind] - 1, cover: Math.max(s.cover, ACTOR_THROW[kind].cover) }),
+  cost: (_s, w) => ({ seconds: ACTOR_THROW[kind].seconds, risk: 0.3 * w.throwExposure * w.contested, spend: GRENADE_SPEND }),
 });
 
 export const ACTOR_CAPABILITIES: readonly ActorCapability[] = [
