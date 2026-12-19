@@ -43,6 +43,21 @@ export const FONTESSA_PORTA_CIVICA = {
   from: 26.89, to: 29.26, minZ: 26.65, maxZ: 29.5,
   spring: 2.5, rise: .55, top: 4.2,
 } as const;
+/** Wrought-iron double gate of the Porta Civica, standing open toward A: each leaf hangs on the west (site-side) face of
+ * its pier and lies square to the wall, so the passage keeps its width. The bars stop bodies, not sight or bullets. */
+export const FONTESSA_PORTA_CIVICA_GATE = {
+  hingeX: FONTESSA_PORTA_CIVICA.face - .035, length: 1.12, bottom: .05, top: 2.26, finial: .12, thickness: .06,
+  bars: 8, leaves: [
+    { id: 'south', z: FONTESSA_PORTA_CIVICA.from + .06 },
+    { id: 'north', z: FONTESSA_PORTA_CIVICA.to - .06 },
+  ],
+} as const;
+export const FONTESSA_PORTA_CIVICA_GATE_SOLIDS: LiveSolid[] = FONTESSA_PORTA_CIVICA_GATE.leaves.map(leaf => ({
+  id: `porta-civica-gate-leaf-${leaf.id}`, minX: FONTESSA_PORTA_CIVICA_GATE.hingeX - FONTESSA_PORTA_CIVICA_GATE.length,
+  maxX: FONTESSA_PORTA_CIVICA_GATE.hingeX, minZ: leaf.z - FONTESSA_PORTA_CIVICA_GATE.thickness / 2,
+  maxZ: leaf.z + FONTESSA_PORTA_CIVICA_GATE.thickness / 2, height: FONTESSA_PORTA_CIVICA_GATE.top, baseY: 0,
+  color: '#3b433c', surface: 'metal',
+}));
 export const FONTESSA_TOWN_HALL_REAR_BAFFLE = {
   minX: -24.8, maxX: -22.8, minZ: hall.maxZ, maxZ: 39.8, height: 3.2,
 } as const;

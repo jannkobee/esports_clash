@@ -1,6 +1,6 @@
 import type { LiveSolid } from './fpsLiveMapTypes.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
-import { FONTESSA_MARKET_STALLS, VILLAGE_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
+import { VILLAGE_MARKET_STALLS } from './fpsVillageMarketLayout.ts';
 import { FONTESSA_TERRAIN_RUNTIME, LIVE_BRIDGE, LIVE_RIVER } from './fpsLiveTerrain.ts';
 import {
   CAMPANILE_BELFRY, LIVE_CANAL_STAIRWELLS, MERCATO_ARCH, VILLAGE_CHIMNEY, VILLAGE_CHIMNEY_MIN_HEIGHT,
@@ -299,8 +299,9 @@ export function buildFontessaVisualColliders(solids: readonly LiveSolid[], exhib
   // The lookout desk's top sits on the desk solid and shares its wallbang.
   const desk = byId.get('mid-window-furniture-desk');
   if (desk) add('mid-window-furniture-desk-top', desk.minX - .03, desk.maxX + .03, desk.height, desk.height + .05, desk.minZ - .03, desk.maxZ + .03, { bulletPenetration: desk.bulletPenetration, surface: 'wood' });
-  // Market stalls: counter tops (and the produce trays on them) stand above the stall solids and share their wallbang.
-  for (const stall of exhibition ? FONTESSA_MARKET_STALLS : VILLAGE_MARKET_STALLS) {
+  // Legacy market stalls: counter tops (and the produce trays on them) stand above the stall solids and share their
+  // wallbang. The exhibition's stalls are collided whole (market-drawn-stall-*).
+  if (!exhibition) for (const stall of VILLAGE_MARKET_STALLS) {
     const solid = byId.get(`market-stall-${stall.id}`), extra = { bulletPenetration: solid?.bulletPenetration ?? .38, surface: 'wood' as const };
     box(`market-stall-${stall.id}-counter-top`, stall.x, 1.04, stall.z, stall.w + .08, .08, stall.d + .08, extra);
     if (stall.id === 'produce') box('market-stall-produce-trays', stall.x, 1.11, stall.z, 1.49, .12, .78, extra);

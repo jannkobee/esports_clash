@@ -39,13 +39,27 @@ export function buildFontessaSewerScenery(scene: Scene, b: VillageBuilder, surfa
     const cx = (shaft.minX + shaft.maxX) / 2, cz = (shaft.minZ + shaft.maxZ) / 2, len = shaft.maxX - shaft.minX;
     for (const side of [-1, 1]) {
       const wallZ = side < 0 ? shaft.minZ - .125 : shaft.maxZ + .125;
-      box(`sewer-${id}-coping-${side}`, cx, .705, wallZ, len + .4, .05, .33, COPING);
-      box(`sewer-${id}-coping-drip-${side}`, cx, .665, wallZ - side * .175, len + .3, .03, .02, '#b4a68c');
-      craft.beam(`sewer-${id}-rail-top-${side}`,
-        new Vector3(shaft.minX - .1, 1.12, wallZ), new Vector3(shaft.maxX + .1, 1.12, wallZ), .042, .042, IRON);
-      craft.beam(`sewer-${id}-rail-mid-${side}`,
-        new Vector3(shaft.minX - .1, .93, wallZ), new Vector3(shaft.maxX + .1, .93, wallZ), .026, .026, '#465249');
-      for (let i = 0; i <= 5; i++) box(`sewer-${id}-rail-post-${side}-${i}`, shaft.minX - .05 + (len + .1) * i / 5, .92, wallZ, .05, .42, .05, IRON);
+      box(`sewer-${id}-coping-${side}`, cx, shaft.parapet + .025, wallZ, len + .4, .05, .33, COPING);
+      box(`sewer-${id}-coping-drip-${side}`, cx, shaft.parapet - .015, wallZ - side * .175, len + .3, .03, .02, '#b4a68c');
+      if ('newel' in shaft) {
+        // A masonry parapet: sunk panels on the street face between the newel and the far end.
+        const outside = wallZ + side * .13;
+        for (let i = 0; i < 3; i++) box(`sewer-${id}-parapet-panel-${side}-${i}`, shaft.minX + .25 + (i + .5) * (len - .55) / 3,
+          shaft.parapet * .52, outside, (len - .55) / 3 - .16, shaft.parapet * .56, .012, '#b9aa8d');
+        box(`sewer-${id}-parapet-plinth-${side}`, cx, .07, outside + side * .01, len + .28, .14, .03, '#a39478');
+        // Newel at the street end: a moulded cap and a stone ball over the collided pier.
+        const nz = side < 0 ? shaft.minZ - .18 : shaft.maxZ + .18, nx = shaft.maxX - .02;
+        box(`sewer-${id}-newel-cap-${side}`, nx, shaft.newel + .03, nz, .42, .06, .42, COPING);
+        box(`sewer-${id}-newel-band-${side}`, nx, shaft.newel - .1, nz, .39, .05, .39, '#cdbd9e');
+        const ball = detail(MeshBuilder.CreateSphere(`sewer-${id}-newel-ball-${side}`, { diameter: .2, segments: 10 }, scene), COPING);
+        ball.position.set(nx, shaft.newel + .16, nz);
+      } else {
+        craft.beam(`sewer-${id}-rail-top-${side}`,
+          new Vector3(shaft.minX - .1, 1.12, wallZ), new Vector3(shaft.maxX + .1, 1.12, wallZ), .042, .042, IRON);
+        craft.beam(`sewer-${id}-rail-mid-${side}`,
+          new Vector3(shaft.minX - .1, .93, wallZ), new Vector3(shaft.maxX + .1, .93, wallZ), .026, .026, '#465249');
+        for (let i = 0; i <= 5; i++) box(`sewer-${id}-rail-post-${side}-${i}`, shaft.minX - .05 + (len + .1) * i / 5, .92, wallZ, .05, .42, .05, IRON);
+      }
       // Handrail on the inner cheek face, descending with the treads.
       const railZ = side < 0 ? shaft.minZ + .07 : shaft.maxZ - .07;
       const top = new Vector3(descendsEast ? shaft.minX + .15 : shaft.maxX - .15, .92, railZ);
@@ -182,27 +196,57 @@ export function buildFontessaSewerScenery(scene: Scene, b: VillageBuilder, surfa
     light.range = 7;
   }
 
-  // Forno / Piazza murder-hole permanent dressed-stone window surround, sill & splintered wood frame edge
-  // (the breakable shutter panel itself is built and toggled dynamically by fpsLiveViewer).
+  // Forno / Piazza breach: a ragged hole knocked through the wall at floor level (crouch to pass). The plaster is
+  // blown off in an uneven patch around it on both faces, showing the brick behind; broken brick edges and a little
+  // rubble finish it. Proud pieces stay within 3 cm of the wall faces, and nothing reaches into the opening.
   const hole = FONTESSA_FORNO_MURDER_HOLE;
-  const hCenterZ = (hole.minZ + hole.maxZ) / 2;
   const hWidth = hole.maxZ - hole.minZ;
-  const hHeight = hole.top - hole.sill;
-  box('forno-murder-hole-sill-ledge', hole.face + hole.depth / 2, hole.sill - .04, hCenterZ,
-    hole.depth + .18, .095, hWidth + .26, '#d6c3a4');
-  box('forno-murder-hole-lintel-stone', hole.face + hole.depth / 2, hole.top + .06, hCenterZ,
-    hole.depth + .16, .13, hWidth + .28, '#d4c0a0');
-  for (const z of [hole.minZ - .06, hole.maxZ + .06]) {
-    box(`forno-murder-hole-jamb-${z}`, hole.face + hole.depth / 2, (hole.sill + hole.top) / 2, z,
-      hole.depth + .1, hHeight + .06, .11, '#cbb697');
+  const hCenterZ = (hole.minZ + hole.maxZ) / 2;
+  const BREACH_BRICK = ['#b98f6c', '#a87f5f', '#c49c78', '#9c7456'];
+  const faces = [[-1, hole.face], [1, hole.face + hole.depth]] as const;
+  for (const [side, fx] of faces) {
+    const x = fx + side * .006;
+    // Exposed brick bed: rows of bricks in running bond inside an irregular outline wider than the hole.
+    for (let row = 0; row < 11; row++) {
+      const y0 = row * .145;
+      const spread = row < 8 ? .38 + ((row * 7) % 4) * .05 : .3 - (row - 8) * .09 + ((row * 5) % 3) * .03;
+      const lo = hole.minZ - spread - ((row * 3) % 2) * .07;
+      const hi = hole.maxZ + spread * .8 + ((row * 11) % 3) * .05;
+      for (let z = lo + (row % 2) * .12; z < hi - .1; z += .25) {
+        if (y0 < hole.top && z + .23 > hole.minZ && z < hole.maxZ) continue;
+        const len = Math.min(.23, hi - z);
+        box(`forno-breach-brick-${side}-${row}-${Math.round(z * 100)}`, x + side * .008, y0 + .07, z + len / 2,
+          .016, .13, len, BREACH_BRICK[(row + Math.round(z * 8)) % BREACH_BRICK.length]);
+      }
+    }
+    // Torn plaster lip around the brick patch.
+    for (let i = 0; i < 14; i++) {
+      const t = i / 13;
+      const z = hole.minZ - .5 + t * (hWidth + .95);
+      const y = 1.42 + Math.sin(i * 1.7) * .16 + (i % 3) * .07;
+      box(`forno-breach-plaster-lip-${side}-${i}`, x + side * .012, y, z, .024, .06 + (i % 2) * .04, .14, '#d9cdb6');
+    }
   }
-  // Splintered perimeter frame stubs left inside the opening after the shutter breaks.
-  for (const [side, z] of [[-1, hole.minZ + .025], [1, hole.maxZ - .025]] as const) {
-    box(`forno-murder-hole-frame-stub-${side}`, hole.face + hole.depth / 2, (hole.sill + hole.top) / 2, z,
-      .14, hHeight - .02, .045, '#5f4632');
+  // Ragged brick ends in the jambs and under the head, inside the wall's thickness.
+  for (const [end, z] of [[-1, hole.minZ], [1, hole.maxZ]] as const) {
+    for (let i = 0; i < 9; i++) {
+      const bite = ((i * 37) % 5) * .03;
+      box(`forno-breach-jamb-${end}-${i}`, hole.face + hole.depth / 2 + (((i * 13) % 3) - 1) * .04, .08 + i * .15, z - end * -(bite / 2 + .04),
+        hole.depth - .03 - (i % 2) * .06, .13, .08 + bite, BREACH_BRICK[i % BREACH_BRICK.length]);
+    }
   }
-  box('forno-murder-hole-frame-top-stub', hole.face + hole.depth / 2, hole.top - .02, hCenterZ,
-    .14, .045, hWidth - .02, '#5f4632');
-  box('forno-murder-hole-frame-bot-stub', hole.face + hole.depth / 2, hole.sill + .02, hCenterZ,
-    .14, .045, hWidth - .02, '#5f4632');
+  for (let i = 0; i < 6; i++) {
+    const z = hole.minZ + .12 + i * (hWidth - .24) / 5;
+    box(`forno-breach-head-${i}`, hole.face + hole.depth / 2 + ((i % 2) - .5) * .06, hole.top + .05 + (i % 3) * .03, z,
+      hole.depth - .04, .1, .2 + (i % 2) * .07, BREACH_BRICK[(i + 1) % BREACH_BRICK.length]);
+  }
+  // Rubble spilled through onto both floors, flat enough to walk over.
+  for (const [side, fx] of faces) {
+    for (let i = 0; i < 8; i++) {
+      const z = hole.minZ - .25 + ((i * 29 + (side > 0 ? 13 : 0)) % 17) / 17 * (hWidth + .5);
+      const chip = box(`forno-breach-chip-${side}-${i}`, fx + side * (.08 + ((i * 7) % 5) * .08), .025, z,
+        .1 + (i % 3) * .05, .05, .08 + (i % 2) * .07, i % 3 ? BREACH_BRICK[i % BREACH_BRICK.length] : '#d3c5ab');
+      chip.rotation.y = .7 * i;
+    }
+  }
 }

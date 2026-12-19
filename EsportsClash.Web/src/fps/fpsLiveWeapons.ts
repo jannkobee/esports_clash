@@ -62,25 +62,28 @@ export interface LiveWeaponStats {
 }
 
 /** Knife is permanent secondary equipment; it never replaces or duplicates the bought gun. */
-export const LIVE_KNIFE = { name: 'Dock knife', reach: 1.35, windup: .16, interval: .8, damage: 45, backDamage: 90, runSpeed: 4.65 } as const;
+export interface LiveKnifeRules { readonly name: string; reach: number; windup: number; interval: number; damage: number; backDamage: number; runSpeed: number }
+/**
+ * Seconds of the drawn slash arc. It peaks at the strike: 0.35 s at the built-in 0.16 s wind-up, scaled with it so a
+ * balance edit to the wind-up moves the swing with the hit.
+ */
+export const liveKnifeSlashSeconds = (): number => LIVE_KNIFE.windup === .16 ? .35 : .35 * LIVE_KNIFE.windup / .16;
+/** Mutable only through `applyFpsBalance`. */
+export const LIVE_KNIFE: LiveKnifeRules = { name: 'Dock knife', reach: 1.35, windup: .16, interval: .8, damage: 45, backDamage: 90, runSpeed: 4.65 };
 
 /**
  * Seconds from deciding to switch until the item can be used, close to CS2's deploy times. Long enough that a switch in
  * the middle of a fight costs a duel: the first- and third-person draws play over exactly this time.
  */
-export const liveDrawTime = (weapon: LiveEquippedWeapon): number => {
-  if (weapon === 'bomb') return 1.0;
-  if (weapon === 'knife') return 0.55;
-  if (weapon === 'flash' || weapon === 'smoke' || weapon === 'incendiary' || weapon === 'he') return 0.85;
-  if (weapon === 'sniper') return 1.25;
-  if (weapon === 'scout') return 1.1;
-  if (weapon === 'negev') return 1.4;
-  if (weapon === 'mag7' || weapon === 'nova') return 1.0;
-  if (weapon === 'rifle' || weapon === 'm4a1_s' || weapon === 'ak47'||weapon==='budget_ct'||weapon==='budget_t') return 1.0;
-  if (weapon === 'smg' || weapon === 'mp9' || weapon === 'mac10') return 0.85;
-  if (weapon === 'deagle' || weapon === 'cz75') return 0.9;
-  return 0.75;
+/** Mutable only through `applyFpsBalance`. */
+export const LIVE_DRAW_TIMES: Record<LiveEquippedWeapon, number> = {
+  bomb: 1.0, knife: 0.55, flash: 0.85, smoke: 0.85, incendiary: 0.85, he: 0.85,
+  sniper: 1.25, scout: 1.1, negev: 1.4, mag7: 1.0, nova: 1.0,
+  rifle: 1.0, m4a1_s: 1.0, ak47: 1.0, budget_ct: 1.0, budget_t: 1.0,
+  smg: 0.85, mp9: 0.85, mac10: 0.85, deagle: 0.9, cz75: 0.9,
+  pistol: 0.75, usp_s: 0.75, glock: 0.75, p250: 0.75, fiveseven: 0.75, tec9: 0.75,
 };
+export const liveDrawTime = (weapon: LiveEquippedWeapon): number => LIVE_DRAW_TIMES[weapon] ?? 0.75;
 
 export interface LiveWeaponCone {
   readonly standing: number;
@@ -134,6 +137,35 @@ export const LIVE_MOVE_INACCURACY:Record<LiveWeapon,number>={
  sniper:.21,scout:.088,negev:.205,
 };
 export const LIVE_WEAPON_TIERS:Record<LiveWeapon,number>={sniper:5,scout:3,rifle:4,m4a1_s:4,ak47:4,budget_ct:3,budget_t:3,negev:3,smg:2,mp9:2,mac10:2,mag7:2,nova:2,deagle:1.9,fiveseven:1.7,tec9:1.7,cz75:1.6,p250:1.4,pistol:1,usp_s:1,glock:1};
+
+/** Armour multiplier of a gun's bullet damage. */
+export const liveArmorScale = (w: LiveWeaponStats): number => w.armorScale ?? .78;
+/**
+ * One bullet's (or one shot's pellets') damage before armour: the single formula the engine applies and the bots
+ * estimate with. The multiplication order matches the engine's original so results are bit-identical.
+ */
+export function liveShotDamage(w: LiveWeaponStats, distance: number, multiplier = 1, penetration = 1): number {
+  const pelletHits = w.pellets ? w.pellets * Math.max(0.08, 1 - distance / 15) : 1;
+  const falloff = 1 - ((w.rangeLoss ?? 0.2) * Math.max(0, distance - 12)) / 53;
+  return w.damage * multiplier * pelletHits * penetration * Math.max(0.4, falloff);
+}
+/** Armoured damage per second at close range: what a buyer compares between guns. */
+const liveWeaponPower = (w: LiveWeaponStats): number => w.damage * (w.pellets ?? 1) * liveArmorScale(w) / Math.max(.03, w.interval);
+let tierBase: Record<LiveWeapon, number> | undefined;
+/**
+ * Buy preference. The authored tier at the built-in stats, scaled by how the gun's armoured damage per second
+ * compares with its built-in value, so a balance edit moves bot buys with the weapon's real strength.
+ */
+export function liveWeaponTier(weapon: LiveWeapon): number {
+  tierBase ??= Object.fromEntries((Object.keys(LIVE_WEAPONS) as LiveWeapon[]).map(w => [w, liveWeaponPower(LIVE_WEAPONS[w])])) as Record<LiveWeapon, number>;
+  const ratio = liveWeaponPower(LIVE_WEAPONS[weapon]) / tierBase[weapon];
+  return ratio === 1 ? LIVE_WEAPON_TIERS[weapon] : LIVE_WEAPON_TIERS[weapon] * Math.sqrt(ratio);
+}
+/** Every gun's current buy preference (see liveWeaponTier). */
+export const liveWeaponTiers = (): Record<LiveWeapon, number> =>
+  Object.fromEntries((Object.keys(LIVE_WEAPONS) as LiveWeapon[]).map(w => [w, liveWeaponTier(w)])) as Record<LiveWeapon, number>;
+/** Captures the built-in power before any balance revision is applied (fpsBalance calls this at load). */
+export const captureLiveWeaponTierBase = (): void => { liveWeaponTier('pistol'); };
 
 /** Purchase exclusivity; recovered enemy equipment remains usable. Legacy IDs stay replay-compatible. */
 export const LIVE_SIDE_LOADOUTS = {

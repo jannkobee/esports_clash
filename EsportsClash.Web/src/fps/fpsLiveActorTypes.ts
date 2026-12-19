@@ -24,7 +24,7 @@ import type { FpsOpponentPattern } from './fpsOpponentPatterns.ts';
 import type { FpsObservedBehavior, FpsPersonality, FpsPosition } from './fpsPlayerArchitecture.ts';
 import type { FpsRoundDuty } from './fpsRoundResponsibilities.ts';
 import type { FpsAbility, FpsSkillProfile } from './fpsSkillProfile.ts';
-import type { FpsPoint } from './fpsSpatialWorld.ts';
+import type { FpsPoint, LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsThrowPlan, FpsUtilityLearningOptions, FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import type { FpsSmokeGrade, FpsUtilityIntent } from './fpsUtilityPurpose.ts';
@@ -171,7 +171,7 @@ export interface LiveActor extends LivePlayer {
   throwLock?: { yaw: number; pitch: number; until: number };
   heardDefuseAt?: number;
   baitSwitch?: { partnerId: string; point: FpsPoint; until: number; role: 'bait' | 'swing' };
-  perchGoal?: LiveJumpablePerch;
+  perchGoal?: LiveJumpablePerch & { watch: FpsPoint; ground: FpsPoint; gain: number };
   noticedEnemies: { id: string; x: number; z: number; level?: FpsPoint['level']; hp: number; reload: number; blinded: number; lastShot: number; channel: number }[];
   tendencies: FpsTendencyValues;
   callResponse?: CallResponseAction;
@@ -277,6 +277,10 @@ export interface LiveSimulationDiagnostics {
 }
 export interface LiveSimulationOptions {
   freezeAimLearning?: boolean;
+  /** Owner balance revision (sparse overrides of the built-in rules); see fpsBalance.ts. */
+  balance?: Record<string, number | string>;
+  /** When given, the overrides must hash to this value or the match does not start. */
+  balanceHash?: string;
   diagnostics?: LiveSimulationDiagnostics; mapId?: LiveMapId; exhibitionMap?: boolean; utilityLearning?: FpsUtilityLearningOptions; episodeId?: string;
   onRoundComplete?: (round: LiveRoundTelemetry) => void;
   teamLearning?: Partial<Record<FpsTeamId, {
@@ -302,7 +306,14 @@ export interface LiveEvent {
   id: number; time: number; kind: 'kill' | 'round' | 'objective' | 'utility' | 'economy'; text: string;
   team?: FpsTeamId; actorId?: string; targetId?: string; headshot?: boolean; weapon?: LiveEquippedWeapon; wallbang?: boolean; noScope?: boolean;
 }
-export interface LiveShot { id: number; time: number; actorId: string; weapon: LiveWeapon; from: FpsPoint; to: FpsPoint; fromY: number; toY: number; team: FpsTeamId; targetId?: string; hitRegion?: 'head' | 'body' }
+export interface LiveShot {
+  /** Omitted for player hits, open rays and older recordings. */
+  wallHit?: { surface: LiveSurfaceAcoustic; normal: { x: number; y: number; z: number } };
+  /** Zero-based pattern position at fire time. Absent in earlier recordings. */
+  sprayIndex?: number;
+  id: number; time: number; actorId: string; weapon: LiveWeapon; from: FpsPoint; to: FpsPoint; fromY: number; toY: number; team: FpsTeamId; targetId?: string; hitRegion?: 'head' | 'body';
+  /** Enemy hits: damage after range, penetration and armour (before the health clamp), the range, and armour. */
+  damage?: number; range?: number; armored?: boolean }
 export interface LiveSmoke extends FpsPoint { id: number; startedAt: number; expires: number; radius: number; y: number; disturbedUntil?: number; disturbance?: number; blastUntil?: number }
 export interface LiveFire extends FpsPoint { id: number; ownerId: string; team: FpsTeamId; startedAt: number; expires: number; nextDamageAt: number; radius: number }
 export interface LiveBlast extends FpsPoint { id: number; startedAt: number; endsAt: number; radius: number; y?: number; kind?: 'he' | 'flash' | 'c4' }

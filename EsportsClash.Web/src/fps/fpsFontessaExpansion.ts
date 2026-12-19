@@ -4,8 +4,14 @@ import {
 } from './fpsFontessaAHeaven.ts';
 import { FONTESSA_GARDEN_PATCHES, FONTESSA_GARDEN_SOLIDS, GARDEN_PERGOLA } from './fpsFontessaGardenLayout.ts';
 import { FONTESSA_MID_BRIDGE_MASONRY } from './fpsFontessaMidBridge.ts';
+import { FONTESSA_WATERSIDE_FLOORS, FONTESSA_WATERSIDE_PATCHES, FONTESSA_WATERSIDE_SOLIDS, WATERSIDE_ARCHES,
+  WATERSIDE_COUNTRY_CANAL, WATERSIDE_QUAY_OPENING } from './fpsFontessaWaterside.ts';
 import { FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_SOLIDS } from './fpsFontessaSewer.ts';
-import { FONTESSA_MARKET_STALLS, FONTESSA_MARKET_TABLE } from './fpsVillageMarketLayout.ts';
+import {
+  FONTESSA_MARKET_BARREL_HEIGHT, FONTESSA_MARKET_BARREL_RADIUS, FONTESSA_MARKET_BARRELS, FONTESSA_MARKET_CITRUS,
+  FONTESSA_MARKET_CITRUS_HEIGHT, FONTESSA_MARKET_CITRUS_RADIUS, FONTESSA_MARKET_CORNER_POTS, FONTESSA_MARKET_HOUSE_FACE,
+  FONTESSA_MARKET_PROPS, FONTESSA_MARKET_STALL_DEPTH, FONTESSA_MARKET_STALL_HEIGHT, FONTESSA_MARKET_STALLS,
+} from './fpsVillageMarketLayout.ts';
 import type { LiveSolid, LiveMapBounds } from './fpsLiveMapTypes.ts';
 import type { GroundPatch, LiveGroundRect } from './fpsLiveTerrain.ts';
 import type { LiveSurface } from './fpsLiveGraphics.ts';
@@ -16,10 +22,11 @@ export const FONTESSA_EXPANDED_BOUNDS: LiveMapBounds = {
   clampMinX: -40, clampMaxX: 40, clampMinZ: -56, clampMaxZ: 43,
   navMinX: -40, navMaxX: 40, navMinZ: -56, navMaxZ: 42,
 };
-// The covered culvert passes under the Bakery, then opens along Oven Lane.
-export const FONTESSA_EXHIBITION_CANAL = { minX: -36.3, maxX: 42.45 };
+// The covered culvert passes under the Bakery, then opens along Oven Lane. In the west the canal runs on under the
+// west lane and out into the countryside.
+export const FONTESSA_EXHIBITION_CANAL = { minX: WATERSIDE_COUNTRY_CANAL.minX, maxX: 42.45 };
 export const FONTESSA_EXHIBITION_OPEN_WATER = [
-  { minX: -36.3, maxX: 3 },
+  { minX: WATERSIDE_COUNTRY_CANAL.minX, maxX: 3 },
   { minX: 30.35, maxX: 42.45 },
 ] as const;
 export const FONTESSA_BAKERY_CULVERT = { minX: 3, maxX: 30.35, minZ: -2.2, maxZ: 2.8 };
@@ -38,7 +45,6 @@ export const FONTESSA_BAKERY_CULVERT_PORTALS = [
 export const FONTESSA_BAKERY_RACKS = [
   { id: 'north', x: 9, z: 12.1, alongX: true, length: 5 },
   { id: 'west', x: 3.75, z: 3.8, alongX: false, length: 4.5 },
-  { id: 'east', x: 29.1, z: 8, alongX: false, length: 6 },
 ] as const;
 export const FONTESSA_CULVERT_END_X = 30.35;
 export const FONTESSA_CULVERT_VAULT = { startX: 3.08, minZ: -2.2, maxZ: 2.8, spring: -1.66, rise: 1.29 };
@@ -63,19 +69,42 @@ export const FONTESSA_WEST_LANE = { minX: -41.2, maxX: -36.65, minZ: -6.7, maxZ:
 export const FONTESSA_GARDEN_BRIDGE = { minX: -21, maxX: -16 };
 export const FONTESSA_QUAY_RAILS = [
   { id: 'garden-west', along: 'x', from: -36.04, to: -30.1, face: -2.41, base: 1.02 },
-  { id: 'garden-east', along: 'x', from: -29.85, to: -21.24, face: -2.41, base: 1.02 },
+  { id: 'garden-east', along: 'x', from: -25.25, to: -22.85, face: -2.41, base: 1.02 },
   { id: 'south-mid', along: 'x', from: -15.83, to: -2.84, face: -2.41, base: 1.02 },
-  { id: 'north-west', along: 'x', from: -36.07, to: -21.24, face: 3.0, base: .98 },
+  { id: 'north-west', along: 'x', from: -36.07, to: -30.25, face: 3.0, base: .98 },
+  { id: 'north-garden', along: 'x', from: -25.25, to: -21.24, face: 3.0, base: .98 },
   { id: 'north-mid', along: 'x', from: -4.52, to: -2.83, face: 3.0, base: .98 },
   { id: 'basin-end', along: 'z', from: -2.17, to: 2.76, face: -36.47, base: 1.05 },
 ] as const;
 
-export const FONTESSA_BALCONY_STAIRS = { minX: 27.55, maxX: 30.4, minZ: 18.08, maxZ: 19.68, height: 1.8, steps: 9 };
+/** The B market balcony was lowered from 1.8 m (owner, 2026-12-19). Ts climb it by a slim stair from Oven Lane on its
+ * south front, or boost up its west face at the north end: a crate against the next house, a stone ledge along the
+ * balcony's base, then a jump over the iron fence. */
+export const FONTESSA_BALCONY_Y = 1.3;
 export const FONTESSA_BALCONY_FRONT = 14.8;
-export const FONTESSA_BALCONY_PARAPETS = [
-  [FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_STAIRS.minZ],
-  [FONTESSA_BALCONY_STAIRS.maxZ, 21.8],
-] as const;
+/** Treads rise north, from Oven Lane up to the balcony front; the lane beside them stays open to the market arch. */
+export const FONTESSA_BALCONY_STAIRS = { minX: 32.2, maxX: 33.4, minZ: 12.6, maxZ: FONTESSA_BALCONY_FRONT,
+  height: FONTESSA_BALCONY_Y, steps: 6 };
+/**
+ * Open iron fence on the balcony's west and south edges. It stops a body but not sight or bullets, and at 0.9 m above
+ * the floor it is low enough to jump over from the ledge (`LIVE_MAX_RAIL_VAULT_STEP`).
+ */
+export const FONTESSA_BALCONY_FENCE = {
+  height: .9,
+  west: { minX: 30.3, maxX: 30.4, minZ: FONTESSA_BALCONY_FRONT, maxZ: 21.68 },
+  south: { minX: 30.4, maxX: FONTESSA_BALCONY_STAIRS.minX, minZ: FONTESSA_BALCONY_FRONT, maxZ: FONTESSA_BALCONY_FRONT + .1 },
+} as const;
+/** The boost at the north end: a crate against the next house, then a stone ledge along the balcony's base. The ledge
+ * is deep enough that a body standing on it clears the fence. */
+export const FONTESSA_BALCONY_BOOST = {
+  crate: { minX: 28.7, maxX: 29.5, minZ: 21.15, maxZ: 22.45, height: .45 },
+  ledge: { minX: 29.5, maxX: 30.4, minZ: 19.4, maxZ: 21.8, height: .9 },
+} as const;
+export const FONTESSA_BALCONY_FENCE_SOLIDS: LiveSolid[] = (['west', 'south'] as const).map(side => ({
+  id: `b-market-balcony-fence-${side}`, ...FONTESSA_BALCONY_FENCE[side],
+  baseY: FONTESSA_BALCONY_Y, height: FONTESSA_BALCONY_Y + FONTESSA_BALCONY_FENCE.height,
+  color: '#3e554c', surface: 'metal' as const,
+}));
 
 export const FONTESSA_SPAWN_SHOPS = [
   { id: 'ceramics', x: -16.2, width: 8, depth: 5.3, face: -50.4, height: 5.55, plaster: '#ceaa7e', timber: '#49756f', awning: '#407b72' },
@@ -142,7 +171,54 @@ export const FONTESSA_BAKERY_VENTS = [
   { id: 'market', along: 'x', face: 13, depth: .35, outside: 1, wallFrom: 21.6, wallTo: mainHall.maxX,
     from: 24.85, to: 27.02, sill: 2.78, lintel: 4.58, wallTop: mainHall.height },
 ] as const;
-export const FONTESSA_BAKERY_PARTITION = { minX: 9.6, maxX: 23.7, minZ: 6.6, maxZ: 7.28, height: 3.15 };
+/** The oven's back wall between the hall and the north aisle; east of it the hall stays open to the aisle. */
+export const FONTESSA_BAKERY_PARTITION = { minX: 9.6, maxX: 18, minZ: 6.6, maxZ: 7.28, height: 3.15 };
+/**
+ * The open middle of the hall (owner, 2026-12-19): a 2.6 m pass beside the oven wall, then a glazed bread counter under
+ * a timber beam carried on one post, and a 1.8 m gap to the east store. The counter is chest-high cover with sight over
+ * it; the trolley, the sack pile and the kneading table give the floor scattered cover instead of parallel walls.
+ */
+export const FONTESSA_BAKERY_PASS = {
+  counter: { minX: 20.6, maxX: 23.05, minZ: 6.6, maxZ: 7.28, height: 1.05 },
+  post: { minX: 23.05, maxX: 23.2, minZ: 6.6, maxZ: 7.28, height: 3.15 },
+  beam: { minX: 18, maxX: 23.2, minZ: 6.76, maxZ: 7.12, baseY: 2.93, height: 3.15 },
+  glassTop: 1.42,
+} as const;
+export const FONTESSA_BAKERY_FLOOR_PROPS = {
+  kneadingTable: { minX: 15.6, maxX: 17.7, minZ: -.36, maxZ: .86, height: .89 },
+  sacks: { minX: 17.1, maxX: 17.85, minZ: 3.2, maxZ: 4.75, height: .74 },
+  trolley: { minX: 18.3, maxX: 18.92, minZ: 3.1, maxZ: 4.3, height: 1.82 },
+  /** The baker's bread shelf behind the counter (owner, 2026-12-19), built off the oven's east flank and facing the shop.
+   * Every line between the two doors crossed the hall here, inside x 17.8-21.1, so the shelf closes them; the pass becomes
+   * a bend through the 1.3 m baker's lane between the shelf and the counter, entered round the shelf's east end. */
+  breadShelf: { minX: 17.1, maxX: 21.3, minZ: 4.8, maxZ: 5.3, height: 2.1 },
+} as const;
+/**
+ * Closed storerooms that take the open corners out of the hall (owner, 2026-12-19). The west store fills the oven wing
+ * and the south of the west nave; the east store fills the service bay and leaves a 1.3 m passage beside the kiln
+ * screen as the east link between the hall and its north aisle. Each is a solid block with a closed door on its hall face.
+ */
+export const FONTESSA_BAKERY_STOREROOMS = [
+  { id: 'west-oven', minX: 3, maxX: 10.3, minZ: -9.45, maxZ: -6, height: FONTESSA_BAKERY_OVEN_WING.height },
+  { id: 'west-nave', minX: 3, maxX: 10.3, minZ: -6, maxZ: 1.5, height: FONTESSA_BAKERY_WEST_NAVE.height },
+  { id: 'east-hall', minX: 25, maxX: 27.65, minZ: -6, maxZ: 13, height: FONTESSA_BAKERY.height },
+  { id: 'east-service', minX: 27.65, maxX: 30, minZ: -7.6, maxZ: 12.14, height: FONTESSA_BAKERY_SERVICE.height },
+] as const;
+/** Closed store doors on the blocks' hall faces: x of the face, door centre z, and the side the hall is on. */
+export const FONTESSA_BAKERY_STORE_DOORS = [
+  { id: 'west', face: 10.3, z: -2.6, hall: 1 },
+  { id: 'east', face: 25, z: 9.6, hall: -1 },
+] as const;
+/** The storerooms' faces seen from the hall, dressed like the hall's own walls. `door` is the centre of a store door. */
+export const FONTESSA_BAKERY_STORE_FACES = [
+  { id: 'west-east', alongX: false, face: 10.3, from: -6, to: 1.5, hall: 1, top: FONTESSA_BAKERY_WEST_NAVE.height, door: -2.6 },
+  { id: 'west-north', alongX: true, face: 1.5, from: 3, to: 10.3, hall: 1, top: FONTESSA_BAKERY_WEST_NAVE.height },
+  { id: 'east-west', alongX: false, face: 25, from: -6, to: 13, hall: -1, top: FONTESSA_BAKERY.height, door: 9.6 },
+  { id: 'east-south', alongX: true, face: -6, from: 25, to: 27.65, hall: -1, top: FONTESSA_BAKERY.height },
+] as const;
+/** Stacked firewood for the ovens against the west store, and a bench against the east store. */
+export const FONTESSA_BAKERY_FIREWOOD = { minX: 5, maxX: 7.2, minZ: 1.5, maxZ: 1.95, height: .95 } as const;
+export const FONTESSA_BAKERY_WALL_BENCH = { minX: 24.62, maxX: 25, minZ: -2.4, maxZ: -.9, height: .46 } as const;
 // The Exhibition loggia column is centred at x=30.4, z=14.9. End the portal
 // into its west face and meet its south face so the arch reads as the gate to the house.
 export const FONTESSA_OVEN_LANE_PORTAL = { along: 'z', from: 12.56, to: 14.72, face: 29.86,
@@ -193,12 +269,15 @@ export const FONTESSA_EXPANDED_PATCHES: GroundPatch[] = [
   ...FONTESSA_HEAVEN_PATCHES,
   ...Array.from({ length: FONTESSA_BALCONY_STAIRS.steps }, (_, i) => {
     const stair = FONTESSA_BALCONY_STAIRS;
-    const run = (stair.maxX - stair.minX) / stair.steps;
-    return { id: `b-market-balcony-stair-${i}`, minX: stair.minX + i * run, maxX: stair.minX + (i + 1) * run,
-      minZ: stair.minZ, maxZ: stair.maxZ, height: (i + 1) * stair.height / stair.steps, stair: true, surface: 'stone' as const };
+    const run = (stair.maxZ - stair.minZ) / stair.steps;
+    return { id: `b-market-balcony-stair-${i}`, minX: stair.minX, maxX: stair.maxX,
+      minZ: stair.minZ + i * run, maxZ: stair.minZ + (i + 1) * run, height: (i + 1) * stair.height / stair.steps, stair: true, surface: 'stone' as const };
   }),
+  { ...FONTESSA_BALCONY_BOOST.crate, id: 'b-market-balcony-boost-crate', climbable: true, surface: 'wood' as const, solidColor: '#a07e55' },
+  { ...FONTESSA_BALCONY_BOOST.ledge, id: 'b-market-balcony-boost-ledge', climbable: true, surface: 'stone' as const, solidColor: '#c9b493' },
   ...FONTESSA_OVEN_LANE_BRIDGE_PATCHES,
   ...FONTESSA_GARDEN_PATCHES,
+  ...FONTESSA_WATERSIDE_PATCHES,
 ];
 
 export const FONTESSA_BAKERY_DOORS = [
@@ -206,20 +285,60 @@ export const FONTESSA_BAKERY_DOORS = [
   { id: 'north', along: 'x', from: 18, to: 21.6, face: 13, spring: 2.35, rise: .75 },
 ] as const;
 const [bakeryStreetDoor, bakeryMarketDoor] = FONTESSA_BAKERY_DOORS;
-export const FONTESSA_TIMBER_DOOR_LEAVES = [
-  { ...bakeryStreetDoor, length: 1.32, angle: 57, inside: 1, top: 2.24, hingeFace: -8.15 },
-  { ...bakeryMarketDoor, length: 1.28, angle: 57, inside: -1, top: 2.24, hingeFace: 13.11 },
-  { ...FONTESSA_OVEN_LANE_PORTAL, id: 'oven-lane', length: .8, angle: 90, inside: -1, top: 2.14,
-    hingeFace: FONTESSA_OVEN_LANE_PORTAL.face + FONTESSA_OVEN_LANE_PORTAL.depth / 2 },
-].flatMap(door => [1, -1].map(side => {
-  const angle = door.angle * Math.PI / 180;
-  const jamb = side === 1 ? door.from + .045 : door.to - .045;
-  const x = door.along === 'x' ? jamb : door.hingeFace, z = door.along === 'x' ? door.hingeFace : jamb;
-  const along = Math.cos(angle) * side, normal = Math.sin(angle) * door.inside;
-  const dx = door.along === 'x' ? along : normal, dz = door.along === 'x' ? normal : along;
-  return { id: `bakery-timber-leaf-${door.id}-${side}`, x, z, dx, dz, length: door.length,
-    top: door.top, bottom: .026, thickness: .11, side };
+/** The bakery's double doors are hung like the Flower Shop gate (owner, 2026-12-19). Seen from outside, the left leaf
+ * swings out and hangs on the outer face, the right leaf swings in and hangs on the inner face. Both stand 30 degrees off
+ * closed, so they lie parallel and overlap across the centre: no line runs straight through the door, and the only way
+ * in is a slanted slot about two metres wide between them, wide enough for a team to file through or pass head-on. Each leaf is cut to the arch it closes. */
+export const FONTESSA_BAKERY_GATE = { inset: .045, hingeGap: .06, cover: .12, angle: 30, thickness: .11, bottom: .026,
+  clearance: .04, doors: [
+    // Outside the street door is south (-z): its west leaf is on the left. Outside the market door is north (+z): east is left.
+    { ...bakeryStreetDoor, outward: -1, outerZ: bakeryStreetDoor.face, innerZ: bakeryStreetDoor.face + .35, outSide: 'from' },
+    { ...bakeryMarketDoor, outward: 1, outerZ: bakeryMarketDoor.face + .35, innerZ: bakeryMarketDoor.face, outSide: 'to' },
+  ] } as const;
+const bg = FONTESSA_BAKERY_GATE;
+/** Height of a bakery leaf's top where it crosses `offset` metres from its door's centre line, under the arch. */
+export function fontessaBakeryLeafTop(door: typeof bg.doors[number], offset: number): number {
+  const half = (door.to - door.from) / 2, radius = (half * half + door.rise * door.rise) / (2 * door.rise);
+  const o = Math.min(Math.abs(offset), half - .01);
+  return door.spring + Math.sqrt(radius * radius - o * o) - (radius - door.rise) - bg.clearance;
+}
+export interface FontessaTimberLeaf {
+  id: string; x: number; z: number; dx: number; dz: number; length: number; top: number; bottom: number; thickness: number;
+  side: number; door?: typeof bg.doors[number];
+}
+const bakeryGateLeaves: FontessaTimberLeaf[] = bg.doors.flatMap(door => ([1, -1] as const).map(side => {
+  const angle = bg.angle * Math.PI / 180, jamb = side === 1 ? door.from + bg.inset : door.to - bg.inset;
+  const out = (side === 1 ? 'from' : 'to') === door.outSide;
+  const z = out ? door.outerZ + door.outward * bg.hingeGap : door.innerZ - door.outward * bg.hingeGap;
+  return { id: `bakery-timber-leaf-${door.id}-${side}`, x: jamb, z, dx: Math.cos(angle) * side,
+    dz: Math.sin(angle) * (out ? door.outward : -door.outward), length: ((door.to - door.from) - 2 * bg.inset + bg.cover) / (2 * Math.cos(angle)),
+    top: fontessaBakeryLeafTop(door, (door.to - door.from) / 2 - bg.inset), bottom: bg.bottom, thickness: bg.thickness, side, door };
 }));
+/** Where a bakery leaf's top stands `u` metres from its hinge. Other timber leaves are square-topped. */
+export function fontessaTimberLeafTop(leaf: FontessaTimberLeaf, u: number): number {
+  if (!leaf.door) return leaf.top;
+  return fontessaBakeryLeafTop(leaf.door, (leaf.door.to - leaf.door.from) / 2 - bg.inset - u * Math.abs(leaf.dx));
+}
+/** The slanted slot through each bakery door, outside point first, for the navigation runs. */
+export const FONTESSA_BAKERY_GATE_LANES = bg.doors.map(door => {
+  const leaf = bakeryGateLeaves.find(l => l.door === door && l.side === 1)!;
+  const c = { x: (door.from + door.to) / 2, z: (door.outerZ + door.innerZ) / 2 };
+  const a = { x: c.x + leaf.dx * .75, z: c.z + leaf.dz * .75 }, b = { x: c.x - leaf.dx * .75, z: c.z - leaf.dz * .75 };
+  const [outer, inner] = (a.z - c.z) * door.outward > 0 ? [a, b] : [b, a];
+  return [{ x: outer.x, z: outer.z + door.outward * 1.3 }, outer, inner, { x: inner.x, z: inner.z - door.outward * 1.3 }];
+});
+/** The Oven Lane gate's two leaves each close half the arch and stand open square to the wall, on its market face. */
+export const FONTESSA_TIMBER_DOOR_LEAVES: FontessaTimberLeaf[] = [
+  ...bakeryGateLeaves,
+  ...[{ ...FONTESSA_OVEN_LANE_PORTAL, id: 'oven-lane', length: (FONTESSA_OVEN_LANE_PORTAL.to - FONTESSA_OVEN_LANE_PORTAL.from) / 2 - .045,
+    angle: 90, inside: -1, top: 2.14, hingeFace: FONTESSA_OVEN_LANE_PORTAL.face - .04 }].flatMap(door => [1, -1].map(side => {
+    const angle = door.angle * Math.PI / 180;
+    const jamb = side === 1 ? door.from + .045 : door.to - .045;
+    const along = Math.cos(angle) * side, normal = Math.sin(angle) * door.inside;
+    return { id: `bakery-timber-leaf-${door.id}-${side}`, x: door.hingeFace, z: jamb, dx: normal, dz: along, length: door.length,
+      top: door.top, bottom: .026, thickness: .11, side };
+  })),
+];
 
 const timberDoorSolids = FONTESSA_TIMBER_DOOR_LEAVES.flatMap(leaf => {
   const slices = Math.ceil(leaf.length / .08);
@@ -229,7 +348,7 @@ const timberDoorSolids = FONTESSA_TIMBER_DOOR_LEAVES.flatMap(leaf => {
     const x0 = leaf.x + leaf.dx * a, z0 = leaf.z + leaf.dz * a;
     const x1 = leaf.x + leaf.dx * b, z1 = leaf.z + leaf.dz * b;
     return { ...solid(`${leaf.id}-slice-${i}`, Math.min(x0, x1) - sideX, Math.max(x0, x1) + sideX,
-      Math.min(z0, z1) - sideZ, Math.max(z0, z1) + sideZ, leaf.top, '#73533b', leaf.bottom, 'wood'), bulletPenetration: .32 };
+      Math.min(z0, z1) - sideZ, Math.max(z0, z1) + sideZ, fontessaTimberLeafTop(leaf, a), '#73533b', leaf.bottom, 'wood'), bulletPenetration: .32 };
   });
 });
 
@@ -251,14 +370,22 @@ export const FONTESSA_ARCADE_FURNITURE = [
   { id: 'east-bench', minX: -8.34, maxX: -5.91, minZ: 3.2, maxZ: 3.79, height: .49, color: '#92765a' },
 ] as const;
 
+/** Three columns carry the arcade's middle beam, evenly spaced between its end walls. */
+const arcadeColumn = (id: string, x: number) =>
+  ({ id, minX: x - .34, maxX: x + .34, minZ: 6.36, maxZ: 7.04, height: FONTESSA_ARCADE.top });
 export const FONTESSA_ARCADE_COLONNADE = {
-  piers: [
-    { id: 'west', minX: -12.87, maxX: -12.19, minZ: 6.36, maxZ: 7.04, height: FONTESSA_ARCADE.top },
-    { id: 'east', minX: -9.25, maxX: -8.57, minZ: 6.36, maxZ: 7.04, height: FONTESSA_ARCADE.top },
-  ],
+  piers: [arcadeColumn('west', -13.275), arcadeColumn('centre', -10.55), arcadeColumn('east', -7.825)],
   westCaskPallet: { id: 'a-arcade-west-cask-pallet', minX: -15.20, maxX: -13.90, minZ: 5.75, maxZ: 6.95, height: 1.28, color: '#8f6c47' },
-  eastArchCheek: { id: 'a-arcade-east-cheek', minX: -5.50, maxX: -4.70, minZ: 7.60, maxZ: 9.20, height: 2.65, color: '#c6b394' },
 } as const;
+/** The arcade is closed at both ends (owner, 2026-12-19): a wall toward Mid and one toward A, each with a single
+ * arched doorway on the arcade's centre line, so neither side sees down the walk. */
+const arcadeInner = { minZ: FONTESSA_ARCADE.face + FONTESSA_ARCADE.frontDepth, maxZ: FONTESSA_ARCADE.back - FONTESSA_ARCADE.backDepth };
+const arcadeDoorZ = (arcadeInner.minZ + arcadeInner.maxZ) / 2;
+export const FONTESSA_ARCADE_END_ARCHES = [
+  { id: 'mid', face: FONTESSA_ARCADE.maxX - .4 },
+  { id: 'a', face: FONTESSA_ARCADE.minX },
+].map(end => ({ ...end, along: 'z' as const, depth: .4, from: arcadeDoorZ - .9, to: arcadeDoorZ + .9,
+  spring: 2.3, rise: .5, top: FONTESSA_ARCADE.top, wallFrom: arcadeInner.minZ, wallTo: arcadeInner.maxZ }));
 
 export interface FontessaSteppedCrateCluster {
   id: string;
@@ -304,17 +431,18 @@ export const FONTESSA_STEPPED_CRATES: readonly FontessaSteppedCrateCluster[] = [
   },
   {
     id: 'b-firebox',
-    tall: { minX: 17.65, maxX: 19.55, minZ: 24.55, maxZ: 25.55, height: 1.72 },
-    step: { minX: 17.95, maxX: 19.15, minZ: 23.62, maxZ: 24.55, height: .78 },
-    tarpColor: '#b56c50', stepTarpColor: '#58715c', caskOffset: { x: -1.12, z: -.18 },
+    // Stacked flush against the annex podium (owner, 2026-12-19) instead of standing in the piazza's west walkway.
+    tall: { minX: 13.02, maxX: 14.12, minZ: 21.7, maxZ: 23.3, height: 1.72 },
+    step: { minX: 14.12, maxX: 15.0, minZ: 21.9, maxZ: 23.1, height: .78 },
+    tarpColor: '#b56c50', stepTarpColor: '#6f7d58',
   },
 ];
 
 export const FONTESSA_A_CRATES = [
   { id: 'a-crate-town-hall-stack', minX: -25.52, maxX: -24.17, minZ: 22.96, maxZ: 24.15, height: 1.42, color: '#9c7d56' },
   { id: 'a-crate-town-hall-low', minX: -24.17, maxX: -23.19, minZ: 23.2, maxZ: 24.18, height: .78, color: '#a98559' },
-  { id: 'a-crate-east-site', minX: -18.72, maxX: -17.14, minZ: 17.98, maxZ: 19.08, height: 1.13, color: '#9a7953' },
-  { id: 'a-crate-arcade-delivery', minX: -13.25, maxX: -11.94, minZ: 9.22, maxZ: 10.43, height: 1.03, color: '#a2835a' },
+  { id: 'a-crate-east-site', minX: -18.72, maxX: -17.14, minZ: 17.98, maxZ: 19.08, height: .82, color: '#9a7953' },
+  { id: 'a-crate-arcade-delivery', minX: -13.25, maxX: -11.94, minZ: 9.22, maxZ: 10.43, height: .74, color: '#a2835a' },
 ] as const;
 export const FONTESSA_A_CIVIC_PLANTER = {
   id: 'a-civic-south-planter', minX: -18.3, maxX: -17.15, minZ: 21.6, maxZ: 23.5, height: .90, color: '#c4b394',
@@ -376,9 +504,11 @@ const archPatches = [
   ...FONTESSA_BAKERY_DOORS.map(door => ({ ...door, id: `bakery-arch-fill-${door.id}`, top: door.spring + door.rise, depth: .35 })),
   ...FONTESSA_BAKERY_CULVERT_PORTALS.map(portal => ({ ...portal, id: `bakery-culvert-arch-fill-${portal.id}` })),
   ...FONTESSA_ARCADE_WINDOWS.map(window => ({ ...window, id: `a-arcade-arch-fill-${window.id}`, top: FONTESSA_ARCADE.top, depth: FONTESSA_ARCADE.frontDepth })),
+  ...FONTESSA_ARCADE_END_ARCHES.map(end => ({ ...end, id: `a-arcade-arch-fill-end-${end.id}` })),
   ...FONTESSA_OFFICE_ARCHES.map(door => ({ ...door, id: `market-annex-arch-fill-${door.id}` })),
   { ...FONTESSA_OVEN_LANE_PORTAL, id: 'oven-lane-arch-fill' },
   { ...FONTESSA_PORTA_CIVICA, id: 'porta-civica-arch-fill' },
+  ...WATERSIDE_ARCHES.map(opening => ({ ...opening, id: `waterside-arch-fill-${opening.id}` })),
 ].flatMap(opening => Array.from({ length: 32 }, (_, i) => {
   const a = opening.from + (opening.to - opening.from) * i / 32;
   const b = a + (opening.to - opening.from) / 32;
@@ -408,7 +538,6 @@ export const FONTESSA_BAKERY_WALLS: LiveSolid[] = [
   solid('bakery-wall-west-south-below', 2.65, 3, -6, -2.2, westNave.height),
   solid('bakery-wall-west-south', 2.65, 3, 2.8, FONTESSA_FORNO_MURDER_HOLE.minZ, westNave.height),
   solid('bakery-wall-west-north', 2.65, 3, FONTESSA_FORNO_MURDER_HOLE.maxZ, 13, westNave.height),
-  solid('bakery-murder-hole-sill', 2.65, 3, FONTESSA_FORNO_MURDER_HOLE.minZ, FONTESSA_FORNO_MURDER_HOLE.maxZ, FONTESSA_FORNO_MURDER_HOLE.sill),
   solid('bakery-murder-hole-header', 2.65, 3, FONTESSA_FORNO_MURDER_HOLE.minZ, FONTESSA_FORNO_MURDER_HOLE.maxZ, westNave.height, '#c5b394', FONTESSA_FORNO_MURDER_HOLE.top),
   solid('bakery-wall-east-south', 30, 30.35, service.minZ, -2.2, service.height),
   solid('bakery-wall-east', 30, 30.35, 2.8, 12.14, service.height),
@@ -450,14 +579,26 @@ const bakeryWalls: LiveSolid[] = [
   solid('bakery-door-north-header', 18, 21.6, 13, 13.35, mainHall.height, '#c5b394', 3.1),
   solid('bakery-oven', 12.1, 17.1, 3.15, 7.35, 3.1, '#bfa489', 0, 'brick'),
   { id: 'bakery-kiln-screen', ...FONTESSA_BAKERY_PARTITION, color: '#b5a080', surface: 'stone' },
-  solid('bakery-kiln-screen-return', 23.15, 23.7, 4.65, 6.6, 3.15, '#b5a080'),
+  ...(['counter', 'post', 'beam'] as const).map(part => {
+    const p = FONTESSA_BAKERY_PASS[part];
+    return { ...solid(`bakery-drawn-pass-${part}`, p.minX, p.maxX, p.minZ, p.maxZ, p.height, '#8a6646', 'baseY' in p ? p.baseY : 0, 'wood'),
+      bulletPenetration: part === 'counter' ? .55 : .35 };
+  }),
+  ...(Object.entries(FONTESSA_BAKERY_FLOOR_PROPS)).map(([id, p]) => ({
+    ...solid(`bakery-drawn-${id}`, p.minX, p.maxX, p.minZ, p.maxZ, p.height, '#8a6646', 0, id === 'trolley' ? 'metal' : 'wood'),
+    bulletPenetration: id === 'sacks' ? .3 : .6,
+  })),
   solid('bakery-mixing-island', 21.3, 24.9, -4.8, -3.05, 1.05, '#95724f', 0, 'wood'),
   solid('bakery-sacks-rack', 24.1, 27.8, -7.53, -6.51, 1.35, '#886f53', 0, 'wood'),
-  solid('bakery-workbench', 5.2, 7.1, -4.45, -3.1, .99, '#896343', 0, 'wood'),
   solid('bakery-kiln-sideboard', 10.35, 14.45, 7.55, 8.15, 1.17, '#957655', 0, 'wood'),
-  solid('bakery-counter-west', 3.4, 4.5, -5.6, -2.8, 1.05, '#92714f', 0, 'wood'),
-  solid('bakery-counter-east', 27.6, 29, 3.4, 9.8, 1.05, '#92714f', 0, 'wood'),
   solid('bakery-flour-cabinet', 7, 11, 11.4, 12.8, 2.3, '#947653', 0, 'wood'),
+  ...FONTESSA_BAKERY_STOREROOMS.map(room => solid(`bakery-wall-store-${room.id}`, room.minX, room.maxX, room.minZ, room.maxZ,
+    room.height, '#d5c6a5')),
+  solid('bakery-workbench', 10.35, 12.25, -5.95, -4.6, .99, '#896343', 0, 'wood'),
+  { ...solid('bakery-firewood-stack', FONTESSA_BAKERY_FIREWOOD.minX, FONTESSA_BAKERY_FIREWOOD.maxX, FONTESSA_BAKERY_FIREWOOD.minZ,
+    FONTESSA_BAKERY_FIREWOOD.maxZ, FONTESSA_BAKERY_FIREWOOD.height, '#7a5a3c', 0, 'wood'), bulletPenetration: .5 },
+  { ...solid('bakery-store-bench', FONTESSA_BAKERY_WALL_BENCH.minX, FONTESSA_BAKERY_WALL_BENCH.maxX, FONTESSA_BAKERY_WALL_BENCH.minZ,
+    FONTESSA_BAKERY_WALL_BENCH.maxZ, FONTESSA_BAKERY_WALL_BENCH.height, '#7d5d40', 0, 'wood'), bulletPenetration: .6 },
   ...bakeryRoofSolids.map(([id, roof]) => ({
     ...solid(id, roof.minX, roof.maxX, roof.minZ, roof.maxZ, roof.height + .18, '#b06d50', roof.height),
     cutawayGroup: 'roof' as const,
@@ -479,11 +620,14 @@ export const FONTESSA_GARDEN_WALLS: LiveSolid[] = gardenWallPath.slice(0, -1).fl
 export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   ...FONTESSA_GARDEN_WALLS,
   ...FONTESSA_GARDEN_SOLIDS,
+  ...FONTESSA_WATERSIDE_SOLIDS,
   ...FONTESSA_MID_BRIDGE_MASONRY,
   ...bakeryWalls,
   ...archPatches,
   ...timberDoorSolids,
-  ...FONTESSA_BALCONY_PARAPETS.map(([a, b], i) => solid(`b-apartments-parapet-${i}`, 30.28, 30.52, a, b, 2.52, '#cfbea0', 1.8)),
+  // The loggia's columns and north rail stand on the lowered balcony floor.
+  ...[14.9, 21.6].map((z, i) => solid(`b-apartments-column-${i ? 'n' : 's'}`, 30.26, 30.54, z - .14, z + .14, 4.35, '#d4c6a7', FONTESSA_BALCONY_Y)),
+  solid('b-apartments-north-rail', 30.28, 33.52, 21.68, 21.92, FONTESSA_BALCONY_Y + .72, '#cfbea0', FONTESSA_BALCONY_Y),
   ...FONTESSA_SPAWN_SHOPS.map(shop => solid(`arrival-shop-${shop.id}`, shop.x - shop.width / 2,
     shop.x + shop.width / 2, shop.face - shop.depth, shop.face, shop.height, shop.plaster, fontessaShopFloor(shop.id))),
   ...FONTESSA_SPAWN_RESTAURANTS.filter(({ id }) => id !== 'trattoria').map(({ id, minX, maxX, minZ, maxZ, height, color }) =>
@@ -527,17 +671,21 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     solid(`arrival-court-table-stand-${table.id}`, table.x - .115, table.x + .115, table.z - .115, table.z + .115,
       .725 + FONTESSA_SPAWN_FLOOR_Y, '#625c4c', FONTESSA_SPAWN_FLOOR_Y, 'metal'),
   ]),
-  ...FONTESSA_MARKET_STALLS.flatMap(stall => [
-    { ...solid(`market-stall-${stall.id}`, stall.x - stall.w / 2 - .035, stall.x + stall.w / 2 + .035,
-      stall.z - stall.d / 2 - .035, stall.z + stall.d / 2 + .035, 1.08, stall.color, 0, 'wood'), bulletPenetration: .38 },
-    ...[-1, 1].flatMap(side => [-1, 1].map(face => {
-      const x = stall.x + side * (stall.w / 2 + .14), z = stall.z + face * (stall.d / 2 + .36);
-      return solid(`market-post-${stall.id}-${side}-${face}`, x - .045, x + .045, z - .045, z + .045, 2.73, '#806748', 0, 'wood');
-    })),
-  ]),
-  solid('market-produce-table', FONTESSA_MARKET_TABLE.x - .68, FONTESSA_MARKET_TABLE.x + .68,
-    FONTESSA_MARKET_TABLE.z - .37, FONTESSA_MARKET_TABLE.z + .37, .79, '#826448', 0, 'wood'),
-  solid('market-olive-bin', 26.7, 28.2, 24.85, 26.75, 1.26, '#887054', 0, 'wood'),
+  ...FONTESSA_MARKET_STALLS.map(stall => ({
+    ...solid(`market-drawn-stall-${stall.id}`, FONTESSA_MARKET_HOUSE_FACE, FONTESSA_MARKET_HOUSE_FACE + FONTESSA_MARKET_STALL_DEPTH,
+      stall.minZ, stall.maxZ, FONTESSA_MARKET_STALL_HEIGHT, '#8e6950', 0, 'wood'), bulletPenetration: .4 })),
+  ...Object.entries(FONTESSA_MARKET_PROPS).map(([id, p]) => ({
+    ...solid(`market-drawn-${id}`, p.minX, p.maxX, p.minZ, p.maxZ, p.height, '#8e6950', 0,
+      id === 'planter' || id === 'bench' ? 'stone' : 'wood'),
+    ...(id === 'cart' || id === 'cartLoad' || id === 'display' ? { bulletPenetration: .45 } : {}),
+  })),
+  ...FONTESSA_MARKET_CITRUS.map(({ id, x, z }) => solid(`market-drawn-citrus-${id}`, x - FONTESSA_MARKET_CITRUS_RADIUS,
+    x + FONTESSA_MARKET_CITRUS_RADIUS, z - FONTESSA_MARKET_CITRUS_RADIUS, z + FONTESSA_MARKET_CITRUS_RADIUS, FONTESSA_MARKET_CITRUS_HEIGHT, '#a96c4c')),
+  ...FONTESSA_MARKET_BARRELS.map(({ id, x, z }) => ({ ...solid(`market-drawn-barrel-${id}`, x - FONTESSA_MARKET_BARREL_RADIUS,
+    x + FONTESSA_MARKET_BARREL_RADIUS, z - FONTESSA_MARKET_BARREL_RADIUS, z + FONTESSA_MARKET_BARREL_RADIUS, FONTESSA_MARKET_BARREL_HEIGHT,
+    '#9b784c', 0, 'wood'), bulletPenetration: .5 })),
+  ...FONTESSA_MARKET_CORNER_POTS.map(({ id, x, z, radius, height }) =>
+    solid(`market-drawn-pot-${id}`, x - radius, x + radius, z - radius, z + radius, height, '#a96c4c')),
   solid('garden-shed', -28.5, -23.5, -20, -16, 3.3, '#c9b58d'),
   solid('garden-planter-west', -35.2, -31, -12.5, -10.8, .88, '#c5b99b'),
   solid('garden-bench-west', -35.0, -31.2, -13.05, -12.6, .48, '#987c52', 0, 'wood'),
@@ -553,7 +701,10 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     a, b, FONTESSA_ARCADE.face, FONTESSA_ARCADE.face + FONTESSA_ARCADE.frontDepth, FONTESSA_ARCADE.top, '#c6b394', FONTESSA_ARCADE.sill)),
   ...FONTESSA_ARCADE_COLONNADE.piers.map(p => solid(`a-arcade-colonnade-pier-${p.id}`, p.minX, p.maxX, p.minZ, p.maxZ, p.height, '#cbb99b')),
   { ...FONTESSA_ARCADE_COLONNADE.westCaskPallet, surface: 'wood' as const, bulletPenetration: .36 },
-  { ...FONTESSA_ARCADE_COLONNADE.eastArchCheek, surface: 'stone' as const },
+  ...FONTESSA_ARCADE_END_ARCHES.flatMap(end => [
+    solid(`a-arcade-end-${end.id}-south`, end.face, end.face + end.depth, end.wallFrom, end.from, end.top),
+    solid(`a-arcade-end-${end.id}-north`, end.face, end.face + end.depth, end.to, end.wallTo, end.top),
+  ]),
   ...FONTESSA_ARCADE_FURNITURE.map(p => ({ ...p, id: `a-arcade-${p.id}`, surface: 'wood' as const })),
   { ...solid('a-arcade-roof', FONTESSA_ARCADE.minX - .08, FONTESSA_ARCADE.maxX + .08,
     FONTESSA_ARCADE.face - .13, FONTESSA_ARCADE.back + .06, 3.87, '#b07454', FONTESSA_ARCADE.top), cutawayGroup: 'roof' },
@@ -627,8 +778,7 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   solid('civic-northwest-house', -40.8, -32.7, 34, 43.5, 7.6, '#ceae88'),
   solid('garden-bank-cottage', -34.8, -29.2, -9.5, -5.1, 4.5, '#d2b690'),
   solid('garden-lane-cottage', -35.25, -31.35, -22.2, -14.05, 5.05, '#c9a783'),
-  solid('garden-east-wall', -15.5, -15.08, -24, -6.3, 1.6, '#c1b197'),
-  solid('garden-east-wall-return', -18.5, -15.08, -6.7, -6.3, 1.6, '#c1b197'),
+  solid('garden-east-wall', -15.5, -15.08, -24, -8, 1.6, '#c1b197'),
   // Sealed Mid-West residential courtyard walls enclosing apartments-south, mid-west-lower, mid-west-upper & arrival-mid-house.
   solid('mid-courtyard-east-wall', -2.42, -2.00, -12.00, -8.00, 3.60, '#c9b89c'),
   solid('mid-courtyard-south-east-wall', -4.92, -4.50, -20.50, -18.00, 3.60, '#c9b89c'),
@@ -637,8 +787,10 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
   solid('mid-courtyard-north-wall', -15.08, -7.50, -3.05, -2.63, 3.40, '#c9b89c'),
   solid('mid-courtyard-northwest-wall', -15.08, -14.66, -6.30, -2.63, 3.40, '#c9b89c'),
   solid('mid-courtyard-divider-wall', -10.00, -7.50, -12.14, -11.78, 2.35, '#c9b89c'),
-  solid('west-canal-end', -36.65, -36.3, -2.65, 3.18, 1.05, '#ae9a7d', -2.5),
-  solid('south-quay-west', -36.3, -21, -2.63, -2.2, 1.02, '#bca889', -2.5),
+  // Under the Sluice House the quay walls stop at its floor.
+  solid('south-quay-west', -36.3, WATERSIDE_QUAY_OPENING.minX, -2.63, -2.2, 1.02, '#bca889', -2.5),
+  solid('south-quay-sluice', WATERSIDE_QUAY_OPENING.minX, WATERSIDE_QUAY_OPENING.maxX, -2.63, -2.2, 0, '#bca889', -2.5),
+  solid('south-quay-garden', WATERSIDE_QUAY_OPENING.maxX, -21, -2.63, -2.2, 1.02, '#bca889', -2.5),
   ...FONTESSA_QUAY_RAILS.flatMap(run => {
     const count = Math.round((run.to - run.from) / .39);
     const rail = (id: string, a: number, b: number, halfDepth: number, top: number, bottom: number) => {
@@ -656,7 +808,9 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
     ];
   }),
   solid('south-quay-mid', -16, -2.66, -2.63, -2.2, 1.02, '#bca889', -2.5),
-  solid('north-quay-west', -36.3, -21, 2.8, 3.2, .98, '#bca889', -2.5),
+  solid('north-quay-west', -36.3, WATERSIDE_QUAY_OPENING.minX, 2.8, 3.2, .98, '#bca889', -2.5),
+  solid('north-quay-sluice', WATERSIDE_QUAY_OPENING.minX, WATERSIDE_QUAY_OPENING.maxX, 2.8, 3.2, 0, '#bca889', -2.5),
+  solid('north-quay-garden', WATERSIDE_QUAY_OPENING.maxX, -21, 2.8, 3.2, .98, '#bca889', -2.5),
   solid('north-quay-mid', FONTESSA_ARCADE.maxX, -2.66, 2.8, 3.2, .98, '#bca889', -2.5),
   solid('mid-bridge-spring-north', -2.68, 2.67, 2.8, 3.18, 0, '#ac997c', -2.5),
   solid('mid-bridge-spring-south', -2.68, 2.67, -2.62, -2.2, 0, '#ac997c', -2.5),
@@ -726,8 +880,8 @@ export const FONTESSA_EXPANDED_SOLIDS: LiveSolid[] = [
 const replaced = new Set([
   'apartments-north', 'customs-warehouse-east', 'freight-office-east', 'b-canal-house', 'east-container', 'b-sottoportego',
   'b-logs', 'b-car', 'b-coffins', 'b-market-west-house', 'b-screen', 'west-lane-dogleg', 'west-staging-cover', 'east-staging-cover',
-  'b-apartments-parapet', 'market-residential-wing', 'west-outer-gate', 'east-outer-gate', 'east-lane-dogleg',
-  'canal-crossing-0--1', 'canal-crossing-0-1',
+  'b-apartments-parapet', 'b-apartments-column-s', 'b-apartments-column-n', 'b-apartments-north-rail', 'market-residential-wing', 'west-outer-gate', 'east-outer-gate', 'east-lane-dogleg',
+  'canal-crossing-0--1', 'canal-crossing-0-1', 'village-tree-civic',
   'loading-office', 'pump-house', 'village-tree-arrival', 'mid-approach-screen', 'restaurant-menu-stand',
   'village-bin-market', 'village-bin-bakery', 'village-bin-inn', 'mid-window-side-1', 'west-container', 'a-generator', 'a-pit-revetment', 'port-quay--1', 'port-quay-1',
 ]);
@@ -736,12 +890,15 @@ export const FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS: readonly LiveSolid[] = [
   solid('mid-courtyard-inaccessible-main', -14.70, -2.40, -18.00, -3.02, 3.40, '#b8aa8f'),
   solid('mid-courtyard-inaccessible-south', -14.70, -4.90, -20.50, -17.95, 3.40, '#b8aa8f'),
 ];
+const fontessaCoveredFloors = [FONTESSA_BAKERY];
 export function keepFontessaExpansionSolid(w: LiveSolid): boolean {
   if (replaced.has(w.id) || w.id.startsWith('restaurant-') || w.id.startsWith('spawn-bench-') && w.minZ < 0) return false;
   if (/^(west|east)-wall-|^south-wall-/.test(w.id)) return false;
   if (/^mid-window-(side-door|side-passage|passage-|civic-)/.test(w.id)) return false;
   if (w.id.startsWith('bridge-')) return false;
   if (w.id.startsWith('canal-') && !w.id.startsWith('canal-crossing-')) return false;
+  // A crossing whose span lies under a covered floor is floor now; its parapets would stand inside the room.
+  if (w.id.startsWith('canal-crossing-') && fontessaCoveredFloors.some(f => w.minX < f.maxX && w.maxX > f.minX && w.minZ < f.maxZ && w.maxZ > f.minZ)) return false;
   if (/^market-(stall|canopy|post)-/.test(w.id)) return false;
   return true;
 }
@@ -798,5 +955,6 @@ export const FONTESSA_GROUND_FINISHES: FontessaGroundFinish[] = [
       id: `bakery-hall-floor-${i}-${j}`, ...part, kind: 'stone' as const, color: '#cabc9e',
     }))),
   { id: 'bakery-culvert-floor', ...FONTESSA_BAKERY_CULVERT, kind: 'stone', color: '#cabc9e' },
+  ...FONTESSA_WATERSIDE_FLOORS.map(floor => ({ ...floor, kind: 'paving' as const, color: floor.id.endsWith('floor') ? '#c6a985' : '#b7a27e' })),
   { id: 'a-courtyard-stone', minX: -34, maxX: -13, minZ: 12, maxZ: 33, kind: 'stone', color: '#c2b69b' },
 ];

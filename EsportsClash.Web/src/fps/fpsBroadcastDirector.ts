@@ -1,3 +1,4 @@
+import { liveDefuseSeconds } from './fpsLiveRules.ts';
 import { FONTESSA_MAP_RUNTIME, distance } from './fpsLiveMap.ts';
 import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import type { LiveMapRuntime } from './fpsLiveMapTypes.ts';
@@ -434,7 +435,7 @@ export function directorBombFinaleSubject(snapshot: LiveSnapshot, map = getLiveM
   if (snapshot.phase !== 'live' || snapshot.bomb.status !== 'planted') return undefined;
   const left = snapshot.bomb.remaining ?? snapshot.remaining;
   if (left > 3.4) return undefined;
-  const defuseFinishes = snapshot.players.some((p) => p.hp > 0 && !p.attacking && p.channel > 0 && (p.kit ? 5 : 10) - p.channel <= left);
+  const defuseFinishes = snapshot.players.some((p) => p.hp > 0 && !p.attacking && p.channel > 0 && liveDefuseSeconds(p.kit) - p.channel <= left);
   if (defuseFinishes) return undefined;
   const bomb = snapshot.bomb, bombY = map.terrain.groundHeight(bomb) + .3;
   return snapshot.players.filter((p) => p.hp > 0)

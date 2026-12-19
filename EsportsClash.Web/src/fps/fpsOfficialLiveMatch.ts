@@ -34,6 +34,8 @@ export interface FpsOfficialLiveReport {
   version: 1; simulationVersion: 5; engine: 'live-3d'; format: 'MR15_TACTICAL_FPS';
   seed: number; mapId: LiveMapId; mapName: string; totalRounds: number;
   mapRuntimeId?: string;
+  /** Hash of the balance revision the match was pinned to; absent means the built-in rules. */
+  balanceHash?: string;
   setPieces?: ReturnType<typeof summarizeSetPieceMatch>;
   winnerTeam: FpsTeamId; winner: FpsTeamId;
   finalScore: Record<FpsTeamId, number>; halfScore: Record<FpsTeamId, number>; secondHalfScore: Record<FpsTeamId, number>; overtimeScore?: Record<FpsTeamId, number>;
@@ -72,6 +74,8 @@ export interface FpsOfficialOptions {
   approvedBundle?: unknown;
   /** Optional per-team frozen lineage snapshots (club playbooks, opponent models, utility brains). */
   teamLearning?: Partial<Record<FpsTeamId, FpsOfficialTeamLearningInput>>;
+  /** Balance revision pinned in the match plan. The overrides must hash to `hash`, or the match is rejected. */
+  balance?: { hash: string; overrides: Record<string, number | string> };
 }
 
 export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[], seed: number, mapId: LiveMapId,
@@ -109,6 +113,7 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
     exhibitionMap,
     freezeAimLearning: true,
     onRoundComplete: r => rounds.push(r),
+    ...(options.balance ? { balance: options.balance.overrides, balanceHash: options.balance.hash } : {}),
     ...(approved ? {
       learning: { mode: 'frozen', model: approved.navigation },
       mechanicsLearning: { mode: 'frozen', model: approved.combat },
@@ -216,6 +221,7 @@ export function simulateOfficialLiveMatch(blue: PlayerCard[], red: PlayerCard[],
   return {
     version: 1, simulationVersion: 5, engine: 'live-3d', format: 'MR15_TACTICAL_FPS', seed, mapId, mapName: snapshot.mapName, totalRounds,
     ...(options.mapRuntimeId ? { mapRuntimeId: options.mapRuntimeId } : {}),
+    ...(sim.balanceHash ? { balanceHash: sim.balanceHash } : {}),
     ...(setPieceSamples ? { setPieces: summarizeSetPieceMatch(setPieceSamples.takes, setPieceSamples.retakes, setPieceSamples.opening) } : {}),
     winnerTeam: winner, winner, finalScore: score, halfScore: half, secondHalfScore: second, ...(totalRounds > 30 ? { overtimeScore: overtime } : {}),
     roundResults, playerStats, events, behaviorSummary, roundSnapshots,

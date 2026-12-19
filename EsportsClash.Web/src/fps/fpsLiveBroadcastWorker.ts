@@ -18,6 +18,8 @@ export interface BroadcastWorkerInit {
   seed: number;
   identity: FpsIdentityExperiment;
   skillProfiles?: Record<string, FpsSkillProfile>;
+  /** Owner balance revision for a private test match. */
+  balance?: { hash: string; overrides: Record<string, number | string> };
   learningEnabled: boolean;
   approvedModel?: Awaited<ReturnType<typeof fetchApprovedLearning>>;
   teamModels?: Partial<Record<'blue' | 'red', FpsTeamLearning>>;
@@ -129,6 +131,7 @@ self.addEventListener('message', (event: MessageEvent<BroadcastWorkerRequest>) =
         mapId: p.mapId,
         exhibitionMap: true,
         skillProfiles: p.skillProfiles,
+        ...(p.balance ? { balance: p.balance.overrides, balanceHash: p.balance.hash } : {}),
         learning: p.learningEnabled
           ? { mode: 'learn', model: p.localModels?.navigation, onRound: round => post({ type: 'learning', kind: 'nav', payload: round }) }
           : { mode: 'frozen', model: p.approvedModel?.navigation },

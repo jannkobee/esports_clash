@@ -82,7 +82,8 @@ export function buildCanalWaterfront(scene:Scene,b:VillageBuilder,surfaces?:Live
   }
 
   // Narrow canal: mooring poles and restrained reflections, no mid-channel rubble.
-  for(const x of [-25,-11,11,25].filter(x=>!exhibition||x<0)){
+  // In the exhibition the western pair stands clear of the Sluice House tower.
+  for(const x of exhibition?[-23.8,-11]:[-25,-11,11,25]){
     post(`canal-mooring-${x}`,x,1.85,.35,true);
     post(`canal-mooring-pair-${x}`,x+1.4,1.85,.2);
   }

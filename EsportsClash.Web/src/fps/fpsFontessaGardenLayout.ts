@@ -175,7 +175,7 @@ const pergolaSolids: LiveSolid[] = [
 ];
 
 export interface GardenConservatory {
-  id: 'west' | 'gate';
+  id: 'west';
   westX: number;
   eastX: number;
   z: readonly number[];
@@ -197,15 +197,6 @@ export const GARDEN_CONSERVATORIES: readonly GardenConservatory[] = [
     eaveY: 2.85, ridgeY: 4.10,
     westClosedBays: [0, 1, 2, 3, 4, 5],
     eastClosedBays: [1, 3, 5],
-  },
-  {
-    id: 'gate',
-    westX: -19.45, eastX: -16.35,
-    z: [-39.6, -36.6, -33.6, -30.6, -27.6, -24.6],
-    pier: .34, pierH: .84, dwarfH: .78, dwarfThick: .26,
-    eaveY: 2.75, ridgeY: 3.85,
-    westClosedBays: [1, 3, 4],
-    eastClosedBays: [1, 2, 4],
   },
 ] as const;
 

@@ -2,6 +2,7 @@ import { Color3, Curve3, Material, Mesh, MeshBuilder, StandardMaterial, Vector3,
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 import type { LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { buildFontessaCraft, craftNoise } from './fpsFontessaCraft.ts';
+import { buildFontessaWaterside } from './fpsFontessaWatersideScenery.ts';
 import {
   GARDEN_BEDS, GARDEN_BOULDERS, GARDEN_CONSERVATORIES, GARDEN_COURT, GARDEN_COURT_WALLS, GARDEN_GAZEBO, GARDEN_GAZEBO_COLUMNS,
   GARDEN_GAZEBO_SEATS, GARDEN_OLIVES, GARDEN_PERGOLA, GARDEN_PERGOLA_BAYS, GARDEN_PERGOLA_RAFTERS, GARDEN_PERIMETER, GARDEN_STAIRS,
@@ -10,9 +11,9 @@ import {
 
 export const FONTESSA_GARDEN_PATHS = [
   { id: 'west', width: 2.1, points: [[-18.1, -37.7], [-22.5, -36.9], [-27.5, -35.3], [-33, -34.6], [-37.0, -33.2], [-38.8, -29.5], [-38.8, -24], [-38.8, -17],
-    [-38.8, -10], [-38.5, -6.5], [-36.2, -4.7], [-33.8, -3.9], [-30, -3.85], [-26, -4.3], [-23, -5.75], [-20.6, -5.5]] },
+    [-38.8, -10], [-38.5, -6.5], [-36.2, -4.7], [-33.8, -3.9], [-30.4, -3.9], [-28.8, -3.8], [-26, -4.6], [-23.3, -4.6]] },
   { id: 'inner', width: 2.3, points: [[-22.6, -36.7], [-27.4, -34.4], [-28.6, -30.2], [-28.1, -26], [-25.2, -23.4], [-21.6, -22.2], [-20.7, -18],
-    [-20.6, -13.2], [-20.2, -8], [-19.6, -4.8], [-18.5, -3]] },
+    [-20.6, -13.2], [-19.6, -10.2], [-18.5, -8.3]] },
   { id: 'lane', width: 2.2, points: [[-17.9, -39.6], [-17.9, -34.0], [-17.9, -28.0], [-17.9, -23.6]] },
   { id: 'court', width: 2.2, points: [[-25.6, -41.65], [-24.1, -40.95], [-23.1, -39.3], [-22.6, -37.2]] },
   { id: 'shops', width: 2.1, points: [[-17.5, -46.0], [-19.4, -45.2], [-21.5, -43.2], [-23.4, -41.6], [-25.6, -41.65]] },
@@ -115,6 +116,7 @@ export function buildFontessaGarden(scene: Scene, b: VillageBuilder, surfaces?: 
   buildPergola(b, craft);
   buildConservatories(scene, b, craft);
   buildEdges(scene, b, craft);
+  buildFontessaWaterside(scene, b, craft);
   // Boarded tool-shed door, hinge straps, old tap and climbing roses.
   box('garden-shed-door-frame', -26, 1.25, -20.04, 1.6, 2.5, .1, '#bbaa86');
   for (let board = 0; board < 7; board++) box(`garden-shed-door-board-${board}`, -26.64 + board * .215, 1.16, -20.11,
@@ -163,13 +165,13 @@ export function buildFontessaGarden(scene: Scene, b: VillageBuilder, surfaces?: 
   }, false);
   for (const [i, [x, z, r]] of ([[-31.1, -22.9, .34], [-31, -20.8, .3], [-31.1, -16.4, .32], [-28.9, -19.4, .3], [-23.1, -15.7, .36], [-24.6, -15.65, .3], [-29, -7.7, .34],
     [-28.9, -9.1, .3], [-35.2, -9.8, .3], [-33.6, -29.8, .4], [-34.5, -29.3, .32], [-32.7, -29.2, .3], [-30.4, -28.4, .34], [-25.3, -24.9, .36], [-24.3, -24.8, .28],
-    [-22.3, -34.2, .38], [-23.2, -34.6, .3], [-20.6, -40.3, .36], [-21.4, -40.9, .3], [-28.6, -6.1, .34], [-22.9, -7.3, .3]] as const).entries())
+    [-22.3, -34.2, .38], [-23.2, -34.6, .3], [-20.6, -40.3, .36], [-21.4, -40.9, .3], [-28.6, -6.1, .34], [-23.25, -8.75, .3]] as const).entries())
     craft.shrub(`garden-lawn-shrub-${i}`, x, 0, z, r, [HYDRANGEA, LILAC, [], CREAM][i % 4]);
   for (let i = 0; i < 2000; i++) {
     const x = -39.3 + craftNoise(i * 3 + 2) * 19.4, z = -49.4 + craftNoise(i * 3 + 3) * 45;
     if (paths.some(path => path.points.some(p => Math.hypot(p.x - x, p.z - z) < path.width / 2 + .15))) continue;
     if (x < -36.0 && z > -33.5 && z < -6.5) continue;
-    if (x > -19.8 && x < -16.0 && z > -40.0 && z < -24.2) continue;
+    if (x > -22.8 && z > -8.2 || x > -21.9 && x < -18.8 && z > -35.4 && z < -31.4) continue;
     if (x > -29 && x < -23 && z > -20.5 && z < -15.5 || x > -20.4 && z < -30.4) continue;
     if (Math.hypot(x - GARDEN_COURT.x, z - GARDEN_COURT.z) < GARDEN_COURT.radius + .7) continue;
     if (x < -33 && z > -38.5 && z < -34.6 || x > -29.5 && x < -25.4 && z > -45.2 && z < -39.6) continue;
@@ -178,7 +180,7 @@ export function buildFontessaGarden(scene: Scene, b: VillageBuilder, surfaces?: 
     for (let blade = 0; blade < 2; blade++) craft.leaf(x, h / 2, z, h, .025,
       blade * 2.1 + i, 1.2, ['#77854d', '#8e9562', '#647c47'][i % 3]);
   }
-  craft.planting('garden-border', -23.4, .015, -7.55, 3.4, .7, Math.round(3.4 * .7 * 13));
+  craft.planting('garden-border', -24.3, .015, -7.55, 2.2, .7, Math.round(2.2 * .7 * 13));
   craft.flush();
 }
 
@@ -320,7 +322,7 @@ function buildPergola(b: VillageBuilder, craft: Craft) {
   }
 }
 
-/** Walk-through Venetian wrought-iron & translucent glass conservatories along West Promenade & Gate/Forecourt. */
+/** The walk-through Venetian wrought-iron and glass conservatory along the West Promenade. */
 function buildConservatory(scene: Scene, b: VillageBuilder, craft: Craft, c: GardenConservatory, glassMat: StandardMaterial) {
   const { box, detail } = b;
   const cx = (c.westX + c.eastX) / 2, span = c.eastX - c.westX, halfSpan = span / 2;

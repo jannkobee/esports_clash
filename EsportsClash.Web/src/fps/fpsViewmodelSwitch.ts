@@ -158,7 +158,7 @@ const PISTOL_OPEN_BOLT: SwitchStyle = { ...MACHINE_PISTOL_ROLL, draw: [[0, .08, 
 /** Drawn in a reverse grip and flipped over, blade outward, into a forward one. */
 const KNIFE_SPIN: SwitchStyle = {
   work: 'none',
-  draw: [[0, .05, -.26, -.06, .40, .30, -.40], [.34, .010, .020, .02, -.16, -.10, .16], [.72, -.004, .004, .01, .06, .03, -.07], [1, 0, 0, 0, 0, 0, 0]],
+  draw: [[0, .05, -.36, -.06, .40, .30, -.40], [.34, .010, .020, .02, -.16, -.10, .16], [.72, -.004, .004, .01, .06, .03, -.07], [1, 0, 0, 0, 0, 0, 0]],
   stow: [.06, -.36, -.04, .60, .10, .50],
   free: [[0, 1], [.20, 1], [.85, 0]],
   spin: [[0, Math.PI * 1.05], [.18, Math.PI * 1.05], [.76, -.10], [1, 0]],

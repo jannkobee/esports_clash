@@ -1,6 +1,7 @@
 import type { FpsAimEvidence } from './fpsLiveMechanicsLearning.ts';
 import type { LiveWeapon, LiveWeaponCone } from './fpsLiveWeapons.ts';
-import { LIVE_WEAPONS } from './fpsLiveWeapons.ts';
+import { LIVE_WEAPONS, liveArmorScale, liveShotDamage } from './fpsLiveWeapons.ts';
+import { activeFpsBalanceHash } from './fpsLiveRules.ts';
 import { mouseSensitivityFromFactor } from './fpsLiveAim.ts';
 import { LIVE_HITBOX } from './fpsLiveBallistics.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
@@ -362,9 +363,8 @@ export function chooseLiveAimPoint(input: LiveAimPointInput): LiveAimPointChoice
   const spray = input.spraying ? (.003 + .0018 * Math.min(10, input.sprayIndex ?? 0)) * (1.2 - .7 * p) : 0;
   const sigmaX = Math.hypot(liveAimSteadiness(p, input.pressure), track, cone, spray) * d;
   const sigmaY = Math.hypot(liveAimSteadiness(p, input.pressure, true), cone, spray) * d;
-  const falloff = Math.max(.4, 1 - (w.rangeLoss ?? .2) * Math.max(0, d - 12) / 53);
-  const pellets = w.pellets ? w.pellets * Math.max(.08, 1 - d / 15) : 1;
-  const body = w.damage * falloff * pellets * ((input.armored ?? true) ? w.armorScale ?? .78 : 1);
+  // The engine's own shot formula (liveShotDamage), so a balance edit reaches the estimate as it reaches the hit.
+  const body = liveShotDamage(w, d) * ((input.armored ?? true) ? liveArmorScale(w) : 1);
   const head = body * w.headshotMultiplier;
   const hp = Math.max(1, Math.min(100, input.targetHp ?? 100));
   // Fitts-style settling: smaller targets and larger crosshair offsets take longer; precise hands are quicker.
@@ -414,7 +414,8 @@ function liveEngagementSeconds(weapon: LiveWeapon, range: number, precision: num
   const d = Math.max(1, Math.round(range)), p = Math.round(clamp01(precision) * 20) / 20;
   const hp = Math.max(10, Math.min(100, Math.round(targetHp / 10) * 10));
   const react = Math.round(Math.max(.05, reaction) * 50) / 50;
-  const key = `${weapon}|${d}|${p}|${hp}|${targetArmored ? 1 : 0}|${react}`;
+  // The balance revision is part of the key: the estimate depends on the weapon's current stats.
+  const key = `${activeFpsBalanceHash()}|${weapon}|${d}|${p}|${hp}|${targetArmored ? 1 : 0}|${react}`;
   let seconds = ENGAGEMENT_SECONDS.get(key);
   if (seconds === undefined) {
     // The duel's geometry, the same for both shooters: the target crosses at the engine's transverse running speed
@@ -541,13 +542,22 @@ export function liveSprayOffset(weapon: LiveWeapon, index: number, crouch = fals
   const entry = SPRAY_PATTERNS[weapon];
   if (entry) {
     const { pattern, scale } = entry;
-    const at = Math.min(Math.floor(i), pattern.length - 1), next = Math.min(at + 1, pattern.length - 1), f = i - Math.floor(i);
+    // Continue the belt's settled two-shot weave through the rest of the magazine.
+    const last = pattern.length - 1;
+    const step = weapon === 'negev' && i >= last ? last - 1 + (i - last + 1) % 2 : i;
+    const at = Math.min(Math.floor(step), last);
+    const next = at === last && weapon === 'negev' ? last - 1 : Math.min(at + 1, last);
+    const f = step - Math.floor(step);
     const [p0, y0] = pattern[at], [p1, y1] = pattern[next];
     return {pitch: (p0 + (p1 - p0) * f) * scale * crouchScale, yaw: (y0 + (y1 - y0) * f) * scale * crouchScale};
   }
   const kick = KICK[weapon] ?? [.015, .004, 8];
   // Fixed alternating drift so repeated follow-ups land the same way every time.
-  return {pitch: kick[0] * Math.min(i, 4) * (1 - Math.min(i, 4) * .06) * crouchScale, yaw: kick[1] * Math.sin(Math.floor(i) * 1.7) * Math.min(i, 3) * crouchScale};
+  const at = Math.floor(i), fraction = i - at;
+  const yaw0 = Math.sin(at * 1.7) * Math.min(at, 3);
+  const yaw1 = Math.sin((at + 1) * 1.7) * Math.min(at + 1, 3);
+  return {pitch: kick[0] * Math.min(i, 4) * (1 - Math.min(i, 4) * .06) * crouchScale,
+    yaw: kick[1] * (yaw0 + (yaw1 - yaw0) * fraction) * crouchScale};
 }
 
 /** Per-shot step delta from `index - 1` to `index`, used to drive CS2-style camera & viewmodel punch. */
@@ -575,7 +585,9 @@ export function liveSprayRecovery(weapon: LiveWeapon): {delay: number; rate: num
 
 export function recoverLiveSpray(index: number, weapon: LiveWeapon, sinceShot: number, dt: number): number {
   const r = liveSprayRecovery(weapon);
-  return sinceShot < r.delay ? index : Math.max(0, index - r.rate * dt);
+  // Only the portion of this step after the recovery delay counts.
+  const elapsed = Math.max(0, Math.min(dt, sinceShot - r.delay));
+  return Math.max(0, index - r.rate * elapsed);
 }
 
 function liveSprayCompensation(weapon: LiveWeapon, index: number, control: number): number {

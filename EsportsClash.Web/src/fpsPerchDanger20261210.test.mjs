@@ -35,8 +35,8 @@ test('2. a crate-top perch is scored on its top, not at the floor node beside it
 test('3. perch choice is scored, not rotated by round and slot (source)', async () => {
   const { readFileSync } = await import('node:fs');
   const body = readFileSync(new URL('./fps/fpsLiveSimulation.ts', import.meta.url), 'utf8');
-  const start = body.indexOf('private selectPerchForHold('), end = body.indexOf('\n  }\n', start);
+  const start = body.indexOf('private selectPerchForHold('), end = body.indexOf('\n  private ', start + 1);
   const fn = body.slice(start, end);
   assert.ok(!/this\.round\s*\+\s*p\.slot/.test(fn), 'the perch is still picked by (round + slot)');
-  assert.match(fn, /perch\.height\)\.danger/, 'perch danger is not measured at the perch height');
+  assert.match(fn, /this\.threatDanger\(p, perch\.top, false, perch\.height\)/, 'perch danger is not measured at the perch height');
 });

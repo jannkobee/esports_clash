@@ -200,6 +200,10 @@ export interface LiveDestructibleSpec {
   material: 'wood' | 'metal' | 'glass';
   callout?: string;
   soundRadius?: number;
+  /** While intact it also blocks movement, so breaking it opens a way through (a boarded-up hole). */
+  blocksMovement?: boolean;
+  /** How the viewer draws it: a framed shutter (default) or planks nailed across an opening. */
+  look?: 'shutter' | 'boards';
 }
 
 export interface LiveMapDefinition {
@@ -249,6 +253,8 @@ export interface LiveMapRuntime {
   readonly authoredSmokeLineups: readonly LiveSmokeLineup[];
   readonly walkable: (point: FpsPoint) => boolean;
   readonly movementSegmentClear: (a: FpsPoint, b: FpsPoint) => boolean;
+  /** True when a crouched body fits along the segment but a standing one does not (a low lintel or breach). */
+  readonly crouchPassage: (a: FpsPoint, b: FpsPoint) => boolean;
   readonly safePoint: (point: FpsPoint) => FpsPoint;
   readonly actorSolids: (point: FpsPoint, feetY?: number, height?: number, crouchJump?: boolean) => LiveSolid[];
   readonly supportHeight: (point: FpsPoint, feetY: number, crouchJump?: boolean) => number;

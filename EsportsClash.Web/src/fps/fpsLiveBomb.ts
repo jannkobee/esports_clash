@@ -2,7 +2,8 @@ import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {distance,FONTESSA_MAP_RUNTIME} from './fpsLiveMap.ts';
 import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
 
-export const LIVE_C4_RULES=Object.freeze({radius:30,safeDistance:32,maxDamage:540,coverScale:.44,armorScale:.86});
+/** Mutable only through `applyFpsBalance`. */
+export const LIVE_C4_RULES={radius:30,safeDistance:32,maxDamage:540,coverScale:.44,armorScale:.86};
 /** Same physical blast for both forces; walls and actual elevation attenuate it. */
 export function liveC4Damage(bomb:FpsPoint,target:FpsPoint,armor:number,crouch=false,feetY?:number,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):number {
  const targetFeet=feetY??runtime.terrain.groundHeight(target);

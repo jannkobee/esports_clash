@@ -1,12 +1,13 @@
 import {
   FONTESSA_A_ALLEY_DOOR, FONTESSA_A_CIVIC_SHIFT_X, FONTESSA_HEAVEN_HOUSE,
-  FONTESSA_HEAVEN_REAR_DOOR, FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_PORTA_CIVICA,
+  FONTESSA_HEAVEN_REAR_DOOR, FONTESSA_HEAVEN_TOP_OF_PORTAL, FONTESSA_HEAVEN_TOWN_HALL, FONTESSA_PORTA_CIVICA, FONTESSA_PORTA_CIVICA_GATE_SOLIDS,
   FONTESSA_TOWN_HALL_MOUTH, FONTESSA_TOWN_HALL_OUTER, shiftFontessaCivicRect,
 } from './fpsFontessaAHeaven.ts';
-import { FONTESSA_ARCADE, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BRIDGE, FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_DESK, FONTESSA_OFFICE_VERANDA, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_TRATTORIA_PASSAGE, FONTESSA_WEST_LANE, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
+import { FONTESSA_ARCADE, FONTESSA_BALCONY_FENCE_SOLIDS, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_GATE_LANES, FONTESSA_BAKERY_RACKS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_BALCONY_STAIRS, FONTESSA_EXPANDED_BOUNDS, FONTESSA_EXPANDED_SOLIDS, FONTESSA_GARDEN_BRIDGE, FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_DESK, FONTESSA_OFFICE_VERANDA, FONTESSA_OVEN_LANE_PORTAL, FONTESSA_SPAWN_STAIRS, FONTESSA_TRATTORIA_PASSAGE, FONTESSA_WEST_LANE, keepFontessaExpansionSolid } from './fpsFontessaExpansion.ts';
 import { FONTESSA_GARDEN_NAV_RUNS, FONTESSA_GARDEN_RADIAL_SHAPES, GARDEN_COURT, GARDEN_GATE, GARDEN_PERGOLA } from './fpsFontessaGardenLayout.ts';
 import { FONTESSA_MID_BRIDGE } from './fpsFontessaMidBridge.ts';
-import { FONTESSA_FORNO_DESTRUCTIBLE, FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_NAV_RUNS, FONTESSA_SEWER_SHAFTS } from './fpsFontessaSewer.ts';
+import { FONTESSA_WATERSIDE_NAV_RUNS, WATERSIDE_SHED, WATERSIDE_SHOP, WATERSIDE_SLUICE } from './fpsFontessaWaterside.ts';
+import { FONTESSA_FORNO_BREACH_RUN, FONTESSA_FORNO_DESTRUCTIBLE, FONTESSA_FORNO_MURDER_HOLE, FONTESSA_SEWER_NAV_RUNS, FONTESSA_SEWER_SHAFTS } from './fpsFontessaSewer.ts';
 import { hasFpsLineOfSight, segmentHitsWall, type FpsPoint, type FpsTerrainLevel, type FpsWall, type LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 import {
   FONTESSA_TERRAIN_RUNTIME,
@@ -231,9 +232,9 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     return floor;
   };
 
-  const bodyPathClear = (a: FpsPoint, b: FpsPoint, radius: number): boolean => {
+  const bodyPathClear = (a: FpsPoint, b: FpsPoint, radius: number, bodyHeight = 1.72): boolean => {
     const floorA = terrain.groundHeight(a), floorB = terrain.groundHeight(b);
-    const low = Math.min(floorA, floorB), high = Math.max(floorA, floorB) + 1.72;
+    const low = Math.min(floorA, floorB), high = Math.max(floorA, floorB) + bodyHeight;
     return !movementSolidsAt(a, b, radius).some(w => {
       if (w.height <= low + .01 || (w.baseY ?? 0) >= high || !segmentHitsWall(a, b, w, radius)) return false;
       if ((w.baseY ?? 0) === 0 && w.height > Math.max(floorA, floorB) + .01) return true;
@@ -247,7 +248,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       }
       for (const t of [enter, (enter + exit) / 2, exit]) {
         const feet = terrain.groundHeight({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, level: a.level });
-        if (w.height > feet + .01 && (w.baseY ?? 0) < feet + 1.72) return true;
+        if (w.height > feet + .01 && (w.baseY ?? 0) < feet + bodyHeight) return true;
       }
       return false;
     });
@@ -255,6 +256,10 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
 
   const clear = (a: FpsPoint, b: FpsPoint) => terrain.terrainPathClear(a, b) && bodyPathClear(a, b, LIVE_ACTOR_RADIUS + .08);
   const movementSegmentClear = (a: FpsPoint, b: FpsPoint) => terrain.terrainPathClear(a, b) && bodyPathClear(a, b, LIVE_ACTOR_RADIUS - .00001);
+  /** A low opening: clear for a crouched body (1.3 m) and blocked for a standing one. */
+  const crouchPassage = (a: FpsPoint, b: FpsPoint) => !bodyPathClear(a, b, LIVE_ACTOR_RADIUS - .00001)
+    && terrain.terrainPathClear(a, b) && bodyPathClear(a, b, LIVE_ACTOR_RADIUS - .00001, 1.3);
+  const crouchClear = (a: FpsPoint, b: FpsPoint) => terrain.terrainPathClear(a, b) && bodyPathClear(a, b, LIVE_ACTOR_RADIUS + .08, 1.3);
   const walkable = (point: FpsPoint) =>
     point.x >= bounds.clampMinX && point.x <= bounds.clampMaxX
     && point.z >= bounds.clampMinZ && point.z <= bounds.clampMaxZ
@@ -312,7 +317,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
       for (const [a, b] of [[mouth, street], [street, mouth]]) {
         if (gridKey(p) !== gridKey(a)) continue;
         const next = grid.get(gridKey(b));
-        if (next !== undefined && clear(p, b) && !adjacent.includes(next)) adjacent.push(next);
+        if (next !== undefined && (clear(p, b) || crouchClear(p, b)) && !adjacent.includes(next)) adjacent.push(next);
       }
     }
     for (const otherLevel of definition.nav.levels) {
@@ -1036,6 +1041,7 @@ export function createLiveMapRuntime(definition: LiveMapDefinition, existingTerr
     authoredSmokeLineups: definition.authoredSmokeLineups,
     walkable,
     movementSegmentClear,
+    crouchPassage,
     safePoint,
     actorSolids,
     supportHeight,
@@ -1498,6 +1504,7 @@ const exhibitionNavRuns: FpsPoint[][] = [
   [{ x: 20, z: 24 }, ...Array.from({ length: 8 }, (_, i) => ({ x: 20.2, z: 23 - i }))],
   ...FONTESSA_SEWER_NAV_RUNS,
   ...FONTESSA_GARDEN_NAV_RUNS,
+  ...FONTESSA_WATERSIDE_NAV_RUNS,
   [{ x: -12, z: 38 }, { x: -16, z: 38 }, { x: -21.5, z: 38.0 }, { x: -21.5, z: 41.8 }, { x: -26.5, z: 41.8 },
     { x: townHallX, z: 41.0 }, { x: townHallX, z: townHallMouth.maxZ + 1.05 },
     { x: townHallX, z: 36.1 }, { x: -26.25, z: 36.1 }, { x: -26.25, z: 34.95 }, { x: -26.25, z: 32.5 },
@@ -1505,7 +1512,18 @@ const exhibitionNavRuns: FpsPoint[][] = [
     { x: -31.5, z: 21.04 }, { x: -31.55, z: 18.86 }, { x: -31.86, z: 14.15 }, { x: -28, z: 14 }, { x: heavenRearX, z: 13.4 }],
   [{ x: -12, z: 28 }, { x: -13.5, z: 28.08 }, { x: FONTESSA_PORTA_CIVICA.face + FONTESSA_PORTA_CIVICA.depth / 2, z: 28.08 }, { x: -16.8, z: 28.08 },
     { x: -16.95, z: 26.6 }, { x: -17.2, z: 25.4 }, { x: -19.5, z: 25.1 }, { x: -20, z: 24 }],
-  [{ x: -4.2, z: 10.1 }, { x: -6.5, z: 10.1 }, { x: -10.5, z: 9.8 }, { x: -12.5, z: 8.2 }, { x: -14.2, z: 8.4 }, { x: -17.0, z: 9.8 }],
+  // Through the slanted slot between each bakery door's staggered leaves.
+  ...FONTESSA_BAKERY_GATE_LANES,
+  FONTESSA_FORNO_BREACH_RUN,
+  // Up the middle of the slim Oven Lane stair onto the balcony.
+  (() => {
+    const stair = FONTESSA_BALCONY_STAIRS, x = (stair.minX + stair.maxX) / 2;
+    return [{ x, z: stair.minZ - 1.2 }, { x, z: stair.minZ + .2 }, { x, z: (stair.minZ + stair.maxZ) / 2 },
+      { x, z: stair.maxZ + .7 }, { x: x - .8, z: stair.maxZ + 1.6 }];
+  })(),
+  // Through the arcade's two end arches, around the three columns and the crates.
+  [{ x: -3.4, z: 7.4 }, { x: -5.9, z: 7.4 }, { x: -7.0, z: 8.3 }, { x: -9.0, z: 9.6 }, { x: -10.5, z: 9.8 },
+    { x: -12.5, z: 8.2 }, { x: -14.2, z: 8.0 }, { x: -15.6, z: 7.4 }, { x: -17.3, z: 7.4 }, { x: -17.6, z: 9.8 }],
   [{ x: heavenRearX + 3, z: 7 }, { x: heavenRearX, z: 7 }, { x: heavenRearX, z: 8.1 },
     { x: heavenRearX, z: 9.29 }, backsiteJunction, { x: heavenRearX, z: 12.25 }, { x: heavenRearX, z: 13.4 }],
   [{ x: -38, z: -6 }, { x: westLaneX, z: FONTESSA_WEST_LANE.minZ + .8 }, { x: westLaneX, z: .3 },
@@ -1534,7 +1552,7 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
       && !w.id.startsWith('visual-b-canal-balcony-') && !w.id.startsWith('visual-b-passage-') && !w.id.startsWith('visual-mercato-')
       && !w.id.startsWith('visual-canal-'));
   const exhibitionMovementSolids = [
-    ...exhibitionSolids, ...FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
+    ...exhibitionSolids, ...FONTESSA_MID_COURTYARD_EXCLUSION_SOLIDS, ...FONTESSA_PORTA_CIVICA_GATE_SOLIDS, ...FONTESSA_BALCONY_FENCE_SOLIDS, ...exhibitionTerrainSolids.filter(wall => wall.id.includes('-cheek-')),
     ...exhibitionVisualColliders.filter(collider => collider.blocksMovement),
   ];
   const exhibitionCollisionSolids = [
@@ -1621,6 +1639,9 @@ export function getFontessaExhibitionRuntime(): LiveMapRuntime {
         { name: 'B market court', x: 15, z: 20.5 },
         { name: 'Oven Lane', x: 31.95, z: 5 },
         { name: 'Garden quay', x: -33, z: -3.8 },
+        { name: 'Sluice House', x: (WATERSIDE_SLUICE.minX + WATERSIDE_SLUICE.maxX) / 2, z: (WATERSIDE_SLUICE.minZ + WATERSIDE_SLUICE.maxZ) / 2 },
+        { name: 'Flower shop', x: (WATERSIDE_SHOP.minX + WATERSIDE_SHOP.passage.minX) / 2, z: (WATERSIDE_SHOP.minZ + WATERSIDE_SHOP.maxZ) / 2 },
+        { name: 'Potting shed', x: WATERSIDE_SHED.maxX + 1, z: (WATERSIDE_SHED.minZ + WATERSIDE_SHED.maxZ) / 2 },
         { name: 'West basin lane', x: -38.75, z: .4 },
         { name: 'Flour house', x: 22.3, z: -14.3 },
       ],

@@ -248,6 +248,7 @@ export function interpolateLivePlayer(before:LivePlayer|undefined,current:LivePl
   const shotAhead=renderTime!==undefined&&current.lastShot>renderTime+1e-6&&before.lastShot<current.lastShot;
   const swingAhead=renderTime!==undefined&&current.lastSwing>renderTime+1e-6&&before.lastSwing<current.lastSwing;
   return {...current,x:mix(before.x,current.x),z:mix(before.z,current.z),
+    ammo:sameWeapon&&shotAhead?before.ammo:current.ammo,
     lastShot:shotAhead?before.lastShot:current.lastShot,sprayIndex:shotAhead?before.sprayIndex:current.sprayIndex,
     lastSwing:swingAhead?before.lastSwing:current.lastSwing,
     yaw:before.yaw+Math.atan2(Math.sin(current.yaw-before.yaw),Math.cos(current.yaw-before.yaw))*t,

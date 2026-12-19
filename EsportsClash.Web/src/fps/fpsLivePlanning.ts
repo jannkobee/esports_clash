@@ -13,7 +13,8 @@ export interface LiveRoutePlan {
   path:FpsPoint[];distance:number;seconds:number;exposure:number;
 }
 
-export const LIVE_PLANT_RULES=Object.freeze({radius:3.5,seconds:3.2});
+/** Mutable only through `applyFpsBalance`. */
+export const LIVE_PLANT_RULES={radius:3.5,seconds:3.2};
 export type LivePlantSite='A'|'B';
 export function livePlantSite(point:FpsPoint,runtime:LiveMapRuntime=FONTESSA_MAP_RUNTIME):LivePlantSite|undefined {
   return (['A','B'] as const).find(site=>distance(point,runtime.definition.sites[site])<(runtime.definition.siteRadii?.[site]??LIVE_PLANT_RULES.radius));

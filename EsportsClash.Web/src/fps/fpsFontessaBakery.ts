@@ -2,17 +2,19 @@ import { MeshDraft } from './fpsVillageMeshDraft.ts';
 import {
   FONTESSA_BAKERY as hall, FONTESSA_BAKERY_DOORS, FONTESSA_BAKERY_ENTRY_EAVES, FONTESSA_BAKERY_ENTRY_RETURNS,
   FONTESSA_BAKERY_CULVERT, FONTESSA_BAKERY_CULVERT_PORTALS, FONTESSA_BAKERY_OVEN_CENTER, FONTESSA_BAKERY_OVEN_WING,
-  FONTESSA_BAKERY_PARTITION, FONTESSA_BAKERY_RACKS, FONTESSA_BAKERY_SERVICE, FONTESSA_BAKERY_VENTS, FONTESSA_BAKERY_WEST_NAVE, FONTESSA_TIMBER_DOOR_LEAVES,
+  fontessaTimberLeafTop, FONTESSA_BAKERY_PARTITION, FONTESSA_BAKERY_RACKS, FONTESSA_BAKERY_SERVICE, FONTESSA_BAKERY_STORE_DOORS, FONTESSA_BAKERY_STOREROOMS, FONTESSA_BAKERY_VENTS, FONTESSA_BAKERY_WEST_NAVE, FONTESSA_TIMBER_DOOR_LEAVES,
 } from './fpsFontessaExpansion.ts';
 import { CSG, Color3, DynamicTexture, Material, Mesh, MeshBuilder, PointLight, StandardMaterial, Vector3, type Scene } from '@babylonjs/core';
 import type { VillageBuilder } from './fpsVillageArchitecture.ts';
 import type { LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { buildFontessaCraft, craftNoise } from './fpsFontessaCraft.ts';
+import { dressFontessaBakeryPass, dressFontessaBakeryStores } from './fpsFontessaBakeryStores.ts';
 
 export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: LiveSurfaceLibrary): void {
   const craft = buildFontessaCraft(scene, b, surfaces), { box, detail } = b;
   const ox = FONTESSA_BAKERY_OVEN_CENTER.x, oz = FONTESSA_BAKERY_OVEN_CENTER.z;
   const mouthZ = oz - 2.33;
+  // A modern wood-fired oven: dark microcement base, a mosaic-tiled dome, a steel mouth and a steel flue to the roof.
   const base = MeshBuilder.CreateBox('oven-base-source', { width: 5, height: 1.25, depth: 4.2 }, scene);
   base.position.set(ox, .625, oz);
   const dome = MeshBuilder.CreateSphere('oven-dome-source', { diameter: 1, segments: 32, slice: .5 }, scene);
@@ -22,79 +24,146 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
   const archCut = MeshBuilder.CreateCylinder('oven-arch-source', { diameter: 1.6, height: 2.35, tessellation: 32 }, scene);
   archCut.rotation.x = Math.PI / 2; archCut.position.set(ox, 1.4, oz - 1.45);
   for (const mesh of [base, dome, lowerCut, archCut]) mesh.computeWorldMatrix(true);
-  const ovenShape = CSG.FromMesh(base).union(CSG.FromMesh(dome))
-    .subtract(CSG.FromMesh(lowerCut).union(CSG.FromMesh(archCut)));
-  const oven = detail(ovenShape.toMesh('bakery-domed-masonry-oven', surfaces?.material('stone', '#bb9d79') ?? null, scene), '#bb9d79');
-  if (surfaces) oven.material = surfaces.material('stone', '#bb9d79');
+  const mouthCut = CSG.FromMesh(lowerCut).union(CSG.FromMesh(archCut));
+  const ovenBase = detail(CSG.FromMesh(base).subtract(mouthCut).toMesh('bakery-oven-microcement-base', null, scene), '#4f5356');
+  if (surfaces) ovenBase.material = surfaces.material('concrete', '#4f5356');
+  const mosaic = new DynamicTexture('bakery-oven-mosaic', { width: 512, height: 512 }, scene, true);
+  {
+    const tiles = mosaic.getContext() as unknown as CanvasRenderingContext2D;
+    tiles.fillStyle = '#2a2624'; tiles.fillRect(0, 0, 512, 512);
+    const palette = ['#9c5a36', '#b06a3e', '#7e4630', '#c48a52', '#3b3634', '#4a423d', '#a87447', '#d0a25e'];
+    for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
+      const n = craftNoise(row * 31 + col * 7 + 3);
+      tiles.fillStyle = palette[Math.floor(n * palette.length) % palette.length];
+      tiles.fillRect(col * 32 + 2, row * 32 + 2, 28, 28);
+      tiles.fillStyle = `rgba(255,236,200,${.05 + craftNoise(row + col * 13) * .08})`;
+      tiles.fillRect(col * 32 + 4, row * 32 + 4, 12, 6);
+    }
+    mosaic.update();
+  }
+  mosaic.uScale = 7; mosaic.vScale = 5;
+  const mosaicMaterial = new StandardMaterial('bakery-oven-mosaic', scene);
+  mosaicMaterial.diffuseTexture = mosaic;
+  mosaicMaterial.specularColor = new Color3(.28, .24, .2); mosaicMaterial.specularPower = 48;
+  const ovenDome = detail(CSG.FromMesh(dome).subtract(mouthCut).toMesh('bakery-oven-mosaic-dome', null, scene), '#8f5a3c');
+  ovenDome.material = mosaicMaterial;
   for (const mesh of [base, dome, lowerCut, archCut]) mesh.dispose();
-  const ovenBack = box('bakery-oven-bonded-rear', ox, .61, oz + .9, 4.997, 1.22, 2.3, '#aa9072');
-  if (surfaces) ovenBack.material = surfaces.material('stone', '#aa9072');
+  const ovenBack = box('bakery-oven-bonded-rear', ox, .61, oz + .9, 4.997, 1.22, 2.3, '#474b4e');
+  if (surfaces) ovenBack.material = surfaces.material('concrete', '#474b4e');
+  // A blackened oak band where the dome sits on the base.
+  box('bakery-oven-oak-band', ox, 1.26, oz - 2.12, 5.06, .07, .07, '#3a2b20');
+  for (const x of [ox - 2.53, ox + 2.53]) box(`bakery-oven-oak-band-side-${x}`, x, 1.26, oz, .07, .07, 4.26, '#3a2b20');
   const mouthPath = Array.from({ length: 33 }, (_, i) => {
     const a = Math.PI - i * Math.PI / 32;
     return new Vector3(ox + Math.cos(a) * .9, 1.4 + Math.sin(a) * .9, mouthZ);
   });
-  craft.surface(MeshBuilder.CreateTube('bakery-oven-arch-ring', { path: mouthPath, radius: .16, tessellation: 8 }, scene), 'stone', '#d4c09b');
-  for (const x of [ox - .89, ox + .89]) box(`bakery-oven-jamb-${x}`, x, 1.025, mouthZ, .28, .75, .32, '#d0b68f');
-  box('bakery-hearth-masonry-support', ox, .31, mouthZ + .48, 2.05, .62, .85, '#b49b78');
-  box('bakery-oven-hearth-slab', ox, .65, mouthZ + .2, 2.4, .16, .8, '#a88e6e');
+  craft.surface(MeshBuilder.CreateTube('bakery-oven-arch-ring', { path: mouthPath, radius: .12, tessellation: 10 }, scene), 'metal', '#2b2d2f');
+  for (const x of [ox - .89, ox + .89]) craft.surface(box(`bakery-oven-jamb-${x}`, x, 1.025, mouthZ, .22, .75, .32, '#7f868b'), 'metal', '#7f868b');
+  box('bakery-hearth-masonry-support', ox, .31, mouthZ + .48, 2.05, .62, .85, '#55595c');
+  box('bakery-oven-hearth-slab', ox, .65, mouthZ + .2, 2.4, .16, .8, '#2e3032');
+  // A brushed-steel facing around the mouth.
   for (let i = 0; i < 17; i++) {
-    const a = i * Math.PI / 17 + .006, c = (i + 1) * Math.PI / 17 - .006;
+    const a = i * Math.PI / 17 + .004, c = (i + 1) * Math.PI / 17 - .004;
     const draft = new MeshDraft();
     const at = (angle: number, radius: number, z: number) => ({ x: ox + Math.cos(angle) * radius,
       y: 1.4 + Math.sin(angle) * radius, z });
     const uv: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]], mid = (a + c) / 2;
     for (const [z, normal] of [[mouthZ - .17, -1], [mouthZ + .2, 1]]) draft.quad([
-      at(a,  .76, z), at(c,  .76, z), at(c, 1.05, z), at(a, 1.05, z)], { x: 0, y: 0, z: normal }, uv);
-    for (const [r, sign] of [[ .76, -1], [1.05, 1]]) draft.quad([
+      at(a,  .78, z), at(c,  .78, z), at(c, 1.02, z), at(a, 1.02, z)], { x: 0, y: 0, z: normal }, uv);
+    for (const [r, sign] of [[ .78, -1], [1.02, 1]]) draft.quad([
       at(a, r, mouthZ - .17), at(c, r, mouthZ - .17), at(c, r, mouthZ + .2), at(a, r, mouthZ + .2)],
       { x: Math.cos(mid) * sign, y: Math.sin(mid) * sign, z: 0 }, uv);
     for (const [angle, sign] of [[a, -1], [c, 1]]) draft.quad([
-      at(angle,  .76, mouthZ - .17), at(angle, 1.05, mouthZ - .17), at(angle, 1.05, mouthZ + .2), at(angle,  .76, mouthZ + .2)],
+      at(angle,  .78, mouthZ - .17), at(angle, 1.02, mouthZ - .17), at(angle, 1.02, mouthZ + .2), at(angle,  .78, mouthZ + .2)],
       { x: -Math.sin(angle) * sign, y: Math.cos(angle) * sign, z: 0 }, uv);
-    craft.surface(draft.build(`bakery-oven-cut-voussoir-${i}`, scene), 'stone', i % 3 ? '#cbb48d' : '#dac39d');
+    craft.surface(draft.build(`bakery-oven-steel-facing-${i}`, scene), 'metal', '#8d9499');
   }
-  const soot = box('bakery-oven-dark-back', ox, 1.1, oz - .25, 1.59, 1.69, .027, '#342920');
+  // A thermometer over the mouth, set into the tiles along the dome's slope.
+  const gaugeTilt = .62, gaugeY = 2.42, gaugeZ = oz - 1.62;
+  const gauge = detail(MeshBuilder.CreateCylinder('bakery-oven-gauge-face', { height: .04, diameter: .3, tessellation: 28 }, scene), '#efe9dc');
+  gauge.rotation.x = Math.PI / 2 - gaugeTilt; gauge.position.set(ox, gaugeY, gaugeZ);
+  const bezel = detail(MeshBuilder.CreateTorus('bakery-oven-gauge-bezel', { diameter: .31, thickness: .035, tessellation: 28 }, scene), '#9aa1a6');
+  bezel.rotation.x = Math.PI / 2 - gaugeTilt; bezel.position.set(ox, gaugeY, gaugeZ - .005);
+  const tilt = new Vector3(0, Math.sin(gaugeTilt), -Math.cos(gaugeTilt));
+  const onGauge = (u: number, v: number, out: number) =>
+    new Vector3(ox + u, gaugeY + v * Math.cos(gaugeTilt), gaugeZ - v * Math.sin(gaugeTilt)).add(tilt.scale(out));
+  craft.beam('bakery-oven-gauge-needle', onGauge(-.03, -.02, .03), onGauge(.085, .08, .03), .012, .006, '#b2322a');
+  craft.beam('bakery-oven-gauge-red-zone', onGauge(.07, .07, .025), onGauge(.11, .0, .025), .02, .004, '#c9553d');
+  // Embers and burning logs on the hearth; the fire below moves.
+  const emberMaterial = new StandardMaterial('bakery-hearth-embers', scene);
+  emberMaterial.disableLighting = true; emberMaterial.emissiveColor = new Color3(1, .42, .12);
+  const embers = MeshBuilder.CreateBox('bakery-hearth-ember-bed', { width: 1.3, height: .05, depth: .9 }, scene);
+  embers.position.set(ox, .75, oz - 1.05); embers.material = emberMaterial; embers.isPickable = false;
+  embers.metadata = { castShadow: false };
+  const soot = box('bakery-oven-dark-back', ox, 1.1, oz - .25, 1.59, 1.69, .027, '#1f1b18');
   soot.metadata = { castShadow: false };
   for (let i = 0; i < 6; i++) {
-    const log = detail(MeshBuilder.CreateCylinder(`bakery-burning-log-${i}`, { height: .9, diameter: .17, tessellation: 8 }, scene), '#483025');
+    const log = detail(MeshBuilder.CreateCylinder(`bakery-burning-log-${i}`, { height: .9, diameter: .17, tessellation: 8 }, scene), '#3a2820');
     log.rotation.z = Math.PI / 2; log.rotation.y = i % 2 ? .25 : -.2;
-    log.position.set(ox - .3 + i % 2 * .5, .79 + Math.floor(i / 2) * .11, oz - 1.0 + i % 3 * .16);
+    log.position.set(ox - .3 + i % 2 * .5, .84 + Math.floor(i / 2) * .11, oz - 1.0 + i % 3 * .16);
   }
-  const fireTexture = new DynamicTexture('bakery-hearth-flames', { width: 512, height: 512 }, scene, true);
-  fireTexture.hasAlpha = true;
-  const ctx = fireTexture.getContext() as unknown as CanvasRenderingContext2D;
-  ctx.clearRect(0, 0, 512, 512);
-  ctx.filter = 'blur(7px)';
-  for (let i = 0; i < 28; i++) {
-    const x = 100 + craftNoise(i + 2) * 312, h = 110 + craftNoise(i + 8) * 285;
-    const gradient = ctx.createLinearGradient(x, 460, x, 460 - h);
-    gradient.addColorStop(0, 'rgba(255,239,153,.95)');
-    gradient.addColorStop(.3, 'rgba(255,181,50,.9)');
-    gradient.addColorStop(.7, 'rgba(236,88,18,.65)');
-    gradient.addColorStop(1, 'rgba(191,47,7,0)');
-    ctx.fillStyle = gradient; ctx.beginPath();
-    ctx.moveTo(x - 24, 460);
-    ctx.bezierCurveTo(x - 48, 410 - h * .2, x + 34, 460 - h * .7, x + 12, 460 - h);
-    ctx.bezierCurveTo(x + 58, 460 - h * .7, x + 35, 430, x + 24, 460);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.filter = 'none';
-  fireTexture.update();
-  const fireMaterial = new StandardMaterial('bakery-hearth-fire', scene);
-  fireMaterial.diffuseTexture = fireTexture; fireMaterial.emissiveTexture = fireTexture;
-  fireMaterial.opacityTexture = fireTexture; fireMaterial.emissiveColor = new Color3(.9, .65, .3);
-  fireMaterial.disableLighting = true; fireMaterial.backFaceCulling = false;
-  fireMaterial.transparencyMode = Material.MATERIAL_ALPHABLEND;
-  const fire = detail(MeshBuilder.CreatePlane('bakery-hearth-fire', { width: 1.35, height: 1.1 }, scene), '#e7a349');
-  fire.material = fireMaterial; fire.position.set(ox, 1.25, oz - 1.18); fire.metadata = { castShadow: false };
+  const flameFrames = Array.from({ length: 6 }, (_, frame) => {
+    const texture = new DynamicTexture(`bakery-hearth-flames-${frame}`, { width: 512, height: 512 }, scene, true);
+    texture.hasAlpha = true;
+    const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.filter = 'blur(7px)';
+    for (let i = 0; i < 26; i++) {
+      // Each tongue breathes on its own phase, so the six frames play as one loop of moving flame.
+      const phase = craftNoise(i + 40) * Math.PI * 2 + frame * Math.PI / 3;
+      const sway = Math.sin(phase) * 14;
+      const x = 100 + craftNoise(i + 2) * 312, h = (110 + craftNoise(i + 8) * 285) * (.78 + .22 * Math.sin(phase + 1.3));
+      const gradient = ctx.createLinearGradient(x, 460, x, 460 - h);
+      gradient.addColorStop(0, 'rgba(255,239,153,.95)');
+      gradient.addColorStop(.3, 'rgba(255,181,50,.9)');
+      gradient.addColorStop(.7, 'rgba(236,88,18,.65)');
+      gradient.addColorStop(1, 'rgba(191,47,7,0)');
+      ctx.fillStyle = gradient; ctx.beginPath();
+      ctx.moveTo(x - 24, 460);
+      ctx.bezierCurveTo(x - 48 + sway * .3, 410 - h * .2, x + 34 + sway, 460 - h * .7, x + 12 + sway * 1.6, 460 - h);
+      ctx.bezierCurveTo(x + 58 + sway, 460 - h * .7, x + 35, 430, x + 24, 460);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.filter = 'none';
+    texture.update();
+    const material = new StandardMaterial(`bakery-hearth-fire-${frame}`, scene);
+    material.diffuseTexture = texture; material.emissiveTexture = texture;
+    material.opacityTexture = texture; material.emissiveColor = new Color3(.9, .65, .3);
+    material.disableLighting = true; material.backFaceCulling = false;
+    material.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    return material;
+  });
+  const flames = ([[0, 0, 1, 1.25], [-.3, .55, .78, 1.2], [.32, -.5, .84, 1.22]] as const).map(([dx, turn, size, y], i) => {
+    const plane = detail(MeshBuilder.CreatePlane(`bakery-hearth-fire-${i}`, { width: 1.35, height: 1.1 }, scene), '#e7a349');
+    plane.material = flameFrames[i * 2]; plane.rotation.y = turn; plane.scaling.set(size, size, 1);
+    plane.position.set(ox + dx, y - (1 - size) * .55, oz - 1.18 + Math.abs(dx) * .3); plane.metadata = { castShadow: false };
+    return { plane, size, y: plane.position.y };
+  });
   const glow = new PointLight('bakery-oven-warm-bounce', new Vector3(ox, 1.3, oz - 1.28), scene);
-  oven.computeWorldMatrix(true);
-  glow.parent = oven;
-  glow.position.copyFrom(Vector3.TransformCoordinates(new Vector3(ox, 1.2, oz - 1.48), oven.getWorldMatrix().clone().invert()));
   glow.diffuse = new Color3(1, .63, .27); glow.intensity = .85; glow.range = 10;
+  glow.position.set(ox, 1.2, oz - 1.48);
+  scene.onBeforeRenderObservable.add(() => {
+    const t = performance.now() / 1000;
+    for (const [i, { plane, size, y }] of flames.entries()) {
+      plane.material = flameFrames[Math.floor(t * 11 + i * 2) % flameFrames.length];
+      const breath = 1 + Math.sin(t * 7.3 + i * 2.1) * .06 + Math.sin(t * 19.7 + i * 1.3) * .035;
+      plane.scaling.set(size * (1 - (breath - 1) * .5), size * breath, 1);
+      plane.position.y = y + (breath - 1) * size * .55;
+    }
+    const flicker = Math.sin(t * 9.1) * .07 + Math.sin(t * 23.3) * .04 + Math.sin(t * 3.7) * .03;
+    glow.intensity = .85 + flicker;
+    emberMaterial.emissiveColor.set(1, .42 + flicker * .6, .12);
+  });
 
-  // Stepped terracotta brick oven chimney stack & twin pots rising above the bakery roof.
-  const chimneyBase = box('bakery-oven-chimney-shaft', ox, 5.4, oz + .4, 1.38, 4.9, 1.38, '#b57b5c');
+  // The flue is steel inside the hall and brick above the roof, with twin pots.
+  const flue = detail(MeshBuilder.CreateCylinder('bakery-oven-steel-flue', { height: 2.4, diameter: .52, tessellation: 20 }, scene), '#8d9499');
+  if (surfaces) flue.material = surfaces.material('metal', '#8d9499');
+  flue.position.set(ox, 4.0, oz + .4);
+  for (const y of [3.0, 4.05, 5.0]) {
+    const collar = detail(MeshBuilder.CreateTorus(`bakery-oven-flue-collar-${y}`, { diameter: .55, thickness: .05, tessellation: 20 }, scene), '#5d6367');
+    collar.position.set(ox, y, oz + .4);
+  }
+  const chimneyBase = box('bakery-oven-chimney-shaft', ox, 6.505, oz + .4, 1.38, 2.63, 1.38, '#b57b5c');
   if (surfaces) chimneyBase.material = surfaces.material('clay', '#b57b5c');
   chimneyBase.metadata = { cutawayRoof: true };
   const chimneyCap = box('bakery-oven-chimney-crown', ox, 7.92, oz + .4, 1.62, .22, 1.62, '#d1bc9b');
@@ -220,15 +289,17 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
   const clRidge = box('bakery-clerestory-ridge', clCx, clTopY + .42, clCz, clW + .15, .36, .34, '#a66245');
   clRidge.metadata = { cutawayRoof: true };
   // Exterior striped bakery canvas awnings & copper dough kettle props.
-  for (const [id, ax, az, aw, dir] of [
-    ['south-porch', 17.8, -8.45, 4.4, -1],
-    ['north-market', 19.8, 13.45, 4.4, 1],
-    ['east-display', 30.45, 5.6, 3.2, 1],
+  // The piazza's produce display has its own olive awning beside the terracotta one over the north door.
+  for (const [id, ax, az, aw, dir, canvas] of [
+    ['south-porch', 17.8, -8.45, 4.4, -1, '#9c5240'],
+    ['north-market', 19.8, 13.45, 4.4, 1, '#9c5240'],
+    ['north-produce', 23.7, 13.45, 2.9, 1, '#6f7d58'],
+    ['east-display', 30.45, 5.6, 3.2, 1, '#9c5240'],
   ] as const) {
     const alongX = id !== 'east-display';
     for (let s = 0; s < 10; s++) {
       const frac = -aw / 2 + (s + .5) * aw / 10;
-      const shade = s % 2 ? '#e6d8b9' : '#9c5240';
+      const shade = s % 2 ? '#e6d8b9' : canvas;
       const strip = box(`bakery-awning-${id}-${s}`,
         alongX ? ax + frac : ax + dir * .48, 3.35,
         alongX ? az + dir * .48 : az + frac,
@@ -256,15 +327,26 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       return mesh;
     };
     const h = leaf.top - leaf.bottom, midY = (leaf.top + leaf.bottom) / 2;
-    const body = local('body', leaf.length / 2, midY, 0, leaf.length, h, leaf.thickness, '#74523c');
-    if (surfaces) body.material = surfaces.material('timber', '#826044');
+    // Full-thickness boards with narrow joints; on the arched bakery leaves each board's head steps up with the arch.
+    const boards = Math.max(5, Math.round(leaf.length / .27)), boardW = leaf.length / boards;
+    for (let i = 0; i < boards; i++) {
+      const top = fontessaTimberLeafTop(leaf, (i + .5) * boardW), bh = top - leaf.bottom;
+      const board = local(`board-${i}`, (i + .5) * boardW, leaf.bottom + bh / 2, 0, boardW - .012, bh, leaf.thickness,
+        ['#9d7653', '#8f6c4c', '#a7845d', '#9a7453'][i % 4]);
+      if (surfaces) board.material = surfaces.material('timber', ['#8a6648', '#7d5c40', '#94704e', '#86644a'][i % 4]);
+    }
     for (const side of [-1, 1]) {
       const face = side * leaf.thickness / 2;
-      for (let i = 0; i < 6; i++) {
-        const width = (leaf.length - .13) / 6;
-        local(`plank-${side}-${i}`, .065 + (i + .5) * width, midY, face + side * .005, width - .008, h - .13, .015,
-          ['#9d7653', '#8f6c4c', '#a7845d', '#9a7453'][i % 4]);
+      // Ledges and a diagonal brace: the framed-and-braced back of a carriage door.
+      for (const y of [leaf.bottom + .2, midY, leaf.top - .2]) local(`ledge-${side}-${y}`, leaf.length / 2, y, face + side * .02,
+        leaf.length - .08, .13, .025, '#6a4b33');
+      const braceRun = leaf.length - .2, braceRise = (leaf.top - .2) - midY - .1;
+      for (const [part, y0] of [['low', leaf.bottom + .2], ['high', midY]] as const) {
+        local(`brace-${part}-${side}`, leaf.length / 2, y0 + braceRise / 2, face + side * .02, Math.hypot(braceRun, braceRise), .11, .022,
+          '#6a4b33').rotation.z = Math.atan2(braceRise, braceRun);
       }
+      for (const y of [leaf.bottom + .2, leaf.top - .2]) for (let k = 0; k < 5; k++) local(`stud-${side}-${y}-${k}`,
+        .12 + k * (leaf.length - .24) / 4, y, face + side * .036, .028, .028, .014, '#3f3d36');
       for (const y of [leaf.bottom + .32, leaf.top - .38]) {
         local(`hinge-strap-${side}-${y}`, leaf.length * .31, y, face + side * .026, leaf.length * .59, .071, .032, '#53594f');
         for (const u of [.07, leaf.length * .25, leaf.length * .49]) local(`strap-rivet-${side}-${y}-${u}`,
@@ -276,18 +358,16 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       ring.position.set(leaf.x + leaf.dx * u - leaf.dz * offset, 1.02, leaf.z + leaf.dz * u + leaf.dx * offset);
       ring.rotation.set(Math.PI / 2, -Math.atan2(leaf.dz, leaf.dx), 0);
     }
+    // Pintles on the jamb carry the hinge straps.
+    for (const y of [leaf.bottom + .32, leaf.top - .38]) local(`pintle-${y}`, -.035, y, 0, .06, .12, .06, '#3b3a35');
   }
 
   // Stone dado and warm plaster above it give the room the layering in the reference.
   const wallRuns = [
     ['s0', 14.73, 16, -7.98, true], ['s1', 19.6, 20.87, -7.98, true],
-    ['oven', 3.03, 10.27, FONTESSA_BAKERY_OVEN_WING.minZ + .026, true],
-    ['pantry', 23.1, 29.97, FONTESSA_BAKERY_SERVICE.minZ + .026, true],
-    ['n0', 3, 18, 12.96, true], ['n1', 21.6, 27.3, 12.96, true], ['n2', 27.65, 30, 12.1, true],
-    ['w0-south', FONTESSA_BAKERY_OVEN_WING.minZ, FONTESSA_BAKERY_CULVERT.minZ, 3.02, false],
-    ['w0-north', FONTESSA_BAKERY_CULVERT.maxZ, 9.75, 3.02, false], ['w1', 12.7, 13, 3.02, false],
-    ['e0-south', FONTESSA_BAKERY_SERVICE.minZ, FONTESSA_BAKERY_CULVERT.minZ, 29.96, false],
-    ['e0-north', FONTESSA_BAKERY_CULVERT.maxZ, 12.14, 29.96, false],
+    ['pantry', 23.1, 27.65, FONTESSA_BAKERY_SERVICE.minZ + .026, true],
+    ['n0', 3, 18, 12.96, true], ['n1', 21.6, 25, 12.96, true],
+    ['w0-north', 1.5, 9.75, 3.02, false], ['w1', 12.7, 13, 3.02, false],
   ] as const;
   for (const [id, a, c, face, alongX] of wallRuns) {
     for (let row = 0; row < 4; row++) {
@@ -305,17 +385,22 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
   }
 
   // The central nave ties into lower timber ceilings at the oven and service wings.
+  const westStore = FONTESSA_BAKERY_STOREROOMS.find(room => room.id === 'west-nave')!;
+  const eastStore = FONTESSA_BAKERY_STOREROOMS.find(room => room.id === 'east-hall')!;
   const naves = [FONTESSA_BAKERY_WEST_NAVE, { ...hall, minX: FONTESSA_BAKERY_WEST_NAVE.maxX }];
   for (const [i, nave] of naves.entries()) {
     for (const z of [-5.44, -2, 2.5, 7, 11.5]) {
+      // Beams over the west store are inside it; the hall's beams bear on the east store's face.
+      if (i === 0 && z < westStore.maxZ) continue;
       const y = nave.height - .19;
-      box(`bakery-tie-beam-${i}-${z}`, (nave.minX + nave.maxX) / 2, y, z,
-        nave.maxX - nave.minX, .235, .25, '#65503b').metadata = { cutawayRoof: true };
-      const x = i === 0 ? 3.16 : nave.maxX - .16;
+      const eastEnd = i === 0 ? nave.maxX : eastStore.minX;
+      box(`bakery-tie-beam-${i}-${z}`, (nave.minX + eastEnd) / 2, y, z,
+        eastEnd - nave.minX, .235, .25, '#65503b').metadata = { cutawayRoof: true };
+      const x = i === 0 ? 3.16 : eastEnd - .16;
       craft.beam(`bakery-timber-brace-${i}-${z}`, new Vector3(x, y - .94, z),
         new Vector3(x + (i === 0 ? .85 : -.85), y - .12, z), .145, .16, '#806449').metadata = { cutawayRoof: true };
     }
-    for (let x = nave.minX + .85; x < nave.maxX; x += 1.25) {
+    for (let x = nave.minX + .85; x < (i === 0 ? nave.maxX : eastStore.minX); x += 1.25) {
       box(`bakery-roof-batten-${x}`, x, nave.height - .055, (nave.minZ + nave.maxZ) / 2,
         .09, .12, nave.maxZ - nave.minZ, '#8e7151').metadata = { cutawayRoof: true };
     }
@@ -337,25 +422,7 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       }
     }
   }
-  for (const [x, z, len] of [[3.95, -4.2, 2.7], [28.3, 6.6, 6.2]] as const) {
-    box(`bakery-counter-marble-${x}`, x, 1.075, z, 1.18, .07, len, '#dbc9a7');
-    const panels = Math.max(2, Math.floor(len / 1.15));
-    for (let panel = 0; panel < panels; panel++) {
-      box(`bakery-counter-panel-${x}-${panel}`, x + (x < 10 ? .56 : -.61), .55, z - len / 2 + .62 + panel * (len - 1.1) / Math.max(1, panels - 1),
-        .04, .72, .76, '#806044');
-    }
-    const trays = Math.max(2, Math.floor(len / 1.4));
-    for (let tray = 0; tray < trays; tray++) {
-      const tz = z - len / 2 + .7 + tray * (len - 1.4) / Math.max(1, trays - 1);
-      box(`bakery-counter-tray-${x}-${tray}`, x, 1.14, tz, .78, .07, .85, '#8a6d43');
-      for (let bread = 0; bread < 4; bread++) {
-        const roll = detail(MeshBuilder.CreateSphere(`bakery-counter-roll-${x}-${tray}-${bread}`, { diameter: .24, segments: 4 }, scene), '#c9a064');
-        roll.position.set(x + (bread % 2 - .5) * .26, 1.23, tz - .22 + Math.floor(bread / 2) * .26); roll.scaling.y = .7;
-        roll.metadata = { castShadow: false, skipVolumeDepth: true };
-      }
-    }
-  }
-  for (const [x, z] of [[7.5, 10.7], [9.2, 10.8], [27.1, 10.7]]) {
+  for (const [x, z] of [[7.5, 10.7], [9.2, 10.8]]) {
     const sack = detail(MeshBuilder.CreateSphere(`bakery-flour-sack-${x}`, { diameter: .7, segments: 6 }, scene), '#c3b691');
     sack.scaling.set(.9, 1.35, .8); sack.position.set(x, .47, z);
     box(`bakery-sack-seam-${x}`, x, .91, z, .25, .06, .24, '#a69470');
@@ -370,8 +437,9 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       ['skirting', .13, '#9e8261'], ['ledge', 1.29, '#ccbb9a'], ['upper', 2.94, '#d6c5a5'],
     ] as const) box(`bakery-screen-${id}-${band}`, wallCentre, h, z + side * .012, wallLength, .15, .08, shade);
     // Glazed tiles around the work area, with a hand-set border and intermittent floral insets.
-    for (let i = 0; i < 44; i++) {
-      const x = wall.minX + (i + .5) * wallLength / 44;
+    const tileCount = Math.round(wallLength / .32);
+    for (let i = 0; i < tileCount; i++) {
+      const x = wall.minX + (i + .5) * wallLength / tileCount;
       box(`bakery-screen-tile-${id}-${i}`, x, 1.48, z + side * .018, .305, .195, .034, i % 4 ? '#cfc6a8' : '#768d7e');
       if (i % 4 === 0) {
         const tile = box(`bakery-screen-inlay-${id}-${i}`, x, 1.48, z + side * .039, .085, .085, .012, '#e5d5ab');
@@ -385,12 +453,11 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
   }
   box('bakery-screen-coping', wallCentre, wall.height - .023, (wall.minZ + wall.maxZ) / 2,
     wallLength, .13, wall.maxZ - wall.minZ + .10, '#d1bf9e');
-  box('bakery-screen-return-coping', wall.maxX - .275, wall.height - .023, (wall.minZ + 4.65) / 2,
-    .66, .13, wall.minZ - 4.65, '#d1bf9e');
+  dressFontessaBakeryPass(scene, b, craft, surfaces);
 
-  // A flour-dusted bench on the oven side, a cooling station on the market side.
+  // A flour-dusted bench in the hall's south-west corner against the west store, a cooling station on the market side.
   for (const [id, x, z, width, depth, top] of [
-    ['bench', 6.15, -3.775, 1.9, 1.35, .99], ['proof', 12.4, 7.85, 4.1, .58, 1.17],
+    ['bench', 11.3, -5.275, 1.9, 1.35, .99], ['proof', 12.4, 7.85, 4.1, .58, 1.17],
   ] as const) {
     box(`bakery-${id}-timber-top`, x, top + .005, z, width + .06, .075, depth + .06, '#b18d61');
     for (let i = 0; i < (id === 'proof' ? 6 : 3); i++) {
@@ -399,17 +466,17 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
       box(`bakery-${id}-drawer-pull-${i}`, px, top - .22, z + depth / 2 + .044, .14, .028, .03, '#b39869');
     }
   }
-  box('bakery-board-with-dough', 6.07, 1.059, -3.74, .94, .045, .62, '#a5845a');
+  box('bakery-board-with-dough', 11.22, 1.059, -5.24, .94, .045, .62, '#a5845a');
   for (let i = 0; i < 7; i++) {
     const dough = detail(MeshBuilder.CreateSphere(`bakery-fermenting-dough-${i}`, { diameter: .19, segments: 10 }, scene),
       ['#d7c298', '#dcccab', '#dfcfae'][i % 3]);
-    dough.position.set(5.76 + i % 4 * .19, 1.119, -3.88 + Math.floor(i / 4) * .22);
+    dough.position.set(10.91 + i % 4 * .19, 1.119, -5.38 + Math.floor(i / 4) * .22);
     dough.scaling.set(1, .55, .9);
   }
   const roller = detail(MeshBuilder.CreateCylinder('bakery-rolling-pin', { height: .43, diameter: .1, tessellation: 12 }, scene), '#856344');
   roller.rotation.x = Math.PI / 2;
-  roller.position.set(6.7, 1.086, -3.75);
-  for (const end of [-1, 1]) box(`bakery-rolling-pin-handle-${end}`, 6.7, 1.086, -3.75 + end * .255, .049, .046, .105, '#68503c');
+  roller.position.set(11.85, 1.086, -5.25);
+  for (const end of [-1, 1]) box(`bakery-rolling-pin-handle-${end}`, 11.85, 1.086, -5.25 + end * .255, .049, .046, .105, '#68503c');
   for (const [i, x] of [10.83, 11.64, 12.46, 13.3, 14.06].entries()) {
     const shade = i % 2 ? '#96724f' : '#b48d60';
     const bowl = detail(MeshBuilder.CreateLathe(`bakery-proofing-basket-${i}`, {
@@ -535,5 +602,22 @@ export function buildFontessaBakery(scene: Scene, b: VillageBuilder, surfaces?: 
   }
   craft.pot('bakery-porch-herb-pot', 14.78, 0, -8.79, .24, .43, false);
   craft.pot('bakery-service-door-herb-pot', 26.2, 0, -8.3, .28, .47, false);
+  // Closed storeroom doors on the blocks that wall off the hall's corners: a planked leaf in a stone frame, ledged
+  // and braced, with a hasp and padlock. The leaf sits proud of the block face by its own thickness only.
+  for (const door of FONTESSA_BAKERY_STORE_DOORS) {
+    const x = door.face + door.hall * .03, out = door.hall;
+    for (const side of [-1, 1]) box(`bakery-store-door-jamb-${door.id}-${side}`, door.face + out * .05, 1.12, door.z + side * .62,
+      .1, 2.24, .16, '#cdbb98');
+    box(`bakery-store-door-lintel-${door.id}`, door.face + out * .05, 2.32, door.z, .12, .18, 1.42, '#cdbb98');
+    box(`bakery-store-door-step-${door.id}`, door.face + out * .09, .03, door.z, .18, .06, 1.3, '#bfae8c');
+    for (let i = 0; i < 5; i++) box(`bakery-store-door-plank-${door.id}-${i}`, x, 1.08, door.z - .44 + i * .22,
+      .045, 2.12, .205, i % 2 ? '#6f5138' : '#7b5b3e');
+    for (const y of [.42, 1.74]) box(`bakery-store-door-ledge-${door.id}-${y}`, x + out * .03, y, door.z, .03, .13, 1.0, '#5f4530');
+    const brace = box(`bakery-store-door-brace-${door.id}`, x + out * .03, 1.08, door.z, .03, .12, 1.45, '#5f4530');
+    brace.rotation.x = Math.atan2(1.32, .9);
+    box(`bakery-store-door-hasp-${door.id}`, x + out * .05, 1.08, door.z + .36, .015, .18, .05, '#3a3a36');
+    box(`bakery-store-door-padlock-${door.id}`, x + out * .07, .98, door.z + .36, .03, .08, .06, '#4a4436');
+  }
+  dressFontessaBakeryStores(scene, b, craft, surfaces);
   craft.flush();
 }

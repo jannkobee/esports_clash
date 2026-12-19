@@ -11,8 +11,8 @@ const teams = [cards.slice(0, 5), cards.slice(5)];
 const identity = createFpsIdentityContext(...teams);
 const fixtures = [
   ['fontessa', 'flash', { x: -40, z: 0 }, { x: -34, z: 12 }],
-  ['fontessa', 'he', { x: -28, z: -4 }, { x: -30, z: 7 }],
-  ['fontessa', 'incendiary', { x: -28, z: -4 }, { x: -30, z: 7 }],
+  ['fontessa', 'he', { x: -36, z: -6 }, { x: -25.1, z: 7 }],
+  ['fontessa', 'incendiary', { x: -36, z: -6 }, { x: -25.1, z: 7 }],
   ['fontessa', 'smoke', { x: -40, z: 6 }, { x: -34, z: 12 }],
 ];
 

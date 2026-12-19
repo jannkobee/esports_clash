@@ -55,6 +55,8 @@ export interface LiveApproachPlanInput {
   sniperPriority?:number;
   tacticalScores?:ReadonlyMap<string,number>;
   forecastAt?:(point:FpsPoint,seconds:number)=>number;
+  /** 0..1+: how well a teammate (seen, or known through comms) could trade or cover the player at a point. */
+  supportAt?:(point:FpsPoint)=>number;
   corridorSplitDrive?:number;
   groupedRush?:boolean;
   /** Recently used approach/corridor keys from prior rounds to encourage multi-vector execute creativity. */
@@ -242,11 +244,17 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       :0;
     const entryPacingPenalty=!context.execute&&floodDrive<.45&&context.role!=='entry'&&context.role!=='lurker'&&context.entryAheadDist!==undefined&&context.objective&&candidate.purpose==='entry'&&distance(candidate.point,context.objective)<context.entryAheadDist-2.5
       ?.85*(.4+(behavior?.coordination??.5)*.6):0;
+    // Entering where a teammate can trade or cover is worth more to coordinated players; a short clock
+    // leaves less room to wait for the right angle.
+    const supportWeight=context.phase==='retake'?.45:context.phase==='breach'?.3:0;
+    const supportValue=supportWeight&&context.supportAt
+      ?supportWeight*context.supportAt(candidate.point)*(.6+.8*(behavior?.coordination??.5))*(.4+.6*Math.min(1,Math.max(0,(context.remaining-6)/12)))
+      :0;
     const sniperPriorityBonus=context.role==='sniper'&&(context.sniperPriority??0)>.5&&(candidate.purpose==='control'||(candidate.purpose==='clear'&&(!context.objective||distance(candidate.point,context.objective)>=16)))
       ?(context.sniperPriority!-.5)*.9:0;
     return {candidate,score:roleValue+preference+tendencyBias+capability+corridorSaturation+pinchCorridorBonus+clearLaneValue+repeatNoveltyPenalty+scalingBonus+floodBonus
       -(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*distWeight-crowd*(floodDrive>.55?.75:1.5)-reservations*(floodDrive>.55?.4:.8)
-      -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+(candidate.key===context.previous?.4+retainBonus:0)};
+      -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+supportValue+(candidate.key===context.previous?.4+retainBonus:0)};
   });
   scored.sort((a,b)=>b.score-a.score||a.candidate.key.localeCompare(b.candidate.key));
   // Seeded weighted variation among sensible options. Deliberate players vary

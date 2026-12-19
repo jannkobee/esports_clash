@@ -399,3 +399,76 @@ function readAccessor(gltf, bin, index) {
   const Kind = { 5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array }[acc.componentType];
   return new Kind(bytes.buffer, 0, acc.count * size);
 }
+
+test('third-person weapon hands follow the forearms and hold the knife forward through a slash', async () => {
+  await withRigs(({ spawn }) => {
+    for (const force of FORCES) {
+      const view = spawn(force);
+      const bones = view.rig.bones;
+      const wristBend = (side) => {
+        const hand = bones[side + 'Hand'];
+        const forearm = hand.getAbsolutePosition().subtract(bones[side + 'Forearm'].getAbsolutePosition()).normalize();
+        const knuckles = Vector3.TransformNormal(new Vector3(0, -1, 0), hand.getWorldMatrix()).normalize();
+        return Math.acos(Math.min(1, Vector3.Dot(forearm, knuckles))) * 180 / Math.PI;
+      };
+      for (const equipped of Object.keys(WEAPON_GRIP_PROFILES)) {
+        if (equipped === 'bomb') continue;
+        for (const crouch of [false, true]) {
+          settle(view, player({ equipped, attacking: force === 't', crouch, weapon: equipped === 'knife' ? 'ak47' : equipped }));
+          for (const side of ['Right', 'Left']) {
+            const degrees = wristBend(side);
+            assert.ok(degrees < 20, `${force} ${equipped} ${side} bends ${degrees.toFixed(1)} degrees`);
+          }
+        }
+      }
+      const knife = player({ equipped: 'knife', attacking: force === 't' });
+      settle(view, knife);
+      const left = bones.LeftHand.getAbsolutePosition().clone();
+      const right = bones.RightHand.getAbsolutePosition().clone();
+      // Raised as in first person (2026-12-19): the fist forward on the right, the open hand a little lower on the left.
+      assert.ok(left.y > 1.10 && left.y < 1.32 && right.y > 1.18 && right.y < 1.36 && left.x < -.08 && right.x > .08, `hands at ${left} ${right}`);
+      assert.ok(left.z > .22 && right.z > .28 && right.y > left.y);
+      assert.ok(left.y < bones.Head.getAbsolutePosition().y - .15, 'lead hand stays below face level');
+      const start = view.gunNode.getAbsolutePosition().clone();
+      let reach = 0;
+      for (let frame = 0; frame <= 25; frame++) {
+        applyOperativeAnimation(view, { ...knife, lastSwing: 12 }, 12 + frame / 60, 1 / 60);
+        for (const bone of view.rig.boneList) bone.computeWorldMatrix(true);
+        const grip = Vector3.TransformCoordinates(new Vector3(...WEAPON_GRIP_PROFILES.knife.rightHand),
+          view.gunNode.computeWorldMatrix(true));
+        assert.ok(Vector3.Distance(grip, palmOf(view.rig, 'Right', 'grip')) < .015, 'knife slipped in the slash');
+        const thumb = Vector3.TransformNormal(Vector3.Forward(), bones.RightHand.getWorldMatrix()).normalize();
+        const blade = Vector3.TransformNormal(Vector3.Forward(), view.gunNode.getWorldMatrix()).normalize();
+        const angle = Math.acos(Vector3.Dot(thumb, blade)) * 180 / Math.PI;
+        assert.ok(blade.z > .15, `${force} blade turned back at frame ${frame}`);
+        // The first-person hand's grip (2026-12-19): the handle crosses the palm, the blade 37 degrees off the thumb.
+        assert.ok(angle < 40, `${force} blade misses thumb side by ${angle.toFixed(1)} degrees`);
+        assert.ok(bones.LeftHand.getAbsolutePosition().x < -.08, 'guard crossed the blade');
+        reach = Math.max(reach, view.gunNode.getAbsolutePosition().z - start.z);
+      }
+      assert.ok(reach > .09);
+      assert.ok(Vector3.Distance(start, view.gunNode.getAbsolutePosition()) < .02);
+    }
+  });
+});
+
+
+test('knife free hand clears the blade in the side view', async () => {
+  await withRigs(({ spawn }) => {
+    for (const force of FORCES) {
+      const view = spawn(force);
+      for (const crouch of [false, true]) {
+        const knife = player({ equipped: 'knife', attacking: force === 't', crouch });
+        settle(view, knife);
+        const hand = palmOf(view.rig, 'Left', 'pistol');
+        const matrix = view.gunNode.computeWorldMatrix(true);
+        const bladeStart = Vector3.TransformCoordinates(new Vector3(0, 0, .08), matrix);
+        const bladeEnd = Vector3.TransformCoordinates(new Vector3(0, 0, .34), matrix);
+        const dx = bladeEnd.z - bladeStart.z, dy = bladeEnd.y - bladeStart.y;
+        const t = Math.max(0, Math.min(1, ((hand.z - bladeStart.z) * dx + (hand.y - bladeStart.y) * dy) / (dx * dx + dy * dy)));
+        const clearance = Math.hypot(hand.z - bladeStart.z - t * dx, hand.y - bladeStart.y - t * dy);
+        assert.ok(clearance > .13, `${force} crouch=${crouch}: hand projects ${clearance.toFixed(3)} m from blade`);
+      }
+    }
+  });
+});

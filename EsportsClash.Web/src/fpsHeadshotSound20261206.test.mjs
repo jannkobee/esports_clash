@@ -6,6 +6,7 @@ import { readdirSync } from 'node:fs';
 import { FPS_T_POSITIONS, FPS_CT_POSITIONS } from './fps/fpsPlayerArchitecture.ts';
 import { FpsLiveSimulation } from './fps/fpsLiveSimulation.ts';
 import { FPS_IDENTITY_PERSONALITIES, generatePlayerDNA } from './fps/fpsIdentity.ts';
+import { LIVE_WEAPONS } from './fps/fpsLiveWeapons.ts';
 import { FpsBroadcastAudio, HEADSHOT_CRACK_LAYERS, HEADSHOT_KILL_LAYERS } from './fps/fpsBroadcastAudio.ts';
 
 const plan = { tempo: .6, structure: .7, aggression: .5, preparation: .7, freedom: .5, economy: .8 };
@@ -24,6 +25,27 @@ const recorder = () => {
   });
   return { audio, layers };
 };
+test('weapon handling, near misses and surface hits retain direction and distinct layers', () => {
+  const sound = (cue, x = 4) => {
+    const { audio, layers } = recorder();
+    audio.play({ x, z: 0, ...cue }, { x: 0, z: 0, yaw: 0 });
+    return layers;
+  };
+  for (const weapon of Object.keys(LIVE_WEAPONS)) {
+    const sounds = ['draw', 'feed', 'seat', 'rack'].map(phase => sound({ kind: 'handling', phase, weapon }));
+    assert.ok(sounds.every(layers => layers.length >= 2 && layers.every(l => l.pan === 1 && l.level > 0)));
+    assert.ok(sounds[3].some(l => l.at > .05), 'the action closes after the pull');
+    assert.ok(sound({ kind: 'reload', weapon }).every(l => l.at < .1), 'later steps wait for their cue');
+    assert.deepEqual(sound({ kind: 'handling', phase: 'draw', weapon }, 10), []);
+  }
+  assert.ok(sound({ kind: 'reload' }).length, 'old replays without weapon identity stay audible');
+  const impacts = ['metal', 'wood', 'brick', 'concrete', 'stone', 'water', 'grass']
+    .map(surface => sound({ kind: 'wallImpact', surface }, -5));
+  assert.equal(new Set(impacts.map(layers => JSON.stringify(layers))).size, impacts.length);
+  assert.ok(impacts.every(layers => layers.every(l => l.pan === -1)));
+  assert.deepEqual(sound({ kind: 'nearMiss' }).map(l => l.kind), ['noise', 'noise']);
+});
+
 const fullVolume = (lethal) => (lethal ? HEADSHOT_KILL_LAYERS : HEADSHOT_CRACK_LAYERS).map((l) => l.level);
 const headshot = (x, z, lethal = false) => ({ kind: 'impact', region: 'head', lethal, x, z, shooterId: 'shooter', victimId: 'victim' });
 

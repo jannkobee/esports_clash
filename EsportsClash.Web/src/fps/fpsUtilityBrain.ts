@@ -1,10 +1,11 @@
+import {clearThrowOverhead, readThrowBands, readThrowOverhead, utilityHandPoint} from './fpsLiveSimulationCore.ts';
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import {planLiveSmokes, liveSmokeRequest} from './fpsSmokePlanner.ts';
 import {generatedTacticalProfile} from './fpsLiveMapCandidates.ts';
-import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
+import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
 import {FLASH_USEFUL_RANGE} from './fpsLiveSimHelpers.ts';
 import {liveWallBankAims, previewLiveWallBank} from './fpsLiveLineups.ts';
-import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_GRENADE_WALL_RETENTION, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeLaunchMotion, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
+import {LIVE_GRENADE_GROUND_BOUNCE, LIVE_GRENADE_WALL_RETENTION, LIVE_THROW_PHYSICS, LIVE_UTILITY_FUSES, LIVE_UTILITY_RULES, computeLiveThrowAngles, previewUtilityFlight, grenadeHitHorizontalSurface, launchLiveGrenade, liveGrenadeLaunchMotion, liveGrenadeSightline, predictLiveGrenade, stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 
 /**
  * Utility brain: bots calculate their own throws and remember what happened.
@@ -258,6 +259,7 @@ export interface FpsThrowPlan {
   /** What the thrower judged about the path: open line, arcing over cover, or under an overhang. */
   path: 'open' | 'over-cover' | 'under-overhang';
   distance: number;
+  estimate?: LiveGrenade;
   bank?: {wallId: string; axis: 'x' | 'z'; face:number; referenceAim: FpsPoint; origin: FpsPoint; arrivalY: number; estimate: LiveGrenade};
 }
 
@@ -265,6 +267,8 @@ export interface FpsUtilityBankOptions {
   /** The same hand placement the live release uses when facing the chosen aim point. */
   releaseFrom(aim: FpsPoint): FpsPoint;
   accepts?(effect: LiveGrenade): boolean;
+  compareFlight?: boolean;
+  directOnly?: boolean;
 }
 
 /** Throw types a player reaches for at each distance. Blocked paths fall through to higher arcs. */
@@ -302,52 +306,6 @@ function naturalFlight(style: LiveThrowStyle, distance: number): number {
   return distance / phys.speed + (style === 'underhand' ? .14 : style === 'medium' ? .18 : .22);
 }
 
-/** A blocker at path fraction s that the arc must pass either below (bottom) or above (top). */
-interface Band { s: number; bottom: number; top: number }
-
-/** Fraction range of the segment from→to that passes over an (expanded) solid's footprint. */
-function segmentSpan(from: FpsPoint, to: FpsPoint, w: LiveSolid, pad: number): [number, number] | undefined {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  let t0 = 0, t1 = 1;
-  for (const [o, d, lo, hi] of [[from.x, dx, w.minX - pad, w.maxX + pad], [from.z, dz, w.minZ - pad, w.maxZ + pad]] as const) {
-    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return; continue; }
-    let a = (lo - o) / d, b = (hi - o) / d;
-    if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    if (t0 > t1) return;
-  }
-  return [t0, t1];
-}
-
-interface OverheadSpan { start: number; end: number; underside: number; top: number }
-
-function readOverhead(from: FpsPoint, to: FpsPoint, floor: number, solids: readonly LiveSolid[]): OverheadSpan[] {
-  const overhead: OverheadSpan[] = [];
-  for (const solid of solids) {
-    if (solid.baseY === undefined || solid.baseY <= floor + .55) continue;
-    const span = segmentSpan(from, to, solid, .09);
-    if (span) overhead.push({start: span[0], end: span[1], underside: solid.baseY - .09, top: solid.height + .09});
-  }
-  return overhead;
-}
-
-function clearOverhead(overhead: readonly OverheadSpan[], height: number, y: number, vy: number, flight: number, fuse: number): boolean {
-  const gravity = LIVE_UTILITY_RULES.gravity;
-  const at = (t: number) => y + vy * t - .5 * gravity * t * t;
-  for (const {start, end, underside, top} of overhead) {
-    const enter = start * flight;
-    if (enter >= fuse) continue;
-    // A jump release cannot start on the far side of a ceiling over the standing hand.
-    if (start === 0 && height < underside && y >= underside) return false;
-    const entryHeight = at(enter);
-    if (entryHeight > top) continue; // A throw arriving from above may land on top and bounce.
-    const exit = Math.min(end * flight, fuse);
-    const apex = at(Math.max(enter, Math.min(exit, vy / gravity)));
-    if (apex >= underside) return false;
-  }
-  return true;
-}
-
 const throwClearanceFuse = (kind: LiveGrenadeKind) => kind === 'flash' ? LIVE_UTILITY_FUSES.flashFuse
   : kind === 'he' ? LIVE_UTILITY_FUSES.heFuse : kind === 'incendiary' ? LIVE_UTILITY_FUSES.fireAirFuse : Infinity;
 
@@ -357,40 +315,8 @@ export function fpsThrowClearsOverhead(kind: LiveGrenadeKind, style: LiveThrowSt
 ): boolean {
   const {y, vx, vy, vz, flight} = liveGrenadeLaunchMotion(kind, from, aim, style, height, {x: 0, z: 0}, flightTime, runtime);
   const to = {x: from.x + vx * flight, z: from.z + vz * flight};
-  const overhead = readOverhead(from, to, runtime.terrain.groundHeight(from), runtime.collisionSolidsAt(from, to, .09));
-  return clearOverhead(overhead, height, y, vy, flight, throwClearanceFuse(kind));
-}
-
-/**
- * What a player sees between themselves and the target: each building, wall, awning or roof becomes a
- * band of heights the arc cannot pass through. Only static, visible map geometry is used.
- */
-function readPath(from: FpsPoint, to: FpsPoint, runtime: LiveMapRuntime, solids: readonly LiveSolid[]): Band[] {
-  const out: Band[] = [];
-  // Decks, bridges and platforms the thrower stands on or the smoke lands on are floors, not cover.
-  const fromFloor = runtime.terrain.groundHeight(from);
-  const toFloor = runtime.terrain.groundHeight(to);
-  const isEndpointFloor = (pt: FpsPoint, fl: number, w: LiveSolid) =>
-    w.height <= fl + .35 && pt.x >= w.minX - .45 && pt.x <= w.maxX + .45 && pt.z >= w.minZ - .45 && pt.z <= w.maxZ + .45;
-  for (const w of solids) {
-    const span = segmentSpan(from, to, w, .18);
-    if (!span) continue;
-    // Padding only widens real crossings mid-path: a wall the line never touches that merely sits
-    // beside the spot (e.g. Fontessa's B flash point 0.2m off a container corner) is not in the way.
-    if (span[1] >= .95 && !segmentSpan(from, to, w, 0)) continue;
-    const s0 = Math.max(.02, span[0]), s1 = Math.min(.98, span[1]);
-    if (s1 <= s0) continue;
-    const sMid = (s0 + s1) * .5;
-    const slopeFloor = fromFloor + (toFloor - fromFloor) * sMid;
-    const localFloor = Math.max(
-      Math.min(fromFloor, toFloor),
-      slopeFloor,
-      runtime.terrain.groundHeight({ x: from.x + (to.x - from.x) * sMid, z: from.z + (to.z - from.z) * sMid }),
-    ) + .35;
-    if (w.height <= localFloor || isEndpointFloor(from, fromFloor, w) || isEndpointFloor(to, toFloor, w)) continue;
-    for (let i = 0; i <= 4; i++) out.push({s: s0 + (s1 - s0) * i / 4, bottom: (w.baseY ?? 0) - .35, top: w.height + .45});
-  }
-  return out;
+  const overhead = readThrowOverhead(from, to, runtime.terrain.groundHeight(from), runtime.collisionSolidsAt(from, to, .09));
+  return clearThrowOverhead(overhead, height, y, vy, flight, throwClearanceFuse(kind), LIVE_UTILITY_RULES.gravity);
 }
 
 /**
@@ -426,6 +352,7 @@ export function calculateLiveThrow(
   }
   const d = Math.hypot(target.x - from.x, target.z - from.z);
   const styles = fpsThrowStylesForDistance(d);
+  if (kind === 'smoke' && d >= 8 && d <= 33.5) styles.push('run', 'running-bounce');
   // A body position (already airborne, or a deliberate underhand pop) is tried first when it can work.
   const order = prefer && !styles.includes(prefer) ? [prefer, ...styles] : prefer ? [prefer, ...styles.filter(s => s !== prefer)] : styles;
   // Every type that can make the throw is weighed. Calm, the player throws the type they reach for first at this
@@ -455,6 +382,12 @@ export function calculateLiveThrow(
   }
 }
 
+// Prefer a forgiving flight without making a nominal hit mandatory.
+function flightPenalty(pop: LiveGrenade, target: FpsPoint, floor: number): number {
+  const miss = Math.hypot(pop.x - target.x, pop.z - target.z);
+  return Math.min(6, Math.max(0, miss - .8) * .55) + (pop.kind !== 'flash' && Math.abs(pop.y - floor - .09) > .85 ? 2 : 0);
+}
+
 function chooseWallBank(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime,
   brain: FpsUtilityBrain, options: FpsUtilityBankOptions, urgency: number, direct?: FpsThrowPlan): FpsThrowPlan | undefined {
   const floor = runtime.terrain.groundHeight(target);
@@ -464,6 +397,7 @@ function chooseWallBank(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint,
   const directStyle = direct && fpsThrowStylesForDistance(direct.distance).indexOf(direct.style);
   let bestCost = direct ? Math.max(0, directStyle ?? 0) * .4 + pressure * fpsThrowExposure(direct)
     + (direct.path === 'over-cover' ? .65 : 0) - (direct.source === 'remembered' ? .5 : 0) : Infinity;
+  if (direct?.estimate) bestCost += flightPenalty(direct.estimate, target, floor);
   let best = direct;
   const key = fpsUtilityThrowKey(runtime.id, kind, from, target);
   for (const face of liveWallBankAims(from, target, height, runtime)) {
@@ -510,7 +444,7 @@ function chooseWallBank(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint,
  */
 export function fpsThrowExposure(plan: Pick<FpsThrowPlan, 'launchPitch' | 'flightTime' | 'style'>, quickFlash = false): number {
   const lookUp = Math.max(0, plan.launchPitch - .26) / .79;
-  const effort = JUMP_STYLES.has(plan.style) ? .45 : plan.style === 'walk' || plan.style === 'run' || plan.style === 'step' ? .2 : 0;
+  const effort = JUMP_STYLES.has(plan.style) ? .45 : plan.style === 'walk' || plan.style === 'run' || plan.style === 'running-bounce' || plan.style === 'step' ? .2 : 0;
   const lowPop = quickFlash ? .35 + Math.max(0, LIVE_UTILITY_FUSES.flashFuse - plan.flightTime) * .3 : 0;
   return lookUp * 1.3 + plan.flightTime * .55 + effort + lowPop;
 }
@@ -540,8 +474,8 @@ function planWithStyle(
       : styleMax;
   if (kind === 'incendiary' && rememberedFlight !== undefined && rememberedFlight > hi) return;
   const solids = runtime.collisionSolidsAt(from, aim, .3);
-  const bands = readPath(from, aim, runtime, solids);
-  const overhead = readOverhead(from, aim, floor, solids);
+  const bands = readThrowBands(from, aim, runtime, solids);
+  const overhead = readThrowOverhead(from, aim, floor, solids);
   const fuse = throwClearanceFuse(kind);
   // y(s) = y0 + (targetY - y0)s + g T^2 s(1 - s) / 2, rising with flight time T at every s.
   // Each band forbids the flight times whose arc would pass through it at that s.
@@ -551,12 +485,12 @@ function planWithStyle(
     const vy = (targetY - y0 + .5 * g * t * t) / t;
     return Math.hypot(d / t, vy) <= phys.maxLaunchSpeed
       && (trustExperience || !forbidden.some(([a, b]) => t > a && t < b))
-      && clearOverhead(overhead, height, y0, vy, t, fuse);
+      && clearThrowOverhead(overhead, height, y0, vy, t, fuse, g);
   };
   // Flashes reach the spot at fuse end; HEs arc to touch down right as the 1.5s fuse pops so they
   // detonate on impact instead of bouncing 2-6m past the enemy. Fire takes the lowest clear arc.
   // A quick flash reaches the spot by its natural flight and pops where it comes to rest, not at the top of a lob.
-  const defaultTime = kind === 'incendiary' ? lo
+  const defaultTime = kind === 'incendiary' || style === 'running-bounce' ? lo
     : kind === 'flash' ? (quickFlash ? Math.min(naturalFlight(style, d), LIVE_UTILITY_FUSES.flashFuse - .3) : LIVE_UTILITY_FUSES.flashFuse)
     : kind === 'he' ? Math.min(hi, Math.max(naturalFlight(style, d), LIVE_UTILITY_FUSES.heFuse - .06))
     : naturalFlight(style, d);
@@ -599,7 +533,7 @@ function planWithStyle(
       return y > band.bottom && y < band.top;
     });
     if (!blocked && Math.abs(contactY - targetY) < .25
-      && clearOverhead(readOverhead(from, contactPoint, floor, solids), height, y0, contactVy, flightTime, fuse)) {
+      && clearThrowOverhead(readThrowOverhead(from, contactPoint, floor, solids), height, y0, contactVy, flightTime, fuse, g)) {
       aimTarget = contactPoint;
       launchVy = contactVy;
       launchVh = d * contactFraction / flightTime;
@@ -833,8 +767,50 @@ export class FpsUtilityLearner {
   }
   plan(kind: LiveGrenadeKind, from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime, avoid?: readonly LiveThrowStyle[],
     prefer?: LiveThrowStyle, urgency = 0, bank?: FpsUtilityBankOptions): FpsThrowPlan | undefined {
-    const direct = calculateLiveThrow(kind, from, target, height, runtime, this.brain, avoid, prefer, urgency);
-    if (!bank || avoid?.includes('banked')) return direct;
+    let direct = calculateLiveThrow(kind, from, target, height, runtime, this.brain, avoid, prefer, urgency);
+    // Only compare flights at a committed setup, never in the per-tick aiming loop.
+    if (direct && bank?.directOnly) {
+      direct.estimate = previewUtilityFlight(kind, from, direct.aimTarget, direct.style, height, direct.flightTime, runtime);
+      return direct;
+    }
+    if (direct && bank?.compareFlight) {
+      const floor = runtime.terrain.groundHeight(target);
+      const rate = (plan: FpsThrowPlan) => {
+        plan.estimate = previewUtilityFlight(kind, bank.releaseFrom(plan.aimTarget), plan.aimTarget, plan.style, height, plan.flightTime, runtime);
+        return flightPenalty(plan.estimate, target, floor) + urgency * fpsThrowExposure(plan);
+      };
+      let cost = rate(direct);
+      // A long skip can carry a smoke beyond the choke. Compare a partial correction
+      // for uneven terrain with a larger one for an uninterrupted bounce.
+      if (kind === 'smoke' && direct.estimate && cost > .65) {
+        const dx = target.x - from.x, dz = target.z - from.z;
+        const range = Math.hypot(dx, dz);
+        const past = ((direct.estimate.x - target.x) * dx + (direct.estimate.z - target.z) * dz) / range;
+        const original = direct.aimTarget;
+        for (const fraction of [.3, .8]) {
+          if (past <= 1 || cost <= .65) break;
+          const scale = Math.min(.24, past * fraction / range);
+          const aimTarget = {...original, x: original.x - dx * scale, z: original.z - dz * scale};
+          const origin = bank.releaseFrom(aimTarget);
+          if (fpsThrowClearsOverhead(kind, direct.style, direct.flightTime, origin, aimTarget, height, runtime)) {
+            const motion = liveGrenadeLaunchMotion(kind, origin, aimTarget, direct.style, height, {x: 0, z: 0}, direct.flightTime, runtime);
+            const angles = computeLiveThrowAngles(motion);
+            const shorter: FpsThrowPlan = {...direct, aimTarget, launchYaw: angles.yaw, launchPitch: angles.pitch};
+            const alt = rate(shorter) + .15;
+            if (alt < cost) { direct = shorter; cost = alt; }
+          }
+        }
+      }
+      const tried = [...(avoid ?? []), direct.style];
+      for (let i = 0; i < 2 && cost > .65; i++) {
+        const next = calculateLiveThrow(kind, from, target, height, runtime, this.brain, tried, undefined, urgency);
+        if (!next || tried.includes(next.style)) break;
+        tried.push(next.style);
+        const alt = rate(next) + .25 * (i + 1);
+        if (alt < cost) { direct = next; cost = alt; }
+      }
+    }
+    if (!bank || bank.directOnly || avoid?.includes('banked')) return direct;
     return chooseWallBank(kind, from, target, height, runtime, this.brain, bank, urgency, direct);
   }
   /** Score the throw; in learn mode the correction is stored immediately so the next throw benefits. */
@@ -865,13 +841,10 @@ function scoreOnly(outcome: FpsThrowOutcome): FpsThrowLesson {
   return scoreFpsThrow(kindOfKey(outcome.key), outcome);
 }
 
-/**
- * Where the thrower expects the grenade to go off, from their own plan only (no flight simulation):
- * a smoke, fire or HE at the intended spot's floor; a flash along its planned arc when the fuse ends.
- * Used for teammate-safety checks, which therefore share the thrower's blind spots about bounces.
- */
+/** Committed throws carry a nominal flight. Cheap tactical probes use the analytic arc. */
 export function fpsBelievedDetonation(kind: LiveGrenadeKind, plan: FpsThrowPlan, from: FpsPoint, intended: FpsPoint, height: number, runtime: LiveMapRuntime): LiveGrenade {
   if (plan.bank) return {...plan.bank.estimate};
+  if (plan.estimate) return {...plan.estimate};
   const floorAt = runtime.terrain.groundHeight(intended);
   let x = intended.x, z = intended.z, y = floorAt + .09;
   if (kind === 'flash') {
@@ -957,18 +930,27 @@ export function fpsFirstFloorContact(grenade: LiveGrenade, runtime: LiveMapRunti
 export function findFpsThrowSpot(
   kind: LiveGrenadeKind, around: FpsPoint, target: FpsPoint, runtime: LiveMapRuntime, brain?: FpsUtilityBrain, radius = 8,
 ): {spot: FpsPoint; plan: FpsThrowPlan} | undefined {
-  let best: {spot: FpsPoint; plan: FpsThrowPlan; score: number} | undefined;
-  for (let r = 1; r <= radius; r++) for (let i = 0; i < 12; i++) {
+  const choices: {spot: FpsPoint; plan: FpsThrowPlan; score: number}[] = [];
+  for (let r = 1; r <= radius && choices.length < 12; r++) for (let i = 0; i < 12; i++) {
     const a = i / 12 * Math.PI * 2, spot: FpsPoint = {x: around.x + Math.sin(a) * r, z: around.z + Math.cos(a) * r, level: around.level};
-    if (!runtime.walkable(spot)) continue;
-    const yaw = Math.atan2(target.x - spot.x, target.z - spot.z);
-    const hand = {level: spot.level, x: spot.x + Math.sin(yaw) * .2 + Math.cos(yaw) * .16, z: spot.z + Math.cos(yaw) * .2 - Math.sin(yaw) * .16};
+    if (!runtime.terrain.levelAllowed(spot) || !runtime.walkable(spot) || !runtime.movementSegmentClear(around, spot)) continue;
+    const hand = utilityHandPoint(spot, target);
     const plan = calculateLiveThrow(kind, hand, target, 1.55 + runtime.terrain.groundHeight(spot), runtime, brain);
     if (!plan || fpsThrowSpotFailing(brain, plan)) continue;
     const score = r + (plan.path === 'open' ? 0 : 1.5) + (plan.source === 'remembered' ? -2 : 0);
-    if (!best || score < best.score) best = {spot, plan, score};
+    choices.push({spot, plan, score});
+    if (choices.length === 12) break;
   }
-  return best && {spot: best.spot, plan: best.plan};
+  const floor = runtime.terrain.groundHeight(target);
+  const shortlist = choices.sort((a, b) => a.score - b.score).slice(0, 4);
+  for (const choice of shortlist) {
+    const {spot, plan} = choice;
+    const pop = previewUtilityFlight(kind, utilityHandPoint(spot, plan.aimTarget), plan.aimTarget,
+      plan.style, 1.55 + runtime.terrain.groundHeight(spot), plan.flightTime, runtime);
+    plan.estimate = pop;
+    choice.score += flightPenalty(pop, target, floor);
+  }
+  return shortlist.sort((a, b) => a.score - b.score)[0];
 }
 /** Spots are remembered per smoke assignment (both sides may smoke the same crossing from opposite ends). */
 export const fpsUtilitySpotKey = (mapId: string, kind: LiveGrenadeKind, assignment: string, target: FpsPoint) => `${mapId}:${kind}:${assignment}:${Math.round(target.x)},${Math.round(target.z)},${target.level ?? ''}`;
@@ -1015,10 +997,6 @@ export interface FpsUtilityPracticeTarget {id: string; position: FpsPoint; targe
 export function practiceFpsUtilityTargets(
   brain: FpsUtilityBrain, runtime: LiveMapRuntime, targets: readonly FpsUtilityPracticeTarget[], throwsPerTarget = 12, kind: LiveGrenadeKind = 'smoke',
 ): {targets: number; mastered: number; throws: number} {
-  const handOf = (pos: FpsPoint, target: FpsPoint): FpsPoint => {
-    const yaw = Math.atan2(target.x - pos.x, target.z - pos.z);
-    return {level: pos.level, x: pos.x + Math.sin(yaw) * .2 + Math.cos(yaw) * .16, z: pos.z + Math.cos(yaw) * .2 - Math.sin(yaw) * .16};
-  };
   let mastered = 0, throws = 0;
   for (const item of targets) {
     const spotKey = fpsUtilitySpotKey(runtime.id, kind, item.id, item.target);
@@ -1027,14 +1005,14 @@ export function practiceFpsUtilityTargets(
     const floor = runtime.terrain.groundHeight(item.target) + .09;
     const targetEye = {x: item.target.x, y: runtime.terrain.groundHeight(item.target) + 1.5, z: item.target.z};
     for (let k = 0; k < throwsPerTarget; k++) {
-      let plan = calculateLiveThrow(kind, handOf(pos, item.target), item.target, 1.55 + runtime.terrain.groundHeight(pos), runtime, brain);
+      let plan = calculateLiveThrow(kind, utilityHandPoint(pos, item.target), item.target, 1.55 + runtime.terrain.groundHeight(pos), runtime, brain);
       if (!plan || fpsThrowSpotFailing(brain, plan)) {
         const found = findFpsThrowSpot(kind, pos, item.target, runtime, brain);
         if (found) { pos = found.spot; plan = found.plan; }
       }
       if (!plan) break;
       const height = 1.55 + runtime.terrain.groundHeight(pos);
-      const thrown = launchLiveGrenade(-1, kind, 'practice', 'blue', handOf(pos, item.target), plan.aimTarget, 0, false, plan.style, height, {x: 0, z: 0}, plan.flightTime, runtime);
+      const thrown = launchLiveGrenade(-1, kind, 'practice', 'blue', utilityHandPoint(pos, item.target), plan.aimTarget, 0, false, plan.style, height, {x: 0, z: 0}, plan.flightTime, runtime);
       const landing = kind === 'he' ? fpsFirstFloorContact(thrown, runtime, LIVE_UTILITY_FUSES.heFuse) : predictLiveGrenade(thrown, 0, runtime);
       const sight = kind === 'flash' ? liveGrenadeSightline(landing, targetEye, runtime) : undefined;
       last = learnFpsThrowOutcome(brain, {key: plan.key, plan, intended: item.target, landing, targetFloor: floor, spot: pos, spotKey, ...(sight !== undefined ? {sight} : {})}).success;

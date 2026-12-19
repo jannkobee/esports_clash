@@ -1,8 +1,8 @@
 import type { Mesh, TransformNode } from '@babylonjs/core';
-import type { LivePlayer, LiveShot } from './fpsLiveActorTypes.ts';
-import { LIVE_WEAPONS, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
+import type { LivePlayer } from './fpsLiveActorTypes.ts';
+import { LIVE_WEAPONS, liveKnifeSlashSeconds, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
 import { smooth01, vAdd, vMix, vSub, type Vec } from './fpsMeshSculpt.ts';
-import { GRENADE_RING_PULL_X, liveFiringPose, liveViewmodelKick, utilityOverhandMotion, utilityPinPull, utilityThrowArc, utilityThrowMotion, type LiveViewmodelKick, type UtilityPinPull, type ViewmodelMotion } from './fpsOperativeMotion.ts';
+import { GRENADE_RING_PULL_X, liveFiringPose, liveViewmodelKick, utilityOverhandMotion, utilityPinPull, utilityThrowArc, utilityThrowMotion, type FiringShot, type LiveViewmodelKick, type UtilityPinPull, type ViewmodelMotion } from './fpsOperativeMotion.ts';
 import { isThrowable, switchWork, type SwitchWork, type ViewmodelSwitchView } from './fpsViewmodelSwitch.ts';
 import { squeezeTriggerFinger } from './fpsViewmodelArms.ts';
 
@@ -32,7 +32,7 @@ const FRAMING: Record<LiveEquippedWeapon, Framing> = {
   mag7: { eye: [.212, -.200, .510], turn: [-.03, -.030, -.03] }, smg: { eye: [.212, -.195, .510], turn: [-.03, -.035, -.04] }, mp9: SHORT, mac10: SHORT,
   pistol: PISTOL, glock: PISTOL, usp_s: PISTOL, p250: PISTOL, fiveseven: PISTOL, deagle: { eye: [.166, -.140, .560], turn: [-.03, -.26, -.18] }, cz75: PISTOL,
   tec9: { eye: [.166, -.142, .545], turn: PISTOL.turn },
-  knife: { eye: [.165, -.152, .50], turn: [0, 0, 0] },
+  knife: { eye: [.150, -.080, .48], turn: [-1.408, .432, 1.564] },
   flash: GRENADE, smoke: GRENADE, he: GRENADE, incendiary: GRENADE,
   bomb: { eye: [.185, -.285, .60], turn: [.20, -.30, .10] },
 };
@@ -78,10 +78,12 @@ export function applyWeaponRecoilMechanics(node: TransformNode | undefined, kick
   const meta = node?.metadata as WeaponViewMetadata | undefined;
   if (!meta?.slide || meta.slideHomeZ === undefined) return;
   const travel = kick.slideTravel;
-  const blowback = travel > 0 && sinceShot >= 0 && sinceShot < .13
-    ? Math.sin(Math.min(1, sinceShot / .028) * Math.PI * .5) * Math.exp(-Math.max(0, sinceShot - .025) * 32)
-    : 0;
-  meta.slide.position.z = meta.slideHomeZ - travel * (empty ? Math.max(.94, blowback) : blowback);
+  const peak = .010 + travel * .4;
+  const back = smooth01(sinceShot / peak);
+  const returned = smooth01((sinceShot - peak) / (peak * 3));
+  // On the last round the slide must still travel back before the catch engages.
+  const stroke = back * (1 - returned * (empty ? .06 : 1));
+  meta.slide.position.z = meta.slideHomeZ - travel * stroke;
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -142,7 +144,7 @@ export interface ViewmodelFrame {
   raise?: number;
   /** A shot the newer snapshot holds that the display clock has not reached yet. */
   nextShotAt?: number;
-  shots?: readonly LiveShot[];
+  shots?: readonly FiringShot[];
 }
 /** The squeeze leads the shot by this much, so the trigger breaks as the bullet leaves (seconds). */
 export const TRIGGER_LEAD = .045;
@@ -195,14 +197,14 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
   const sinceShot = firearm && !view.switching ? time - p.lastShot : Infinity, kickOf = firearm ? liveViewmodelKick(item) : undefined;
   const firingPose = kickOf && !view.switching ? liveFiringPose(p, time, kickOf, f.shots) : undefined;
   const blow = firingPose?.forward ?? 0, side = firingPose?.lateral ?? 0, spray = firingPose?.vibration ?? 0;
-  const kick = kickOf ? kickOf.push * blow : 0, kickPitch = kickOf ? kickOf.pitch * blow : 0;
-  const kickYaw = kickOf ? kickOf.yawKick * side + Math.sin(time * 48) * kickOf.chatter * spray * .6 : 0;
-  const kickRoll = kickOf ? kickOf.roll * side + Math.cos(time * 42) * kickOf.chatter * spray : 0;
-  const kickRise = kickOf ? kickPitch * .12 + Math.sin(time * 55) * kickOf.chatter * spray * .18 : 0;
+  const kick = kickOf ? kickOf.push * blow : 0, kickPitch = kickOf ? kickOf.pitch * (firingPose?.lift ?? 0) : 0;
+  const kickYaw = kickOf ? kickOf.yawKick * side + kickOf.chatter * spray * .6 : 0;
+  const kickRoll = kickOf ? kickOf.roll * side + kickOf.chatter * spray : 0;
+  const kickRise = kickOf ? kickPitch * .12 + kickOf.chatter * spray * .18 : 0;
   const empty = inUse && p.ammo === 0;
   if (kickOf) applyWeaponRecoilMechanics(root, kickOf, sinceShot, empty && (!p.reload || p.reload > p.reloadDuration * .20));
   if (meta.trigger) squeezeTriggerFinger(meta.trigger, firearm && inUse && !view.switching ? viewmodelTriggerSqueeze(time, p.lastShot, f.nextShotAt) : 0);
-  else if (meta.slide && meta.slideHomeZ !== undefined) meta.slide.position.z = meta.slideHomeZ;
+  if (!kickOf && meta.slide && meta.slideHomeZ !== undefined) meta.slide.position.z = meta.slideHomeZ;
 
   // --- Bolt and pump between shots ---
   const bolt = item === 'sniper' || item === 'scout', pump = item === 'nova' || item === 'mag7';
@@ -296,8 +298,9 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
     meta.magazine?.setEnabled(!(reloading && !tube && progress > .10 && progress < .77));
   }
   // A reciprocating handle travels with the carrier. Reload and pump gestures own the hand targets.
-  const cycle = inUse && !reloading && !view.switching && sinceShot >= 0 && sinceShot < .091
-    ? Math.sin(Math.PI * Math.sqrt(sinceShot / .091)) : 0;
+  const cycleTime = firearm ? Math.min(.09, LIVE_WEAPONS[item as LiveWeapon].interval * .92) : 0;
+  const cycle = inUse && !reloading && !view.switching && sinceShot >= 0 && sinceShot < cycleTime
+    ? smooth01(sinceShot / (cycleTime * .29)) * (1 - ramp(sinceShot, cycleTime * .29, cycleTime)) : 0;
   const reciprocating = item === 'ak47' || item === 'rifle' || item === 'mac10' || item === 'tec9';
   setAction(meta, reciprocating ? Math.max(action, cycle * .78) : action);
   if (meta.belt) {
@@ -349,7 +352,8 @@ export function poseViewmodel(root: TransformNode, f: ViewmodelFrame): void {
 
   // --- The whole weapon ---
   const swingAge = item === 'knife' && inUse && !view.switching ? time - p.lastSwing : -1;
-  const swing = swingAge >= 0 && swingAge < .35 ? Math.sin(swingAge / .35 * Math.PI) : 0;
+  const slash = liveKnifeSlashSeconds();
+  const swing = swingAge >= 0 && swingAge < slash ? Math.sin(swingAge / slash * Math.PI) : 0;
   const plant = item === 'bomb' && inUse ? Math.min(1, p.channel / 3.2) : 0;
   const under = underhand ? pin * .07 + lift * .11 - release * .11 : 0;
   const over = throwable && arc === 'overhand' ? pin * .04 + .16 * coil + .095 * drive - .15 * follow : 0;

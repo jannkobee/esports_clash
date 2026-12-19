@@ -1,8 +1,9 @@
-import { FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_PARAPETS, FONTESSA_BALCONY_STAIRS, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_MARKET_HOUSE, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_VERANDA, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS } from './fpsFontessaExpansion.ts';
+import { FONTESSA_BALCONY_BOOST, FONTESSA_BALCONY_FENCE, FONTESSA_BALCONY_FRONT, FONTESSA_BALCONY_STAIRS, FONTESSA_BALCONY_Y, FONTESSA_CUSTOMS_BOOTH, FONTESSA_EXCHANGE, FONTESSA_MARKET_HOUSE, FONTESSA_OFFICE_ARCHES, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_VERANDA, FONTESSA_SPAWN_RESTAURANTS, FONTESSA_SPAWN_SHOPS } from './fpsFontessaExpansion.ts';
 import { FONTESSA_B_MARKET_GATE_COLUMN, FONTESSA_SPAWN_FLOOR_Y, fontessaShopFloor } from './fpsFontessaExpansion.ts';
 import { FONTESSA_EXHIBITION_SOLIDS } from './fpsLiveMap.ts';
 import { FONTESSA_CT_ENTRANCE, FONTESSA_EXHIBITION_TERRAIN } from './fpsLiveTerrain.ts';
 import { buildFontessaExpansionScenery } from './fpsFontessaExpansionScenery.ts';
+import { WATERSIDE_SHOP, WATERSIDE_SLUICE } from './fpsFontessaWaterside.ts';
 import { MeshBuilder, Mesh, Vector3, StandardMaterial, Color3, DynamicTexture, type Scene } from '@babylonjs/core';
 import { liveBoxSurfaceUV, LIVE_SURFACE_BOX_WRAP, LIVE_SURFACE_METRES, type LiveSurface, type LiveSurfaceLibrary } from './fpsLiveGraphics.ts';
 import { LIVE_B_APARTMENTS, LIVE_BRIDGE, LIVE_RIVER, LIVE_CANAL_BANK, LIVE_MID_WINDOW, liveCutPavingRect } from './fpsLiveTerrain.ts';
@@ -163,7 +164,9 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
       paintedSign(`arrival-restaurant-${id}-sign`, name, x, 2.61 + FONTESSA_SPAWN_FLOOR_Y, z, side ? 3.32 : 2.37, .26,
         id === 'pasticceria' ? '#785645' : '#4a6458', '#e6d8b5').rotation.y = side ? Math.PI / 2 : 0;
     }
-    paintedSign('garden-conservatory-gate-sign', 'SERRA  DEL  GIARDINO', -16.16, 2.52, -35.1, 1.85, .24, '#2d4a3d', '#e8dbb8').rotation.y = Math.PI / 2;
+    const shop = WATERSIDE_SHOP, sluice = WATERSIDE_SLUICE;
+    paintedSign('waterside-shop-name', 'FIORI  DEL  CANALE', (shop.minX + shop.passage.minX - shop.wall) / 2, 2.98, shop.minZ - .067, 1.95, .24, '#3f5b49', '#ead9b4');
+    paintedSign('waterside-sluice-name', 'CHIUSA', (sluice.southDoor.to + sluice.maxX) / 2 + .4, 2.45, sluice.minZ - .067, 1.1, .26, '#e4d6b8', '#4a4136');
     const exchangeX=(FONTESSA_EXCHANGE.minX+FONTESSA_EXCHANGE.maxX)/2;
     paintedSign('exchange-trade-name','LOGGIA DELLE MERCI',exchangeX,3.62,FONTESSA_EXCHANGE.minZ-.145,3.54,.45,'#5c6d58','#e7d3ab');
     paintedSign('bridge-customs-booth-name','DOGANA',(FONTESSA_CUSTOMS_BOOTH.minX+FONTESSA_CUSTOMS_BOOTH.maxX)/2,
@@ -184,7 +187,7 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     paintedSign('bakery-east-lane-name','VICOLO DEL FORNO',30.405,2.75,-4.1,1.52,.28,'#e5d4b4','#456358').rotation.y=Math.PI/2;
     paintedSign('bakery-east-quartermark','PIAZZA DEL MERCATO',29.48,3.07,13.59,1.72,.225,'#e5d4b4','#456358').rotation.y=Math.PI/2;
     paintedSign('bakery-proofing-plaque','LIEVITAZIONE',12.35,2.59,7.329,1.65,.245,'#d6c5a4','#535f4f');
-    paintedSign('bakery-oven-plaque','PANE COTTO A LEGNA',20.35,2.55,6.548,2.6,.25,'#d6c5a4','#535f4f');
+    paintedSign('bakery-oven-plaque','PANE COTTO A LEGNA',10.85,2.55,6.548,2.2,.23,'#d6c5a4','#535f4f');
     paintedSign('garden-cottage-plaque','GIARDINO DEL FALEGNAME',-35.31,2.72,-20.1,1.7,.26,'#ded1b1','#485c4a').rotation.y=Math.PI/2;
     paintedSign('mid-bridge-name','PONTE DEL FORNO',-2.718,1.18,.43,1.36,.19,'#dac7a2','#43584a').rotation.y=Math.PI/2;
   }
@@ -335,7 +338,8 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
   const galleryFront = options.exhibition ? FONTESSA_BALCONY_FRONT : 14.04;
   const galleryBack = 21.76, galleryDepth = galleryBack - galleryFront;
   const galleryFloor=MeshBuilder.CreateGround('b-apartments-tiled-floor',{width:2.84,height:galleryDepth},scene);
-  galleryFloor.position.set(31.94,gallery.height+.014,(galleryBack+galleryFront)/2);
+  const galleryY = options.exhibition ? FONTESSA_BALCONY_Y : gallery.height;
+  galleryFloor.position.set(31.94,galleryY+.014,(galleryBack+galleryFront)/2);
   const galleryTile = options.exhibition ? '#c3a187' : '#b29d7e';
   galleryFloor.material=surfaces?.material('clay',galleryTile)??material(galleryTile);
   galleryFloor.setVerticesData('uv',[0,0,.9,0,0,galleryDepth/3.2,.9,galleryDepth/3.2]);galleryFloor.isPickable=false;galleryFloor.receiveShadows=true;details.push(galleryFloor);
@@ -361,7 +365,7 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
     }
   }
   for(const z of [14.9,21.6]) {
-    box(`b-apartments-column-plinth-${z}`,FONTESSA_B_MARKET_GATE_COLUMN.x,1.9,z,
+    box(`b-apartments-column-plinth-${z}`,FONTESSA_B_MARKET_GATE_COLUMN.x,galleryY+.1,z,
       FONTESSA_B_MARKET_GATE_COLUMN.width,.2,FONTESSA_B_MARKET_GATE_COLUMN.depth,'#d7c8a9');
     box(`b-apartments-column-capital-${z}`,FONTESSA_B_MARKET_GATE_COLUMN.x,4.22,z,
       FONTESSA_B_MARKET_GATE_COLUMN.width,.15,FONTESSA_B_MARKET_GATE_COLUMN.depth,'#e2d5b7');
@@ -370,7 +374,7 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
   box('b-apartments-front-cornice',30.3,4.5,18,.34,.2,8.65,'#dfcaa4');
   if(options.exhibition){
     const stone = '#dbbd94', darkStone = '#b29b79', iron = '#3e554c';
-    // Dress the existing eave and gallery piers. The stair throat and crate landing remain open.
+    // Dress the existing eave and gallery piers.
     box('b-market-loggia-cornice-shadow',30.29,4.375,18,.36,.07,8.65,darkStone);
     box('b-market-loggia-cornice-lip',30.28,4.603,18,.45,.07,8.65,stone);
     for (const z of [14.9,21.6]) {
@@ -384,34 +388,71 @@ export function buildLiveScenery(scene:Scene,material:(color:string)=>StandardMa
       box(`b-market-loggia-rafter-${i}`,30.63,4.286,z,.91,.118,.11,'#694e37');
       box(`b-market-loggia-rafter-tip-${i}`,30.207,4.249,z,.064,.067,.115,'#947052');
     }
-    for(const [i,[a,b]] of FONTESSA_BALCONY_PARAPETS.entries()){
-      const z=(a+b)/2, length=b-a;
-      box(`b-market-loggia-parapet-sill-${i}`,30.389,2.517,z,.254,.058,length,stone);
-      box(`b-market-loggia-parapet-base-${i}`,30.272,1.93,z,.045,.105,length,darkStone);
-      if (length<1) continue;
-      for (const height of [2.105,2.36]) {
-        box(`b-market-loggia-iron-band-${height}`,30.237,height,z,.04,.025,length-.27,iron);
+    // An open iron fence on the balcony's west and south edges (its collision is movement-only): posts, a top and a
+    // bottom rail and close pickets, low enough to jump over.
+    const fence=FONTESSA_BALCONY_FENCE, fenceTop=galleryY+fence.height;
+    for(const [side,run] of [['west',fence.west],['south',fence.south]] as const){
+      const alongZ=side==='west', x=(run.minX+run.maxX)/2, z=(run.minZ+run.maxZ)/2;
+      const from=alongZ?run.minZ:run.minX, to=alongZ?run.maxZ:run.maxX, length=to-from;
+      const at=(u:number):[number,number]=>alongZ?[x,u]:[u,z];
+      for(const [name,y,h] of [['top',fenceTop-.025,.05],['bottom',galleryY+.1,.035]] as const){
+        box(`b-market-balcony-fence-${side}-${name}`,x,y,z,alongZ?.05:length,h,alongZ?length:.05,iron);
       }
-      for (let bar=0;bar<6;bar++) {
-        const ornamentZ=a+(bar+.5)*length/6;
-        const rosette=detailMesh(MeshBuilder.CreateTorus(`b-market-loggia-iron-rosette-${bar}`,
-          {diameter:.24,thickness:.025,tessellation:16},scene),iron);
-        rosette.rotation.z=Math.PI/2;
-        rosette.position.set(30.236,2.233,ornamentZ);
+      const posts=Math.max(1,Math.round(length/1.6));
+      for(let i=0;i<=posts;i++){
+        const [px,pz]=at(from+i*length/posts);
+        box(`b-market-balcony-fence-${side}-post-${i}`,px,galleryY+fence.height/2,pz,.06,fence.height,.06,iron);
+        box(`b-market-balcony-fence-${side}-finial-${i}`,px,fenceTop+.03,pz,.08,.04,.08,iron);
+      }
+      const pickets=Math.floor(length/.13);
+      for(let i=1;i<pickets;i++){
+        const [px,pz]=at(from+i*length/pickets);
+        box(`b-market-balcony-fence-${side}-picket-${i}`,px,galleryY+.1+(fence.height-.12)/2,pz,.018,fence.height-.12,.018,iron);
       }
     }
+    // Oven Lane stairs up the balcony's south front: stone nosings, glazed riser tiles and an iron handrail on the
+    // open west side.
     const stair=FONTESSA_BALCONY_STAIRS;
-    const tread=(stair.maxX-stair.minX)/stair.steps, riser=stair.height/stair.steps;
+    const tread=(stair.maxZ-stair.minZ)/stair.steps, riser=stair.height/stair.steps;
+    const stairX=(stair.minX+stair.maxX)/2, stairW=stair.maxX-stair.minX;
     for(let i=0;i<stair.steps;i++){
-      const x=stair.minX+i*tread;
-      box(`b-market-balcony-nosing-${i}`,x+.025,(i+1)*riser+.006,
-        (stair.minZ+stair.maxZ)/2,.08,.012,stair.maxZ-stair.minZ,'#dfd2b7');
-      for (const z of [stair.minZ+.29,stair.maxZ-.29]) {
-        box(`b-market-stair-glazed-riser-${i}-${z}`,x-.007,(i+.47)*riser,z,.018,.11,.29,'#638177');
-        const lozenge=box(`b-market-stair-riser-inlay-${i}-${z}`,x-.018,(i+.47)*riser,z,.008,.059,.059,'#e1c49d');
-        lozenge.rotation.x=Math.PI/4;
+      const z=stair.minZ+i*tread;
+      box(`b-market-balcony-nosing-${i}`,stairX,(i+1)*riser+.006,z+.025,stairW,.012,.08,'#dfd2b7');
+      for (const x of [stair.minX+.29,stair.maxX-.29]) {
+        box(`b-market-stair-glazed-riser-${i}-${x}`,x,(i+.47)*riser,z-.007,.29,.11,.018,'#638177');
+        const lozenge=box(`b-market-stair-riser-inlay-${i}-${x}`,x,(i+.47)*riser,z-.018,.059,.059,.008,'#e1c49d');
+        lozenge.rotation.z=Math.PI/4;
       }
     }
+    const railX=stair.minX+.04, railRise=stair.height, railRun=stair.maxZ-stair.minZ;
+    for(let i=0;i<=stair.steps;i+=2){
+      const z=stair.minZ+Math.min(i,stair.steps-.5)*tread+.15, floorY=Math.min(i+1,stair.steps)*riser;
+      box(`b-market-stair-baluster-${i}`,railX,floorY+.45,z,.04,.9,.04,iron);
+    }
+    const rail=box('b-market-stair-handrail',railX,railRise/2+.92,(stair.minZ+stair.maxZ)/2,.05,.05,Math.hypot(railRun,railRise),iron);
+    rail.rotation.x=-Math.atan2(railRise,railRun);
+    // The balcony reads as built masonry: a moulded band at floor level and a plinth. The north-end boost is a freight
+    // crate against the next house and a stone ledge along the balcony's base, both climbable terrain.
+    const bandY=FONTESSA_BALCONY_Y-.04, westFaceX=30.4, southFaceZ=FONTESSA_BALCONY_FRONT;
+    box('b-market-balcony-floor-band-west',westFaceX-.05,bandY,(southFaceZ+21.8)/2,.1,.1,21.8-southFaceZ+.1,stone);
+    box('b-market-balcony-floor-band-south',(westFaceX+stair.minX)/2,bandY,southFaceZ-.05,stair.minX-westFaceX+.1,.1,.1,stone);
+    box('b-market-balcony-plinth-west',westFaceX-.03,.14,(southFaceZ+21.8)/2,.06,.28,21.8-southFaceZ,darkStone);
+    box('b-market-balcony-plinth-south',(westFaceX+stair.minX)/2,.14,southFaceZ-.03,stair.minX-westFaceX,.28,.06,darkStone);
+    const {crate,ledge}=FONTESSA_BALCONY_BOOST;
+    const lx=(ledge.minX+ledge.maxX)/2, lz=(ledge.minZ+ledge.maxZ)/2, lw=ledge.maxX-ledge.minX, ld=ledge.maxZ-ledge.minZ;
+    box('b-market-stone-ledge-coping',lx-.02,ledge.height+.025,lz,lw+.06,.05,ld+.06,stone);
+    for(const z of [ledge.minZ+.8,ledge.minZ+1.6])box(`b-market-stone-ledge-joint-${z}`,ledge.minX-.003,ledge.height/2,z,.006,ledge.height-.06,.02,darkStone);
+    box('b-market-stone-ledge-course',ledge.minX-.003,ledge.height*.5,lz,.006,.02,ld,darkStone);
+    const cx=(crate.minX+crate.maxX)/2, cz=(crate.minZ+crate.maxZ)/2, cw=crate.maxX-crate.minX, cd=crate.maxZ-crate.minZ;
+    for(const [i,y] of [.06,crate.height-.05].entries()){
+      box(`b-market-boost-crate-batten-x-${i}`,cx,y,crate.minZ-.006,cw,.07,.012,'#6e5236');
+      box(`b-market-boost-crate-batten-w-${i}`,crate.minX-.006,y,cz,.012,.07,cd,'#6e5236');
+    }
+    for(const [i,z] of [crate.minZ+.04,crate.maxZ-.04].entries())box(`b-market-boost-crate-corner-${i}`,crate.minX-.006,crate.height/2,z,.012,crate.height,.07,'#6e5236');
+    const crateBrace=box('b-market-boost-crate-brace',crate.minX-.008,crate.height/2,cz,.012,.06,Math.hypot(cd,crate.height)*.9,'#6e5236');
+    crateBrace.rotation.x=Math.atan2(crate.height,cd);
+    const sack=detailMesh(MeshBuilder.CreateSphere('b-market-boost-sack',{diameter:.5,segments:8},scene),'#b9a57c');
+    sack.scaling.y=.55;sack.position.set(cx,crate.height+.13,cz+.2);
   }else{
     box('b-apartments-parapet-coping',30.4,2.51,18.3,.3,.06,7.04,'#e1d2b2');
     for(let step=0;step<gallery.steps;step++) {

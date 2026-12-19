@@ -1,7 +1,7 @@
 import { operativeGaitParams } from './fpsOperativeGait.ts';
 import type { LivePlayer, LiveShot } from './fpsLiveActorTypes.ts';
 import type { LiveGrenadeKind, LiveThrowStyle } from './fpsLiveGrenades.ts';
-import { liveSprayOffset } from './fpsLiveGunplay.ts';
+import { liveSprayDelta, liveSprayOffset } from './fpsLiveGunplay.ts';
 import { LIVE_WEAPONS, liveDrawTime, type LiveEquippedWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
 
 /**
@@ -498,34 +498,70 @@ export interface LiveViewmodelKick {
 
 const RECOIL_POSE_SECONDS = .17;
 
-/** Sum actual shot impulses on the display clock. Each starts and ends at rest. */
+export type FiringShot = Pick<LiveShot, 'actorId' | 'weapon' | 'time' | 'sprayIndex'>;
+
+/** A scrub-safe loop for the model viewer. Pose only, without inventing hits or tracers. */
+export function previewFiringShots(player: LivePlayer, started: number, time: number): FiringShot[] {
+  const { interval, magazine } = LIVE_WEAPONS[player.weapon];
+  const shots: FiringShot[] = [];
+  if (player.equipped !== player.weapon || interval <= 0) return shots;
+  const last = Math.floor((time - started) / interval);
+  const first = Math.max(0, Math.ceil((time - started - RECOIL_POSE_SECONDS) / interval));
+  for (let i = first; i <= last; i++) {
+    shots.push({ actorId: player.id, weapon: player.weapon, time: started + i * interval, sprayIndex: i % magazine });
+  }
+  return shots;
+}
+
+// The receiver moves back before the muzzle rises. Ease both ends of the return
+// so an impulse can leave the snapshot history without a visible discontinuity.
+function impulse(age: number, peak: number, decay: number): number {
+  if (age <= peak) return smoothstep01(age / peak);
+  const elapsed = age - peak;
+  const settle = 1 - smoothstep01((age - .105) / (RECOIL_POSE_SECONDS - .105));
+  return settle * Math.exp(-decay * elapsed * smoothstep01(elapsed / .018));
+}
+
+function limitKick(value: number): number {
+  return value > 1 ? 1 + .45 * Math.tanh((value - 1) / .45) : value;
+}
+
+/** Superimpose actual shots on the display clock. Camera aim already includes the shooter's compensation. */
 export function liveFiringPose(
-  player: Pick<LivePlayer, 'id' | 'equipped' | 'lastShot' | 'crouch'>,
+  player: Pick<LivePlayer, 'id' | 'equipped' | 'lastShot' | 'crouch' | 'sprayIndex'>,
   time: number,
   kick: LiveViewmodelKick,
-  shots?: readonly LiveShot[],
-): { forward: number; lateral: number; vibration: number } {
-  let forward = 0, lateral = 0, vibration = 0;
-  const add = (shotAt: number) => {
+  shots?: readonly FiringShot[],
+): { forward: number; lift: number; lateral: number; vibration: number } {
+  let forward = 0, lift = 0, lateral = 0, vibration = 0;
+  const peak = .011 + kick.push * .16;
+  const add = (shotAt: number, index: number) => {
     const age = time - shotAt;
     if (age <= 0 || age >= RECOIL_POSE_SECONDS) return;
-    const rise = smoothstep01(age / .028);
-    const settle = 1 - smoothstep01((age - .105) / (RECOIL_POSE_SECONDS - .105));
-    const decay = Math.max(0, age - .028);
-    const strength = rise * settle * Math.exp(-decay * kick.decay);
-    forward += strength;
-    lateral += strength * ((Math.round(shotAt * 17) & 1) ? 1 : -1);
-    vibration += rise * settle * Math.exp(-age * 26);
+    const weapon = player.equipped as LiveWeapon;
+    const offset = liveSprayOffset(weapon, index);
+    const step = liveSprayDelta(weapon, index + 1);
+    const push = impulse(age, peak, kick.decay);
+    const rise = impulse(age, peak + .009, kick.decay);
+    // A small sustained climb under the individual kicks, with a bounded turn
+    // into the next pattern step. Never add the ballistic angle to the camera.
+    const climb = clamp01(offset.pitch / .095);
+    const turn = Math.tanh(offset.yaw * 30 + step.yaw * 78);
+    forward += push;
+    lift += rise * (1 + .22 * climb);
+    lateral += rise * (.16 + .83 * turn);
+    vibration += push * Math.sin(age * 145) * Math.exp(-age * 15);
   };
-  if (shots === undefined) add(player.lastShot);
+  if (shots === undefined) add(player.lastShot, Math.max(0, (player.sprayIndex ?? 1) - 1));
   else {
     for (const shot of shots) {
-      if (shot.actorId === player.id && shot.weapon === player.equipped) add(shot.time);
+      if (shot.actorId === player.id && shot.weapon === player.equipped) add(shot.time, shot.sprayIndex ?? 0);
     }
   }
   const stance = player.crouch ? .85 : 1;
-  const gain = forward > 1 ? (1 + .5 * Math.tanh(2 * (forward - 1))) / forward : 1;
-  return { forward: forward * gain * stance, lateral: lateral * gain * stance, vibration: vibration * gain * stance };
+  const gain = lift > 1 ? limitKick(lift) / lift : 1;
+  return { forward: limitKick(forward) * stance, lift: lift * gain * stance,
+    lateral: lateral * gain * stance, vibration: vibration * gain * stance };
 }
 
 const kickCache = new Map<string, LiveViewmodelKick>();
@@ -545,7 +581,9 @@ export function liveViewmodelKick(weapon: LiveEquippedWeapon): LiveViewmodelKick
       const heavy = w === 'sniper';
       result = {push: heavy ? .078 : .056, pitch: heavy ? .125 : .085, roll: heavy ? .08 : .055, yawKick: .025, decay: heavy ? 13 : 16, chatter: 0, slideTravel: 0};
     } else if (cat === 'shotgun') {
-      result = {push: .082, pitch: .13, roll: .095, yawKick: .032, decay: 12, chatter: 0, slideTravel: 0};
+      result = w === 'mag7'
+        ? {push: .072, pitch: .115, roll: .082, yawKick: .029, decay: 15, chatter: 0, slideTravel: 0}
+        : {push: .082, pitch: .13, roll: .095, yawKick: .032, decay: 12, chatter: 0, slideTravel: 0};
     } else if (w === 'deagle') {
       result = {push: .068, pitch: .14, roll: .11, yawKick: .036, decay: 15, chatter: .008, slideTravel: .036};
     } else if (cat === 'pistol') {
@@ -556,9 +594,9 @@ export function liveViewmodelKick(weapon: LiveEquippedWeapon): LiveViewmodelKick
         pitch: Math.min(.06, .018 + step * (suppressed ? 1.15 : 1.45)),
         roll: suppressed ? .026 : auto ? .046 : .036,
         yawKick: auto ? .018 : .011,
-        decay: suppressed ? 29 : 26,
+        decay: suppressed ? 29 : w === 'cz75' ? 31 : 26,
         chatter: auto ? .012 : .004,
-        slideTravel: suppressed ? .025 : .03,
+        slideTravel: suppressed ? .025 : w === 'cz75' ? .027 : .03,
       };
     } else if (w === 'negev') {
       result = {push: .042, pitch: .054, roll: .058, yawKick: .03, decay: 22, chatter: .022, slideTravel: 0};

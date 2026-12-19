@@ -95,9 +95,11 @@ test('Framing 2: the stock of a shouldered gun is off the corner, not across the
     for (const mesh of drawn(root, (m) => m.name.includes('-gun-'))) {
       const named = /-(stock|stock-pad|buffer-tube|cheek-pad)$/.test(mesh.name);
       for (const p of pointsOf(mesh)) {
-        const back = Vector3.TransformCoordinates(p, into).z < -0.20;
+        // The walnut mesh combines the stock and both forward handguards.
+        const localZ = Vector3.TransformCoordinates(p, into).z;
+        const back = localZ < -0.20;
         behind += back ? 1 : 0;
-        if (p.z <= 0.06 || !(named || back)) continue;
+        if (p.z <= 0.06 || !(back || (named && localZ < 0))) continue;
         const [x, y] = screen(p);
         if (Math.abs(x) <= 1 && Math.abs(y) <= 1) high = Math.max(high, y);
       }

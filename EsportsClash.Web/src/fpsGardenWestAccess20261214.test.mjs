@@ -63,20 +63,22 @@ test('2. Greenhouse A West Promenade opens a clear corridor into West Basin Lane
   assert.ok(midPromenade < 68, `T spawn -> Greenhouse A mid-north exit must stay under 68 m, got ${midPromenade.toFixed(2)}`);
 });
 
-test('3. Greenhouse B Forecourt Conservatory & T-Market forecourt polish connect cleanly', () => {
-  assert.equal(GARDEN_CONSERVATORIES[1].id, 'gate');
-  assert.equal(map.movementSegmentClear({ x: -15.5, z: -38.1 }, { x: -20.2, z: -38.1 }), true, 'open bay 0 links Forecourt -> Garden');
-  assert.equal(map.movementSegmentClear({ x: -17.9, z: -40.5 }, { x: -17.9, z: -23.0 }), true, 'Greenhouse B links cleanly north into Pergola');
+test('3. The potting shed replaces the gate conservatory and the forecourt links stay open', () => {
+  assert.deepEqual(GARDEN_CONSERVATORIES.map(c => c.id), ['west'], 'only the West Promenade conservatory remains (owner, 2026-12-18)');
+  assert.ok(!map.definition.solids.some(s => s.id.startsWith('garden-conservatory-gate-')), 'no gate conservatory solids remain');
+  assert.ok(map.definition.solids.some(s => s.id === 'waterside-shed'), 'the potting shed stands beside the lane');
+  assert.equal(map.movementSegmentClear({ x: -15.5, z: -38.1 }, { x: -20.2, z: -38.1 }), true, 'Forecourt -> Garden stays open');
+  assert.equal(map.movementSegmentClear({ x: -17.9, z: -40.5 }, { x: -17.9, z: -23.0 }), true, 'The lane links cleanly north into the Pergola');
   assert.ok(FONTESSA_GROUND_FINISHES.some(g => g.id === 'garden-west-promenade'), 'West Promenade paving finish must exist');
   assert.ok(FONTESSA_GROUND_FINISHES.some(g => g.id === 'arrival-west-forecourt-paving'), 'Forecourt paving finish must exist');
   assert.ok(map.definition.solids.some(s => s.id === 'arrival-forecourt-planter'), 'Forecourt planter solid must exist');
-  assert.ok(map.movementSegmentClear({ x: -15.5, z: -29.1 }, { x: -17.9, z: -29.1 }), 'Bay 3 east arch opens forecourt into Greenhouse B');
+  assert.ok(map.movementSegmentClear({ x: -15.5, z: -29.1 }, { x: -17.9, z: -29.1 }), 'Forecourt opens onto the lane');
   assert.equal(map.walkable({ x: -17.5, z: -28 }), true, 'Center conservatory lane opposite old bin spot must be clear');
   const relocatedBin = map.definition.solids.find(s => s.id === 'village-bin-inn');
   assert.ok(relocatedBin && relocatedBin.minX > -16.0, 'village-bin-inn moved cleanly out of the middle of the lane');
 });
 
-test('4. Both glass conservatories & Trattoria West Arch render cleanly in Babylon NullEngine and pass visual audit', () => {
+test('4. The glass conservatory, potting shed & Trattoria West Arch render cleanly in Babylon NullEngine and pass visual audit', () => {
   const engine = new NullEngine();
   engine.createCanvas = (width, height) => ({
     width,
@@ -99,14 +101,13 @@ test('4. Both glass conservatories & Trattoria West Arch render cleanly in Babyl
     for (const expectedName of [
       'garden-conservatory-west-glass-roof--1',
       'garden-conservatory-west-glass-roof-1',
-      'garden-conservatory-gate-glass-roof--1',
-      'garden-conservatory-gate-glass-roof-1',
+      'waterside-shed-roof-tiles',
       'arrival-garden-west-stair-0-nosing',
       'arrival-forecourt-planter-kerb',
     ]) {
       const mesh = scene.getMeshByName(expectedName);
       assert.ok(mesh && mesh.getTotalVertices() > 0, `expected conservatory/arch mesh "${expectedName}" with geometry`);
-      if (expectedName.includes('glass-roof')) {
+      if (expectedName.includes('glass-roof') || expectedName.includes('roof-tiles')) {
         assert.equal(mesh.metadata?.cutawayRoof, true, `${expectedName} must have cutawayRoof: true`);
       }
     }

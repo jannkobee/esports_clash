@@ -118,10 +118,13 @@ class OwnerConsoleTest extends TestCase
             ->assertDontSee('SECRET-PAYLOAD')->assertDontSee('SECRET-EXCEPTION');
         $this->assertCount(6,app(OwnerConsoleService::class)->overview()['failures']);
     }
-    public function test_navigation_and_legacy_routes_remain_usable(): void
+    public function test_navigation_keeps_studies_and_retires_legacy_editors(): void
     {
         $this->owner();
-        $this->get('/evolution/overview')->assertOk()->assertSee('Advanced')->assertSee('Legacy items')
+        $this->get('/evolution/overview')->assertOk()->assertSee('Advanced')
+            ->assertDontSee('Legacy items')->assertDontSee('Legacy skills')->assertDontSee('Legacy design drafts')
+            ->assertDontSee('/evolution/catalog/')->assertDontSee('/evolution/management/')
+            ->assertSee('Offline study controls')->assertSee('Study reports')->assertSee('Game-mode compatibility')
             ->assertSee(route('world.dashboard'),false)->assertSee(route('owner.learning'),false);
         $this->get('/evolution')->assertOk()->assertSee('Machine learning reports');
         $this->get('/evolution/ml/reports')->assertOk();

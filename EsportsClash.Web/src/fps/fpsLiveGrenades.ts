@@ -1,11 +1,12 @@
 import { FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import type { LiveMapRuntime, LiveSolid } from './fpsLiveMapTypes.ts';
-import { resolveGrenadeWallFace } from './fpsLiveSimulationCore.ts';
+import { SIM_SHORT_THROW_DELAY, SIM_FLIGHT_STEP, resolveGrenadeWallFace } from './fpsLiveSimulationCore.ts';
 import { segmentHitsWall, type FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 
 /** Shared gameplay facts consumed by both physics and the local utility planner. */
-export const LIVE_UTILITY_RULES=Object.freeze({smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:40,flashRadius:26,flashFacingDuration:2.35,flashTurnedDuration:.45,gravity:18});
+/** Mutable only through `applyFpsBalance` (fpsBalance.ts). */
+export const LIVE_UTILITY_RULES={smokeRadius:4.8,smokeDuration:18,smokeSpread:1.8,fireRadius:4.2,fireDuration:7,incendiaryDuration:5.5,fireSpread:1.25,fireDamagePerSecond:40,flashRadius:26,flashFacingDuration:2.35,flashTurnedDuration:.45,gravity:18};
 export const LIVE_GRENADE_GROUND_BOUNCE=Object.freeze({verticalRetention:.3,horizontalRetention:.68});
 export const LIVE_GRENADE_WALL_RETENTION=.45;
 export interface LiveGrenadeWallContact {id:string;axis:'x'|'z';face:number}
@@ -15,16 +16,17 @@ export function sameLiveGrenadeWallFace(a:Pick<LiveGrenadeWallContact,'axis'|'fa
 }
 
 /** Verified Counter-Strike 2 utility detonation timers and rest thresholds (in seconds). */
-export const LIVE_UTILITY_FUSES=Object.freeze({
+/** Fuses are balance values (mutable only through `applyFpsBalance`); burn durations read LIVE_UTILITY_RULES. */
+export const LIVE_UTILITY_FUSES={
   flashFuse:1.5,
   heFuse:1.5,
   fireAirFuse:2.0,
-  molotovDuration:7.0,
-  incendiaryDuration:5.5,
+  get molotovDuration():number {return LIVE_UTILITY_RULES.fireDuration;},
+  get incendiaryDuration():number {return LIVE_UTILITY_RULES.incendiaryDuration;},
   smokeRestSpeed:.42,
   smokeRestDelay:.12,
   smokeMaxFlight:8.5,
-});
+};
 
 export type LiveGrenadeKind='flash'|'smoke'|'incendiary'|'he';
 export type LiveThrowStyle='standard'|'underhand'|'medium'|'jump'|'walk-jump'|'run-jump'|'run'|'walk'|'crouch'|'crouch-jump'|'step'|'running-bounce'|'banked'|'overhead';
@@ -52,10 +54,11 @@ export function computeLiveThrowForce(throwStyle:LiveThrowStyle='standard',momen
   const phys=LIVE_THROW_PHYSICS[throwStyle]??LIVE_THROW_PHYSICS.standard;
   return phys.forceMultiplier+Math.hypot(momentum.x,momentum.z)*phys.momentumScale*.06;
 }
-export const LIVE_HE_RULES=Object.freeze({damageRadius:9.2,maxDamage:92,wallDamageScale:.34,smokeDisturbance:1.25,shotSmokeDisturbance:.72,smokeClearanceRadius:3.8});
+/** Mutable only through `applyFpsBalance`. `armorScale` is the armoured share of blast damage. */
+export const LIVE_HE_RULES={damageRadius:9.2,maxDamage:92,wallDamageScale:.34,armorScale:.62,smokeDisturbance:1.25,shotSmokeDisturbance:.72,smokeClearanceRadius:3.8};
 /** Exhibition-only reduced friendly damage. Utility self-damage remains higher
  * than teammate damage so throwing at your own feet is still dangerous. */
-export const LIVE_FRIENDLY_FIRE_RULES=Object.freeze({bulletDamageScale:.35,teammateUtilityDamageScale:.35,selfUtilityDamageScale:.5});
+export const LIVE_FRIENDLY_FIRE_RULES={bulletDamageScale:.35,teammateUtilityDamageScale:.35,selfUtilityDamageScale:.5};
 
 export interface LiveGrenade extends FpsPoint {
   id:number;kind:LiveGrenadeKind;actorId:string;team:FpsTeamId;y:number;
@@ -179,9 +182,8 @@ export function isGrenadeOnSupportSurface(grenade: LiveGrenade, runtime: LiveMap
   return false;
 }
 
-function resolveFireDetonationTime(grenade: LiveGrenade, runtime: LiveMapRuntime): number {
-  const sim: LiveGrenade = { ...grenade };
-  const step = 1 / 30, maxAt = grenade.releaseAt + LIVE_UTILITY_FUSES.fireAirFuse;
+function resolveFireDetonationTime(grenade: LiveGrenade, runtime: LiveMapRuntime, sim = { ...grenade }): number {
+  const step = SIM_FLIGHT_STEP, maxAt = grenade.releaseAt + LIVE_UTILITY_FUSES.fireAirFuse;
   for (let at = grenade.releaseAt; at < maxAt - 1e-8; at += step) {
     const dt = Math.min(step, maxAt - at);
     const before = { x: sim.x, y: sim.y, z: sim.z, level: sim.level, vy: sim.vy };
@@ -191,9 +193,8 @@ function resolveFireDetonationTime(grenade: LiveGrenade, runtime: LiveMapRuntime
   return maxAt;
 }
 
-function resolveSmokeDetonationTime(grenade: LiveGrenade, runtime: LiveMapRuntime): number {
-  const sim: LiveGrenade = { ...grenade };
-  const step = 1 / 30, maxAt = grenade.releaseAt + LIVE_UTILITY_FUSES.smokeMaxFlight;
+function resolveSmokeDetonationTime(grenade: LiveGrenade, runtime: LiveMapRuntime, sim = { ...grenade }): number {
+  const step = SIM_FLIGHT_STEP, maxAt = grenade.releaseAt + LIVE_UTILITY_FUSES.smokeMaxFlight;
   let floorTouches = 0, restedFor = 0;
   for (let at = grenade.releaseAt; at < maxAt - 1e-8; at += step) {
     const dt = Math.min(step, maxAt - at);
@@ -261,11 +262,29 @@ export function stepLiveGrenade(
   return wall;
 }
 
+/** One nominal planning sample. No actors, execution draws or changes to the live projectile. */
+export function previewUtilityFlight(kind: LiveGrenadeKind, from: FpsPoint, aim: FpsPoint, style: LiveThrowStyle,
+  height: number, flight: number, runtime: LiveMapRuntime): LiveGrenade {
+  const {y, vx, vy, vz} = liveGrenadeLaunchMotion(kind, from, aim, style, height, {x: 0, z: 0}, flight, runtime);
+  const g: LiveGrenade = {id: -1, actorId: '', team: 'blue', kind, x: from.x, z: from.z, level: from.level, y, vx, vy, vz,
+    releaseAt: 0, detonateAt: 0, coordinated: false, throwStyle: style};
+  if (kind === 'smoke') g.detonateAt = resolveSmokeDetonationTime(g, runtime, g);
+  else if (kind === 'incendiary') g.detonateAt = resolveFireDetonationTime(g, runtime, g);
+  else {
+    g.detonateAt = kind === 'he' ? LIVE_UTILITY_FUSES.heFuse : LIVE_UTILITY_FUSES.flashFuse;
+    // Short-fuse throws leave 120 ms after the setup tick, partway through a step.
+    const first = Math.ceil(SIM_SHORT_THROW_DELAY / SIM_FLIGHT_STEP) * SIM_FLIGHT_STEP - SIM_SHORT_THROW_DELAY;
+    stepLiveGrenade(g, Math.min(first, g.detonateAt), runtime);
+    return predictLiveGrenade(g, first, runtime);
+  }
+  return g;
+}
+
 /** Forecast our own throw against known static geometry, without moving the real grenade. */
 export function predictLiveGrenade(grenade: LiveGrenade, now: number, runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME): LiveGrenade {
   const predicted = { ...grenade };
-  for (let at = Math.max(now, grenade.releaseAt); at < grenade.detonateAt - 1e-8; at += 1 / 30) {
-    stepLiveGrenade(predicted, Math.min(1 / 30, grenade.detonateAt - at), runtime);
+  for (let at = Math.max(now, grenade.releaseAt); at < grenade.detonateAt - 1e-8; at += SIM_FLIGHT_STEP) {
+    stepLiveGrenade(predicted, Math.min(SIM_FLIGHT_STEP, grenade.detonateAt - at), runtime);
   }
   return predicted;
 }

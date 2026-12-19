@@ -44,7 +44,7 @@ export function anticipateLiveContact(memory:LiveIntelMemory,motion:ReadonlyMap<
       const confidence=contact.certainty*(.6+reading*.35);
       return {...contact,key:contact.key,observed:contact.observed,until:now+.55,confidence,uncertainty:contact.radius,
         prefire:reading>.45&&judgment>.4&&confidence>.58&&contact.radius<1.7,
-        reason:'Pre-aim the last seen hold before re-peeking it',shots:0};
+        reason:'Pre-aim where the opponent was last seen',shots:0};
     }
     if(contact.source==='reload'&&contact.age<.9){
       return {...contact,key:contact.key,observed:contact.observed,until:now+.45,confidence:contact.certainty*(.55+reading*.4),uncertainty:contact.radius,prefire:false,

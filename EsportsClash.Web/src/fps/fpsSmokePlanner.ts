@@ -1,10 +1,10 @@
 import type {FpsPoint} from './fpsSpatialWorld.ts';
 import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
-import type {LiveMapRuntime, LiveSolid} from './fpsLiveMapTypes.ts';
+import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
 import type {LiveSmokeLineup} from './fpsSmokeLineupDefinitions.ts';
 import {LIVE_THROW_PHYSICS, LIVE_UTILITY_RULES, liveGrenadeLaunchMotion, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 import {livePositionDanger, liveSiteHolds} from './fpsLivePositionDanger.ts';
-import {smokePlanCacheKey} from './fpsLiveSimulationCore.ts';
+import {clearThrowOverhead, readThrowBands, readThrowOverhead, smokePlanCacheKey, throwOpeningFloors, utilityHandPoint} from './fpsLiveSimulationCore.ts';
 
 /**
  * Smokes the players work out for themselves.
@@ -60,7 +60,7 @@ export function liveSmokeDangerLines(runtime: LiveMapRuntime, watchers: readonly
 
 function floorPoint(runtime: LiveMapRuntime, p: FpsPoint, level: FpsPoint['level']): FpsPoint | undefined {
   for (const candidate of [{x: p.x, z: p.z, level}, {x: p.x, z: p.z}] as FpsPoint[]) {
-    if (runtime.walkable(candidate)) return candidate;
+    if (runtime.terrain.levelAllowed(candidate) && runtime.walkable(candidate)) return candidate;
   }
   const safe = runtime.safePoint({x: p.x, z: p.z, level});
   return dist(safe, p) < 1.2 ? safe : undefined;
@@ -99,6 +99,14 @@ export function scoreLiveSmokeCandidates(
 ): LiveSmokeCandidate[] {
   const radius = LIVE_UTILITY_RULES.smokeRadius, block = radius * .72;
   const raw: FpsPoint[] = [];
+  // Bound the survey to strong, lawful rays. Require overlapping coverage for
+  // a new opening sample, then score it alongside the ordinary line samples.
+  const survey = [...lines].sort((a, b) => b.weight - a.weight).slice(0, 12);
+  for (const line of survey) {
+    for (const point of throwOpeningFloors(runtime, line.from, line.to)) {
+      if (survey.some(other => other !== line && segmentDistance(other.from, other.to, point) < block)) raw.push(point);
+    }
+  }
   for (const line of lines) {
     // Sample deep toward the watcher/choke so smokes isolate defenders rather than blinding our own crossing.
     for (const t of [.50, .62, .74, .84, .92]) {
@@ -161,20 +169,6 @@ export function chooseLiveSmokeSet(candidates: readonly LiveSmokeCandidate[], li
   return chosen;
 }
 
-/** Lightweight segment-vs-AABB span check mirroring fpsUtilityBrain's path/overhead clearance checks. */
-function plannerSegmentSpan(from: FpsPoint, to: FpsPoint, w: LiveSolid, pad: number): [number, number] | undefined {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  let t0 = 0, t1 = 1;
-  for (const [o, d, lo, hi] of [[from.x, dx, w.minX - pad, w.maxX + pad], [from.z, dz, w.minZ - pad, w.maxZ + pad]] as const) {
-    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return; continue; }
-    let a = (lo - o) / d, b = (hi - o) / d;
-    if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    if (t0 > t1) return;
-  }
-  return [t0, t1];
-}
-
 const JUMP_STYLE_SET = new Set<LiveThrowStyle>(['jump', 'crouch-jump', 'walk-jump', 'run-jump']);
 
 /**
@@ -188,55 +182,29 @@ function stageSmokeArcPenalty(runtime: LiveMapRuntime, from: FpsPoint, target: F
   const fromFloor = runtime.terrain.groundHeight(from);
   const toFloor = runtime.terrain.groundHeight(target);
   const height = fromFloor + 1.55;
-  const yaw = Math.atan2(target.x - from.x, target.z - from.z);
-  const hand: FpsPoint = {level: from.level, x: from.x + Math.sin(yaw) * .2 + Math.cos(yaw) * .16, z: from.z + Math.cos(yaw) * .2 - Math.sin(yaw) * .16};
+  const hand = utilityHandPoint(from, target);
   const solids = runtime.collisionSolidsAt(hand, target, .3);
-
-  const overhead: {start: number; end: number; underside: number; top: number}[] = [];
-  const bands: {s: number; bottom: number; top: number}[] = [];
-  const isEndpointFloor = (pt: FpsPoint, fl: number, w: LiveSolid) =>
-    w.height <= fl + .35 && pt.x >= w.minX - .45 && pt.x <= w.maxX + .45 && pt.z >= w.minZ - .45 && pt.z <= w.maxZ + .45;
-
-  for (const w of solids) {
-    if (w.baseY !== undefined && w.baseY > fromFloor + .55) {
-      const ov = plannerSegmentSpan(hand, target, w, .09);
-      if (ov) overhead.push({start: ov[0], end: ov[1], underside: w.baseY - .09, top: w.height + .09});
-    }
-    const span = plannerSegmentSpan(hand, target, w, .18);
-    if (!span) continue;
-    if (span[1] >= .95 && !plannerSegmentSpan(hand, target, w, 0)) continue;
-    const s0 = Math.max(.02, span[0]), s1 = Math.min(.98, span[1]);
-    if (s1 <= s0) continue;
-    const sMid = (s0 + s1) * .5;
-    const slopeFloor = fromFloor + (toFloor - fromFloor) * sMid;
-    const localFloor = Math.max(
-      Math.min(fromFloor, toFloor),
-      slopeFloor,
-      runtime.terrain.groundHeight({x: hand.x + (target.x - hand.x) * sMid, z: hand.z + (target.z - hand.z) * sMid}),
-    ) + .35;
-    if (w.height <= localFloor || isEndpointFloor(hand, fromFloor, w) || isEndpointFloor(target, toFloor, w)) continue;
-    for (let i = 0; i <= 4; i++) bands.push({s: s0 + (s1 - s0) * i / 4, bottom: (w.baseY ?? 0) - .35, top: w.height + .45});
-  }
-
+  const overhead = readThrowOverhead(hand, target, fromFloor, solids);
+  const bands = readThrowBands(hand, target, runtime, solids);
   const g = LIVE_UTILITY_RULES.gravity;
   const targetY = toFloor + .12;
   const hd = Math.hypot(target.x - hand.x, target.z - hand.z);
   const styles: readonly LiveThrowStyle[] = d < 13
-    ? ['medium', 'standard', 'overhead', 'jump']
+    ? ['underhand', 'medium', 'standard', 'overhead', 'jump']
     : d <= 26
       ? ['standard', 'overhead', 'walk', 'jump']
       : d <= 36
-        ? ['jump', 'walk-jump', 'walk', 'overhead']
+        ? ['jump', 'walk-jump', 'walk', 'run', 'overhead']
         : ['walk-jump', 'run-jump', 'jump'];
   let bestPenalty: number | undefined;
   for (const style of styles) {
     const phys = LIVE_THROW_PHYSICS[style];
     const isJump = JUMP_STYLE_SET.has(style);
-    const y0 = style === 'medium' ? Math.max(fromFloor + .45, height - .22)
+    const y0 = style === 'underhand' ? height - .45 : style === 'medium' ? Math.max(fromFloor + .45, height - .22)
       : isJump ? Math.max(height + .35, fromFloor + 1.9) : height;
     const reach = phys.maxRange + Math.max(0, (y0 - targetY) * 1.6);
     if (hd > reach) continue;
-    const [lo, hi] = style === 'medium' ? [.55, 1.75] : style === 'overhead' ? [1.8, 3.2] : isJump ? [1.4, 3.15] : [.65, 2.45];
+    const [lo, hi] = style === 'underhand' ? [.42, 1.35] : style === 'medium' ? [.55, 1.75] : style === 'overhead' ? [1.8, 3.2] : isJump ? [1.4, 3.15] : [.65, 2.45];
     const tFor = (y: number, s: number) => Math.sqrt(Math.max(0, 2 * (y - y0 - (targetY - y0) * s) / (g * s * (1 - s))));
     const forbidden = bands.map(b => [tFor(b.bottom, b.s), tFor(b.top, b.s)] as const).filter(([a, b]) => b > a);
     for (let t = lo; t <= hi + 1e-6; t += .10) {
@@ -244,17 +212,7 @@ function stageSmokeArcPenalty(runtime: LiveMapRuntime, from: FpsPoint, target: F
       if (Math.hypot(hd / t, vy) > phys.maxLaunchSpeed) continue;
       if (forbidden.some(([a, b]) => t > a && t < b)) continue;
       const motion = liveGrenadeLaunchMotion('smoke', hand, target, style, height, {x: 0, z: 0}, t, runtime);
-      const at = (u: number) => motion.y + motion.vy * u - .5 * g * u * u;
-      let clear = true;
-      for (const ov of overhead) {
-        const enter = ov.start * motion.flight;
-        if (ov.start === 0 && height < ov.underside && motion.y >= ov.underside) { clear = false; break; }
-        if (at(enter) > ov.top) continue;
-        const exit = ov.end * motion.flight;
-        const apex = at(Math.max(enter, Math.min(exit, motion.vy / g)));
-        if (apex >= ov.underside) { clear = false; break; }
-      }
-      if (!clear) continue;
+      if (!clearThrowOverhead(overhead, height, motion.y, motion.vy, motion.flight, Infinity, g)) continue;
       const under = forbidden.some(([a]) => t <= a && a > 0);
       const penalty = forbidden.length === 0 ? 0 : under ? 5.5 : (bands.length > 10 ? 3.8 : 1.4);
       if (bestPenalty === undefined || penalty < bestPenalty) bestPenalty = penalty;
@@ -330,7 +288,11 @@ export function liveSmokeStagingSpot(
     if (!shortlisted.length) return undefined;
     shortlisted.sort((a, b) => a.baseScore - b.baseScore);
     const throwable: { p: FpsPoint; baseScore: number; pathFromHome: number; arcPenalty: number }[] = [];
-    for (const cand of shortlisted) {
+    // A cluster of safe nodes may all share one roof. Sample the rest of the
+    // ranked pool too, so a clear position beyond that roof can compete.
+    const stride = Math.max(1, Math.ceil((shortlisted.length - 48) / 96));
+    for (let i = 0; i < shortlisted.length; i += i < 48 ? 1 : stride) {
+      const cand = shortlisted[i];
       const arcPenalty = stageSmokeArcPenalty(runtime, cand.p, target);
       if (arcPenalty === undefined) continue;
       const pathFromHome = runtime.pathLength(home, cand.p);
@@ -338,11 +300,8 @@ export function liveSmokeStagingSpot(
       throwable.push({ ...cand, pathFromHome, arcPenalty });
       if (throwable.length >= 14) break;
     }
-    const pool = throwable.length
-      ? throwable
-      : shortlisted.slice(0, 12).map(c => ({ ...c, pathFromHome: runtime.pathLength(home, c.p), arcPenalty: 6 })).filter(c => Number.isFinite(c.pathFromHome)).slice(0, 4);
     let best: { p: FpsPoint; score: number } | undefined;
-    for (const cand of pool) {
+    for (const cand of throwable) {
       const danger = livePositionDanger(runtime, cand.p, enemyHome).danger;
       const travelPenalty = isEarly ? cand.pathFromHome * .24 + Math.max(0, cand.pathFromHome - 35) * 1.4 : 0;
       const score = cand.baseScore + travelPenalty + cand.arcPenalty * 1.4 + danger * 3.2;

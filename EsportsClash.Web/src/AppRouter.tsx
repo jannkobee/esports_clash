@@ -12,6 +12,7 @@ import './components/club-management.css';
 
 const FpsSimulationLab=lazy(()=>import('./components/FpsSimulationLab').then(module=>({default:module.FpsSimulationLab})));
 const Workspace = lazy(() => import('./App'));
+const FpsModelViewer=lazy(()=>import('./components/FpsModelViewer').then(module=>({default:module.FpsModelViewer})));
 const Hexapedia = lazy(() => import('./components/Hexapedia').then(module => ({ default: module.Hexapedia })));
 
 function AccountRedirect() {
@@ -39,7 +40,7 @@ function RouterContent() {
     return () => window.removeEventListener('hashchange', update);
   }, []);
   useEffect(() => {
-    const title = route === 'fps-simulation' ? 'FPS broadcast room' : reference ? 'Hexapedia' : workspace ? 'Your club' : route === 'register' ? 'Create an account' : route === 'sign-in' ? 'Sign in' : 'Build your esports club';
+    const title = referencePath === 'fps-simulation' ? 'FPS broadcast room' : referencePath === 'fps-models' ? 'FPS models' : reference ? 'Hexapedia' : workspace ? 'Your club' : route === 'register' ? 'Create an account' : route === 'sign-in' ? 'Sign in' : 'Build your esports club';
     if(!reference)document.title = `${title} · Hexafrags`;
     if (route !== 'how-it-works') window.scrollTo({ top: 0 });
   }, [route, workspace]);
@@ -53,7 +54,8 @@ function RouterContent() {
     try { await signOut(); } catch (error) { setSignOutError((error as Error).message); } finally { setSigningOut(false); }
   }}>Sign out</button><a className="public-text-link" href="#welcome">Back to the landing page</a></div></section></PublicSiteLayout>;
 
-  if (route==='fps-simulation') return <PublicSiteLayout><Suspense fallback={<ClubLoader label="Opening the FPS simulation"/>}><FpsSimulationLab/></Suspense></PublicSiteLayout>;
+  if (referencePath==='fps-simulation') return <PublicSiteLayout><Suspense fallback={<ClubLoader label="Opening the FPS simulation"/>}><FpsSimulationLab/></Suspense></PublicSiteLayout>;
+  if (referencePath==='fps-models') return <Suspense fallback={<ClubLoader label="Opening the model viewer"/>}><FpsModelViewer/></Suspense>;
   if (workspace) return session ? <Suspense fallback={<ClubLoader label="Opening your club"/>}><Workspace /></Suspense> : <ClubLoader label="Opening sign-in"/>;
   if (route === 'sign-in' || route === 'register') return session ? <AccountRedirect /> : <PublicSiteLayout><AuthenticationPage mode={route} /></PublicSiteLayout>;
   if (referencePath === 'forgot-password' || referencePath === 'reset-password') return <PublicSiteLayout><PasswordRecoveryPage mode={referencePath} query={route.split('?')[1] ?? ''} /></PublicSiteLayout>;

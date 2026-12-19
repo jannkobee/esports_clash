@@ -18,8 +18,9 @@ export const FONTESSA_SEWER_VAULT = { springY: -.85, rise: .61 } as const;
 const WALL = .25;
 
 export const FONTESSA_SEWER_SHAFTS = {
-  mid: { minX: 1.4, maxX: 4.8, minZ: 13.6, maxZ: 16.6, steps: 11 },
-  market: { minX: 15.4, maxX: 18.8, minZ: 16.1, maxZ: 19.1, steps: 11 },
+  mid: { minX: 1.4, maxX: 4.8, minZ: 13.6, maxZ: 16.6, steps: 11, parapet: .68 },
+  // The B piazza pit has a waist-high masonry parapet with newels at its street end (owner, 2026-12-19).
+  market: { minX: 15.4, maxX: 18.8, minZ: 16.1, maxZ: 19.1, steps: 11, parapet: .98, newel: 1.18 },
 } as const;
 
 /** West and east runs are vaulted along x; the bend is a flat-ceiled chamber; the cubby opens off the bend. */
@@ -163,11 +164,13 @@ export const FONTESSA_SEWER_SOLIDS: LiveSolid[] = [
   // Valve station: cast-iron pump body against the cubby's back wall (drawn by the sewer scenery, not as a box).
   wall('sewer-cubby-pump', FONTESSA_SEWER_PUMP.minX, FONTESSA_SEWER_PUMP.maxX, FONTESSA_SEWER_PUMP.minZ, FONTESSA_SEWER_PUMP.maxZ,
     FONTESSA_SEWER_Y + FONTESSA_SEWER_PUMP.height, FONTESSA_SEWER_Y, '#3f4741', 'metal'),
-  // Manhole pit cheeks: parapets up to the drawn coping (0.68 m) and down to the tunnel footing.
-  wall('sewer-mid-cheek-south', midShaft.minX - .14, midShaft.maxX + .14, midShaft.minZ - WALL, midShaft.minZ, .68, DEEP, '#a79a82', 'stone'),
-  wall('sewer-mid-cheek-north', midShaft.minX - .14, midShaft.maxX + .14, midShaft.maxZ, midShaft.maxZ + WALL, .68, DEEP, '#a79a82', 'stone'),
-  wall('sewer-market-cheek-south', marketShaft.minX - .14, marketShaft.maxX + .14, marketShaft.minZ - WALL, marketShaft.minZ, .68, DEEP, '#a79a82', 'stone'),
-  wall('sewer-market-cheek-north', marketShaft.minX - .14, marketShaft.maxX + .14, marketShaft.maxZ, marketShaft.maxZ + WALL, .68, DEEP, '#a79a82', 'stone'),
+  // Manhole pit cheeks: parapets up to the drawn coping and down to the tunnel footing.
+  wall('sewer-mid-cheek-south', midShaft.minX - .14, midShaft.maxX + .14, midShaft.minZ - WALL, midShaft.minZ, midShaft.parapet, DEEP, '#a79a82', 'stone'),
+  wall('sewer-mid-cheek-north', midShaft.minX - .14, midShaft.maxX + .14, midShaft.maxZ, midShaft.maxZ + WALL, midShaft.parapet, DEEP, '#a79a82', 'stone'),
+  wall('sewer-market-cheek-south', marketShaft.minX - .14, marketShaft.maxX + .14, marketShaft.minZ - WALL, marketShaft.minZ, marketShaft.parapet, DEEP, '#a79a82', 'stone'),
+  wall('sewer-market-cheek-north', marketShaft.minX - .14, marketShaft.maxX + .14, marketShaft.maxZ, marketShaft.maxZ + WALL, marketShaft.parapet, DEEP, '#a79a82', 'stone'),
+  ...[[marketShaft.minZ - WALL - .11, marketShaft.minZ], [marketShaft.maxZ, marketShaft.maxZ + WALL + .11]].map(([a, c], i) =>
+    wall(`sewer-market-newel-${i}`, marketShaft.maxX - .2, marketShaft.maxX + .16, a, c, marketShaft.newel, 0, '#bfae8f', 'stone')),
 ];
 
 const midZ = (midShaft.minZ + midShaft.maxZ) / 2;
@@ -200,39 +203,48 @@ export const FONTESSA_SEWER_NAV_RUNS: FpsPoint[][] = [
 ];
 
 /**
- * Mirage-style Forno / Piazza murder hole replacing the old walk-through Mid bakery door.
- * The sill (0..1.08 m) blocks walking, while the destructible shutter (1.09..2.11 m) starts intact
- * each round and shatters with a loud audible reveal when shot, knifed, or blasted by an HE.
+ * Forno / Piazza breach (owner, 2026-12-19): a ragged hole knocked through the bakery's west wall at floor level,
+ * like Mirage's connector hole. It is lower than a standing body, so players crouch to pass and look through it
+ * crouched; a standing eye sees the wall above it.
  */
 export const FONTESSA_FORNO_MURDER_HOLE = {
-  id: 'forno-murder-hole-panel',
+  id: 'forno-murder-hole',
   face: 2.65,
   depth: .35,
-  minZ: 10.65,
+  minZ: 10.6,
   maxZ: 11.85,
-  sill: 1.08,
-  top: 2.12,
-  hp: 20,
+  /** Underside of the masonry over the hole: above a crouched body (1.3 m), below a standing one. */
+  top: 1.4,
   callout: 'Forno / Piazza',
 } as const;
 
+const hole = FONTESSA_FORNO_MURDER_HOLE;
+/**
+ * Planks nailed across the breach from the Mid side. They block sight, bullets (with penetration) and movement while
+ * up; any chip of damage (a bullet, a knife, an HE nearby) knocks them out and leaves the crouch hole open.
+ */
 export const FONTESSA_FORNO_DESTRUCTIBLE: LiveDestructibleSpec = {
-  id: FONTESSA_FORNO_MURDER_HOLE.id,
-  name: 'Forno / Piazza shutter',
-  hp: FONTESSA_FORNO_MURDER_HOLE.hp,
+  id: 'forno-breach-boards',
+  name: 'Forno breach boards',
+  hp: 10,
   material: 'wood',
-  callout: FONTESSA_FORNO_MURDER_HOLE.callout,
+  callout: hole.callout,
   soundRadius: 28,
+  blocksMovement: true,
+  look: 'boards',
   solid: {
-    id: FONTESSA_FORNO_MURDER_HOLE.id,
-    minX: FONTESSA_FORNO_MURDER_HOLE.face + .09,
-    maxX: FONTESSA_FORNO_MURDER_HOLE.face + FONTESSA_FORNO_MURDER_HOLE.depth - .09,
-    minZ: FONTESSA_FORNO_MURDER_HOLE.minZ + .02,
-    maxZ: FONTESSA_FORNO_MURDER_HOLE.maxZ - .02,
-    baseY: FONTESSA_FORNO_MURDER_HOLE.sill + .01,
-    height: FONTESSA_FORNO_MURDER_HOLE.top - .01,
-    color: '#7c5b40',
+    id: 'forno-breach-boards',
+    minX: hole.face + .02,
+    maxX: hole.face + .09,
+    minZ: hole.minZ,
+    maxZ: hole.maxZ,
+    baseY: 0,
+    height: hole.top,
+    color: '#2c231b',
     surface: 'wood',
-    bulletPenetration: .45,
+    bulletPenetration: .6,
   },
 };
+/** Straight through the breach, from Mid into the bakery's west nave; the middle link is crouch-only. */
+export const FONTESSA_FORNO_BREACH_RUN = [hole.face - 1.4, hole.face - .45, hole.face + hole.depth + .45, hole.face + hole.depth + 1.4]
+  .map(x => ({ x, z: (hole.minZ + hole.maxZ) / 2 }));

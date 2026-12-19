@@ -116,11 +116,13 @@ test('the utility trail shows only the last second of flight and wears away from
 });
 
 test('shots are shown on the display clock and the trigger breaks as the bullet leaves', () => {
-  const before = { x: 0, z: 0, yaw: 0, speed: 0, reload: 0, weaponReady: 0, channel: 0, equipped: 'ak47', lastShot: 9.9, sprayIndex: 3, lastSwing: -100 };
-  const current = { ...before, lastShot: 10.03, sprayIndex: 4 };
+  const before = { x: 0, z: 0, yaw: 0, speed: 0, reload: 0, weaponReady: 0, channel: 0, equipped: 'ak47', ammo: 1, lastShot: 9.9, sprayIndex: 3, lastSwing: -100 };
+  const current = { ...before, ammo: 0, lastShot: 10.03, sprayIndex: 4 };
   const early = interpolateLivePlayer(before, current, .5, 10.015);
   assert.equal(early.lastShot, 9.9, 'a shot the display clock has not reached is not shown yet');
   assert.equal(early.sprayIndex, 3);
+  assert.equal(early.ammo, 1, 'do not lock the slide before the last round fires');
+  assert.equal(interpolateLivePlayer(before, current, 1, 10.03).ammo, 0);
   assert.equal(interpolateLivePlayer(before, current, 1, 10.03).lastShot, 10.03);
   assert.equal(viewmodelTriggerSqueeze(10.03 - TRIGGER_LEAD - .001, 9, 10.03), 0, 'at rest before the lead');
   assert.ok(viewmodelTriggerSqueeze(10.03 - TRIGGER_LEAD / 2, 9, 10.03) > .2, 'already squeezing before the shot');

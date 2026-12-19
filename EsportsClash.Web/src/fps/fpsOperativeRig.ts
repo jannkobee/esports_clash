@@ -322,6 +322,8 @@ export interface RiggedOperativeAnimationInput {
   stanceBlade?: number;
   /** Weapon orientation in the aim frame; orients the hands on their grips. */
   gunRotation?: OperativeGunRotation;
+  /** Turn of the left hand's hold when it is not on the weapon (the open free hand of the knife carry). */
+  leftGunRotation?: OperativeGunRotation;
   /** Aim-frame (Babylon LH: +X right, +Y up, +Z along the aim yaw) points the palms close on. */
   rightGripTarget?: readonly [number, number, number];
   leftGripTarget?: readonly [number, number, number];
@@ -371,6 +373,10 @@ const HAND_Y = new Vector3();
 const HAND_Z = new Vector3();
 const HAND_PALM = new Vector3();
 const HAND_Q = new Quaternion();
+const WRIST_ARC = new Quaternion();
+const WRIST_AXIS = new Vector3();
+const FOREARM_AXIS = new Vector3();
+const KNUCKLE_AXIS = new Vector3(0, -1, 0);
 const HAND_MAGAZINE_Q = new Quaternion();
 const HAND_REL = new Quaternion();
 const HAND_TWIST = new Quaternion();
@@ -379,6 +385,8 @@ const TWIST_PARENT = new Quaternion();
 const TWIST_WORLD = new Quaternion();
 
 /** Where the palm closes, in hand-bone space: inward from the hand's centre plane, below the wrist, toward the thumb. */
+/** Share of the usual swing of a held knife's hand onto its forearm (the rest keeps the first-person hold). */
+export const KNIFE_WRIST_ALIGN = .5;
 export const OPERATIVE_PALM_POINT: Record<OperativeHandHold, readonly [number, number, number]> = {
   grip: [.027, -.066, .004],
   pistol: [.034, -.062, 0],
@@ -987,6 +995,7 @@ function holdWithHand(
   handWeight: number,
   magazineGrip = 0,
   elbowOut = 0,
+  alignWrist = 0,
 ): void {
   if (weight <= 0.001) return;
   const shoulder = side === 'left' ? BONE_INDEX.LeftShoulder : BONE_INDEX.RightShoulder;
@@ -1009,6 +1018,20 @@ function holdWithHand(
   solveRiggedArmIK(rig, side, IK_TARGET, weight, torsoTwist, elbowOut);
   if (oriented) {
     computeRigFK(rig, shoulder, hand);
+    if (alignWrist > 0 && magazineGrip < 1) {
+      // Swing the knuckles toward the solved forearm while retaining the grip's roll.
+      // Rotating about the palm moves the wrist, so solve once more at that offset.
+      const elbow = side === 'left' ? BONE_INDEX.LeftForearm : BONE_INDEX.RightForearm;
+      rig.scratchWorldPos[hand].subtractToRef(rig.scratchWorldPos[elbow], FOREARM_AXIS).normalize();
+      rotateVecByQuatRef(KNUCKLE_AXIS, HAND_Q, WRIST_AXIS);
+      quatFromToRef(WRIST_AXIS, FOREARM_AXIS, WRIST_ARC);
+      slerpHemisphereRef(IDENTITY_Q, WRIST_ARC, 0.88 * alignWrist * weight * handWeight * (1 - magazineGrip), WRIST_ARC);
+      WRIST_ARC.multiplyToRef(HAND_Q, HAND_Q);
+      rotateVecByQuatRef(HAND_PALM, HAND_Q, HAND_X);
+      aimToRootRef(target[0], target[1], target[2], torsoTwist, IK_TARGET).subtractInPlace(HAND_X);
+      solveRiggedArmIK(rig, side, IK_TARGET, weight, torsoTwist, elbowOut);
+      computeRigFK(rig, shoulder, hand);
+    }
     orientHeldHand(rig, side, HAND_Q, weight * handWeight);
   }
 }
@@ -1342,17 +1365,12 @@ export function applyRiggedOperativeAnimation(
     addEuler('Head', -pitch * .38, 0, -roll * .52);
   }
 
-  // The free arm swings opposite the knife, with a slightly trailing wrist.
+  // Keep a slight forward lean while carrying the knife.
   const knife = input.isKnife && !showingThrow && !input.planting && !input.defusing;
   rig.knifeBlend = mix(rig.knifeBlend, knife ? 1 : 0, weightBlend);
-  if (rig.knifeBlend > .002 && !showingThrow && !input.planting && !input.defusing) {
-    const guard = rig.knifeBlend * (1 - rig.locomotionWeights.Jump);
-    const phase = gaitU * Math.PI * 2;
-    const pump = input.walkAmount * (.12 + .32 * input.runAmount) * (1 - .65 * input.crouchPose);
-    addEuler('LeftUpperArm', guard * (.41 + pump * Math.cos(phase)), .28 * guard, .16 * guard);
-    addEuler('LeftForearm', guard * (-.15 + .32 * pump * Math.cos(phase - .48)), .08 * guard, 0);
-    addEuler('LeftHand', .09 * guard, 0, -.13 * guard);
-  }
+  const guard = rig.knifeBlend * (1 - rig.locomotionWeights.Jump);
+  addEuler('Chest', .04 * guard, -.06 * guard, 0);
+  addEuler('Neck', 0, .06 * guard, 0);
   // Subtle directional posture counterbalance for backpedaling, crouch-backpedaling, and lateral strafing.
   if (!input.airborne && !input.planting && !input.defusing && input.walkAmount > 0.05) {
     const backShare = Math.max(0, -input.forward) * input.walkAmount;
@@ -1409,8 +1427,10 @@ export function applyRiggedOperativeAnimation(
   const holdBlend = 1 - Math.exp(-dt * 20);
   const rightHold = input.rightHold ?? 'grip';
   const leftHold = input.leftHold ?? 'support';
+  // A knife hand keeps part of its first-person turn, so the blade points where it does in the first-person view.
+  const alignWrist = input.planting || input.defusing || input.isBomb || showingThrow ? 0 : input.isKnife ? KNIFE_WRIST_ALIGN : 1;
   const wantsRight = freeAction && input.rightGripTarget !== undefined;
-  const wantsLeft = freeAction && !input.isKnife && input.leftGripTarget !== undefined;
+  const wantsLeft = freeAction && input.leftGripTarget !== undefined;
   const settle = (value: number, goal: number) => {
     const next = mix(value, goal, holdBlend);
     return Math.abs(next - goal) < 0.004 ? goal : next;
@@ -1420,10 +1440,10 @@ export function applyRiggedOperativeAnimation(
   rig.rightHandWeight = settle(rig.rightHandWeight, rightHold === 'free' ? 0 : 1);
   rig.leftHandWeight = settle(rig.leftHandWeight, leftHold === 'free' ? 0 : 1);
   if (input.rightGripTarget && rig.rightHoldWeight > 0.001) {
-    holdWithHand(rig, 'right', input.rightGripTarget, rightHold, input.gunRotation, twist, rig.rightHoldWeight, rig.rightHandWeight, 0, input.longGun ? 1 : 0);
+    holdWithHand(rig, 'right', input.rightGripTarget, rightHold, input.gunRotation, twist, rig.rightHoldWeight, rig.rightHandWeight, 0, input.longGun ? 1 : 0, alignWrist);
   }
   if (input.leftGripTarget && rig.leftHoldWeight > 0.001) {
-    holdWithHand(rig, 'left', input.leftGripTarget, leftHold, input.gunRotation, twist, rig.leftHoldWeight, rig.leftHandWeight, input.leftMagazineGrip);
+    holdWithHand(rig, 'left', input.leftGripTarget, leftHold, input.leftGunRotation ?? input.gunRotation, twist, rig.leftHoldWeight, rig.leftHandWeight, input.leftMagazineGrip, 0, Math.ceil(alignWrist));
   }
   const anchor = input.pinAnchor;
   if (showingThrow && pullingPin && pin && anchor) {

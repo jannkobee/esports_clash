@@ -27,6 +27,11 @@ export interface FpsReplayHeader {
   /** Optional broadcast timestamps (seconds) where each round's live phase started (for round-jump seeking). */
   roundStartSeconds?: number[];
   players: { id: string; name: string; team: 'blue' | 'red' }[];
+  /**
+   * The balance revision the match ran under. Playback applies it so draws, reloads and the HUD match the
+   * recording. Absent in replays recorded before revisions existed: those used the built-in rules.
+   */
+  balance?: { id?: number | string; hash: string; overrides: Record<string, number | string> };
   /** Served headers: false while the broadcast is still being shown live (frames grow). */
   complete?: boolean;
   /** Served headers while live: seconds of broadcast already shown. */

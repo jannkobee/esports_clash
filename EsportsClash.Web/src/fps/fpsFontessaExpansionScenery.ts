@@ -11,6 +11,7 @@ import { FONTESSA_COURT_PLANTERS, FONTESSA_COURT_TABLES, FONTESSA_EAST_GARAGE, F
 import { buildFontessaCraft, craftNoise } from './fpsFontessaCraft.ts';
 import { buildFontessaGarden } from './fpsFontessaGarden.ts';
 import { buildFontessaBakery } from './fpsFontessaBakery.ts';
+import { buildFontessaMarketSquare } from './fpsFontessaMarketSquare.ts';
 import { buildFontessaBridgeScenery } from './fpsFontessaBridgeScenery.ts';
 import { buildFontessaMidScenery } from './fpsFontessaMidScenery.ts';
 import { buildFontessaSewerScenery } from './fpsFontessaSewerScenery.ts';
@@ -221,11 +222,6 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
       hoop.position.set(x, y, z);
     }
   }
-  box('market-olive-bin-cap', 27.45, 1.265, 25.8, 1.53, .079, 1.94, '#a78a63');
-  for (let i = 0; i < 5; i++) box(`market-olive-bin-front-board-${i}`,
-    26.86 + i * .295, .68, 24.833, .278, .92, .042, i % 2 ? '#886c50' : '#997a55');
-  for (let i = 0; i < 3; i++) craft.pot(`market-olive-bin-urn-${i}`,
-    27.17 + i % 2 * .46, 1.31, 25.29 + i * .49, .19 + i % 2 * .055, .34 + i * .04, i === 1);
   for (const side of [-1, 1]) {
     const wheel = detail(MeshBuilder.CreateTorus(`delivery-cart-wheel-${side}`, { diameter: 1.05, thickness: .08, tessellation: 24 }, scene), '#5b4b36');
     wheel.rotation.z = Math.PI / 2; wheel.position.set(20.1 + side * 1.25, .55, -21.65);
@@ -304,7 +300,8 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
     craft.tree(trunk.id, (trunk.minX + trunk.maxX) / 2, (trunk.minZ + trunk.maxZ) / 2,
       trunk.height, 3.4, i * 73 + 21);
   }
-  for (const bank of solids.filter(w => /^(south-quay-|north-quay-|west-canal-end)/.test(w.id))) {
+  // Quay walls and the culvert parapet carry a dressed cap; under the Sluice House the quay is floor and has none.
+  for (const bank of solids.filter(w => /^(south-quay-|north-quay-|waterside-culvert-parapet$)/.test(w.id) && w.height > .05)) {
     const width = bank.maxX - bank.minX, depth = bank.maxZ - bank.minZ;
     for (let i = 0, count = Math.ceil(Math.max(width, depth) / .82); i < count; i++) {
       const offset = (i + .5) / count, alongX = width > depth;
@@ -444,6 +441,7 @@ export function buildFontessaExpansionScenery(scene: Scene, b: VillageBuilder, s
   buildFontessaBridgeScenery(scene, b, surfaces);
   buildFontessaGarden(scene, b, surfaces);
   buildFontessaBakery(scene, b, surfaces);
+  buildFontessaMarketSquare(scene, b, surfaces);
   const bridgeX = (FONTESSA_OVEN_LANE_BRIDGE.minX + FONTESSA_OVEN_LANE_BRIDGE.maxX) / 2;
   for (const patch of FONTESSA_OVEN_LANE_BRIDGE_PATCHES) {
     if (patch.height <= 0) continue;

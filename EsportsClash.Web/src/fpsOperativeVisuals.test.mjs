@@ -9,6 +9,7 @@ import {
   T_OPERATIVE_STYLES,
   resolveOperativeStyle,
 } from './fps/fpsOperativeDesign.ts';
+import { LIVE_WEAPONS } from './fps/fpsLiveWeapons.ts';
 import { FpsBroadcastAudio } from './fps/fpsBroadcastAudio.ts';
 import {
   applyOperativeAnimation,
@@ -366,14 +367,30 @@ test('supplied gunshot samples replace only their matching weapons and retain sp
   const context = {
     currentTime: 10,
     state: 'running',
-    decodeAudioData: async data => ({ url: new TextDecoder().decode(data), duration: 2 }),
+    sampleRate: 48000,
+    createBuffer(numberOfChannels, length, sampleRate) {
+      const tracks = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+      return { numberOfChannels, duration: length / sampleRate, sampleRate, getChannelData: i => tracks[i] };
+    },
+    async decodeAudioData(data) {
+      const url = new TextDecoder().decode(data);
+      const buffer = this.createBuffer(2, 48000, 48000);
+      const [start, marker] = ({
+        '/audio/ak.mp3': [35, .25], '/audio/m4.mp3': [31, .5], '/audio/deagle.mp3': [17, .75],
+      })[url] ?? [0, 0];
+      buffer.getChannelData(1)[start * 48] = marker;
+      buffer.getChannelData(0).fill(.5, (start + 10) * 48);
+      if (url === '/audio/ak.mp3') buffer.getChannelData(0).fill(1, 140 * 48);
+      return buffer;
+    },
   };
   t.mock.method(globalThis, 'fetch', async url => new Response(url, { status: url === '/audio/footsteps.mp3' ? 404 : 200 }));
   const played = [];
   let synthesized = 0;
   Object.assign(audio, {
     context,
-    playBufferSlice: (_, buffer, when, offset, duration, pan, gain) => played.push({ url: buffer.url, when, offset, duration, pan, gain }),
+    playBufferSlice: (_, buffer, when, offset, duration, pan, gain, pitch, filter, cutoff) =>
+      played.push({ buffer, when, offset, duration, pan, gain, pitch, filter, cutoff }),
     playNoiseBurst: () => { synthesized++; },
     playTone: () => {},
   });
@@ -386,15 +403,44 @@ test('supplied gunshot samples replace only their matching weapons and retain sp
   shot('m4a1_s', -6);
   shot('deagle', 6);
   shot('ak47', 30);
-  assert.deepEqual(played.map(({ url }) => url), ['/audio/ak.mp3', '/audio/m4.mp3', '/audio/deagle.mp3', '/audio/ak.mp3']);
-  assert.ok(played.every(({ when, offset }) => when === 10 && offset > 0), 'each shot cues its trimmed sample immediately');
-  assert.ok(played[0].offset + played[0].duration <= .14, 'one AK cue ends before the recorded follow-up shot');
+  assert.deepEqual(played.map(({ buffer }) => buffer.getChannelData(0)[0]), [.125, .25, .375, .125]);
+  assert.ok(played.every(({ buffer }) => buffer.numberOfChannels === 1));
+  assert.ok(played.every(({ when, offset }) => when === 10 && offset === 0), 'each shot cues its trimmed sample immediately');
+  assert.ok(played[0].buffer.duration <= .105 && played[0].duration <= .105, 'one AK cue ends before the recorded follow-up shot');
   assert.deepEqual(played.map(({ pan }) => pan), [0, -1, 1, 1]);
   assert.ok(played[3].gain < played[0].gain, 'the same shot gets quieter at a distance');
   assert.equal(synthesized, fallbackBefore, 'the sample replaces the corresponding synthesized shot');
-  shot('usp_s', 0);
-  assert.equal(played.length, 4);
-  assert.ok(synthesized > fallbackBefore);
+  assert.equal(audio.gunshotSamples.size, Object.keys(LIVE_WEAPONS).length);
+  for (const weapon of Object.keys(LIVE_WEAPONS)) {
+    played.length = 0;
+    for (let i = 0; i < 5; i++) shot(weapon, 3);
+    assert.equal(played.length, 5, 'one voice per shot');
+    assert.equal(new Set(played.map(p => p.pitch)).size, 4);
+    assert.equal(new Set(played.map(p => p.buffer)).size, 4);
+    assert.equal(played[0].buffer, played[4].buffer, 'reuse prepared buffers');
+    assert.ok(played.every(p => Math.abs(p.pitch - 1) < .02));
+    shot(weapon, 35);
+    audio.playGunshot(context, weapon, { range: 3, gain: .5, pan: .2, wetBoost: .1, lowpassHz: 1300, occludedWalls: 1 });
+    const far = played[5].buffer;
+    assert.equal(played[6].buffer, far, 'walls also remove close action');
+    assert.equal(played[6].cutoff, 1300);
+    const dry = far.getChannelData(0);
+    const near = played[0].buffer.getChannelData(0);
+    assert.ok(played.every(p => p.buffer.numberOfChannels === 1 && p.buffer.getChannelData(0).every(Number.isFinite)), weapon);
+    assert.ok(played[0].gain > played[5].gain && played[0].pan === 1, weapon);
+    assert.ok(near.some((v, i) => Math.abs(v - dry[i]) > .05), weapon);
+    assert.ok(near.some((v, i) => v !== played[1].buffer.getChannelData(0)[i]), weapon);
+    const energy = (start, end) => dry.slice(start * 48, end * 48).reduce((sum, v) => sum + v * v, 0);
+    assert.ok(energy(0, 35) > energy(90, 125) * 1.2, weapon + ' has a clear attack');
+    const stops = { sniper: [479, 707], scout: [479, 707], nova: [342, 553], mag7: [342, 553] }[weapon];
+    for (const ms of stops ?? []) {
+      // The report can still be reflecting when the pump reaches its stop.
+      const extra = near.slice(ms * 48, (ms + 10) * 48)
+        .reduce((sum, v, i) => sum + (v - dry[ms * 48 + i]) ** 2, 0);
+      assert.ok(extra > .1 && extra > 100 * energy(ms, ms + 10), weapon + ' cycles only close up');
+    }
+    assert.equal(synthesized, fallbackBefore, weapon + ' needs no extra live layers');
+  }
 });
 
 test('HE grenade detonation audio is synthesized separately from the C4 bomb explosion sample', () => {
@@ -438,7 +484,7 @@ test('HE grenade detonation audio is synthesized separately from the C4 bomb exp
     explosionBuffer: mockExplosionBuffer,
   });
 
-  audio.playHeExplode(fakeContext, 1, 0);
+  audio.playHeExplode(fakeContext, { gain: 1, pan: 0, range: 3, lowpassHz: 18000, wetBoost: 0, occludedWalls: 0 });
   assert.equal(playedBuffers.includes(mockExplosionBuffer), false, 'HE grenade must not play the C4 bomb explosion sample');
   assert.ok(durations.length >= 4 && Math.max(...durations) <= 0.45, 'HE grenade plays a punchy ~0.38s frag burst');
 
@@ -551,6 +597,14 @@ test('semi-auto pistols animate slide blowback on firing and settle cleanly betw
 
     applyOperativeAnimation(view, base, 1.30, 1 / 60);
     assert.ok(Math.abs(meta.slide.position.z - meta.slideHomeZ) < 1e-5, 'Deagle slide returns flush to rest position after cycle');
+
+    const empty = { ...base, ammo: 0, reload: 0 };
+    applyOperativeAnimation(view, empty, 1, 0);
+    assert.equal(meta.slide.position.z, meta.slideHomeZ, 'last shot starts in battery');
+    applyOperativeAnimation(view, empty, 1.025, .025);
+    assert.ok(meta.slide.position.z < meta.slideHomeZ - .034, 'full rearward stroke');
+    applyOperativeAnimation(view, empty, 1.2, .175);
+    assert.ok(meta.slide.position.z < meta.slideHomeZ - .03, 'empty catch stays engaged');
 
     const vm = createViewmodelMesh('usp_s', 'blue', 'vm-recoil-usp', f.scene, f.getMat, false);
     assert.ok(vm.metadata?.slide && vm.metadata?.slideHomeZ !== undefined, '1st-person pistol viewmodels expose slide metadata for blowback');

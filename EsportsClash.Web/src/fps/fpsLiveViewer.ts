@@ -1,8 +1,9 @@
+import { LiveShotEffects, poseShotFlash } from './fpsShotEffects.ts';
 import { equipmentFinish } from './fpsEquipmentFinish.ts';
 import { FONTESSA_EXHIBITION_CANAL_WATER_SURFACES } from './fpsFontessaExpansion.ts';
 import {createLiveRagdoll,stepLiveRagdoll,type LiveRagdoll,type LiveRagdollPose} from './fpsLiveRagdoll.ts';
 import { Engine, Scene, FreeCamera,
-  Constants, FresnelParameters, Frustum, Viewport, Vector3, Matrix, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
+  Constants, FresnelParameters, Frustum, Viewport, Vector3, Matrix, Quaternion, VertexBuffer, VertexData, Color3, Color4, HemisphericLight, DirectionalLight, PointLight, StandardMaterial, MeshBuilder, DynamicTexture, Texture, ShadowGenerator, TransformNode, Mesh, type AbstractMesh, type LinesMesh } from '@babylonjs/core';
 import { FONTESSA_EXHIBITION_RUNTIME_ID, FONTESSA_MAP_RUNTIME } from './fpsLiveMap.ts';
 import { getLiveMapRuntime } from './fpsLiveMapRegistry.ts';
 import type { LiveMapId, LiveMapRuntime } from './fpsLiveMapTypes.ts';
@@ -17,9 +18,8 @@ import { SPILLWAY_SHALLOW_WATERS } from './fpsSpillwayTerrain.ts';
 import { liveVillageAsset } from './fpsVillageDesign.ts';
 import { createLiveSmokeRenderVolume, disposeLiveSmokeRenderVolume, prewarmLiveSmoke, updateLiveSmokeRenderVolume, type LiveSmokeRenderVolume } from './fpsSmokeRendering.ts';
 import { LiveVolumeDepth } from './fpsVolumeDepth.ts';
-import { LIVE_KNIFE, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_KNIFE, liveKnifeSlashSeconds, type LiveEquippedWeapon } from './fpsLiveWeapons.ts';
 import { LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
-import type { LiveShot } from './fpsLiveActorTypes.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import { liveSmokeCloudLobes } from './fpsLiveBrain.ts';
 import { stepLiveGrenade, type LiveGrenade, type LiveGrenadeKind } from './fpsLiveGrenades.ts';
@@ -32,14 +32,14 @@ import { LIVE_UTILITY_RULES } from './fpsLiveGrenades.ts';
 import { LiveC4ExplosionEffect, LiveFireEffects, LiveGrenadeBurstEffects, LIVE_GROUND_ALPHA_INDEX, type LiveTorchState } from './fpsFireRendering.ts';
 import { EquipmentPool } from './fpsEquipmentPool.ts';
 import { beltUtility, buildCanister, buildIncendiary, buildLighter, buildMolotov, GRENADE_RING_HOME } from './fpsIncendiaryDetail.ts';
-import { buildViewmodelArm, type ViewmodelArmOptions, type ViewmodelHold } from './fpsViewmodelArms.ts';
+import { buildViewmodelArm, solveViewmodelHand, type ViewmodelArmOptions, type ViewmodelHold } from './fpsViewmodelArms.ts';
 import { applyWeaponRecoilMechanics, KNIFE_TURN, LIVE_PISTOLS, PIN_ARM_REST, poseUtilityRing, poseViewmodel, FIRST_PERSON_HOLD, VIEWMODEL_LENS, viewmodelPose, type ViewmodelReloadFamily, type WeaponViewMetadata } from './fpsViewmodelPose.ts';
 import { createViewmodelSwitch, stepViewmodelSwitch } from './fpsViewmodelSwitch.ts';
 import type {Vec} from './fpsMeshSculpt.ts';
 import {liveDeathCamPose,liveHeadshotRattle,liveShotSide,setLiveViewRoll} from './fpsCameraKick.ts';
 import {woodFurniture,addLongGunDetail,buildDetailedKnife,buildDetailedPistol,buildPistolBarrel,createBevelBlock,isDetailedPistol,stockShape, ACTION_TRAVEL, buildReceiver, buildWeaponMagazine, SCULPTED_RECEIVERS, weaponHandling } from './fpsWeaponDetail.ts';
-import {createViewmodelMotion,liveFiringPose,liveViewmodelKick,operativeDrawPose,operativeGaitPose,operativeLandingSpeed,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
-import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,operativeTorsoFrontAt,resetRiggedOperativeTransform,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
+import {createViewmodelMotion,liveFiringPose,liveViewmodelKick,operativeDrawPose,operativeGaitPose,operativeLandingSpeed,stepOperativeLowerBody,stepOperativeVelocityInertia,stepViewmodelMotion,utilityPinPull,utilityThrowArc,utilityThrowMotion,type FiringShot,type OperativeLowerBodyState,type OperativeVelocityInertiaState} from './fpsOperativeMotion.ts';
+import {applyRagdollToRiggedOperative,applyRiggedOperativeAnimation,attachCarriedUtilityToRig,captureRiggedOperativeRagdollPose,OPERATIVE_PALM_POINT,OperativeRigLibrary,operativeTorsoFrontAt,resetRiggedOperativeTransform,type OperativeGunRotation,type OperativeHandHold,type RiggedOperativeInstance} from './fpsOperativeRig.ts';
 
 /**
  * How far along its hand-toss flight a dropped item is (0 = leaving the hand, 1 = on the floor). Uses the
@@ -334,6 +334,66 @@ function freshJointWorld(joint: TransformNode): Matrix {
 }
 /** Space kept between a held gun and the torso front (m): shouldered vs unstocked carry. */
 const TORSO_GAP = .024;
+const knifeAxis = new Vector3(), knifeSpine = new Vector3(), knifeSide = new Vector3();
+/**
+ * The first-person knife hold, which the third-person carry copies: each hand's fingers and thumb in the view's frame,
+ * and where the knife lies in the right hand (blade and spine on the hand's palm-side x, finger -y and thumb z axes).
+ */
+export const KNIFE_FREE_HAND = { target: [-.293, -.025, -.030], fingers: [-.45, .65, .62], palmTo: [-.77, -.63, .09], forearm: [.35, -.55, -.75] } as const;
+export const KNIFE_FOREARM = [.354, -.534, -.768] as const;
+const KNIFE_HOLD = (() => {
+  const view = viewmodelPose('knife').turn, viewTurn = new Matrix(), knifeTurn = new Matrix();
+  Matrix.RotationYawPitchRollToRef(view[1], view[0], view[2], viewTurn);
+  Matrix.RotationYawPitchRollToRef(KNIFE_TURN[1], KNIFE_TURN[0], KNIFE_TURN[2], knifeTurn);
+  const toView = (v: readonly number[]) => Vector3.TransformNormal(new Vector3(v[0], v[1], v[2]), viewTurn).normalize();
+  const right = solveViewmodelHand({ side: 'r', hold: 'knife', target: [0, 0, 0], forearm: KNIFE_FOREARM });
+  const x = new Vector3(...right.turn([1, 0, 0])), y = new Vector3(...right.turn([0, 1, 0])), z = new Vector3(...right.turn([0, 0, 1]));
+  const blade = Vector3.TransformNormal(Vector3.Forward(), knifeTurn), spine = Vector3.TransformNormal(Vector3.Up(), knifeTurn);
+  const inHand = (v: Vector3) => [Vector3.Dot(v, x), Vector3.Dot(v, y), Vector3.Dot(v, z)] as const;
+  // The free hand is placed in the view's own frame, not the knife's.
+  const left = solveViewmodelHand({ side: 'l', hold: 'relaxed', target: [...KNIFE_FREE_HAND.target], fingers: [...KNIFE_FREE_HAND.fingers], palmTo: [...KNIFE_FREE_HAND.palmTo], forearm: [...KNIFE_FREE_HAND.forearm] });
+  return {
+    rightFingers: toView(right.turn([0, -1, 0])), rightThumb: toView(right.turn([0, 0, 1])),
+    leftFingers: new Vector3(...left.turn([0, -1, 0])).normalize(), leftThumb: new Vector3(...left.turn([0, 0, 1])).normalize(),
+    blade: inHand(blade), spine: inHand(spine),
+  };
+})();
+/** The weapon turn whose 'grip' hold puts a rigged hand's fingers along `fingers` and its thumb along `thumb`. */
+function gripTurnForHand(fingers: Vector3, thumb: Vector3): OperativeGunRotation {
+  // The rig's grip hold turns the hand so that its Y = -f cos t + u sin t and Z = u cos t + f sin t (t = .30), with the
+  // fingers along -Y and the thumb along Z; f and u are the weapon's forward and up. Undo that, then read the turn.
+  const c = Math.cos(.30), s = Math.sin(.30);
+  const fx = fingers.x * c + thumb.x * s, fy = fingers.y * c + thumb.y * s, fz = fingers.z * c + thumb.z * s;
+  const ux = -fingers.x * s + thumb.x * c, uy = -fingers.y * s + thumb.y * c, uz = -fingers.z * s + thumb.z * c;
+  const yaw = Math.atan2(fx, fz), pitch = -Math.asin(Math.max(-1, Math.min(1, fy)));
+  return { pitch, yaw, roll: Math.atan2(uz * Math.sin(yaw) - ux * Math.cos(yaw), uy / Math.cos(pitch)) };
+}
+const KNIFE_AIM_M = new Matrix();
+/** The third-person hand relaxes part way onto its forearm; this lift gives the blade back the rise it loses. */
+const KNIFE_TP_LIFT = .18;
+/** The hand turns of the first-person knife hold in the third-person aim frame, turned by `pitch` and `yaw`. */
+export function knifeAimHold(pitch: number, yaw: number, freeYaw = 0): { right: OperativeGunRotation; left: OperativeGunRotation } {
+  Matrix.RotationYawPitchRollToRef(yaw, pitch, 0, KNIFE_AIM_M);
+  const right = gripTurnForHand(Vector3.TransformNormal(KNIFE_HOLD.rightFingers, KNIFE_AIM_M), Vector3.TransformNormal(KNIFE_HOLD.rightThumb, KNIFE_AIM_M));
+  Matrix.RotationYawPitchRollToRef(freeYaw, pitch, 0, KNIFE_AIM_M);
+  const left = gripTurnForHand(Vector3.TransformNormal(KNIFE_HOLD.leftFingers, KNIFE_AIM_M), Vector3.TransformNormal(KNIFE_HOLD.leftThumb, KNIFE_AIM_M));
+  return { right, left };
+}
+const knifeHandX = new Vector3(), knifeHandY = new Vector3(), knifeHandZ = new Vector3();
+/** Seats the third-person knife in the drawn right hand exactly as the first-person hand holds it. */
+function seatKnifeInHand(hand: Matrix, out: Vector3): void {
+  Vector3.TransformNormalFromFloatsToRef(0, 1, 0, hand, knifeHandY).normalize();
+  Vector3.TransformNormalFromFloatsToRef(0, 0, 1, hand, knifeHandZ).normalize();
+  // The bone may carry a mirror; the first-person hand frame is x = y cross z.
+  Vector3.CrossToRef(knifeHandY, knifeHandZ, knifeHandX);
+  const along = (v: readonly [number, number, number], ref: Vector3) =>
+    ref.set(knifeHandX.x * v[0] + knifeHandY.x * v[1] + knifeHandZ.x * v[2], knifeHandX.y * v[0] + knifeHandY.y * v[1] + knifeHandZ.y * v[2],
+      knifeHandX.z * v[0] + knifeHandY.z * v[1] + knifeHandZ.z * v[2]).normalize();
+  along(KNIFE_HOLD.blade, knifeAxis);
+  along(KNIFE_HOLD.spine, knifeSpine);
+  Vector3.CrossToRef(knifeSpine, knifeAxis, knifeSide);
+  Vector3.RotationFromAxisToRef(knifeSide, knifeSpine, knifeAxis, out);
+}
 const UNSTOCKED_TORSO_GAP = .062;
 /** How far a gun point (gun frame) at `at` lies behind the torso front, plus clearance gap; set up by `torsoClearance`. */
 function torsoDepthBehind(front: NonNullable<RiggedOperativeInstance['torsoFront']>, at: Vector3, y: number, z: number, half: number, gap = TORSO_GAP): number {
@@ -591,7 +651,7 @@ export const WEAPON_GRIP_PROFILES: Partial<Record<LiveEquippedWeapon, WeaponGrip
     fwd: .36,
     yOffset: .10,
     yawOffset: -.08,
-    rightHand: [0, -.01, -.01],
+    rightHand: [0, 0, 0],
     leftHand: [-.16, .08, .02],
   },
   bomb: {
@@ -661,7 +721,7 @@ export function updateOperativeUtilityCarry(rig: OperativeView, player: Pick<Liv
   }
 }
 
-export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number, releaseAt?: number, shots?: readonly LiveShot[]): void {
+export function applyOperativeAnimation(view: ActorView, player: LivePlayer, currentTime: number, elapsed: number, releaseAt?: number, shots?: readonly FiringShot[]): void {
   updateOperativeUtilityCarry(view.operative, player);
   if (player.hp <= 0) return;
   const rig=view.operative;
@@ -902,7 +962,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     ? (prepPhase ? .18 : .16 * throwLift - .10 * throwFollow)
     : 0;
   const profile = WEAPON_GRIP_PROFILES[player.equipped] ?? DEFAULT_GRIP_PROFILE;
-  const pitchRad = operativeDrawPose(player.weaponReady, player.equipped, false).progress ** .5 * .45 + reloadWeight * .32 + pouchReach * .08 - magSlap * .12 - totalPitch * .85 - (tpKick ? recoilImpulse * tpKick.pitch * 1.9 : shotKick * (pistolGrip ? .22 : .14)) - rackPhase * .14;
+  const pitchRad = operativeDrawPose(player.weaponReady, player.equipped, false).progress ** .5 * .45 + reloadWeight * .32 + pouchReach * .08 - magSlap * .12 - totalPitch * .85 - (tpKick ? (firingPose?.lift ?? 0) * tpKick.pitch * 1.9 : shotKick * (pistolGrip ? .22 : .14)) - rackPhase * .14;
 
   // In the air the rig draws its jump pose, which carries the shoulders higher above the root than standing: the
   // gun (and with it the hands, solved onto its grips) follows the drawn shoulder, measured on this rig.
@@ -920,6 +980,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
   let gunYawOffset = profile.yawOffset;
   let gunRotX = pitchRad;
   let gunRotZ = 0;
+  let knifeFreeHand: OperativeGunRotation | undefined;
   let longGunHold = false;
 
   if (planting) {
@@ -980,13 +1041,25 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
     gunYawOffset = profile.yawOffset + draw.yaw;
     gunRotX += draw.tilt + holdBreatheX;
     gunRotZ = player.equipped === 'knife'
-      ? Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / .35)) * Math.PI)
+      ? Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / liveKnifeSlashSeconds())) * Math.PI)
       : reloadWeight * .34 + pouchReach * .16 - magSlap * .18 + rackPhase * .08 + boltCycling * .38 + draw.cant + (tpKick ? lateralRecoil * tpKick.roll * .65 : 0) + holdBreatheZ + strideRoll;
+    if (player.equipped === 'knife') {
+      // The first-person hold at chest height: the fist forward on the right, the blade pointing forward and left, and
+      // the open free hand raised on the left. The slash sweeps the blade across and extends the arm.
+      const slash = gunRotZ;
+      const ready = 1 - ease01(draw.progress);
+      localGunY += ready * (.14 + .03 * slash);
+      gunFwd += ready * (.04 + .16 * torsoCrouch + .125 * slash);
+      gunRight -= ready * (-.07 + .13 * slash);
+      const hold = knifeAimHold(gunRotX - KNIFE_TP_LIFT - ready * .20 * slash, gunYawOffset - profile.yawOffset - ready * .55 * slash);
+      ({ pitch: gunRotX, yaw: gunYawOffset, roll: gunRotZ } = hold.right);
+      knifeFreeHand = hold.left;
+    }
     if (player.equipped === 'knife' && !airborne) {
       // Move the carried prop first. Both the hand target and the visible prop follow it.
       const phase = (rig.rigged?.feet.phase ?? rig.stridePhase / (Math.PI * 2)) * Math.PI * 2;
       const carry = runAmount * walkAmount * (1 - torsoCrouch) * (1 - Math.min(1, player.weaponReady * 4))
-        * ease01((currentTime - player.lastSwing - .35) / .18);
+        * ease01((currentTime - player.lastSwing - liveKnifeSlashSeconds()) / .18);
       const armSwing = Math.cos(phase) * carry;
       gunFwd += .041 * armSwing;
       localGunY -= .040 * carry + .023 * armSwing;
@@ -1137,12 +1210,15 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       view.operative.leftElbowPivot.rotation.x = -.88;
     }
   } else if (player.equipped === 'knife') {
-    const swing = Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / .35)) * Math.PI);
+    const swing = Math.sin(Math.min(1, Math.max(0, (currentTime - player.lastSwing) / liveKnifeSlashSeconds())) * Math.PI);
     view.operative.spine.rotation.x += .04 * walkAmount + swing * .08;
     view.operative.spine.rotation.y -= swing * .26;
     solveArmToTarget(shoulderX, shoulderY, rightGripTarget, view.operative.rightArmPivot, view.operative.rightElbowPivot);
-    view.operative.leftArmPivot.rotation.set(-.54 + cycle * .06 + pitchArm * .35, .36, -.04);
-    view.operative.leftElbowPivot.rotation.x = -1.08;
+    const pump = cycle * .025;
+    // The free hand open and raised on the left, as in first person, below and behind the blade in profile.
+    rigLeftTarget = [-.16 - .03 * swing, 1.26 + rigHandDrop + pump, .33 + .16 * torsoCrouch - .08 * swing - pump];
+    rigLeftHold = 'grip';
+    solveArmToTarget(-shoulderX, shoulderY, rigLeftTarget, view.operative.leftArmPivot, view.operative.leftElbowPivot);
   } else if (isReloading) {
     view.operative.spine.rotation.x += reloadWeight * .10;
     view.operative.spine.rotation.y += pouchReach * .14 - rackPhase * .10;
@@ -1350,6 +1426,7 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       torsoTwist: twist,
       stanceBlade,
       gunRotation: { pitch: gunRotX, yaw: gunYawDrawn, roll: gunRotZ },
+      leftGunRotation: knifeFreeHand,
       rightGripTarget: rigRightTarget,
       leftGripTarget: rigLeftTarget,
       rightHold: rigRightHold,
@@ -1358,6 +1435,12 @@ export function applyOperativeAnimation(view: ActorView, player: LivePlayer, cur
       gunNode: view.gunNode,
       rightHandAnchor: profile.rightHand,
     });
+    if (player.equipped === 'knife' && view.gunNode && !inUtilityPrep && !isThrowing && !player.channel) {
+      // Seat the handle through the curled fingers, angled slightly toward the knuckles.
+      const hand = freshJointWorld(view.operative.rigged.bones.RightHand);
+      seatKnifeInHand(hand, view.gunNode.rotation);
+      Vector3.TransformCoordinatesFromFloatsToRef(...OPERATIVE_PALM_POINT.grip, hand, view.gunNode.position);
+    }
     if (magazineOut) {
       const hand = view.operative.rigged.bones.LeftHand.computeWorldMatrix(true);
       Vector3.TransformCoordinatesToRef(leftMagazinePalm, hand, reloadMagazineWorld);
@@ -1385,7 +1468,6 @@ export function captureOperativeRagdollPose(o:OperativeView):LiveRagdollPose {
 
 interface SmokeView { root:TransformNode; lobes:Mesh[]; material:StandardMaterial|LiveSmokeRenderVolume['material'];volume?:LiveSmokeRenderVolume }
 interface BloodView { splats:Mesh[] }
-interface TracerView {world:LinesMesh;firstPerson?:LinesMesh;actorId:string}
 
 /** Invisible handling anchors; CT/T body geometry comes exclusively from the rigged GLB assets. */
 export function createTacticalOperativeMesh(force:'ct'|'t',id:string,scene:Scene,getMat:(hex:string)=>StandardMaterial,variantHint?:number):OperativeView {
@@ -1779,9 +1861,15 @@ function* viewmodelStages(
     }
     node.position.set(...PIN_ARM_REST);
   } else if (weapon === 'knife') {
+    // As CS2 carries it: the fist low on the right with the forearm in from the corner, the blade pointing forward and
+    // left past the crosshair, and the free hand open and raised on the left. The free hand is placed in the view's
+    // own frame, so it stays put whatever the knife's turn.
     gun.rotation.set(...KNIFE_TURN);
-    arm('r', 'knife', [0, 0, 0]);
-    leftArmMeshes = arm('l', 'relaxed', [-.300, -.085, .080]);
+    arm('r', 'knife', [0, 0, 0], { forearm: [...KNIFE_FOREARM] });
+    const level = new TransformNode(`${id}-free-hand`, scene); level.parent = support;
+    level.rotationQuaternion = Quaternion.FromEulerAngles(...view.turn).invert();
+    const free = KNIFE_FREE_HAND;
+    leftArmMeshes = arm('l', 'relaxed', [...free.target], { parent: level, fingers: [...free.fingers], palmTo: [...free.palmTo], forearm: [...free.forearm] });
   } else if (weapon === 'bomb') {
     // Carried with the keypad toward the carrier.
     gun.rotation.set(-.42, Math.PI, 0);
@@ -1911,14 +1999,11 @@ export class FpsLiveViewer {
   private readonly grenadeBursts:LiveGrenadeBurstEffects;
   private readonly volumeDepth:LiveVolumeDepth;
   private activeC4Blast?:{id:number;x:number;z:number;startedAt:number;radius:number};
-  private impactMarks:{mesh:Mesh;material:StandardMaterial}[]=[];
-  private impactSparks:{mesh:Mesh;material:StandardMaterial;born:number;until:number}[]=[];
-  private impactRound=0;
+  private readonly shotEffects: LiveShotEffects;
   private fireRound=0;
   private fpPinAt=0;
   private fpPinKey='';
   private smokeTexture?:DynamicTexture;
-  private tracers=new Map<number,TracerView>();
   private grenades=new Map<number,TransformNode>();
   private readonly kit = new EquipmentPool((item, attacking) =>
     this.compactEquipment(create3DWeaponMesh(item, 'kit-' + item, this.scene, hex => this.material(hex), attacking)));
@@ -2003,6 +2088,8 @@ export class FpsLiveViewer {
   private previousRound=0;
   private previousPipKey='';
   private cameraTarget=new Vector3(0,0,4);
+  /** Model viewer: an orbit around the followed player, used instead of free flight while set. */
+  private inspectOrbit:{yaw:number;pitch:number;distance:number;height:number}|null=null;
   private pipTarget=new Vector3(0,.8,0);
   private pipViewport:NormalizedViewport|null=null;
   private pipActive=false;
@@ -2037,6 +2124,7 @@ export class FpsLiveViewer {
     this.grenadeBursts=new LiveGrenadeBurstEffects(this.scene,this.fireFx.sharedNoise);
     this.volumeDepth=new LiveVolumeDepth(this.scene);
     prewarmLiveSmoke(this.scene,this.volumeDepth);
+    this.shotEffects=new LiveShotEffects(this.scene);
     this.camera=new FreeCamera('broadcast-camera',new Vector3(0,72,-63),this.scene);
     this.freeControls=new FreeMapControls(canvas);
     this.pipCamera=new FreeCamera('bomb-plant-pip-camera',new Vector3(0,3,0),this.scene);
@@ -2089,7 +2177,7 @@ export class FpsLiveViewer {
           this.fpGunRoot?.setEnabled(this.mainFpEnabled&&!this.mainScoped);
           this.fpMuzzleFlash?.setEnabled(this.mainMuzzleEnabled);
         }
-        this.setTracerCamera(cam!==this.pipCamera&&this.mainFpEnabled);
+        this.shotEffects.camera(this.mainFollowedId,cam!==this.pipCamera&&this.mainFpEnabled,this.mainScoped);
       });
       this.skyLight=new HemisphericLight('harbor-sky',Vector3.Up(),this.scene);
       this.sunLight=new DirectionalLight('mediterranean-sun',new Vector3(-.55,-1,.32),this.scene);
@@ -2141,7 +2229,6 @@ export class FpsLiveViewer {
       this.c4Explosion.clear();
       this.grenadeBursts.clear();
       this.activeC4Blast=undefined;
-      this.clearImpactMarks();
     }
     const terrain=this.mapRuntime.terrain,same=previous.round===current.round;
     const fires=(current.fires??[]).map(fire=>{
@@ -2190,6 +2277,8 @@ export class FpsLiveViewer {
     this.overviewEnabled=enabled;
   }
   setXray(enabled:boolean):void {this.xrayEnabled=enabled;}
+  /** Orbit the followed player (model viewer). Takes effect in the 'free' camera mode; null returns to free flight. */
+  setInspectOrbit(orbit:{yaw:number;pitch:number;distance:number;height:number}|null):void {this.inspectOrbit=orbit;}
   setCleanEnvironment(enabled:boolean):void {
     this.cleanEnvironment=enabled;
   }
@@ -2344,12 +2433,13 @@ export class FpsLiveViewer {
       const flow=new DynamicTexture('river-flow-lines',{width:256,height:128},this.scene,false),flowContext=flow.getContext() as unknown as CanvasRenderingContext2D;flowContext.fillStyle='#3b756c';flowContext.fillRect(0,0,256,128);for(let i=0;i<22;i++){flowContext.strokeStyle=i%3?'#5a8d7d':'#83a493';flowContext.lineWidth=i%3?1:2;flowContext.beginPath();flowContext.moveTo((i*71)%256,(i*37)%128);flowContext.bezierCurveTo((i*71)%256+10,(i*37)%128+4,(i*71)%256+22,(i*37)%128-4,(i*71)%256+34,(i*37)%128);flowContext.stroke();}flow.update();flow.uScale=40;flow.vScale=1;riverMat.diffuseTexture=flow;
       this.waterFlows.push(flow);this.mapTextures.push(flow);
       for(const wall of [...runtime.definition.solids,...runtime.terrain.terrainSolids]) {
-        if(wall.id.startsWith('garden-round-')||wall.id.startsWith('garden-tree-trunk')||wall.id.startsWith('garden-boulder')||wall.id==='market-produce-table'||wall.id==='bakery-oven'||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
+        if(wall.id.startsWith('garden-round-')||wall.id.startsWith('garden-tree-trunk')||wall.id.startsWith('garden-boulder')||wall.id==='bakery-oven'||wall.id.startsWith('bakery-drawn-')||wall.id.startsWith('market-drawn-')||wall.id.startsWith('bakery-door-')||wall.id.startsWith('bakery-arch-fill-')
           ||wall.id.startsWith('bakery-timber-leaf-')||wall.id.startsWith('mid-bridge-vault-')
           ||wall.id.startsWith('oven-lane-arch-fill-')||wall.id.startsWith('a-arcade-arch-fill-')||wall.id.startsWith('a-civic-arch-fill-')
           ||wall.id.startsWith('market-annex-arch-fill-')||wall.id.startsWith('bakery-entry-return-slice-')
           ||wall.id.startsWith('bakery-culvert-arch-fill-')||wall.id.startsWith('porta-civica-arch-fill-')
-          ||wall.id.startsWith('sewer-vault-fill-')||wall.id==='sewer-cubby-pump')continue;
+          ||wall.id.startsWith('sewer-vault-fill-')||wall.id==='sewer-cubby-pump'
+          ||wall.id.startsWith('waterside-arch-fill-')||wall.id.startsWith('waterside-shop-gate-leaf-')||/^waterside-(sluice|shop|shed)-roof-/.test(wall.id))continue;
         // The fountain's visible radial geometry is built below; its rectangle is movement clearance only.
         if(wall.id==='b-fountain'||wall.id==='mid-window-front-pier-west'||(wall.id.startsWith('restaurant-table-')||wall.id.startsWith('restaurant-outside-table-'))||wall.id.startsWith('village-tree-')||wall.id.startsWith('village-bin-'))continue;
         let minX=wall.minX,maxX=wall.maxX,minZ=wall.minZ,maxZ=wall.maxZ,top=wall.height;
@@ -2388,6 +2478,37 @@ export class FpsLiveViewer {
         const s=spec.solid,w=s.maxX-s.minX,h=s.height-(s.baseY??0),d=s.maxZ-s.minZ;
         const cx=(s.minX+s.maxX)/2,cy=(s.baseY??0)+h/2,cz=(s.minZ+s.maxZ)/2;
         const group:Mesh[]=[];
+        if(spec.look==='boards'){
+          // Dark backing in the opening, planks nailed across the outer face and over the broken edges, a diagonal brace.
+          const alongZ=d>=w,span=alongZ?d:w,face=alongZ?s.minX-.014:s.minZ-.014;
+          const backing=MeshBuilder.CreateBox(`destructible-${spec.id}-backing`,{width:w,height:h,depth:d},this.scene);
+          backing.position.set(cx,cy,cz);backing.material=this.surfaces.material('timber',s.color);
+          backing.isPickable=false;backing.freezeWorldMatrix();group.push(backing);
+          const planks=5,tone=['#7a5a3d','#6a4c33','#86654a','#5f452f','#735437'];
+          const place=(mesh:Mesh,along:number,y:number,tilt:number,out=0)=>{
+            if(alongZ){mesh.position.set(face-out,y,cz+along);mesh.rotation.x=tilt;}
+            else{mesh.position.set(cx+along,y,face-out);mesh.rotation.z=tilt;}
+            mesh.isPickable=false;mesh.receiveShadows=true;this.shadows.addShadowCaster(mesh);mesh.freezeWorldMatrix();group.push(mesh);
+          };
+          for(let i=0;i<planks;i++){
+            const len=span+.22+((i*7)%3)*.05,wide=h/planks*1.08;
+            const plank=MeshBuilder.CreateBox(`destructible-${spec.id}-plank-${i}`,
+              alongZ?{width:.026,height:wide,depth:len}:{width:len,height:wide,depth:.026},this.scene);
+            plank.material=this.surfaces.material('timber',tone[i%tone.length]);
+            place(plank,((i*5)%3-1)*.05,(s.baseY??0)+h*(i+.5)/planks,((i*3)%5-2)*.035);
+            for(const end of [-1,1]){
+              const nail=MeshBuilder.CreateBox(`destructible-${spec.id}-nail-${i}-${end}`,{width:.02,height:.02,depth:.02},this.scene);
+              nail.material=this.surfaces.material('metal','#3b3a35');
+              place(nail,end*(span/2+.06),(s.baseY??0)+h*(i+.5)/planks,0,.016);
+            }
+          }
+          const brace=MeshBuilder.CreateBox(`destructible-${spec.id}-brace`,
+            alongZ?{width:.026,height:.15,depth:Math.hypot(span,h)*.92}:{width:Math.hypot(span,h)*.92,height:.15,depth:.026},this.scene);
+          brace.material=this.surfaces.material('timber','#8a6a4c');
+          place(brace,0,cy,Math.atan2(h,span)*(alongZ?1:-1),.028);
+          this.destructibleMeshes.set(spec.id,group);
+          continue;
+        }
         const panel=MeshBuilder.CreateBox(`destructible-${spec.id}-panel`,{width:w,height:h,depth:d},this.scene);
         panel.position.set(cx,cy,cz);
         panel.material=this.surfaces.material(spec.material==='metal'?'metal':'timber',s.color);
@@ -2711,101 +2832,10 @@ export class FpsLiveViewer {
   resizeNow() {
     if(!this.disposed)this.engine.resize();
   }
-  private clearImpactMarks():void {
-    for(const item of this.impactMarks){item.mesh.dispose();item.material.dispose();}
-    this.impactMarks=[];
-    for(const s of this.impactSparks){s.mesh.dispose();s.material.dispose();}
-    this.impactSparks=[];
-  }
   private createMuzzleFlash(name:string,socket:TransformNode):Mesh {
-    const core=MeshBuilder.CreateSphere(`${name}-core`,{diameter:.095,segments:6},this.scene);
-    const finA=MeshBuilder.CreateCylinder(`${name}-fin-a`,{height:.18,diameterTop:.004,diameterBottom:.07,tessellation:6},this.scene);
-    finA.scaling.x=.22;finA.rotation.x=Math.PI/2;finA.position.z=.05;
-    const finB=MeshBuilder.CreateCylinder(`${name}-fin-b`,{height:.16,diameterTop:.004,diameterBottom:.09,tessellation:6},this.scene);
-    finB.scaling.z=.22;finB.position.z=.015;
-    const finC=MeshBuilder.CreateCylinder(`${name}-fin-c`,{height:.16,diameterTop:.004,diameterBottom:.09,tessellation:6},this.scene);
-    finC.scaling.z=.22;finC.rotation.z=Math.PI/2;finC.position.z=.015;
-    const flash=Mesh.MergeMeshes([core,finA,finB,finC],true,true,undefined,false,false)??core;
-    flash.name=name;
-    const material=new StandardMaterial(`${name}-mat`,this.scene);
-    material.diffuseColor=Color3.FromHexString('#ffefa8');material.emissiveColor=new Color3(1,.85,.3);
-    material.specularColor=Color3.Black();material.disableLighting=true;material.disableDepthWrite=true;material.alpha=.92;
-    flash.material=material;flash.isPickable=false;flash.parent=socket;
-    if(name.startsWith('fp-'))flash.renderingGroupId=1;
-    flash.position.set(0,0,.045);flash.scaling.set(.7,.7,1.45);flash.setEnabled(false);
-    return flash;
+    return this.shotEffects.flash(name,socket);
   }
-  private setTracerCamera(firstPerson:boolean) {
-    for(const tracer of this.tracers.values()){
-      const showFirst=firstPerson&&tracer.actorId===this.mainFollowedId&&!!tracer.firstPerson;
-      tracer.world.setEnabled(!showFirst);tracer.firstPerson?.setEnabled(showFirst);
-    }
-  }
-  /** Tracers, bullet holes and sparks run on the display clock, as the muzzle flash and the gun's kick do. */
-  private updateShotTracers(current:LiveSnapshot,renderTime:number) {
-    this.impactMarks??=[];
-    this.impactSparks??=[];
-    if(current.round!==undefined&&this.impactRound!==current.round){
-      this.impactRound=current.round;
-      this.clearImpactMarks();
-    }
-    const shots=current.shots.filter(shot=>renderTime>=shot.time-1e-6&&renderTime-shot.time<.095),ids=new Set(shots.map(shot=>shot.id));
-    for(const [id,tracer] of this.tracers)if(!ids.has(id)){
-      tracer.world.dispose();tracer.firstPerson?.dispose();this.tracers.delete(id);
-    }
-    for(let i=this.impactSparks.length-1;i>=0;i--){
-      const s=this.impactSparks[i];
-      if(renderTime>=s.until||renderTime<s.born){s.mesh.dispose();s.material.dispose();this.impactSparks.splice(i,1);continue;}
-      const k=1-(renderTime-s.born)/Math.max(.01,s.until-s.born);
-      s.mesh.scaling.setAll(.65+k*.9);
-      s.material.alpha=.85*k;
-    }
-    for(const shot of shots){
-      // Tracers use the same recorded origin and impact point as hit resolution.
-      const origin=new Vector3(shot.from.x,shot.fromY,shot.from.z);
-      const endpoint=new Vector3(shot.to.x,shot.toY,shot.to.z);
-      const sniperShot=shot.weapon==='sniper'||shot.weapon==='scout';
-      const colorHex=sniperShot?'#fffbe6':'#ffdf80';
-      let tracer=this.tracers.get(shot.id);
-      if(!tracer){
-        const world=MeshBuilder.CreateLines(`shot-${shot.id}`,{points:[origin,endpoint],updatable:true},this.scene);
-        world.color=Color3.FromHexString(colorHex);world.isPickable=false;
-        tracer={world,actorId:shot.actorId};this.tracers.set(shot.id,tracer);
-        if(!shot.targetId){
-          const dx=shot.to.x-shot.from.x,dy=shot.toY-shot.fromY,dz=shot.to.z-shot.from.z,hitDist=Math.hypot(dx,dy,dz);
-          if(hitDist>.35&&hitDist<64.5){
-            const bx=shot.to.x-(dx/hitDist)*.025,by=shot.toY-(dy/hitDist)*.025,bz=shot.to.z-(dz/hitDist)*.025;
-            if(this.impactMarks.length>=64){const old=this.impactMarks.shift()!;old.mesh.dispose();old.material.dispose();}
-            const hole=MeshBuilder.CreateDisc(`bullet-hole-${shot.id}`,{radius:.042,tessellation:8},this.scene);
-            hole.position.set(bx,by,bz);
-            if(Math.abs(dy/hitDist)>.72)hole.rotation.x=Math.PI/2;
-            else hole.rotation.y=Math.atan2(-dx,-dz);
-            const hMat=new StandardMaterial(`bullet-hole-mat-${shot.id}`,this.scene);
-            hMat.diffuseColor=Color3.FromHexString('#1e1c1a');hMat.emissiveColor=Color3.FromHexString('#090908');
-            hMat.disableLighting=true;hMat.disableDepthWrite=true;hMat.zOffset=-2;hMat.alpha=.82;hMat.backFaceCulling=false;
-            hole.material=hMat;hole.isPickable=false;hole.alphaIndex=LIVE_GROUND_ALPHA_INDEX;
-            this.impactMarks.push({mesh:hole,material:hMat});
-            if(this.impactSparks.length<12){
-              const spark=MeshBuilder.CreateSphere(`bullet-spark-${shot.id}`,{diameter:.09,segments:4},this.scene);
-              spark.position.set(bx,by,bz);
-              const sMat=new StandardMaterial(`bullet-spark-mat-${shot.id}`,this.scene);
-              sMat.diffuseColor=Color3.FromHexString('#ffd075');sMat.emissiveColor=new Color3(1,.62,.15);
-              sMat.disableLighting=true;sMat.disableDepthWrite=true;sMat.alpha=.85;
-              spark.material=sMat;spark.isPickable=false;
-              this.impactSparks.push({mesh:spark,material:sMat,born:shot.time,until:shot.time+.16});
-            }
-          }
-        }
-      }else MeshBuilder.CreateLines(`shot-${shot.id}`,{points:[origin,endpoint],instance:tracer.world});
-      const firstOrigin=this.mainFpEnabled&&shot.actorId===this.mainFollowedId?origin:undefined;
-      if(firstOrigin){
-        if(!tracer.firstPerson){
-          tracer.firstPerson=MeshBuilder.CreateLines(`fp-shot-${shot.id}`,{points:[firstOrigin,endpoint],updatable:true},this.scene);
-          tracer.firstPerson.color=tracer.world.color;tracer.firstPerson.isPickable=false;
-        }else MeshBuilder.CreateLines(`fp-shot-${shot.id}`,{points:[firstOrigin,endpoint],instance:tracer.firstPerson});
-      }
-    }
-  }
+
   private clearGrenadeLineups(): void {
     for (const view of this.grenadeLineups.values()) {
       view.tube.dispose();
@@ -2988,12 +3018,13 @@ export class FpsLiveViewer {
       this.bloodMeshes.set(mark.id,{splats});
     }
   }
-  render(previous:LiveSnapshot,current:LiveSnapshot,alpha:number,mode:LiveCameraMode,selected:string,elapsed=1/60,allowPip=true,lookAhead?:LiveSnapshot,showLineups=true):LiveRenderResult {
+  render(previous:LiveSnapshot,current:LiveSnapshot,alpha:number,mode:LiveCameraMode,selected:string,elapsed=1/60,allowPip=true,lookAhead?:LiveSnapshot,showLineups=true,previewShots?:FiringShot[]):LiveRenderResult {
     if(this.disposed)return {followedId:selected,effectiveMode:'cinematic',pip:{active:false,phase:'planting',progress:0,duration:3.2,spot:{x:0,z:0}}};
     const nextMap=current.mapId??'fontessa';
     if(nextMap!==this.mapRuntime.id)
       this.setMap(nextMap,true);
     const renderTime=previous.round===current.round&&current.time>=previous.time?mix(previous.time,current.time,alpha):current.time;
+    this.shotEffects.begin(current.round,renderTime,this.cleanEnvironment);
     if(this.animationRound!==current.round){
       this.animationRound=current.round;
       for(const view of this.actors.values())this.resetOperativeMotion(view.operative,true);
@@ -3011,12 +3042,13 @@ export class FpsLiveViewer {
     if (previous.round === current.round) {
       for (const shot of previous.shots) poseShots.set(shot.id, shot);
     }
-    const poseShotsByActor = new Map<string, LiveShot[]>();
+    const poseShotsByActor = new Map<string, FiringShot[]>();
     for (const shot of poseShots.values()) {
       const history = poseShotsByActor.get(shot.actorId);
       if (history) history.push(shot);
       else poseShotsByActor.set(shot.actorId, [shot]);
     }
+    if (previewShots) poseShotsByActor.set(selected, previewShots);
     const players=current.players.map(p=>{
       const before=previous.round===current.round?previous.players.find(a=>a.id===p.id):undefined;
       const displayed=interpolateLivePlayer(before,p,alpha,renderTime);
@@ -3079,14 +3111,7 @@ export class FpsLiveViewer {
       view.operative.root.setEnabled(alivePlayer);
       const releaseAt = releaseOf(player);
       view.gunNode.setEnabled(alivePlayer);
-      const tpFlash=alivePlayer&&renderTime>=player.lastShot&&renderTime-player.lastShot<.07;
-      if(tpFlash&&view.muzzleFlash){
-        const flicker=Math.sin(player.lastShot*913.7);
-        const fScale=.82+((flicker*.5+.5)*.48);
-        view.muzzleFlash.rotation.z=flicker*Math.PI;
-        view.muzzleFlash.scaling.set(.7*fScale,.7*fScale,1.45*fScale);
-      }
-      view.muzzleFlash?.setEnabled(tpFlash);
+      poseShotFlash(view.muzzleFlash,player,renderTime,alivePlayer);
 
       const jumpY = player.jumpY ?? 0;
       view.operative.root.position.set(player.x,jumpY,player.z);
@@ -3094,6 +3119,7 @@ export class FpsLiveViewer {
 
       if (alivePlayer) {
         applyOperativeAnimation(view, player, renderTime, elapsed, releaseAt, poseShotsByActor.get(player.id) ?? []);
+        this.shotEffects.eject(player,view.gunNode);
         this.equipmentDetail(view.gunNode);
       } else updateOperativeUtilityCarry(view.operative, player);
     }
@@ -3248,7 +3274,12 @@ export class FpsLiveViewer {
     const aspect=this.engine.getRenderWidth()/Math.max(1,this.engine.getRenderHeight());
     // Level unless the first-person kick tilts it this frame.
     setLiveViewRoll(this.camera,0,this.rollMatrix);
-    if(effectiveMode==='free'){
+    if(effectiveMode==='free'&&this.inspectOrbit){
+      const o=this.inspectOrbit,base=(this.actors.get(followed.id)?.operative.stairY??followed.jumpY??0)+o.height;
+      this.camera.fov=.8;
+      this.camera.position.set(followed.x+Math.sin(o.yaw)*Math.cos(o.pitch)*o.distance,base+Math.sin(o.pitch)*o.distance,followed.z+Math.cos(o.yaw)*Math.cos(o.pitch)*o.distance);
+      this.cameraTarget.set(followed.x,base,followed.z);this.camera.setTarget(this.cameraTarget);
+    }else if(effectiveMode==='free'){
       this.camera.fov=1.1;this.camera.position.set(flight.x,flight.y,flight.z);
       this.camera.rotation.set(flight.pitch,flight.yaw,0);
     }else if(this.overviewEnabled){
@@ -3323,7 +3354,6 @@ export class FpsLiveViewer {
         this.fpGunVariant=variantIdx;
       }
       this.fpGunRoot.setEnabled(true);
-      const firing=!held.switching&&Object.hasOwn(LIVE_WEAPONS,followed.equipped)&&renderTime>=followed.lastShot&&renderTime-followed.lastShot<.08;
       const pinKey=`${followed.id}:${followed.equipped}:${followed.utilityPrep?.phase==='pin'||followed.utilityPrep?.phase==='ready'}`;
       if(this.fpPinKey!==pinKey){this.fpPinKey=pinKey;this.fpPinAt=followed.utilityPrep?.phase==='pin'?renderTime:renderTime-9;}
       // Footstep bob, turn lag, strafe lean and landing dip. The camera and the crosshair do not move with it.
@@ -3341,16 +3371,10 @@ export class FpsLiveViewer {
       poseViewmodel(this.fpGunRoot,{player:followed,time:renderTime,view:held,sway,pinAt:followedOp?.utilityPinAt??this.fpPinAt,raise:this.fpRaise,
         crouchPose:followedOp?.crouchPose, releaseAt:releaseOf(followed),shots:poseShotsByActor.get(followed.id) ?? [],nextShotAt:current.players.find(p=>p.id===followed.id)?.lastShot});
 
-      const muzzle=(this.fpGunRoot.metadata as WeaponViewMetadata|undefined)?.muzzle;
-      if(!this.fpMuzzleFlash&&muzzle)this.fpMuzzleFlash=this.createMuzzleFlash('fp-muzzle-flash',muzzle);
-      this.mainMuzzleEnabled=firing&&!!this.fpMuzzleFlash;
-      if(this.mainMuzzleEnabled&&this.fpMuzzleFlash){
-        const flicker=Math.sin(followed.lastShot*913.7);
-        const fScale=.82+((flicker*.5+.5)*.48);
-        this.fpMuzzleFlash.rotation.z=flicker*Math.PI;
-        this.fpMuzzleFlash.scaling.set(.7*fScale,.7*fScale,1.45*fScale);
-      }
-      this.fpMuzzleFlash?.setEnabled(this.mainMuzzleEnabled);
+      const ready=!held.switching&&!this.mainScoped&&held.show===followed.equipped;
+      this.mainMuzzleEnabled=poseShotFlash(this.fpMuzzleFlash,followed,renderTime,ready);
+      const gun=(this.fpGunRoot.metadata as WeaponViewMetadata).weaponRoot;
+      if(ready&&gun)this.shotEffects.eject(followed,gun,this.camera);
     } else {
       this.fpMotionId='';
       this.fpGunRoot?.setEnabled(false);
@@ -3358,7 +3382,11 @@ export class FpsLiveViewer {
     }
     this.prewarmWeapons(players,playerVariants,current.round,followed);
     // Resolve both views after their weapon poses, recoil and camera transforms.
-    this.updateShotTracers(current,renderTime);
+    // Tracers leave the drawn barrel in each view: the viewmodel's for the followed first-person shooter, else the world gun's.
+    this.shotEffects.update(current.shots,(id,firstPerson)=>{
+      const gun=firstPerson?(this.mainFpEnabled&&id===this.mainFollowedId?this.fpGunRoot:undefined):this.actors.get(id)?.gunNode;
+      return (gun?.metadata as WeaponViewMetadata|undefined)?.muzzle;
+    });
     if (showLineups && !this.cleanEnvironment) {
       this.updateGrenadeLineups(current, renderTime);
     } else {
@@ -3385,8 +3413,6 @@ export class FpsLiveViewer {
       for (const g of this.grenades.values()) g.setEnabled(false);
       for (const s of this.smokes.values()) s.root.setEnabled(false);
       for (const b of this.bloodMeshes.values()) for (const sp of b.splats) sp.setEnabled(false);
-      for (const m of this.impactMarks) m.mesh.setEnabled(false);
-      for (const sp of this.impactSparks) sp.mesh.setEnabled(false);
       this.device.setEnabled(false);
       this.fpGunRoot?.setEnabled(false);
       this.fpMuzzleFlash?.setEnabled(false);
@@ -3621,7 +3647,7 @@ export class FpsLiveViewer {
     }
     this.kit.dispose();
     this.operativeRigs?.dispose();
-    this.fireFx?.dispose();this.c4Explosion?.dispose();this.grenadeBursts?.dispose();this.xrayMatCT?.dispose();this.xrayMatT?.dispose();this.clearImpactMarks();this.volumeDepth?.dispose();
+    this.fireFx?.dispose();this.c4Explosion?.dispose();this.grenadeBursts?.dispose();this.xrayMatCT?.dispose();this.xrayMatT?.dispose();this.volumeDepth?.dispose();
     this.scene.dispose();this.engine.dispose();
   }
 }

@@ -1,3 +1,4 @@
+import { liveDefuseSeconds } from './fpsLiveRules.ts';
 import { watchHeight } from './fpsLiveSimulationCore.ts';
 import { LIVE_RUN_SPEED } from './fpsLiveMovement.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
@@ -618,7 +619,7 @@ export function evaluateRetakeCohesion(
     return { shouldStage: false };
   }
 
-  const defuseNeeded = context.defuseSeconds ?? (allies.some(a => a.kit) ? 5 : 10);
+  const defuseNeeded = context.defuseSeconds ?? liveDefuseSeconds(allies.some(a => a.kit));
   const slack = bomb.remaining - defuseNeeded;
   const actorDist = distance(actor, bomb);
   const travel=(from:FpsPoint,to:FpsPoint)=>runtime.pathLength(from,to)/LIVE_RUN_SPEED;

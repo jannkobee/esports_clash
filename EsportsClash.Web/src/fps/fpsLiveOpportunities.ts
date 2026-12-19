@@ -87,6 +87,12 @@ export interface LiveOpportunityContext {
   utilityKinds?:Partial<Record<'A'|'B'|'Mid',string>>;
   /** CT only: the site the attackers have favoured in recent observed rounds. */
   tendencySite?:'A'|'B';
+  /**
+   * CT pre-plant only, 0..1: how often the attackers have drawn the first fight on one site and planted on the
+   * other in recent rounds, read through the caller's adaptation. Discounts weak rotation signals (utility,
+   * forecasts, a lone sound), never sightings, the device or losses.
+   */
+  fakeRead?:number;
   /** CT post-plant and T pre-plant: mean surviving weapon value relative to a full rifle buy (0..1.2). */
   gearValueRatio?:number;
   /** CT post-plant and T pre-plant: round stakes multiplier (1.0 normal, >1.5 on pistol, half-end, or match point). */
@@ -328,7 +334,7 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const bomb=ctx.observedBombSite===s.site,locatedHere=located(s.site),gap=fallenGap(s.site);
       const falseLead=ctx.observedBombSite!==undefined&&!bomb;
       const tendency=ctx.tendencySite===s.site?.3:0;
-      const noiseLean=e.identified<=1?uncertainty*.8:0;
+      const noiseLean=e.identified<=1?uncertainty*.8*(1-.5*Math.max(0,Math.min(1,ctx.fakeRead??0))):0;
       const deviceCall=(ctx.observedBombAge??0)<1.25?`Confirmed C4 sighting at ${s.site}`:`Last C4 report near ${s.site}`;
       const support=bomb?`${deviceCall} — send support with ${otherSite} anchored`
         :e.strength<.35&&s.defenders===0?`Nobody covers ${s.site}; send a defender, keep ${otherSite} covered`
@@ -338,7 +344,8 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
       const loss=ctx.siteLosses?.[s.site]??0,lossElsewhere=ctx.siteLosses?.[otherSite]??0;
       // Attacker utility landing on a site (smokes, flashes, fire) is where an execute is coming from, before
       // anyone is seen. It lifts support and rotations there and weakens the case for the other site.
-      const util=ctx.utilityPressure?.[s.site]??0,utilElsewhere=ctx.utilityPressure?.[otherSite]??0;
+      const weak=1-.5*Math.max(0,Math.min(1,ctx.fakeRead??0));
+      const util=(ctx.utilityPressure?.[s.site]??0)*weak,utilElsewhere=ctx.utilityPressure?.[otherSite]??0;
       const hereCleared=ctx.clearedZones?.[s.site]??0,otherCleared=ctx.clearedZones?.[otherSite]??0;
       const eliminationRead=otherCleared*Math.max(0,1-hereCleared)*Math.max(0,1-other.strength*2.2);
       const kindsHere=ctx.utilityKinds?.[s.site]||'utility';
@@ -357,7 +364,7 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
         *Math.max(.35,2.85-seenHere*.75-rotation*.95-uncertainty*.75-identity.aggression*.35)*(1-Number(bomb)*deviceConfidence)*(1-locatedHere)/(1+loss+util*.8);
       const rotateFalseCost=falseLead?4.4*deviceConfidence:0;
       add('rotate',s.site,2+seenHere*.75+e.strength*.65+Number(bomb)*2.5*deviceConfidence+locatedHere*3+rotation*.8-other.strength*.5
-        +(predicted-predictedElsewhere)*.55+eliminationRead*.45*(.5+(identity.rotation??.5)*.5)+loss*1.1+gap*.7-lossElsewhere*.4+util*.85-utilElsewhere*.3-rotateEvidenceCost-rotateFalseCost,
+        +(predicted-predictedElsewhere)*.55*weak+eliminationRead*.45*(.5+(identity.rotation??.5)*.5)+loss*1.1+gap*.7-lossElsewhere*.4+util*.85-utilElsewhere*.3-rotateEvidenceCost-rotateFalseCost,
         locatedHere>=.5?`All ${ctx.enemies} remaining opponents ${locatedHere>=1?'located':'last located'} at ${s.site}; collapse together`
           :bomb?`Device seen at ${s.site}; rotate with ${otherSite} covered`
           :loss>=.5&&e.identified===0?`Losses at ${s.site}; keep the rotation, ${otherSite} covered`
@@ -391,7 +398,9 @@ export function evaluateLiveTacticalOpportunities(ctx:LiveOpportunityContext):{
   const fold=moving?Math.max(2.8,Math.max(0,ctx.current?.age??0)+previous!.travelSeconds):2.8;
   const inertiaBonus=ctx.current?.active&&ctx.current.participantsAvailable
     ?0.62*Math.exp(-Math.max(0,ctx.current.age)/fold):0;
-  const effectiveInertia=previous&&DEFAULT_OPTIONS.has(previous.kind)?inertiaBonus*.45:inertiaBonus;
+  // A rotation onto the site where the device was seen is the round's answer; it holds longer than one on a read.
+  const deviceHold=previous&&previous.kind==='rotate'&&previous.site&&previous.site===ctx.observedBombSite?1+.6*deviceConfidence:1;
+  const effectiveInertia=previous&&DEFAULT_OPTIONS.has(previous.kind)?inertiaBonus*.45:inertiaBonus*deviceHold;
   if(previous&&effectiveInertia>0&&selected.score<previous.score+effectiveInertia)selected=previous;
   return {selected,candidates:options};
 }

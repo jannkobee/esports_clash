@@ -1,5 +1,6 @@
 import { FONTESSA_MID_BRIDGE } from '../fps/fpsFontessaMidBridge.ts';
 import { FONTESSA_BALCONY_STAIRS, FONTESSA_EXHIBITION_CANAL, FONTESSA_GARDEN_BRIDGE, FONTESSA_OFFICE_FLOORS, FONTESSA_TIMBER_DOOR_LEAVES } from '../fps/fpsFontessaExpansion.ts';
+import { FONTESSA_WATERSIDE_CROSSINGS } from '../fps/fpsFontessaWaterside.ts';
 import {FPS_POSITION_LABELS} from '../fps/fpsPlayerArchitecture';
 import {FPS_ROUND_DUTY_TAGS} from '../fps/fpsRoundResponsibilities';
 import type {FpsLiveReplaySource} from '../fps/fpsLiveReplay';
@@ -40,6 +41,7 @@ import {FpsIncomingFire} from './FpsIncomingFire';
 import {FpsCrosshair} from './FpsCrosshair';
 import {FpsWeaponIcon as WeaponSilhouette} from './FpsWeaponIcon';
 import type { BroadcastWorkerMessage, BroadcastWorkerRequest } from '../fps/fpsLiveBroadcastWorker';
+import { applyFpsBalance, resetFpsBalance } from '../fps/fpsBalance';
 import './fps-live-broadcast.css';
 
 interface DocumentPictureInPictureApi {
@@ -76,6 +78,10 @@ interface Props {
   contributeTo?:Partial<Record<'blue'|'red',string>>;
   /** Official match: play a recorded server broadcast instead of simulating in the browser. */
   replay?: FpsLiveReplaySource;
+  /** Owner balance revision for a private test match (both the worker and this thread apply it). */
+  balance?: { id?: number | string; hash: string; overrides: Record<string, number | string>; label?: string };
+  /** Use `seed` as given instead of a fresh one, so a draft and its baseline can be compared on one seed. */
+  fixedSeed?: boolean;
   onExit: () => void;
 }
 /** How long a frame works on the simulation before the rest of the step waits for the next one. */
@@ -810,15 +816,23 @@ function buildTeamLearning(mapId:LiveMapId,teamModels:Props['teamModels'],contri
   }));
 }
 
-export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity, skillProfiles, learningEnabled=false, approvedModel, teamModels, contributeTo, replay, onExit }: Props) {
+export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity, skillProfiles, learningEnabled=false, approvedModel, teamModels, contributeTo, replay, balance, fixedSeed=false, onExit }: Props) {
+  // The rules this page draws with: the replay's pinned revision, or the test match's. Built-in rules on leaving.
+  const pinnedBalance = replay ? replay.header.balance : balance;
+  useEffect(() => () => { resetFpsBalance(); }, []);
   const [attempt, setAttempt] = useState(0);
   // Round results per contributing team, sent once to its club lineage when the match finishes.
   const contributions = useRef<Record<'blue'|'red',FpsPlaybookUpdate[]>>({blue:[],red:[]});
   const { simulation, activeSeed } = useMemo<{simulation:LiveFrameSource;activeSeed:number}>(
     () => {
-      if (replay) return { activeSeed: replay.header.seed, simulation: replay };
-      const activeSeed = freshFpsExhibitionSeed(seed);
+      if (replay) {
+        // Older replays carry no revision: they were recorded under the built-in rules.
+        applyFpsBalance(replay.header.balance?.overrides ?? {}, replay.header.balance?.hash ?? '');
+        return { activeSeed: replay.header.seed, simulation: replay };
+      }
+      const activeSeed = fixedSeed ? seed : freshFpsExhibitionSeed(seed);
       return { activeSeed, simulation: new FpsLiveSimulation(blue, red, activeSeed, identity, { mapId, exhibitionMap: true, skillProfiles,
+        ...(balance ? { balance: balance.overrides, balanceHash: balance.hash } : {}),
         learning:learningEnabled?{mode:'learn',model:readFpsLearning(),onRound:saveFpsLearningRound}:{mode:'frozen',model:approvedModel?.navigation},
         mechanicsLearning:learningEnabled?{model:readFpsMechanicsLearning(),onRound:saveFpsMechanicsRound}:{mode:'frozen',model:approvedModel?.combat},
         movementLearning:learningEnabled?{model:readFpsMovementLearning(),onRound:saveFpsMovementRound}:{mode:'frozen',model:approvedModel?.movement},
@@ -827,9 +841,26 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         // Team lineages: each side plays with its own pinned, frozen learned models (and playbook).
         ...(!learningEnabled&&(teamModels||contributeTo)?{teamLearning:buildTeamLearning(mapId,teamModels,contributeTo,(team,update)=>contributions.current[team].push(update))}:{}) }) };
     },
-    [mapId, blue, red, seed, identity, skillProfiles, learningEnabled, approvedModel, teamModels, contributeTo, attempt, replay]
+    [mapId, blue, red, seed, identity, skillProfiles, learningEnabled, approvedModel, teamModels, contributeTo, attempt, replay, balance, fixedSeed]
   );
   const [frame, setFrame] = useState(() => simulation.snapshot());
+  // Balance tests: every enemy hit's applied damage, by weapon, hit zone and armour, for the whole match.
+  const hitLog = useRef<{seen:Set<number>;rows:Map<string,{weapon:string;zone:string;armored:boolean;hits:number;sum:number;min:number;max:number;range:number}>}>({seen:new Set(),rows:new Map()});
+  const [hitRows, setHitRows] = useState<{weapon:string;zone:string;armored:boolean;hits:number;sum:number;min:number;max:number;range:number}[]>([]);
+  useEffect(()=>{hitLog.current={seen:new Set(),rows:new Map()};setHitRows([]);},[simulation]);
+  useEffect(()=>{
+    if(!balance)return;
+    const log=hitLog.current;let changed=false;
+    for(const shot of frame.shots){
+      if(shot.damage===undefined||log.seen.has(shot.id))continue;
+      log.seen.add(shot.id);changed=true;
+      const zone=shot.hitRegion??'body',armored=!!shot.armored,key=`${shot.weapon}|${zone}|${armored}`;
+      const row=log.rows.get(key)??{weapon:shot.weapon,zone,armored,hits:0,sum:0,min:Infinity,max:0,range:0};
+      row.hits++;row.sum+=shot.damage;row.min=Math.min(row.min,shot.damage);row.max=Math.max(row.max,shot.damage);row.range+=shot.range??0;
+      log.rows.set(key,row);
+    }
+    if(changed)setHitRows([...log.rows.values()].sort((a,b)=>a.weapon.localeCompare(b.weapon)||a.zone.localeCompare(b.zone)||Number(a.armored)-Number(b.armored)));
+  },[frame,balance]);
   useEffect(()=>{contributions.current={blue:[],red:[]};},[simulation]);
   const submitted = useRef<LiveFrameSource|null>(null);
   useEffect(()=>{
@@ -886,6 +917,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const [buySideFilter, setBuySideFilter] = useState<ArmorySideFilter>('auto');
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try { return typeof window === 'undefined' || window.localStorage.getItem('hexatrick:fps-sound') !== 'off'; }
+    catch { return true; }
+  });
+  const [musicEnabled, setMusicEnabled] = useState(() => {
+    try { return window.localStorage.getItem('hexatrick:fps-music') !== 'off'; }
     catch { return true; }
   });
   const [plantPip, setPlantPip] = useState<BombPlantPipState>(EMPTY_PLANT_PIP);
@@ -945,6 +980,19 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   }, [soundEnabled]);
 
   useEffect(() => () => audioRef.current?.dispose(), []);
+  useEffect(() => {
+    try { window.localStorage.setItem('hexatrick:fps-music', musicEnabled ? 'on' : 'off'); } catch { /* Optional. */ }
+  }, [musicEnabled]);
+  const previousPhase = useRef(frame.phase);
+  useEffect(() => {
+    const changed = previousPhase.current !== frame.phase;
+    previousPhase.current = frame.phase;
+    if (!soundEnabled || !musicEnabled || paused || (frame.phase !== 'post' && frame.phase !== 'finished')) {
+      audioRef.current?.stopMusic();
+    } else if (changed) {
+      audioRef.current?.playMusic(frame.phase === 'post' ? 'round' : 'match');
+    }
+  }, [frame.phase, musicEnabled, paused, soundEnabled]);
 
   const syncPipViewport = useCallback(() => {
     const activeViewer = viewerRef.current;
@@ -1088,6 +1136,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
             seed: activeSeed,
             identity,
             skillProfiles,
+            ...(balance ? { balance: { hash: balance.hash, overrides: balance.overrides } } : {}),
             learningEnabled,
             approvedModel,
             teamModels,
@@ -1378,6 +1427,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const observe = useCallback((p: LivePlayer) => {
     const prevMode = controls.current.mode;
     const nextMode = prevMode === 'director' || prevMode === 'cinematic' ? 'first' : prevMode;
+    if (controls.current.selected !== p.id) audioRef.current?.playControl('select');
     controls.current.selected = p.id;
     controls.current.mode = nextMode;
     audioFollowedId.current = p.id;
@@ -1392,6 +1442,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
   const togglePause = useCallback(() => {
     if(!controls.current.ready||controls.current.error||controls.current.phase==='finished')return;
     const next=!controls.current.paused;
+    audioRef.current?.playControl(next ? 'pause' : 'resume');
     controls.current.paused=next;
     setPaused(next);
     setNotice('');
@@ -1435,7 +1486,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
     const next=!soundEnabled;
     setSoundEnabled(next);
     audioRef.current?.setEnabled(next);
-    if(next)audioRef.current?.activate();
+    if(next)audioRef.current?.playControl('resume');
   };
   const downloadDiagnostics = () => {
     if (workerRef.current) {
@@ -1510,9 +1561,9 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
         ))}
         {activeMapId === 'fontessa' ? (
           <>
-            <rect x={rx(replay ? b.minX : FONTESSA_EXHIBITION_CANAL.minX)} y={ry(2.8)} width={replay ? b.maxX - b.minX : FONTESSA_EXHIBITION_CANAL.maxX - FONTESSA_EXHIBITION_CANAL.minX} height={5} fill="#367f90" opacity=".82" />
+            <rect x={rx(replay ? b.minX : Math.max(b.minX, FONTESSA_EXHIBITION_CANAL.minX))} y={ry(2.8)} width={replay ? b.maxX - b.minX : FONTESSA_EXHIBITION_CANAL.maxX - Math.max(b.minX, FONTESSA_EXHIBITION_CANAL.minX)} height={5} fill="#367f90" opacity=".82" />
             <rect x={rx(replay ? -1.6 : FONTESSA_MID_BRIDGE.minX)} y={ry(replay ? 5.6 : FONTESSA_MID_BRIDGE.maxZ)} width={replay ? 3.2 : FONTESSA_MID_BRIDGE.maxX - FONTESSA_MID_BRIDGE.minX} height={replay ? 7.8 : FONTESSA_MID_BRIDGE.maxZ - FONTESSA_MID_BRIDGE.minZ} fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />
-            {!replay && <rect x={rx(FONTESSA_GARDEN_BRIDGE.minX)} y={ry(2.8)} width={FONTESSA_GARDEN_BRIDGE.maxX - FONTESSA_GARDEN_BRIDGE.minX} height={5} fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />}
+            {!replay && [FONTESSA_GARDEN_BRIDGE, ...FONTESSA_WATERSIDE_CROSSINGS].map(crossing => { const minX = Math.max(b.minX, crossing.minX); return <rect key={`crossing-${crossing.minX}`} x={rx(minX)} y={ry(2.8)} width={crossing.maxX - minX} height={5} fill="#83938b" stroke="#adc1ba" strokeWidth=".3" />; })}
             <circle cx={rx(23)} cy={ry(21)} r="2.4" fill="#1b2f3d" stroke="#487894" strokeWidth=".35" />
             <rect x={rx(-30) - 1.5} y={ry(16) - 1.5} width="3" height="4.5" fill="#18232c" stroke="#425769" strokeWidth=".3" />
             <rect x={rx(-4.75) - 1.75} y={ry(-10) - 1.5} width="3.5" height="3" fill="#152432" stroke="#3f6685" strokeWidth=".3" strokeDasharray="1 .8" />
@@ -1656,6 +1707,7 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
 
   const selectCameraMode = useCallback((cm: LiveCameraMode) => {
     setOverviewCam(false);
+    audioRef.current?.playControl('select');
     setMode(cm);
     setCamMenuOpen(false);
   }, []);
@@ -1879,10 +1931,16 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
       data-presentation={presentation.layout} data-organizer={presentation.id} style={presentationStyle}
       ref={host}
       aria-label="Hexafrags live 3D exhibition"
+      data-balance-hash={pinnedBalance?.hash || 'built-in'}
       tabIndex={0}
       onPointerDownCapture={() => audioRef.current?.activate()}
 
     >
+      {balance && <details className="live-fps__hit-log"><summary>Hit damage under {balance.label ?? 'this revision'} ({hitRows.reduce((n,r)=>n+r.hits,0)} hits)</summary>
+        <table><thead><tr><th>Weapon</th><th>Zone</th><th>Armour</th><th>Hits</th><th>Mean</th><th>Min–max</th><th>Mean range</th></tr></thead><tbody>
+          {hitRows.map(r=><tr key={`${r.weapon}|${r.zone}|${r.armored}`}><td>{LIVE_WEAPONS[r.weapon as LiveWeapon]?.name ?? r.weapon}</td><td>{r.zone}</td><td>{r.armored?'yes':'no'}</td><td>{r.hits}</td><td>{(r.sum/r.hits).toFixed(1)}</td><td>{r.min.toFixed(1)}–{r.max.toFixed(1)}</td><td>{(r.range/r.hits).toFixed(1)} m</td></tr>)}
+        </tbody></table></details>}
+      {pinnedBalance?.hash && <div className="live-fps__balance-tag" role="status" title={`Balance revision ${pinnedBalance.hash}`}>{balance?.label ?? 'Balance revision'} · {pinnedBalance.hash.slice(0, 8)}</div>}
       {/* 3D Stage Viewport with producer broadcast HUD (supports reparenting into Document PIP window) */}
       <div className="live-fps__stage-container">
         {popoutKind === 'document' && (
@@ -1969,6 +2027,10 @@ export function FpsLiveBroadcast({ mapId = 'fontessa', blue, red, seed, identity
                 <label><input type="checkbox" checked={overviewCam} onChange={() => setOverviewCam(v => !v)} /> Map Overview Cam</label>
                 <label><input type="checkbox" checked={autoPipEnabled} onChange={() => setAutoPipEnabled(v => !v)} /> Bomb Plant PIP</label>
                 <label><input type="checkbox" checked={soundEnabled} onChange={toggleSound} /> FPS Audio</label>
+                <label><input type="checkbox" checked={musicEnabled} disabled={!soundEnabled} onChange={() => {
+                  audioRef.current?.playControl('select');
+                  setMusicEnabled(value => !value);
+                }} /> Round music</label>
               </div>
               <div className="broadcast-hud-menu__actions">
                 <label className="live-fps__presentation-select">Broadcast theme

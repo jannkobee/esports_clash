@@ -1,12 +1,14 @@
 import type { FpsPrimaryRole, FpsGameplan } from './fpsIdentity.ts';
 import type { LiveEnemyEconomyRead } from './fpsLiveEconomyRead.ts';
 import type { FpsTendencyValues } from './fpsPlayerTendencies.ts';
-import { LIVE_WEAPONS, LIVE_WEAPON_TIERS, LIVE_SIDE_LOADOUTS, canBuyLiveWeapon, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_WEAPONS, LIVE_SIDE_LOADOUTS, canBuyLiveWeapon, liveWeaponTier, type LiveWeapon } from './fpsLiveWeapons.ts';
+import { LIVE_ECONOMY_RULES } from './fpsLiveRules.ts';
 export type LiveBuyMode='pistol'|'eco'|'half'|'force'|'full';
 export type LiveUtilityItem='flash'|'smoke'|'incendiary'|'he';
-export const LIVE_UTILITY_COST={flash:200,smoke:300,incendiary:500,he:300} as const;
+/** Mutable only through `applyFpsBalance`. */
+export const LIVE_UTILITY_COST:Record<LiveUtilityItem,number>={flash:200,smoke:300,incendiary:500,he:300};
 /** CS2 per-round purchase cap per player (grenades carried over from the prior round do not use this quota). */
-export const LIVE_UTILITY_ROUND_BUY_LIMIT:Readonly<Record<LiveUtilityItem,number>>=Object.freeze({smoke:1,he:1,incendiary:1,flash:2});
+export const LIVE_UTILITY_ROUND_BUY_LIMIT:Record<LiveUtilityItem,number>={smoke:1,he:1,incendiary:1,flash:2};
 export interface LiveBuyPlayer {preferSniper?:boolean;expectedRange?:number;holdChoke?:boolean;ammo?:number;reserve?:number;tendencies?:FpsTendencyValues;id:string;role:FpsPrimaryRole;cash:number;weapon:LiveWeapon;sidearm?:LiveWeapon;armor:number;kit:boolean;flash:number;smoke:number;incendiary:number;he:number;attacking:boolean;giftFrom?:string;utilityStock?:LiveUtilityItem[];restock?:boolean}
 export interface LiveBuyResult {mode:LiveBuyMode;players:LiveBuyPlayer[];spent:number;gifts:{from:string;to:string;weapon:LiveWeapon}[];reason:string}
 const pistol=(w:LiveWeapon)=>LIVE_WEAPONS[w].category==='pistol';
@@ -20,8 +22,8 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
  const cash=players.reduce((n,p)=>n+p.cash,0),n=players.length;
  const attackingSide=players[0]?.attacking??false;
  const sideRifleCost=LIVE_WEAPONS[LIVE_SIDE_LOADOUTS[attackingSide?'t':'ct'].rifle].cost;
- const sideFullTarget=sideRifleCost+650+700+(attackingSide?0:160);
- const fullCost=players.reduce((sum,p)=>sum+(pistol(p.weapon)?LIVE_WEAPONS[LIVE_SIDE_LOADOUTS[p.attacking?'t':'ct'].rifle].cost:0)+(p.armor<50?650:0)+700,0);
+ const sideFullTarget=sideRifleCost+LIVE_ECONOMY_RULES.armorCost+700+(attackingSide?0:160);
+ const fullCost=players.reduce((sum,p)=>sum+(pistol(p.weapon)?LIVE_WEAPONS[LIVE_SIDE_LOADOUTS[p.attacking?'t':'ct'].rifle].cost:0)+(p.armor<50?LIVE_ECONOMY_RULES.armorCost:0)+700,0);
  const armed=players.filter(p=>!pistol(p.weapon)).length;
  const avg=cash/Math.max(1,players.length);
  const callerForceBias=callerTendencies?((callerTendencies.riskCalling??50)-(callerTendencies.saveCalling??50))/400:0;
@@ -29,8 +31,8 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
  const forceThreshold=Math.max(1650,Math.min(2200,Math.round(1900-callerForceBias*300)));
  const wantsForce=(plan.economy<.5||callerForceBias>.06)&&lossStreak===1&&cash>=players.length*forceThreshold;
  const mode:LiveBuyMode=round===1||round===16?'pistol':cash>=fullCost?'full':mustContest||wantsForce?'force':(armed>=2&&cash>=players.length*1100)||avg>=2700?'half':'eco';
- const income=Math.min(3400,1400+lossStreak*500);
- const nextLossIncome=Math.min(3400,1400+(lossStreak+1)*500);
+ const income=Math.min(LIVE_ECONOMY_RULES.lossMax,LIVE_ECONOMY_RULES.lossBase+lossStreak*LIVE_ECONOMY_RULES.lossStep);
+ const nextLossIncome=Math.min(LIVE_ECONOMY_RULES.lossMax,LIVE_ECONOMY_RULES.lossBase+(lossStreak+1)*LIVE_ECONOMY_RULES.lossStep);
  const ecoReserve=Math.max(1950,sideFullTarget-nextLossIncome);
  const halfReserve=lossStreak===0?750:Math.max(1500,Math.round(sideFullTarget-150+judgment*500-income));
  const budgets=new Map(players.map(p=>[p.id,mode==='eco'?(p.cash<1900?Math.min(p.cash,200):Math.max(Math.min(p.cash,200),p.cash-ecoReserve)):mode==='half'?Math.max(0,p.cash-halfReserve):p.cash]));
@@ -39,7 +41,7 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
  const priority:Record<FpsPrimaryRole,number>={entry:0,trade:1,sniper:2,anchor:3,lurker:3,support:4,caller:4};
  const ordered=[...players].sort((a,b)=>priority[a.role]-priority[b.role]||a.id.localeCompare(b.id));
  const sidePistolFor=(attacking:boolean):LiveWeapon=>attacking?'tec9':'fiveseven';
- const improvesPistol=(p:LiveBuyPlayer,weapon:LiveWeapon)=>LIVE_WEAPON_TIERS[weapon]>LIVE_WEAPON_TIERS[p.weapon];
+ const improvesPistol=(p:LiveBuyPlayer,weapon:LiveWeapon)=>liveWeaponTier(weapon)>liveWeaponTier(p.weapon);
  const hashSeed=(p:LiveBuyPlayer,salt:number)=>{let h=(round*31+salt*17)|0;for(let i=0;i<p.id.length;i++)h=(h*33+p.id.charCodeAt(i))|0;return Math.abs(h);};
 
  if(mode==='pistol'){
@@ -97,13 +99,13 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
     if(isPistol&&!improvesPistol(receiver,weapon))continue;
     // Prefer an armored close-range gun to spending the same bank on a naked rifle.
     const armorPri=(receiver.tendencies?.armorPriority??50)>=62;
-    const canAffordArmoredPrimary=(budgets.get(receiver.id)??0)>=LIVE_WEAPONS[l.smg].cost+650;
-    const reserveArmor=isPistol||receiver.armor>=50?0:(mode==='full'||canAffordArmoredPrimary||armorPri?650:0);
+    const canAffordArmoredPrimary=(budgets.get(receiver.id)??0)>=LIVE_WEAPONS[l.smg].cost+LIVE_ECONOMY_RULES.armorCost;
+    const reserveArmor=isPistol||receiver.armor>=50?0:(mode==='full'||canAffordArmoredPrimary||armorPri?LIVE_ECONOMY_RULES.armorCost:0);
     const donor=[...players].sort((a,b)=>Number(b===receiver)-Number(a===receiver)||((budgets.get(b.id)??0)+(b.tendencies?.teamEconomicSupport??50)*6)-((budgets.get(a.id)??0)+(a.tendencies?.teamEconomicSupport??50)*6)).find(p=>{
      if(p!==receiver&&LIVE_WEAPONS[weapon].category==='pistol')return false;
      const needsOwnPrimary=pistol(p.weapon)&&p!==receiver;
      const own=needsOwnPrimary?LIVE_WEAPONS[LIVE_SIDE_LOADOUTS[p.attacking?'t':'ct'].budget].cost:0;
-     const armor=p===receiver?reserveArmor:(!isPistol&&p.armor<50&&(mode==='full'||needsOwnPrimary)?650:0);
+     const armor=p===receiver?reserveArmor:(!isPistol&&p.armor<50&&(mode==='full'||needsOwnPrimary)?LIVE_ECONOMY_RULES.armorCost:0);
      return (budgets.get(p.id)??0)>=price+own+armor;
     });
     if(donor&&pay(donor,price)){receiver.weapon=weapon;receiver.restock=true;if(LIVE_WEAPONS[weapon].category==='pistol')receiver.sidearm=weapon;if(donor!==receiver){receiver.giftFrom=donor.id;gifts.push({from:donor.id,to:receiver.id,weapon});}break;}
@@ -113,14 +115,14 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
  const plannedAmmoRestocks=new Set<string>();
  for(const p of ordered){
   const boughtSidearmOnPistol=mode==='pistol'&&p.weapon!==LIVE_SIDE_LOADOUTS[p.attacking?'t':'ct'].sidearm&&p.weapon!=='pistol';
-  if(p.armor<50&&mode!=='eco'&&!(mode==='pistol'&&(p.role==='support'||p.role==='caller'||boughtSidearmOnPistol))&&pay(p,650))p.armor=100;
+  if(p.armor<50&&mode!=='eco'&&!(mode==='pistol'&&(p.role==='support'||p.role==='caller'||boughtSidearmOnPistol))&&pay(p,LIVE_ECONOMY_RULES.armorCost))p.armor=100;
   const stats=LIVE_WEAPONS[p.weapon],needsAmmo=p.ammo===undefined||p.reserve===undefined||p.ammo<stats.magazine||p.reserve<stats.reserve;
   if(!p.restock&&needsAmmo&&mode!=='eco'&&mode!=='pistol'&&pay(p,150)){p.restock=true;plannedAmmoRestocks.add(p.id);}
  }
  // A defuse kit is a team objective tool, funded before optional grenade stock/sidearms.
  if(mode!=='eco'&&mode!=='pistol'&&!players.some(p=>!p.attacking&&p.kit)){
-  const defuser=[...ordered].filter(p=>!p.attacking).sort((a,b)=>Number(b.role==='anchor')-Number(a.role==='anchor')||(budgets.get(b.id)??0)-(budgets.get(a.id)??0)).find(p=>(budgets.get(p.id)??0)>=400);
-  if(defuser&&pay(defuser,400))defuser.kit=true;
+  const defuser=[...ordered].filter(p=>!p.attacking).sort((a,b)=>Number(b.role==='anchor')-Number(a.role==='anchor')||(budgets.get(b.id)??0)-(budgets.get(a.id)??0)).find(p=>(budgets.get(p.id)??0)>=LIVE_ECONOMY_RULES.kitCost);
+  if(defuser&&pay(defuser,LIVE_ECONOMY_RULES.kitCost))defuser.kit=true;
  }
  // Carry at most four grenades, at most two flashes and one of each other type.
  // Each player also obeys CS2's per-round purchase limit (1 smoke, 1 HE, 1 incendiary, 2 flashes bought this round).
@@ -144,7 +146,7 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
    if(bought[kind]<LIVE_UTILITY_ROUND_BUY_LIMIT[kind]&&canCarryLiveUtility(p,kind)&&pay(p,LIVE_UTILITY_COST[kind])){p[kind]++;bought[kind]++;}
   }
   boughtByPlayer.set(p.id,bought);
-  if(!p.attacking&&!p.kit&&mode!=='eco'&&mode!=='pistol'&&players.filter(a=>a.kit).length<2&&pay(p,400))p.kit=true;
+  if(!p.attacking&&!p.kit&&mode!=='eco'&&mode!=='pistol'&&players.filter(a=>a.kit).length<2&&pay(p,LIVE_ECONOMY_RULES.kitCost))p.kit=true;
  }
  // Teammate utility drops during buy phase: only buy within the donor's remaining CS2 per-round purchase quota
  // (e.g. a carried-over smoke or unbought 2nd flash/HE) and only when a teammate actually has carry capacity for it.
@@ -186,7 +188,7 @@ export function buyLiveTeam(input:readonly LiveBuyPlayer[],plan:FpsGameplan,roun
   const wantsSniper=p.preferSniper??p.role==='sniper';
   const choices:LiveWeapon[]=wantsSniper?['sniper','scout']:[LIVE_SIDE_LOADOUTS[p.attacking?'t':'ct'].rifle];
   for(const weapon of choices){
-   if(LIVE_WEAPON_TIERS[weapon]<=LIVE_WEAPON_TIERS[p.weapon]||!canBuyLiveWeapon(weapon,p.attacking))continue;
+   if(liveWeaponTier(weapon)<=liveWeaponTier(p.weapon)||!canBuyLiveWeapon(weapon,p.attacking))continue;
    const cancelledAmmo=plannedAmmoRestocks.has(p.id)?150:0;
    if((budgets.get(p.id)??0)+cancelledAmmo<LIVE_WEAPONS[weapon].cost+300)continue;
    // Buying is still a plan: cancel restocking the old gun before replacing it.

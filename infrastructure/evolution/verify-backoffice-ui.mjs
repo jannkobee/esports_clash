@@ -9,6 +9,7 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   console.log('Sign-in header and CSRF passed');
 
   // Toast content is text, and dismiss works with and without motion.
+  await until(`typeof window.Evolution?.showToast === 'function'`);
   await evaluate(`window.Evolution.showToast('<strong>UI-only notification</strong>','info',10000)`);
   assert.equal(await evaluate(`document.querySelector('.toast-body strong')`), null);
   await evaluate(`document.querySelector('.toast-close').click()`);
@@ -25,18 +26,6 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   await evaluate(`document.querySelector('[data-ui-fixture]').remove();window.fetch=window.__nativeFetch`);
   result.cancelledFormsRespected = true;
 
-  // The real editor must keep its dirty-state review guard after navigation.
-  await navigate('/evolution/management/avatar');
-  const editorPath = await evaluate(`new URL(document.querySelector('.manage-card').href).pathname`);
-  await navigate(editorPath);
-  await until(`document.querySelector('#content-editor')?.dataset.ready === 'true'`);
-  await evaluate(`(()=>{const field=document.querySelector('#brief-appearancePrompt');field.value+=' UI-only probe';field.dispatchEvent(new Event('input',{bubbles:true}));const form=document.querySelector('form[data-saved-action]');form.addEventListener('submit',event=>{window.__reviewWasBlocked=event.defaultPrevented;event.preventDefault()},{once:true});form.requestSubmit();})()`);
-  assert.equal(await evaluate(`window.__reviewWasBlocked`),true);
-  assert.ok(await evaluate(`document.querySelector('[data-save-status]').textContent.includes('Save your changes first')`));
-  // Reset only the in-memory dirty flag, without submitting a save.
-  await evaluate(`document.querySelector('#content-editor').dispatchEvent(new Event('submit'))`);
-  result.unsavedReviewGuard = true;
-
   for (const [path, id] of [['/evolution','modal-ml-settings']]) {
     await navigate(path);
     await viewport(320,844);
@@ -50,7 +39,7 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   result.smallScreenDialogs = true;
 
   result.pages = [];
-  for (const path of ['/evolution/management/avatar','/evolution/management/item/create','/evolution','/evolution/ml/reports']) {
+  for (const path of ['/evolution/overview','/evolution/game-modes','/evolution','/evolution/ml/reports']) {
     await navigate(path);
     for (const width of [1440, 768, 390, 320]) {
       await viewport(width, width <= 390 ? 844 : 1000);
@@ -63,9 +52,8 @@ await withBrowser(async ({ send, evaluate, until, navigate, viewport, screenshot
   }
 
   await viewport(1440);
-  await navigate('/evolution/management/item/create');
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.manage-stat-grid')).display`), 'grid');
-  await screenshot('after-editor-desktop.png');
+  await navigate('/evolution/overview');
+  assert.equal(await evaluate(`document.querySelectorAll('.report-nav a[href*="/evolution/catalog/"], .report-nav a[href*="/evolution/management/"]').length`), 0);
   result.errors=errors;
   assert.deepEqual(errors,[]);
   result.noJobsOrDeletesSubmitted=true;

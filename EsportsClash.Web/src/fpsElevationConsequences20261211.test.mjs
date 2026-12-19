@@ -72,5 +72,5 @@ test('5. source: perches, their ground alternative and the CT selector all read 
   const body = name => src.slice(src.indexOf(`private ${name}(`), src.indexOf('\n  private ', src.indexOf(`private ${name}(`) + 10));
   assert.ok(body('selectPerchForHold').includes('elevationCost('), 'the perch score ignores elevation consequences');
   assert.equal((body('perchBeatsGround').match(/elevationCost\(/g) ?? []).length, 2, 'perch and ground are not priced alike');
-  assert.ok(body('chooseDefensePosition').includes('elevationCost(p,play.point,play.watch)'), 'the CT selector ignores vertical aim');
+  assert.ok(body('chooseDefensePosition').replace(/\s/g, '').includes('elevationCost(p,play.point,play.watch)'), 'the CT selector ignores vertical aim');
 });

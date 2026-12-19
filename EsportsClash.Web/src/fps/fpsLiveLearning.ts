@@ -1,3 +1,4 @@
+import { LIVE_ROUND_RULES } from './fpsLiveRules.ts';
 import { segmentHitsWall, type FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsPrimaryRole } from './fpsIdentity.ts';
@@ -126,7 +127,7 @@ export function liveNavigationChoices(c:FpsNavigationContext,runtime:LiveMapRunt
     const danger=bounded(c.beliefs.reduce((n,b)=>n+(distance(b,point)<b.radius+5?b.certainty:0),0),0,1);
     const f=Array(FPS_LEARNING_FEATURES).fill(0);
     f.splice(0,28,1,progress,bounded((prefix.distance+suffix.distance-direct.distance)/20,0,1),exposure,crowd,support,
-      (1-c.actor.hp/100)*exposure,(1-bounded(c.remaining/115,0,1))*progress,danger,
+      (1-c.actor.hp/100)*exposure,(1-bounded(c.remaining/LIVE_ROUND_RULES.roundSeconds,0,1))*progress,danger,
       bounded(((point.x-c.actor.x)*Math.sin(c.actor.yaw)+(point.z-c.actor.z)*Math.cos(c.actor.yaw))/8),lateral,
       +c.actor.bomb*exposure,+c.actor.bomb,bounded(direct.distance/80,0,1),(c.goal.x-midX)/halfW,(c.goal.z-midZ)/halfD,(point.x-midX)/halfW,(point.z-midZ)/halfD,
       +(c.actor.ammo===0)*exposure,+(c.actor.reload>0)*exposure,

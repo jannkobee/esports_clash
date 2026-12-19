@@ -10,6 +10,7 @@
  * ammo, unreachable paths, bomb clock impossibility) stay enforced by the simulation.
  */
 
+import { LIVE_ROUND_RULES } from './fpsLiveRules.ts';
 import type { LiveEngagementForecast } from './fpsLiveGunplay.ts';
 
 export type LiveSidePhase = 't_preplant' | 't_postplant' | 'ct_preplant' | 'ct_postplant';
@@ -44,6 +45,12 @@ export function evaluateLiveLanePosition(ctx: {
   uncheckedUncertainty?: number;
   /** Seconds this actor has already observed this quiet angle with zero contact. */
   watchedQuietSeconds?: number;
+  /**
+   * 0..0.82 how well a teammate could trade a check of the least-known entry (see `tradeSupport`). When given, a check
+   * is priced by what it could tell the team, which matters most while the team does not know where the opponents
+   * are, and by whether it is covered: a lone check costs a cautious player more than one with initiative.
+   */
+  checkSupport?: number;
 }): { hold: number; check: number; rotate: number } {
   const {localPressure,otherPressure,clearConfidence,coverage,commitment,discipline,initiative,support,orderWeight,travelCost}=ctx;
   const unchecked=ctx.uncheckedUncertainty!==undefined?clamp(ctx.uncheckedUncertainty,0,1):clamp(1-clearConfidence,0,1);
@@ -51,9 +58,14 @@ export function evaluateLiveLanePosition(ctx: {
     ?clamp((ctx.watchedQuietSeconds-3)/14,0,1)*(1-unchecked*.45):0;
   const effectiveClear=clamp(Math.max(clearConfidence,quietFatigue*.72),0,1);
   const uncoveredRisk=(1-coverage)*unchecked*(1-.68*otherPressure);
+  let checkQuality=0;
+  if(ctx.checkSupport!==undefined){
+    const cover=clamp(ctx.checkSupport/.82,0,1),infoGain=unchecked*(1-Math.max(localPressure,otherPressure));
+    checkQuality=.34*infoGain*(.35+.8*cover)-.2*(1-cover)*(1-initiative)*unchecked;
+  }
   return {
     hold:.36+.93*localPressure+.52*uncoveredRisk+.15*discipline+.4*commitment-.54*effectiveClear-.24*otherPressure-.22*quietFatigue,
-    check:.18+.47*effectiveClear+.25*initiative+.15*coverage+.18*quietFatigue-.43*localPressure-.25*commitment-.18*otherPressure,
+    check:.18+.47*effectiveClear+.25*initiative+.15*coverage+.18*quietFatigue-.43*localPressure-.25*commitment-.18*otherPressure+checkQuality,
     rotate:.1+1.14*otherPressure+.34*orderWeight+.29*effectiveClear+.17*support+.16*quietFatigue*Math.max(.35,otherPressure)-.52*localPressure-.78*uncoveredRisk-.29*travelCost-.42*commitment,
   };
 }
@@ -86,6 +98,11 @@ export function evaluateLiveContactPosition(ctx: {
    * with no return fire, so the chance of being killed on the way is priced against the opponent's time to kill.
    */
   retreatExposedSeconds?: number;
+  /**
+   * 0..1 what surviving is worth: the clock is on this player's side, they are outnumbered and help could arrive.
+   * Buying time (cover, falling back) gains against a second duel; players with initiative care less.
+   */
+  timeValue?: number;
 }): { fight: number; peek: number; reset: number } {
   const {visibleContact,confidence,readiness,support,danger,health,commitment,initiative,repeatCost,taskCost,returnMomentum}=ctx;
   const rangeFit=ctx.rangeFit!==undefined?clamp(ctx.rangeFit,0,1):.85;
@@ -104,13 +121,15 @@ export function evaluateLiveContactPosition(ctx: {
   // Turning to run gives the opponent free time: the share of their time-to-kill the run spends in sight.
   const runRisk=engagement&&ctx.retreatExposedSeconds!==undefined
     ?Math.min(1,visibleContact)*(1-Math.exp(-Math.max(0,ctx.retreatExposedSeconds)/Math.max(.05,engagement.theirs))):0;
+  // Time is worth most to a player without real support, and to a cautious one.
+  const timeValue=clamp(ctx.timeValue??0,0,1)*(1-.6*support)*(1.15-.7*initiative);
   return {
     fight:.17+visibleContact*(.74*readiness+.22*support+.18*initiative)+.29*commitment-.26*danger
-      -rangePenalty*.68-dwellFade*.48-multiEnemy*.30-injuryRisk*.48,
+      -rangePenalty*.68-dwellFade*.48-multiEnemy*.30-injuryRisk*.48-timeValue*(.12+.18*multiEnemy),
     peek:.1+.63*confidence*(1-visibleContact)+.28*readiness+.17*initiative+.24*support-.35*danger-.24*repeatCost-.25*taskCost-injuryRisk*.42
-      -rangePenalty*.62-multiEnemy*.34,
+      -rangePenalty*.62-multiEnemy*.34-timeValue*.3,
     reset:.25+.39*danger+.35*(1-readiness)+.23*(1-health)+.19*returnMomentum-.26*commitment-.15*support
-      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale+injuryRisk*.65-runRisk*1.2,
+      +(rangePenalty*.54+dwellFade*.46+multiEnemy*.38)*coverScale+injuryRisk*.65-runRisk*1.2+timeValue*(.18+.22*coverAvail),
   };
 }
 
@@ -275,7 +294,7 @@ export function evaluateSidePhaseBrief(ctx: {
   }
 
   if (phase === 'ct_preplant') {
-    const clockPlayValue = clamp((1 - ctx.remaining / 115) * 0.4, 0, 0.4);
+    const clockPlayValue = clamp((1 - ctx.remaining / LIVE_ROUND_RULES.roundSeconds) * 0.4, 0, 0.4);
     return {
       phase,
       goal: 'Deny the plant across both sites',
@@ -672,16 +691,13 @@ export function evaluateMovementUrgency(ctx: {
       : 0;
   const objectiveZoneRisk = clamp(1 - ctx.distanceToObjective / 26, 0, 0.65);
   const combatRisk = ctx.recentCombatAge < 4 ? clamp(1 - ctx.recentCombatAge / 4, 0, 0.85) : 0;
-  const threatRisk = clamp(
+  // Risk from where the player stands (half, objective, unchecked space, chokes) versus risk from known opponents.
+  const positionalRisk =
     (ctx.onEnemyHalf ? 0.38 : 0) +
-      proximityThreat +
-      objectiveZoneRisk * 0.72 +
-      combatRisk +
-      (ctx.uncertainty ?? 0) * 0.35 +
-      (ctx.chokeProximity ?? 0) * 0.45,
-    0,
-    1.8,
-  );
+    objectiveZoneRisk * 0.72 +
+    (ctx.uncertainty ?? 0) * 0.35 +
+    (ctx.chokeProximity ?? 0) * 0.45;
+  const threatRisk = clamp(positionalRisk + proximityThreat + combatRisk, 0, 1.8);
 
   // Sprint vs. Stealth continuous scores (IGL round tempo, footstep acoustic exposure, and local sound masking).
   const tempo = clamp(ctx.roundTempo ?? 0.5, 0, 1);
@@ -716,7 +732,13 @@ export function evaluateMovementUrgency(ctx: {
 
   // Knife mobility vs. Gun readiness continuous scores (unseen chokes & uncleared space demand gun up).
   const safeDeepOwnHalf = ctx.inOwnDeepHalf && !ctx.onEnemyHalf && (ctx.chokeProximity ?? 0) < 0.2;
-  const effectiveKnifeRisk = threatRisk * (1 - safeKnife * 0.58);
+  // Positional risk needs an opponent who could be there: a safe window (no opponent can reach the run in time) cancels
+  // most of it. Known opponents keep their full weight.
+  const effectiveKnifeRisk = clamp(
+    positionalRisk * (1 - safeKnife * 0.9) + proximityThreat + combatRisk,
+    0,
+    1.8,
+  );
   const knifeValue =
     ctx.objectiveUrgency * 0.56 +
     (ctx.longTravelLeg ? 0.22 : 0) +
@@ -1000,6 +1022,8 @@ export function evaluateContactUtilityChoice(ctx: {
   visionDenial: number;
   utilityExecution: number;
   duelCommitment: number;
+  /** 0..1 what delaying the opponents is worth (see `evaluateLiveContactPosition`). */
+  timeValue?: number;
 }): { choice: 'fight' | 'flash' | 'smoke'; scores: Record<'fight' | 'flash' | 'smoke', number> } {
   const rangeDisadvantage = clamp(1 - ctx.weaponRangeFit, 0, 1);
   const coverSafety = !ctx.exposedToTarget ? 0.85 : ctx.coverNearby ? 0.35 : -0.75;
@@ -1031,7 +1055,8 @@ export function evaluateContactUtilityChoice(ctx: {
         (ctx.carryingBomb ? 0.55 : 0) +
         (ctx.postPlantRetake ? 0.35 : 0) +
         clamp(ctx.visionDenial, 0, 1) * 0.34 +
-        clamp(ctx.utilityExecution, 0, 1) * 0.18
+        clamp(ctx.utilityExecution, 0, 1) * 0.18 +
+        clamp(ctx.timeValue ?? 0, 0, 1) * 0.7
       : -1;
 
   const scores = { fight: fightScore, flash: flashScore, smoke: smokeScore };

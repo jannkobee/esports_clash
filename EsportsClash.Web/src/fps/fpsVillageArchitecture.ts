@@ -192,6 +192,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
     // Callers pass a point 2.8 cm off the wall: the frame sits 1.3 cm back from it, at most 5 cm proud of the wall.
     box(`${key}-window-frame`,at,floor,fz-face*.013,1.16,h,.065,style.frame);
     box(`${key}-window-recess`,at,floor,fz+face*.035,.96,recessH,.035,'#2e4549');
+    if(!tall)box(`${key}-window-lintel`,at,floor+.66,fz+face*.025,1.25,.11,.115,style.frame);
     const sashZ=fz+face*.06;
     box(`${key}-window-sash-vertical`,at,floor,sashZ,.045,recessH,.027,'#7c7866');
     box(`${key}-window-sash-horizontal`,at,floor-.08,sashZ,.96,.043,.027,'#7c7866');
@@ -207,6 +208,9 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
   const shutterWindowX=(key:string,at:number,floor:number,fx:number,side:number,style:BuildingStyle,angleSeed:number)=>{
     box(`${key}-window-frame`,fx-side*.013,floor,at,.065,1.25,1.1,style.frame);
     box(`${key}-window-recess`,fx+side*.035,floor,at,.03,1.02,.9,(Math.round(at+floor)%3)?'#334a4d':'#8d724c');
+    box(`${key}-window-lintel`,fx+side*.025,floor+.64,at,.115,.11,1.2,style.frame);
+    box(`${key}-window-sash-vertical`,fx+side*.058,floor,at,.025,1.02,.04,'#7c7866');
+    box(`${key}-window-sash-horizontal`,fx+side*.058,floor-.08,at,.025,.04,.9,'#7c7866');
     const swing=[.8,.48,.14][Math.round(Math.abs(angleSeed))%3];
     for(const leaf of [-1,1]){
       const sh=box(`${key}-shutter-${leaf}`,fx+side*(.07+swing*.1),floor,at+leaf*(.48+swing*.2),.045,1.02,.42,style.shutter);
@@ -489,7 +493,7 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
         }
       }
       if(!exhibitionShop&&!restaurantFront)facadeFooting(`${wall.id}-footing-${face}`,true,wall.minX,wall.maxX,fz,opening);
-      for(let floor=exhibitionHall&&face>0?4.42:3.5;floor<wall.height-.55;floor+=2.25)for(let at=wall.minX+1.25;at<wall.maxX-.7;at+=2.65){
+      for(let floor=exhibitionHall&&face>0?4.42:3.5;floor<=wall.height-.84;floor+=2.25)for(let at=wall.minX+1.25;at<=wall.maxX-1;at+=2.65){
         if(wall.id==='a-loggia-wall'&&face<0&&floor<5.7)continue;
         if(wall.id==='b-canal-house'&&face>0&&floor<4.2)continue;
         if(exchangeFront&&floor<4.5&&Math.abs(at-x)<2.4)continue;
@@ -540,8 +544,8 @@ export function buildVillageArchitecture(scene:Scene,b:VillageBuilder,material:(
       }
       if(!restaurantFront)facadeFooting(`${wall.id}-side-footing-${side}`,false,wall.minZ+.06,wall.maxZ-.06,fx,opening);
       if(!(wall.id==='b-apartments-back'&&side<0)){
-        const floors=[3.5,5.75].filter(y=>y<wall.height-.6);
-        for(const y of floors)for(let at=wall.minZ+1.3;at<wall.maxZ-.8;at+=2.8){
+        const floors=[3.5,5.75].filter(y=>y<=wall.height-.84);
+        for(const y of floors)for(let at=wall.minZ+1.3;at<=wall.maxZ-1;at+=2.8){
           if(wall.id==='market-residential-wing'&&side<0&&y<4.5&&promenadeDoors.some(dz=>Math.abs(at-dz)<1.55))continue;
           if(wall.id==='mid-west-lower'&&side>0&&y<4.2)continue;
           if(wall.id==='customs-warehouse-east'&&side<0&&y<4.2&&at>-14.8&&at<-10.2)continue;

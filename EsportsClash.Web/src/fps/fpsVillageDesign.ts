@@ -76,12 +76,17 @@ export function liveVillageAsset(id:string):VillageAsset {
   if(id==='arrival-forecourt-planter')return asset('Forecourt stone planter','gallery','#c5b99b','stone');
   if(id==='arrival-forecourt-bench')return asset('Forecourt timber bench','bench','#8d6c49','timber');
   if(id.startsWith('garden-conservatory-'))return asset('Venetian glass conservatory masonry','gallery','#c9ba9c','stone');
+  if(/^waterside-(shop-(counter|flower-stand|potting-bench|ceiling|gate-leaf)|sluice-(ceiling|deck)|pergola-|shed-rack-(bench|post))/.test(id))
+    return asset('Waterside joinery: pergola, shop fittings and ceilings','gallery','#7b5a3e','timber');
+  if(id==='waterside-culvert-deck')return asset('Paved lane over the canal culvert','gallery','#b5a589','paving');
+  if(id==='waterside-shed-rack-roof')return asset('Pot rack clay lean-to','gallery','#a96b4c','clay');
+  if(/^waterside-(culvert-|sluice-(west-footing|tower))/.test(id))return asset('Canal masonry of the sluice and culvert','gallery','#b4a283','stone');
+  if(id.startsWith('waterside-'))return asset('Waterside lime-plastered masonry','gallery','#d3bf9f','plaster');
   if(/^arrival-court-(canopy|post)-/.test(id))return asset('Restaurant timber canopy','gallery','#a27854','timber');
   if(id.startsWith('arrival-court-table-top-'))return asset('Outdoor restaurant table','gallery','#997f60','timber');
   if(id.startsWith('arrival-court-table-stand-'))return asset('Cast metal restaurant table stand','gallery','#625c4c','metal');
   if(id==='arrival-shop-rear-boundary'||id.startsWith('arrival-court-'))return asset('Arrival courtyard stonework','gallery','#b9a485','stone');
   if(id.startsWith('arrival-shop-')||id.startsWith('arrival-restaurant-'))return asset('Street-level shop at T spawn','shop','#d6ad82','plaster');
-  if(id==='market-olive-bin')return asset('Market olive crate and bulk storage','counter','#887054','timber');
   if(/^garden-(pergola-(beam|rafter)|gate-counter)/.test(id))return asset('Garden pergola timber and market counter','gallery','#805f40','timber');
   if(id.startsWith('garden-bench-'))return asset('Garden bench attached to the stone planter','bench','#987c52','timber');
   if(id.startsWith('quay-rail-core-'))return asset('Quay iron railing','gallery','#536854','metal');
@@ -103,7 +108,7 @@ export function liveVillageAsset(id:string):VillageAsset {
   if(id.startsWith('a-heaven-house-')&&!id.startsWith('a-heaven-house-link')&&!id.includes('stair'))return asset('Civic lookout frontage','gallery','#ccac86','plaster');
   if(id.startsWith('a-heaven-'))return asset('Town hall terrace masonry','gallery','#b5a38a','stone');
   if(id==='bakery-workbench'||id==='bakery-kiln-sideboard')return VILLAGE_ASSETS[id];
-  if(/^bakery-(mixing-island|sacks-rack|timber-leaf-)/.test(id))return asset('Timber bakery furnishings and doors','counter','#95724f','timber');
+  if(/^bakery-(mixing-island|sacks-rack|timber-leaf-|firewood-stack|store-bench)/.test(id))return asset('Timber bakery furnishings and doors','counter','#95724f','timber');
   if(id.startsWith('bakery-counter')||id==='bakery-flour-cabinet')return asset('Bakery shop furniture','counter','#92714f','timber');
   if(id.startsWith('bakery-wall-')||id.startsWith('bakery-door-')||id.startsWith('bakery-north-recess'))return asset('Warm plaster over bakery masonry','gallery','#d5c6a5','plaster');
   if(id.startsWith('bakery-'))return asset('Bakery hall and covered canal masonry','gallery','#c5b394','stone');

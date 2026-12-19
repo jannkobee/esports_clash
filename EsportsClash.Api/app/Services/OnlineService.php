@@ -315,6 +315,10 @@ class OnlineService
                 if ($version === 5 && $plan['fps']['map_id'] === 'fontessa') {
                     $plan['fps']['map_runtime_id'] = self::FPS_FONTESSA_LIVE_RUNTIME;
                 }
+                // Pin the owner's published balance revision now: a later release never reaches this match or its replay.
+                if ($version === 5 && ($balance = app(FpsBalanceService::class)->pinForAllocation()) !== null) {
+                    $plan['fps']['balance'] = $balance;
+                }
                 $plans=$fixtureRow?['blue'=>$fixtureRow->home_plan,'red'=>$fixtureRow->away_plan]:[];
                 $plan['fps_identity']=app(FpsIdentityEngine::class)->pin($blue,$red,$blueUser,$redUser,collect($catalog->payload['cards'])->keyBy('id')->all(),$plans);
                 if ($version === 5) {

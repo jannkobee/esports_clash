@@ -42,8 +42,12 @@ async function simulateLive(blue, red, plan) {
     }
   };
   const players = [...blue.map(p => ({ id: p.id, name: p.name, team: 'blue' })), ...red.map(p => ({ id: p.id, name: p.name, team: 'red' }))];
+  // The balance revision pinned at allocation. The engine checks the hash; the header carries it to playback.
+  const pinned = plan.fps.balance && Object.keys(plan.fps.balance.overrides ?? {}).length
+    ? { id: plan.fps.balance.id, hash: plan.fps.balance.hash, overrides: plan.fps.balance.overrides } : undefined;
   const header = (frames, chunks, final, broadcastSeconds, roundStartSeconds) => JSON.stringify({ version: 1, mapId: plan.fps.map_id, seed: plan.seed,
     ...(plan.fps.map_runtime_id ? { mapRuntimeId: plan.fps.map_runtime_id } : {}),
+    ...(pinned ? { balance: pinned } : {}),
     frameSeconds: FPS_REPLAY_STEPS_PER_FRAME / 30, framesPerChunk: FPS_REPLAY_FRAMES_PER_CHUNK, frames, chunks, final, broadcastSeconds,
     ...(roundStartSeconds?.length ? { roundStartSeconds } : {}), players });
   // Viewers can follow a match while it is still being simulated: a provisional header after every chunk.
@@ -65,6 +69,7 @@ async function simulateLive(blue, red, plan) {
   const report = simulateOfficialLiveMatch(blue, red, plan.seed, plan.fps.map_id, plan.fps_identity, {
     mapRuntimeId: plan.fps.map_runtime_id,
     measureSetPieces: Boolean(plan.fps.map_runtime_id),
+    ...(pinned ? { balance: { hash: pinned.hash, overrides: pinned.overrides } } : {}),
     onTick: ({ sim, cues }) => { last = sim; recorder.tick(() => sim.snapshot(), cues); },
     approvedBundle: learning.approved_bundle_json ? JSON.parse(learning.approved_bundle_json) : learning.approved_bundle,
     teamLearning,

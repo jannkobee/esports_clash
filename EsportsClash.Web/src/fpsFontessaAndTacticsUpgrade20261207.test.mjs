@@ -131,6 +131,9 @@ test('3. Moving crosshair placement proactively anticipates uncleared side dange
   t.aimFocus = undefined; t.watchPoint = undefined; t.utilityPreparation = undefined; t.throwLock = undefined;
   t.path = [{ x: 0, z: 12 }, { x: 0, z: 18 }];
   t.yaw = 0;
+  // Late enough that defenders could have reached Mid: at the opening no one can be there, and the look stays on travel
+  // (fpsRoundStartFreeTime20261219, owner 2026-12-19).
+  sim.liveElapsed = 30;
   sim.preAim(t, false);
   assert.ok(t.aimFocus, 'Moving preAim must establish an aim focus');
   // Must lock onto a real visible threat aperture (Arcade / Mid Window / Customs / choke) instead of simply staring at (0, 16) straight ahead.

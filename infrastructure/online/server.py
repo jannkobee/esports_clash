@@ -195,6 +195,12 @@ class Handler(BaseHTTPRequestHandler):
                         assert plan['fps'].get('simulation_version') in (4, 5)
                         assert plan['fps']['map_id'] in (LIVE_MAPS if plan['fps']['simulation_version'] == 5
                             else ('breakwater', 'foundry', 'old-quarter', 'red-mesa', 'northpoint'))
+                        # A pinned balance revision is v5-only; the engine verifies the overrides against the hash.
+                        balance = plan['fps'].get('balance')
+                        if balance is not None:
+                            assert plan['fps']['simulation_version'] == 5 and type(balance['overrides']) is dict
+                            assert balance['hash'] == '' if not balance['overrides'] else re.fullmatch('[a-f0-9]{64}', balance['hash'])
+                            assert all(type(k) is str and type(v) in (int, float, str) for k, v in balance['overrides'].items())
                     assert plan.get('player_profile_schema', 0) in (0, 1)
                     if plan.get('player_profile_schema') == 1:
                         profiles = plan.get('player_profiles', {})

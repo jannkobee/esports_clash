@@ -2740,3 +2740,17 @@
   .broadcast-world-marker__tag { width:104px; grid-template-columns:24px minmax(0,1fr); gap:4px; padding-inline-end:4px; }
   .broadcast-world-marker__slot { font-size:17px; }
 }
+
+/* Owner balance revision in a private test match or a pinned replay. */
+.live-fps__balance-tag {
+  position: absolute; z-index: 40; top: 8px; left: 50%; transform: translateX(-50%);
+  padding: 3px 10px; border-radius: 5px; background: rgba(20, 22, 28, .86); color: #fbbf24;
+  font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: .02em; pointer-events: none;
+}
+.live-fps__hit-log {
+  position: absolute; z-index: 40; top: 36px; left: 8px; max-height: 45%; overflow: auto;
+  padding: 6px 10px; border-radius: 6px; background: rgba(20, 22, 28, .9); color: #e5e7eb; font: 12px/1.4 system-ui, sans-serif;
+}
+.live-fps__hit-log table { border-collapse: collapse; margin-top: 4px; }
+.live-fps__hit-log th, .live-fps__hit-log td { padding: 1px 6px; text-align: right; white-space: nowrap; }
+.live-fps__hit-log th:first-child, .live-fps__hit-log td:first-child { text-align: left; }

@@ -1,4 +1,4 @@
-import { watchHeight } from './fpsLiveSimulationCore.ts';
+import { earliestEnemyArrivalSeconds, watchHeight } from './fpsLiveSimulationCore.ts';
 import { distance } from './fpsLiveMap.ts';
 import { generatedTacticalProfile } from './fpsLiveMapCandidates.ts';
 import { liveMapLaneSpots, liveMapSpots, livePositionDangerWeighted, liveSiteHolds, liveThreatWeights, prepareLiveMapSpots, type LivePositionDanger } from './fpsLivePositionDanger.ts';
@@ -226,6 +226,20 @@ export function liveTacticalTravelSeconds(map: LiveMapRuntime, from: FpsPoint, t
 
 const SOURCE_WEIGHT = { sight: 1, gunfire: .58, footstep: .33, reload: .27, melee: .23, damage: .28, utility: .15 };
 
+const laneArrivals = new WeakMap<LiveMapRuntime, Partial<Record<'attackers' | 'defenders', Float32Array>>>();
+
+/** Earliest seconds after the round goes live any opponent could reach each lane, by the viewer's side (public geometry). */
+function opponentLaneArrivals(map: LiveMapRuntime, atlas: TacticalAtlas, attackers: boolean): Float32Array {
+  let bySide = laneArrivals.get(map);
+  if (!bySide) laneArrivals.set(map, (bySide = {}));
+  const side = attackers ? 'attackers' : 'defenders';
+  // A lane the route graph cannot price gets no bound rather than a false all-clear.
+  return (bySide[side] ??= Float32Array.from(atlas.lanes, lane => {
+    const seconds = earliestEnemyArrivalSeconds(map, lane.point, attackers);
+    return Number.isFinite(seconds) ? seconds : 0;
+  }));
+}
+
 /** Estimates enemy mass from delivered intel and observed space. Its input has no opponent actors. */
 export function buildLiveTacticalBelief(map: LiveMapRuntime, evidence: LiveTacticalEvidence): LiveTacticalBelief {
   const atlas = tacticalAtlas(map);
@@ -265,6 +279,8 @@ export function buildLiveTacticalBelief(map: LiveMapRuntime, evidence: LiveTacti
   const area = { A: 0, B: 0, Mid: 0 }, areaSignal = { A: 0, B: 0, Mid: 0 };
   const rotations: Partial<Record<LiveIntelArea, LiveRotationRead>> = {};
   const totals = HORIZONS.map(() => 0);
+  // No opponent stands where none could have walked yet: the public clock and the walk from their spawn bound the prior.
+  const opponentArrival = opponentLaneArrivals(map, atlas, evidence.attackers);
   const observedMass = reports.reduce((sum, { contact }) => sum + contact.certainty * SOURCE_WEIGHT[contact.source] * (contact.enemyId ? 1 : .25), 0);
   const background = 1 - Math.min(.92, observedMass / Math.max(1, count) * .9);
   atlas.lanes.forEach((lane, index) => {
@@ -289,7 +305,8 @@ export function buildLiveTacticalBelief(map: LiveMapRuntime, evidence: LiveTacti
       + dangerBoost * (1 - saveValue);
     HORIZONS.forEach((horizon, layer) => {
       const clear = Math.exp(-(clearAge + horizon) / 5);
-      let density = prior * background * (1 - .83 * clear);
+      const reachable = Math.min(1, Math.max(0, 1 - (opponentArrival[index] - evidence.roundElapsed - horizon) / 1.5));
+      let density = prior * background * (1 - .83 * clear) * reachable;
       for (const { contact, cone, projected, speed, lostSight, area: fromArea, fromLane } of reports) {
         const rawCost = cone?.cost[lane.node] ?? UNREACHABLE;
         if (rawCost === UNREACHABLE) continue;

@@ -615,37 +615,6 @@ label:has(input[type="radio"]),
     font-weight: 700;
 }
 
-.manage-roles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 12px 16px;
-    background: var(--bg-inset);
-    margin: 8px 0 16px 0;
-}
-
-.manage-roles legend {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 0 6px;
-}
-
-.manage-roles label {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    font-size: 12.5px;
-    color: var(--text-heading);
-    cursor: pointer;
-    margin: 0 !important;
-}
-
 /* Bulk Preparation Operations Panel */
 .preparation-bulk {
     background: rgba(159, 18, 57, 0.08);
@@ -944,28 +913,6 @@ label:has(input[type="radio"]),
 }
 
 /* -------------------------------------------------------------
-   Cards & Roster Grid
-   ------------------------------------------------------------- */
-.manage-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    gap: 14px;
-}
-
-.manage-card {
-    text-decoration: none !important;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    transition: border-color 0.12s ease, transform 0.1s ease;
-}
-
-.manage-card:hover {
-    border-color: var(--accent-cyan-bright);
-    transform: translateY(-2px);
-}
-
-/* -------------------------------------------------------------
    Modal Dialogs & Guardrails
    ------------------------------------------------------------- */
 dialog.evolution-modal, dialog.tactile-modal {
@@ -1173,25 +1120,6 @@ pre {
     max-height: 520px;
 }
 
-/* Manage Filter & Pagination */
-.manage-filter {
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 20px;
-}
-
-.manage-filter label {
-    flex: 1;
-    min-width: 180px;
-}
-
-.manage-empty {
-    text-align: center;
-    padding: 40px 20px;
-}
-
 .pagination {
     display: flex;
     align-items: center;
@@ -1310,7 +1238,7 @@ pre {
 
 /* Shared page layouts used by the content editors and asset inspectors. */
 .topbar-main, .brand, .brand-text, .page-heading > *, .section-heading > *,
-.generation-card, .manage-card, .stat-chip, .notice > * {
+.generation-card, .stat-chip, .notice > * {
     min-width: 0;
 }
 .brand-monogram { flex-shrink: 0; }
@@ -1348,21 +1276,7 @@ progress { display: block; width: 100%; height: 10px; accent-color: var(--accent
 .preparation-events li { border-left: 2px solid var(--border-bright); padding: 8px 14px; margin-bottom: 8px; font-size: 12px; }
 .preparation-events time { display: block; color: var(--text-muted); }
 summary { cursor: pointer; }
-.manage-field { min-width: 0; margin-bottom: 16px; }
-.manage-field textarea { resize: vertical; min-height: 95px; }
-.manage-field input[type=color] { height: 44px; padding: 4px; }
-.manage-field [aria-invalid=true] { border-color: #f87171; }
-.manage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
-.manage-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
-.manage-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
-.manage-editor:disabled { opacity: .65; }
-.manage-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-.manage-steps a { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-panel); }
-.manage-save, .manage-revision { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
-.manage-save p { margin-bottom: 0; }
-.manage-revision { padding: 16px 0; border-top: 1px solid var(--border); }
-.manage-pagination, .pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 16px; margin: 24px 0; }
-.manage-empty { grid-column: 1 / -1; }
+.pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 16px; margin: 24px 0; }
 .generation-comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; }
 .generation-reference-large, #generation-stage { height: 480px; width: 100%; background: radial-gradient(ellipse at 50% 30%, #203348, var(--bg-inset)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .generation-reference-large img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 16px; }
@@ -1410,7 +1324,7 @@ dialog.evolution-modal { padding: 0; max-height: 90dvh; }
     .report-nav a { flex: 1 1 45%; padding: 10px; border-bottom: 1px solid var(--border); }
     .panel { padding: 16px; }
     .panel-header { margin: -16px -16px 16px; flex-wrap: wrap; gap: 12px; }
-    .manage-grid, .manage-stat-grid, .preparation-stages { grid-template-columns: minmax(0, 1fr); }
+    .preparation-stages { grid-template-columns: minmax(0, 1fr); }
     .page-heading > div:last-child, .section-heading > div:last-child { max-width: 100%; }
     .metric strong { font-size: 22px; }
     .metric { padding: 12px; }
@@ -1964,7 +1878,6 @@ dialog.evolution-modal { padding: 0; max-height: 90dvh; }
     .ml-report-footer code { display: block; margin-top: 5px; }
 }
 
-.catalog-card-heading,.catalog-upload{display:flex;align-items:center;gap:16px;margin:16px 0}.catalog-card-heading>div,.catalog-upload>div{min-width:0}.catalog-card-heading h2{margin:0;overflow-wrap:anywhere}.catalog-image{width:72px;height:72px;flex:0 0 72px;object-fit:cover;border-radius:14px;border:1px solid #365464}.catalog-image-fallback{display:grid;place-items:center;background:linear-gradient(135deg,#123b43,#24213f);color:#77e8dc;font-size:28px;font-weight:800}.catalog-excerpt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.catalog-upload{flex-wrap:wrap}.catalog-upload input[type=file]{max-width:100%}.manage-card{min-width:0}
 [data-avatar-pipeline-status] .table-scroll{overflow-x:auto}
 [data-avatar-pipeline-status] td{vertical-align:top}
 [data-avatar-pipeline-status] td:last-child{min-width:220px;max-width:440px;white-space:normal}

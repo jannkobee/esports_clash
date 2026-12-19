@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { NullEngine, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
+import { EquipmentPool } from './fps/fpsEquipmentPool.ts';
+import { LiveShotEffects } from './fps/fpsShotEffects.ts';
 import { create3DWeaponMesh, createViewmodelMesh, FpsLiveViewer } from './fps/fpsLiveViewer.ts';
 import { poseViewmodel } from './fps/fpsViewmodelPose.ts';
 import { buildViewmodelArm } from './fps/fpsViewmodelArms.ts';
@@ -94,7 +96,8 @@ const viewerFor = () => {
   const s = new Scene(new NullEngine()), m = new Map(), v = Object.create(FpsLiveViewer.prototype);
   const roots = () => s.transformNodes.filter((n) => n.name === 'viewmodel-viewmodel-gun');
   Object.assign(v, { scene: s, camera: undefined, actors: new Map(), prewarmedSig: '', prewarming: undefined, fpWeaponViews: new LiveRenderCache(72, () => {}),
-    material: (hex) => { if (!m.has(hex)) m.set(hex, new StandardMaterial(hex, s)); return m.get(hex); }, createMuzzleFlash: () => ({ setEnabled() {} }), compactEquipment: (root) => root });
+    material: (hex) => { if (!m.has(hex)) m.set(hex, new StandardMaterial(hex, s)); return m.get(hex); }, shotEffects: new LiveShotEffects(s), rigTints: new LiveTintMaterials(s, 'rig-tint'),
+    kit: new EquipmentPool((item, attacking) => v.compactEquipment(create3DWeaponMesh(item, 'kit-' + item, s, hex => v.material(hex), attacking))) });
   return { v, s, roots, done: () => s.dispose() };
 };
 const person = (id, over = {}) => ({ id, team: 'red', attacking: true, hp: 100, equipped: 'ak47', primaryWeapon: 'ak47', secondaryWeapon: 'glock', flash: 1, smoke: 0, he: 0, incendiary: 0, ...over });
@@ -170,6 +173,8 @@ test('Post-round 1: draws and reloads run on once no enemy is left, and while on
     const clocks = [];
     for (let i = 0; i < 30; i++) { sim.time += 1 / 30; sim.stepPostRound(1 / 30); clocks.push(p.weaponReady); }
     assert.equal(p.weaponReady, 0, `${enemies} enemies left: the weapon is ready a second later`);
+    const handling = sim.drainAudioCues().filter(c => c.kind === 'handling' && c.weapon === p.weapon);
+    assert.ok(handling.some(c => c.phase === 'rack') && handling.some(c => c.phase === 'draw'));
     assert.ok(clocks[5] < 0.36 && clocks[5] > 0.26, 'it runs at the rate of time, not twice it');
     assert.deepEqual([p.reload, p.ammo, p.reloadRounds], [0, 10, 0], 'and the reload is finished');
   }

@@ -95,7 +95,12 @@ test('3. move() aims and releases a relocated smoke lineup spot without stalling
   Object.assign(sim, { phase: 'live', time: 25, roundLiveAt: 15, liveElapsed: 10, remaining: 105 });
   const p = sim.actors.find(a => a.attacking);
   const lineup = sim.roundSmokes.find(l => l.attacking && l.phase === 'opening') ?? sim.roundSmokes[0];
-  const relocated = sim.map.safePoint({ x: lineup.position.x + 2.5, z: lineup.position.z });
+  const relocated = sim.map.navNodes.find(q => q.level === lineup.position.level &&
+    distance(q, lineup.position) > 1 && distance(q, lineup.position) < 4 &&
+    sim.map.movementSegmentClear(lineup.position, q) &&
+    sim.utilityFor(p.team).plan('smoke', sim.utilityHandPoint(q, lineup.target), lineup.target,
+      sim.map.terrain.groundHeight(q) + 1.55, sim.map));
+  assert.ok(relocated, 'nearby reachable launch spot');
   assert.ok(distance(relocated, lineup.position) > 1.0, 'relocated launch spot differs from original lineup.position');
   Object.assign(p, {
     hp: 100, smoke: 1, x: relocated.x, z: relocated.z, level: relocated.level,

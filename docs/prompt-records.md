@@ -2044,3 +2044,1189 @@ This is one small sample with no baseline, at the owner's direction. It shows th
   - `fpsFightQualityUtilAndSens20261202` 10/12 and `fpsSidePriorities20261201` 11/13: the same failures by name on the HEAD snapshot.
   - `fpsLiveCombatDecisions` 19/22: its 3 failures are among HEAD's 5.
   - `fpsRoundResponsibilities` 16/18: the same 2 as HEAD (stale authored-staging and home-borrow fixtures). Its last carrier-not-entry assertion was removed under the owner's any-job decision.
+
+## 2026-12-18 · CT side, continued: retreat-pricing comparison and a lawful rush-stall smoke
+
+**Request (owner, pasted handoff).** Continue the CT-side work above. Finish the before/after for the retreat pricing, then the next CT items (isolation and trades, snipers, the retake trickle, and the lawful-information leak in the CT rush-stall smoke).
+
+**Starting state.** This Windows checkout was at `93f60c37`, without the 2026-12-18 T-side and CT work. That work had been committed and pushed as `a43452fd`. Local `main` was fast-forwarded to it (no local changes). The shadow and firing-pose files named as another session's edits are in that commit. `tsc -b` was clean before any edit. The pasted Linux scratchpad (`/tmp/claude-1000/...`) does not exist here, so `ct-diag.mjs` was rebuilt from the handoff's description: seeds × 6 rounds on Fontessa, 70-rated fixture cards, and `queueKillCues` wrapped to record each kill with the victim's state from the previous tick.
+
+**Retreat pricing, before vs after (same script, same seeds).** The "before" arm is a scratch worktree of `a43452fd` with the priced check forced open, which is the exact pre-fix behaviour. Pricing with zero exposure gave identical output.
+
+| 6 seeds (101–606) × 6 rounds | Before | After |
+|---|---|---|
+| T wins | 15/36 | 22/36 |
+| Plants, post-plant T wins | 15, 12 | 25, 19 |
+| CT deaths | 114 | 127 |
+| CT deaths in `Disengaging` | 19 (16.7%) | 17 (13.4%) |
+| CT deaths traded within 3 s | 11 (9.6%) | 13 (10.2%) |
+| CT deaths isolated (no ally within 15 m) | 57 (50%) | 73 (57%) |
+
+- The whole T-win gap comes from seeds 101/202/303 (4/18 before, 11/18 after). Seeds 404/505/606 give 11/18 in both arms. One change makes the runs diverge, so per-seed counts are chaotic; the pooled difference (p about 0.16) is not significant.
+- The expected drop in `Disengaging` deaths is small (19 to 17). The fix does not show a clear CT gain at this sample size.
+- This tree's after numbers for 101/202/303 match the earlier session's "before" (T 10–11/18, 65 CT deaths). That earlier measurement was therefore taken with the fix already applied, or on an equivalent tree.
+- **Open for the owner and reviewers.** Keep or revisit the retreat pricing. A larger paired sample (24+ seeds) would settle it. It was not reverted, because the owner's rule forbids weakening T and the evidence is inconclusive.
+
+**Lawful rush-stall smoke.** In `useInformationUtility`, the CT choke smoke used `this.bomb.status === "carried"` to decide whether the round was early. That reads engine state: a defender cannot tell a carried device from an unseen dropped one. The function already returns on a planted device, so the lawful equivalent is `remaining > 45`. This matches `refreshEvidenceRevision`, where defenders see `unplanted` for both. After an unseen drop, a CT now keeps the stricter early-round evidence bar instead of the looser one.
+
+**Verification.**
+- New `src/fpsCtLawfulRushSmoke20261218.test.mjs`, 2/2:
+  - the utility options a CT weighs are identical for a carried and a dropped device, across 4 seeds and 6 report strengths;
+  - a strong sighting still offers the rush-stall smoke.
+  - The first test failed on the unfixed code (seed 20261114, gunfire 0.8). An in-place break suppressing the smoke failed the second test. The file hash was restored after the revert.
+- `tsc -b` clean; worker rebuilt and passed `node --check`; `validate-design.js` passed.
+- Related suites (`fpsProTacticsRegression`, `fpsLiveUtilityDecisions`, `fpsUtilityUnderstanding20261206`, `fpsCtRetreatPricing20261218`, `fpsSidePriorities20261201`, `fpsLiveIntel`): 26 pass, 30 fail, the same 30 names as HEAD.
+
+**Expected balance direction.** Neutral to slightly CT-negative, only after unseen drops (fewer early CT smokes on weak evidence). Not measured separately.
+
+**Mistake.** A Python append to this file used Windows' default cp1252 encoding, failed mid-write and left the file empty. It was restored from HEAD (it had no other changes) and re-appended as UTF-8. Rule added to AGENTS.md.
+
+**Not done / open.**
+- CT isolation and trades (item 1): over 50% of CT deaths are isolated in both arms, and CT deaths traded are 4–17% per seed group. Most come from the `trade` and `anchor` duties, in `Responding to contact`, `Committing to spray` and `Engaging`. Not changed this session.
+- CT snipers (item 2): 1–4 CT sniper deaths per 18 rounds, and too few events in these samples to act on.
+- Retake trickle (item 3): arrival spread ranged from 0.7 to 22.8 s across rounds, with few planted rounds per arm. Not changed.
+
+**Correction: 24-seed retreat-pricing comparison (later the same day).** The 6-seed table above was too small. A paired run over 24 seeds × 6 rounds (144 rounds per arm, same script) gives:
+
+| 24 seeds × 6 rounds | Before | After (kept) |
+|---|---|---|
+| T wins | 92/144 | 66/144 |
+| CT deaths traded within 3 s | 5.2% | 9.1% |
+| CT deaths isolated | 59.2% | 52.1% |
+
+The retreat pricing helps the CT side at this sample size, and it stays.
+
+**Owner correction on CT information play.** CT information play must not depend on the IGL. Every player talks, the team pools what it gathers, and each player decides for themselves what to do with it; the IGL can say what they plan, and players may follow it or not. Recorded as a rule in AGENTS.md.
+
+**Experiment not ported: trade-cover-scaled information value (v3).** Tried in a scratch worktree against the kept retreat pricing, 24 seeds × 6 rounds:
+
+| | Kept (baseline) | v3 |
+|---|---|---|
+| T wins | 66/144 | 72/144 |
+| Plants | 60 | 77 |
+| CT deaths | 463 | 460 |
+| CT traded | 9.1% | 7.8% |
+| CT isolated | 52.1% | 54.6% |
+| CT still (quiet samples) | 44.3% | 40.5% |
+
+CTs moved more but were traded less and isolated more, and T won more. The result is mixed, so it was not ported. Open for the owner: whether to pursue proactive CT information play through a different mechanism.
+
+## 2026-12-18 · Implement Fontessa facade repairs and tactical jumps
+
+Owner approved the proposed scenery and perch pass. Baseline layout and crate-top danger checks passed. Two source-text assertions failed on the starting tree. Inspection found windows extending beyond short facade edges, a decorative cask on a Town Hall perch, and a mismatch between how perch approaches were priced and chosen.
+
+Added dressed window heads and side sashes, constrained upper windows to the facade, cleared the Town Hall chest landing deck, repaired the A-site handcart wheels, and made the handcart and Arcade delivery crate climbable. Map discovery supplies the perches. Shared simulation logic prices the shortest reachable launch approach and uses the rendered top for elevated watch traces. The launch requires proximity to a generated approach. No team-order contract change was needed.
+
+TypeScript, production build, architecture and design checks, lint, and worker rebuild/syntax check completed. The seeded 20,000 shot and 20,000 lob collision audit moved from 3,548 to 3,543 shoot-throughs with 198 phantom hits both times. In the older visual suite, all five failures reproduced with the starting scenery restored in an isolated module load. Three reach the incomplete canvas mock, one finds a reachable bullet-only visual collider, and one finds the log-pile bullet assertion failing. Four focused layout, courtyard and perch-danger checks passed. Garden and Town Hall route and rendering checks also passed. The cargo test fails when the Arcade crate is temporarily restored to its former height in an isolated module load. The dev server returned HTTP 200. In-browser capture and quiet-machine frame timing were unavailable.
+
+All five new focused tests passed. Restoring the old facade clearance made the rendered-window test fail above the eave. The Arcade crate gained three tested sightlines unavailable from any launch approach. The Town Hall chest gained eight by the same measure and the B Firebox step gained three. The East A handcart gained zero by that measure, while its climb and descent passed. In the completed seeds 101 and 202, four full rounds produced three plants and three T wins. One B Firebox perch was selected without a completed landing. Both new cargo climbs were verified in controlled movement tests, and voluntary use of the new positions remains unconfirmed. The sample does not establish a balance shift. The unrestricted test wrapper was not run because it exceeds the active map scope.
+Seed 303 finished with two more rounds, one plant, no T wins and no perch selection. The final sample was six completed rounds, four plants and three T wins. It did not establish a shift in balance or show a voluntary perch landing.
+
+## 2026-12-18 · Require a tactical reason for object boosts
+
+Owner clarified that elevation needs to reveal useful information beyond existing coverage. Previous six rounds produced one B perch goal and zero voluntary landings, while five controlled tests passed. The CT hold contest used personality and retention without comparing the ground view. Post-plant compared cost without verifying a new line. Plan to evaluate candidate and watch together against the chosen ground hold, takeoff view and actual teammate coverage, then recheck before takeoff. Scope covers object holds on both sides. Movement shortcuts have a separate travel purpose.
+
+Implemented shared lane sampling and actual sightline checks against ground hold, launch and facing teammates. The score includes travel, exposure, grenade risk and range. Recheck before takeoff and aim at the selected watch on landing. A repeated decision probe found the walking planner projecting a solid landing back onto ground. Refine the chosen defensive hold after team task selection and retain the launch through flight. Both approaches now sustained a clear aimed hold. Fontessa seeds 101 and 202 produced one plant and one T win in two full rounds. Seed 101 selected Arcade and B Firebox and confirmed a voluntary landing and aimed view at Arcade. Seed 202 had no qualifying climb. Better coverage could benefit either side, with too few rounds to measure balance. All 15 focused tests passed, including a teammate coverage break-test. Updated two stale source checks for the current danger helper and whitespace. TypeScript, build, worker syntax, architecture and design passed. Lint emitted warnings. Active map scope excludes running the unrestricted check wrapper.
+
+## 2026-12-18 · Straight third-person wrists and melee guard
+
+Owner supplied three third-person views with sharp bends at the gloves and a hanging knife off-hand. Inspect the GLB pose and palm constraints in fpsOperativeRig.ts and fpsLiveViewer.ts, preserve grip contact and action timing, and check the knife stance and slash on both teams. The hand was oriented entirely by the weapon after the arm solve and the free knife hand followed the walking clip. See the earlier equipment and operative polish records.
+
+The initial standing CT firing wrist measured 64.2 degrees with MP9, 50.6 with AK and 43.1 with knife. The support wrist measured 34.7 degrees on MP9. The updated rig swings the glove toward the forearm while preserving roll and solves the arm again around the palm anchor. The correction eases out when taking a magazine. The viewer now moves the knife up into guard and traces a forward slash and recovery. The other hand braces near the face with the chin tucked. The fingers retain the existing glove shape. No weapon damage or attack clock changes.
+
+On the final models the same firing wrists measured 7.6, 5.4 and 5.0 degrees and the MP9 support wrist measured 3.6 degrees. T measurements were 7.5, 5.3, 5.1 and 3.6 degrees. The original rig failed the new test at 54.3 degrees with a pistol. Both teams passed the standing and crouching angle checks, knife grip through a slash, return to guard, palm contacts across pitch and turning, reload continuity and chest clearance. Final focused run passed 14/14 using Node transform-types because fpsEquipmentPool.ts contains a parameter property. Inspected the [offline geometry preview](fps-operative-guard-20261218.png) from the actual posed GLBs and drawn props. Live browser capture and GPU timing remain unverified.
+Final root production build passed with a chunk-size warning. Vite responded on localhost:5173.
+
+## 2026-12-18 · Revise knife stance to owner reference
+
+Owner corrected the raised boxing guard and provided first-person and third-person references. The reference shows both forearms extending forward at chest height, with a relaxed lead hand and the knife carried by the other hand. The previous pose held the lead fist near the face and pointed the blade upward. Baseline geometry preview and 14 focused animation checks are recorded in the preceding entry. Adjust the current knife pose while preserving grip contact and attack timing. Multiple knife models and skins are a future idea, with implementation explicitly deferred.
+
+Changed the knife carrier to a chest-height forward stance with the free hand extended, lowered blade pitch, and a lighter torso turn. Kept the existing knife model and swing timing. Offline posed CT and T GLB renders were inspected from front, side, crouch and slash views in [the preview](fps-operative-knife-stance-20261218.png). Both hands measured approximately 1.20 m high in the standing pose. The three focused grip, reload and stance checks passed. An isolated reversion to the previous high guard failed the new height assertion. Root production build passed with its existing bundle-size warning. Vite was already available. Browser playback and crouched live-match animation remain unverified.
+
+
+## 2026-12-18 ? Garden and canal redesign from owner sketches
+
+Owner requested a covered Sluice House with offset entrances, a walk-through Flower Shop and pergola bridge, replacement of the greenhouse with a potting shed, and a natural out-of-bounds canal extension, while preserving surrounding layout and validating first-person and overhead views, collision, navigation and sightlines. The supplied overhead depicts the Sluice House; the perspective overview shows both crossings but no detailed Flower Shop plan.
+
+**Initial investigation.** The existing garden crossing is at x -21..-16, the canal ends at x -36.3 against the solid west-canal-end, and a shed already occupies x -28.5..-23.5, z -20..-16. Two long conservatories stand along the west promenade and garden gate. The tree contains prior uncommitted changes, including map scenery and this record; preserve them. TypeScript and a one-round Fontessa probe were started as baseline checks. No application changes have been made yet.
+
+**Baseline results and open decisions.** `npx tsc -b` passed; the existing Fontessa garden and west-access suites passed 7/7. The one-round probe was started but has not completed. Existing suites protect both conservatories and their access, so replacing either requires coordinated collision, scenery, and test updates. Asked the owner which conservatory to replace and whether the Sluice House should form a second crossing west of the existing pergola route. No application edits or visual validation have been performed; implementation remains open pending those placement decisions.
+
+## 2026-12-18 · Garden and canal redesign, built (supersedes the investigation entry above)
+
+**Request (owner, with 3 sketches).** Replace the leftmost bridge with a covered Sluice House (solid garden-facing walls, outward arches, offset entrances, a maintenance alcove, a water-control mechanism); add a walk-through Flower Shop with furnished rooms and a pergola bridge; replace the greenhouse with a garden potting shed; extend the canal naturally out of bounds; keep the Mediterranean style, collision, navigation, elevation, sightlines and bot routing; validate in first person and overhead.
+
+**Owner decisions.** The Sluice House is a new crossing west of the existing pergola route ("New Sluice crossing west"). The gate conservatory is the greenhouse replaced. Codex was stopped; this session built it after the owner approved the plan sketch [fps-garden-canal-plan-20261218.png](fps-garden-canal-plan-20261218.png).
+
+**What changed.**
+- New layout `fpsFontessaWaterside.ts` (solids, ground patches, water crossings, floors, nav runs) and scenery `fpsFontessaWatersideScenery.ts`.
+- **Sluice House** over the canal at x −30..−25.4. Doors on the garden (south) and quay (north) sides are offset, and two interior wall stubs make a dog-leg so there is no door-to-door sightline. The west face is a three-bay arcade (sill 1 m, open above). The east face has the maintenance alcove with the handwheel mechanism and the sluice gate on its tower. Tiled gable roof and ceiling hide with the cutaway.
+- **Flower Shop** (x −22.6..−15.08, z −8..−2.63): a through-passage from the pergola to the garden bridge, a side door into the furnished shop room from the garden, and a store room. The pergola bridge has posts, beams and rafters over the existing deck, kept clear for walking.
+- **Potting shed** replaces the gate conservatory (`GARDEN_CONSERVATORIES` keeps only `west`), with an open potting rack.
+- **Canal** continues west under a culvert that carries the west lane (deck dry and level), then out of bounds to x −72 past a country bridge, cypresses and a moored skiff. `west-canal-end`, `garden-east-wall-return` and the civic tree were removed; quay walls and rails were split around the new openings.
+- Shared wiring: terrain crossings (`fpsLiveTerrain.ts`), nav runs and callouts "Sluice House", "Flower shop", "Potting shed" (`fpsLiveMap.ts`), viewer skip list, material mapping, quay caps, shop and sluice signs, radar canal and crossings (`FpsLiveBroadcast.tsx`), garden paths and planting.
+- Updated tests: `fpsGardenWestAccess20261214` tests 3–4 now cover the potting shed instead of the gate conservatory.
+
+**Verification.**
+- New `src/fpsFontessaWaterside20261218.test.mjs`, 6/6: the route goes through the house (13.6 m garden → north quay); the offset doors and walls block sightlines and shots; the arcade is open at eye level and the sill stops a low shot; the shop passage is straight-clear (pergola → bridge 20 m); the room and store are reachable; the culvert is dry and the canal continues; the shed blocks; the three roofs face outward and are closed; a 3000-ray/1500-lob audit finds no waterside shoot-through or phantom.
+- In-place breaks, each with the file hash restored: removing the nav runs, the water crossings, both stubs, the shed solid, or flipping the roof normals each failed the intended test. Removing one stub alone still passes, because the other stub also blocks the line.
+- Map suites (10 files, 76 tests): 59 pass, 17 fail, the same 17 names as before the change; no failure output mentions the new geometry.
+- `tsc -b` clean; worker rebuilt and `node --check` passed; `validate-design.js` passed.
+- Rendered in headless Chrome (RTX 3060) against the running dev server: garden, quay, alcove, gate, west arcade, culvert and countryside views. Fixes from review: deck colours, culvert paving, the gate wheel's orientation, foam, the skiff's gunwales. Waterside scenery is 696 meshes / 25.6k vertices before batching. Batched mesh count went from 353 to 361. No console errors.
+
+**Expected balance direction.** The Sluice House adds a covered crossing between the garden and the north quay. It gives Ts a shorter, protected way from the garden toward the A side, and CTs a new angle to hold, so a small T-ward shift on A is likely. Not measured; balance runs belong to the reviewers.
+
+**Not checked.** No match probe, scorecard or bot-usage count of the new crossing. No frame-time measurement. No mobile view. The 17 pre-existing map-suite failures were not investigated.
+
+## 2026-12-18 · Open double gate in the Flower Shop passage
+
+**Request (owner, with a render of the shop's garden arch and a reference photo).** Add a gate in the passage arch "like this": a pair of tall, weathered plank doors with iron straps under an arched head, standing open.
+
+**Interpretation.** A fixed, open double gate in the passage's south (garden) arch, hung on the inner face and swung into the passage, as in the reference. It is static, not a door that opens or closes. The west leaf stands back against the wall (84°); the east leaf is half open (62°) and gives the passage some cover.
+
+**Changes.**
+- `fpsFontessaWaterside.ts`: `WATERSIDE_SHOP_GATE`, `WATERSIDE_SHOP_GATE_LEAVES` and `watersideGateTop` (each leaf is cut to the segmental arch it closes). Colliders follow each leaf in 8 cm slices, with the arched top, as wood with `bulletPenetration: .32`, the same pattern as the Bakery's timber doors. The shop room door moved from z −6.9..−5.7 to −6.3..−5.1 and the store opening now starts at −6.3, so the open leaves clear both.
+- `fpsFontessaWatersideScenery.ts`: `buildShopGate` draws the arched slab, six planks a face, three riveted iron straps, hinge pintles and a ring pull on each face.
+- Viewer skip list and timber material mapping for `waterside-shop-gate-leaf-`.
+
+**Verification.**
+- `fpsFontessaWaterside20261218` 7/7. The new gate test covers four things: the half-open leaf blocks movement; a shot meets penetrable timber; the leaves clear the room door and store opening; the passage centre line stays clear for movement and sight. Removing the gate colliders in place failed it; the file hash was restored.
+- The pergola → bridge route still runs through the passage: 22.2 m, was 20.0 m. The diagonal from the pergola now clips the half-open leaf, so test 6 now checks the route through the passage instead of that one straight line.
+- Map suites (11 files, 83 tests): 66 pass, 17 fail, the same 17 names as the baseline.
+- `tsc -b`, the worker rebuild with `node --check`, and `validate-design.js` pass.
+- Rendered in headless Chrome from the garden, at an angle, from inside the passage and close to the leaf. No console errors.
+
+**Expected balance direction.** Neutral to slightly defensive. The east leaf is partial cover inside the passage and slows a straight run from the pergola by about 2 m. Not measured.
+
+**Not checked.** No match probe or bot-usage count; no frame-time measurement.
+
+## 2026-12-18 · Flower Shop gates on both entrances, half open as a choke
+
+**Request (owner, correcting the previous entry).** Both entrances of the Flower Shop need doors. They must be "not too opened and not too closed", as in the reference photo, so the gateway forms a choke angle. "Skip testing just implement it without testing anything."
+
+**Changes.** `WATERSIDE_SHOP_GATE` now holds two gates, south (garden) and north (bridge), each hung on its arch's inner face and swung into the passage.
+- South leaves: 58° west, 54° east. North leaves: 54° west, 58° east.
+- The gap between leaf tips is about 1.0 m, centred within 5 cm of the passage centre, so one player passes at a time.
+- The leaves keep the arched tops, sliced penetrable-timber colliders and drawing from the previous entry.
+- Leaf ids are now `waterside-shop-gate-leaf-<gate>-<side>`.
+- The worker was rebuilt.
+
+**Checks.** None, at the owner's request. Only `tsc -b` and the worker build ran. Not run: the waterside test file (its gate test was written for the earlier one-gate layout), the map suites, the audit and the renders. Passability of the 1.0 m gap for a 0.35 m actor radius is computed from the geometry, not tested.
+
+**Expected balance direction.** Both shop entrances become one-at-a-time chokes with partial timber cover, which favours whoever holds the passage. Not measured.
+
+## 2026-12-18 · General CT improvement review
+
+The owner asked how to improve CTs in general. No specific round was reported. This was a review of how defenders judge support, collect information and retake. The only edit was this record.
+
+The [earlier paired comparison](#2026-12-18--ct-side-continued-retreat-pricing-comparison-and-a-lawful-rush-stall-smoke) recorded 78 CT wins in 144 Fontessa rounds with retreat pricing retained. Of 463 CT deaths, 52.1% had no ally within 15 m and 9.1% were traded within 3 s. Those figures predate subsequent edits. Distance alone cannot establish whether help was possible. The experiment that encouraged more information gathering increased movement while trades fell and plants rose. Keep retreat pricing and investigate the quality of support first.
+
+**Current verification.** From EsportsClash.Web, TypeScript (tsc -b) passed and the lifecycle probe with --map=fontessa --seeds=101 --rounds=1 completed one round (hash 1f3b826650a1d5c2). In a separate in-memory check using fixture(101, 1), scoreContactPosition scored a healthy CT against one visible opponent with a fixed engagement forecast (ours 0.6 s, theirs 0.55 s, win 0.48). Compared solo with a ready CT at equal distances in two positions that could both see the defender, only one of which could see the opponent. Used the first five qualifying ground navigation positions within 12 m of each site, ordered by distance to site, with helper distance 4–10 m and contact distance 9–21 m. In all ten pairs the blocked helper increased the fight score above solo by exactly as much as the clear helper within 0.00001. For example, at A (-24, 20) facing (-17, 26), helpers at (-26, 16) and (-20, 22) both raised fight from 0.964 to 1.103. The support test accepts sight of either the defender or the threat. This verifies a scoring effect. How frequently it changes an actual decision or costs a round is unknown.
+
+**Priorities.** Estimate time to a usable shot from current sight or a reachable peek, turning, weapon readiness and known smoke. Use that forecast when selecting holds and deciding to contest, delay with utility or fall back. Preserve space for a solo anchor and the cost of leaving a lane. In chooseDefensePosition the any-entry fallback gives 0.75 facing credit without checking yaw. Track quiet time per observed lane, share real observations and let every player decide whether to probe or rotate. For retakes, plannedTask still excludes trade and defuser cover, though reactive support exists. Give accepted support a reachable firing angle and coordinate first exposure with useful cover within the perceived defuse budget. See the [coordination implementation](#2026-12-18--implement-the-four-coordination-fixes-and-fork-a-t-spawn-circling-check).
+
+**Still open.** Expect better supported CT fights and fewer exposed defuses. Shared fight scoring can also benefit T. No gameplay change, build, full suite or new balance sample. Compare matched rounds across buys, player counts, both sites and mid, tracking time to supporting fire, trades among eligible deaths, survival until help, unattended routes, path progress, reversals, plants and retake conversion.
+
+## 2026-12-18 · Flower Shop gates: one leaf out, one leaf in
+
+**Request (owner, with two renders).** On the gate facing A (bridge side), the left leaf opens toward the bridge and the right leaf toward the shop. On the gate facing the garden, the left leaf opens toward the garden and the right leaf toward the shop. Both previously swung into the passage.
+
+**Interpretation.** Left and right are as seen from outside, facing the arch.
+- From the garden, looking north: the west leaf swings out over the forecourt and the east leaf swings in.
+- From the bridge, looking south: the east leaf swings out over the bridge and the west leaf swings in.
+
+**Changes (`fpsFontessaWaterside.ts`, `fpsFontessaWatersideScenery.ts`).**
+- Each gate records its outer and inner wall faces and which leaf swings out. An outward leaf hangs 6 cm outside the outer face; an inward leaf hangs 6 cm inside the inner face.
+- The angles stay half open: 58° west, 54° east.
+- The bridge-side outward leaf would reach under the pergola's first rafters (2.78 m), so its head is capped 5 cm below them (`maxTop`). The pergola's `beamTop` and the cap share `PERGOLA_RAFTER_BOTTOM`. Colliders and drawing use the same capped top.
+
+**Checks.** `tsc -b` and the worker build only. No tests or renders, following the owner's earlier skip-testing instruction. The waterside test's gate fixture still assumes the earlier layout.
+
+**Expected balance direction.** Unchanged from the previous entry: both entrances stay one-at-a-time chokes. The outward leaves now give a little cover just outside each arch, on the garden and bridge sides.
+
+## 2026-12-18 · Flower Shop gate leaves closed to 45°
+
+**Request (owner).** "close it more like 45 degrees?"
+
+**Changes (`fpsFontessaWaterside.ts`).**
+- All four leaves now stand at 45° (were 54–58°).
+- With one leaf out and one in, each gate's leaves lie parallel, about 1.9 m apart. That leaves a slanted lane through the centre of the arch.
+- A straight walk down the passage centreline would clip a leaf tip (about 0.30 m clearance for a 0.35 m actor radius). The passage nav run therefore follows each gate's slanted lane, 0.9 m either side of the arch centre: (−17.86, −8.46) → (−19.14, −7.19) at the garden gate and (−17.86, −3.44) → (−19.14, −2.17) at the bridge gate. The points come from the leaf geometry.
+
+**Checks.** `tsc -b` and the worker build. The route points and leaf tips were printed and match the intended sides. No tests or renders, following the owner's skip-testing instruction.
+
+**Expected balance direction.** Tighter chokes at both entrances: the leaves leave a slanted 1.9 m lane, and straight runs through the arch are no longer possible. Favours whoever holds the passage. Not measured.
+
+## 2026-12-18 · CT defensive decision upgrade, phase 1 (trade readiness, buying time, check quality)
+
+**Request (owner, pasted proposal).** Teach CTs to defend together while still thinking independently, building on the [CT improvement review](#2026-12-18--general-ct-improvement-review). Priorities: real trade readiness and crossfires; anchors buying time; better information checks. After those: rotations, coordinated retakes, adaptation. Owner instruction: "Don't test yet, don't do baselines just implement what you think is right, we're gonna test after all phases are completed."
+
+**Changes. All changes are shared combat reasoning, map-agnostic, and use only what a player can lawfully see or know. They apply to both sides where the situation is the same.**
+- **Trade readiness (`tradeSupport`, `fpsLiveSimulation.ts`).** Replaces the support check in `scoreContactPosition`. That check gave equal credit to a teammate who could see the defender but not the attacker. A teammate now counts by how soon they could put fire on the threat, discounted by `exp(-delay / 1.1)`. The delay adds up:
+  - a sightline from where they stand, or from a 1.4 m or 2.8 m step (walkable and clear);
+  - turning to the threat at about 6 rad/s, plus 0.22 s of reaction;
+  - gun not out, draw time, reloading, blinded, no ammo, or a grenade in hand.
+  
+  The value is then scaled down:
+  - ×0.4 when the teammate is fighting a different target;
+  - crossfire factor 0.7–1.0, from the angle between the two of them as seen from the threat;
+  - ×0.8 when helping means turning more than about 70° off their own watch point;
+  - by range beyond 25 m.
+  
+  Range to the teammate goes up to 26 m (was 11 m). Teammates who are planting or defusing are excluded. With no known threat position, only sight of the defender counts, and for less.
+- **Buying time (`defensiveTimeValue`, `evaluateLiveContactPosition`, `evaluateContactUtilityChoice`).** A 0..1 value for surviving, cached per actor for 0.5 s. It counts when the clock favours the player's side: defenders before the plant, attackers after it.
+  - Outnumbered where they stand (noticed enemies against teammates within 12 m), it combines the walking time of the nearest teammate who could arrive and how far the opponents' clock has run.
+  - A team up in numbers on the public alive counts gets a smaller value too.
+  
+  In the contact choice, time value lowers fight and peek and raises reset, more so with cover nearby. Real support and initiative (personality) shrink the effect, so aggressive players still take bad fights. In the contact utility choice it raises the delaying smoke.
+- **Check quality (`chooseDefensePosition`, `evaluateLiveLanePosition`).**
+  - An entry in sight now counts as observed only as far as the player faces it (cosine of the turn). Before, any visible entry got a flat 0.75 facing credit.
+  - The check option gains `checkQuality`:
+    - information gain is the uncertainty of the least-known entry, scaled down when pressure is already known somewhere;
+    - a teammate able to shoot that entry (`tradeSupport`) makes the check worth more;
+    - an uncovered check costs a cautious player more than one with initiative.
+  - Lane uncertainty still comes from the team-shared influence grid: when each cell was last observed and how far an attacker could have walked since.
+
+**Not changed in this phase (open).** Hold selection does not yet use the trade forecast. Explicit rotation consequences beyond the numbers-advantage term are not built. Retake trade-support and defuser-cover tasks in `plannedTask` are not built. Opponent-tendency adaptation is not built. No new movement-intent writers were added (`validate-design.js` passes).
+
+**Checks.** None of the owner's measurements, as instructed. Only `tsc -b`, the worker rebuild with `node --check`, and `validate-design.js`. Existing tests that pin support or lane scores may now fail. They have not been run.
+
+**Expected balance direction.** Favours CT. Fewer unsupported duels, more delaying play when outnumbered, fewer lone checks. Post-plant T holders get the same time reasoning, so post-plant T may also improve.
+
+**Mistake while staging.** Staging the simulation hunks with `git apply --cached --unidiff-zero` put three pure insertions at the wrong lines of the staged copy, because another session's unstaged edits shift the file. The working tree was never affected. The staged copy was rebuilt from `HEAD` with the staged rush-smoke fix and this phase applied by content. `git diff` now holds none of this work. Rule added to AGENTS.md.
+
+## 2026-12-18 · Flower Shop gates mostly closed to cut A–garden sightlines
+
+**Request (owner).** Close the gates more, "closed but not close close", to eliminate the sightlines between A site and the garden.
+
+**Finding.** In both gates the west leaf is the southern one, so both leave the same diagonal open. At 45°, 341 sightlines ran from A site through the passage into the garden. They were sampled on a 1 m grid: walkable points within 7 m of the A site centre and garden points at x −26..−14, z −22..−9. All of them drift west going north, the diagonal both gates leave open. While each leaf is only half the arch wide, a line down the passage centre always passes, short of fully closing the gate.
+
+**Changes (`fpsFontessaWaterside.ts`).**
+- All leaves now stand at 25°.
+- Each leaf is 0.165 m wider than half the arch (`overlap`; 1.275 m long). The two leaves overlap in front of each other, one outside the wall and one inside, and leave a staggered slot about 1.4 m wide.
+- The passage nav run now lines up with each slot and turns through it. The lane points sit 0.6 m either side of the arch centre, with approach points 1 m out on each side. At 0.9 m they had been too close to the jambs to be walkable.
+
+**Checks (scratch scripts, not tests).**
+- Sightlines from A site through the passage into the garden: 341 → 0.
+- Every nav-run point is walkable, and every leg is clear for movement.
+- The pergola → bridge route still runs through the passage: 23.8 m. A first try without the approach points detoured 82 m around the Sluice House.
+- `tsc -b` and the worker rebuild with `node --check` pass. No render and no test suite.
+
+**Expected balance direction.** The A–garden lines through the shop are gone. The passage becomes a one-at-a-time slot at each end, which favours whoever holds it.
+
+## 2026-12-18 · CT defensive upgrade, phase 2
+
+**Request (owner).** "continue with this": build the items the phase-1 report left open. No tests and no baselines until every phase is done.
+
+**Interpretation.** Use only lawful information: teammate positions from radar, teammate goals from comms, public kill locations and the plant announcement, and the team's own record of earlier rounds. Each player reads it through their own personality. No new movement-intent writers and no map branches.
+
+**Changes.**
+- **Entering where a teammate can trade (`chooseLiveApproach`, `selectTacticalApproach`, new `approachSupport`).**
+  - The breach and retake approach choice gains `supportAt`. For each candidate entry point it gives the best teammate who could trade there. A teammate counts from where the player knows they are or are going, within 2.5–18 m, more when they see the objective, and more when they come at it from a different angle.
+  - A player holding an accepted `defuse_cover` task also values seeing the defuser's point. A player holding a `trade_support` task values seeing the entry's point.
+  - Weight: 0.45 on a retake, 0.3 on a breach, none on a regroup. It is scaled by the player's coordination, and shrinks as the clock runs short, so waiting for the right angle gives way to bomb time.
+  - The term applies to attackers' breaches too. T gains it as well; T is not weakened.
+- **Rotations (`evaluateLiveTacticalOpportunities`).**
+  - A rotation onto the site where the device was seen keeps its commitment longer, up to 1.6× the inertia at full device confidence.
+  - The existing loss gap, device evidence and vanished-attacker read (`eliminationRead`, `locatedRecency`) are unchanged.
+- **Reading fakes (new `opponentFakeRead`, `fakeRead` in the opportunity context).**
+  - This counts the attackers' recent planted rounds where the first fight was on one site and the plant on the other. The window is the last 4 weighted rounds, each older one counting 0.8. It is read through the caller's `opponentAdaptation` tendency.
+  - It discounts only weak rotation signals, by up to half: heard utility, the forecast, and the single-sound lean. Sightings, the device, losses and located attackers are unaffected.
+- **Fast hits (`useInformationUtility`, `rushRead`).** The `anti_rush` habit expectation already existed but nothing used it. It now feeds the defender's early anti-rush incendiary and the early choke smoke, through each player's own `opponentAdaptation`:
+  - the window opens up to 1.5 s earlier;
+  - the uncertainty needed falls by up to 0.15;
+  - it counts as an early read.
+
+**Not changed.** Hold selection already prices trade and crossfire geometry (`scoreLiveTeamCoverage`). Phase 1 added readiness for live contact. Phase 2 did not add a hold term. Waiting against the bomb clock remains `updateRetake()`'s perceived-slack staging, plus the clock fade above.
+
+**Checks.** `tsc -b`, the worker rebuild with `node --check`, and `validate-design.js` (no new movement-intent writers) pass. No tests, probes or scorecards, as instructed. Tests that pin approach choice, rotation calls or early CT utility may now fail.
+
+**Expected balance direction.**
+- CT should gain from tradeable retake entries, held device rotations, fewer pulls to fakes and earlier delays against rushing teams.
+- T breaches also gain from the support term.
+
+## 2026-12-18 · Testing the CT defensive upgrade (phases 1–2) and the shop gates
+
+**Request (owner).** "okay test now." This is the testing the owner deferred until every phase was done.
+
+**Plan.**
+1. Run the full Web suite on the working tree.
+2. Check each failure against a clean `HEAD` worktree.
+3. Fix real regressions. Rewrite tests that pinned old decisions as property tests.
+4. Add focused, break-tested tests for the phase 1–2 terms.
+5. Rewrite the stale gate test, and delete the orphaned `fpsCtInformationValue20261218.test.mjs`.
+
+**Outcome (partial; the owner then asked to stop testing).**
+- **Full suite.** The run stopped before finishing, so there is no complete result.
+  - Failures seen before it stopped:
+    - `fpsAdaptationAndChoice20261203` tests 5, 7, 8 and 9;
+    - `fpsAdaptiveFakes20261211` test 5;
+    - one approach-timer source test;
+    - `fpsAnimationFit20261203`, which fails to load: `fpsEquipmentPool.ts` uses a TypeScript parameter property that `--experimental-strip-types` cannot parse.
+  - None of these was compared against `HEAD`. They remain open for the reviewers.
+- **New `fpsCtDefensiveUpgrade20261218.test.mjs`, 9 tests, all passing.** It covers:
+  - buying time and the delaying smoke;
+  - check quality;
+  - retake entry support, over 40 seeds;
+  - discounting weak signals against fakes;
+  - the device-rotation commitment;
+  - trade readiness and the fake read, in the real simulation.
+  
+  Seven of the guarded terms were broken in place one at a time. Each break failed its test, and every file hash matched after revert. Neither the delaying-smoke test nor the coordination test was break-tested.
+- **Gate test.** Rewritten for the four overlapping leaves. It asserts zero A-site to garden sightlines through the passage on a 1 m grid. Opening the leaves to 45° fails it.
+- **Deleted** the orphaned `fpsCtInformationValue20261218.test.mjs`. Nothing references it.
+
+## 2026-12-18 · Review pauses during gunfights
+
+**Request.** Owner reports a movement pause in every gunfight and asks why. Review the current movement and firing paths, including the earlier gunfight investigation. No specific weapon or round was supplied.
+
+**Findings.** In `stepDuelMovement`, opening aim suppresses the strafe score, and an opening strafe is explicitly converted to a settle when moving above the weapon's accuracy limit. Any state other than starting or continuing a strafe commands zero movement and braking. Shot commitment, scope and follow-up aim further penalize strafe, and every strafe has a settle interval. At the end of a weapon draw there is another explicit brake. The moving-fire decision only controls permission to fire, while the separate opening brake can still stop the player even when moving fire would be worthwhile. Reaction initially retains velocity. Existing traces in [the earlier investigation](#2026-12-18--bots-stopping-in-gunfights-and-looking-away-when-the-target-is-unavailable) measured many short stops but did not establish that every current encounter pauses or identify their current distribution.
+
+**Decision and outcome.** Review only. A suitable follow-up would measure movement around acquisition, each shot and target loss by weapon and range, then make opening braking compete with a realistic moving-fire option while preserving accuracy costs, sight and physical constraints. Inspect visible animation as well as simulation speed. Test pistols, SMGs, rifles and snipers across buys, player counts and Fontessa locations. No gameplay change or new runtime measurement in this review. Previous observations may differ after later edits.
+
+## 2026-12-18 · Ts crowd and throw utility around a dropped bomb
+
+**Report (owner, with two screenshots).** When the bomb is dropped, the Ts "nuke in a lot of utilities on the bomb" and protect it. The screenshots show four Ts stacked around the device beside a wooden door, aiming in different directions, with nobody picking it up.
+
+**Context.** This interrupts the testing pass above. That full-suite run had stopped before it finished, so its results are partial.
+
+**Investigation.** A seeded probe (`scratchpad/drop-probe.mjs`) ran seeds 101, 202 and 303 for 10 rounds each. For every dropped-bomb episode it recorded:
+- how long the bomb lay and how it ended;
+- how many Ts stood within 6 m, and their intent and action;
+- every T grenade thrown during the drop, and where it landed relative to the bomb.
+
+It reproduced the report:
+- Seed 202, round 7: the bomb was parked at (13.9, −20.5), and all five Ts stood within 6 m of it for 59 s.
+- Seed 202, round 9: the bomb lay 84 s without being recovered, while Ts threw 3 HEs and 2 flashes at it, one landing 0.8 m away.
+
+Nearly every T near the bomb was "Investigate the last reported contact".
+
+**Cause.** A belief dump showed each T's `contact` exactly on the device. `perceive()` recorded a `dropped-bomb` belief for every observer who saw the dropped device, attackers included. That belief carried source `sight`, confidence 0.98 and `carryingBomb: true`. To an attacker it became the strongest enemy contact (`refreshIntel`):
+- the whole team walked to "investigate" it;
+- contact-aimed utility landed on it;
+- recovery and guard logic was overridden.
+
+Every reader of `dropped-bomb` is on the defender side. Attackers know their device is down from the radar (`knowsBombDown`).
+
+**Fix (`fpsLiveSimulation.ts`, `perceive`).** Only defenders record the `dropped-bomb` sighting. This applies on every map and in every round type, because the gate is the observer's side, not a place.
+
+**Checks.**
+- New `fpsDroppedBombIntel20261218.test.mjs` asserts that a defender records the sighting and an attacker does not. It also asserts that the attacker's contact is not the device, while `knowsBombDown` stays true. The test passes, and removing the gate fails it; the file hash matched after revert.
+- `tsc -b` and the worker rebuild with `node --check` pass.
+- The after-fix probe was stopped before it finished, and the owner asked not to run further tests. The fix is therefore not measured in seeded matches.
+
+**Expected effect.** Ts with a dropped bomb fetch it, or guard it with one or two players, and keep playing the round. No utility is thrown at their own device. This is better for T.
+
+## 2026-12-18 · Correct third-person knife carry
+
+**Request.** Owner's screenshot shows the free hand beside the blade tip, making the melee carry appear two-handed. Fix how bots carry the knife.
+
+**Interpretation and baseline.** Keep the recently requested chest-height forward carry and one-handed grip, but separate the free hand and blade in the drawn pose. This affects both teams and all locations; no simulation behavior changes. The earlier knife-stance record documents the existing pose and 14 focused animation checks. Current focused baseline and one-round probe are running; the current preview shows the reported overlap from the front. Existing uncommitted viewer, rig, test and handoff edits are preserved.
+
+**Plan.** Adjust the free-hand placement and, if necessary, blade orientation; measure actual posed hand clearance and grip through the slash, standing and crouching. Verify the app and relevant checks. Outcome pending.
+
+**Verification and outcome.** Before the pose change, `tsc -b` passed, a Fontessa seed 101 one-round probe completed (hash `124d80f7411feac3`), and the existing knife stance test passed. A new side-view projected clearance check failed on the original pose: CT standing palm was 0.102 m from the blade line against a 0.13 m threshold. The free hand now sits 0.11 m lower and 0.06 m back; the right-hand weapon placement and slash clock are unchanged. The new check and the full operative polish file pass (14/14), including CT/T, standing/crouching, grip and slash checks. Architecture and design checks pass. Vite serves HTTP 200 and a headless browser opened the page; live-match visual playback remains unverified. `npm install` reports two dependency vulnerabilities. Production build result follows below.
+
+**Check-scope mistake.** Started the unfiltered `check:game` before noticing that its test glob includes inactive maps, then stopped it. Added a rule in AGENTS.md to check suite scope before launching. The full suite was not completed; focused map-independent tests were used instead. This is a display-only change with no expected balance effect.
+
+**Production build.** `npm run build` passed with Vite's chunk-size warning.
+
+## 2026-12-18 · Revisit the third-person knife grip
+
+Owner still finds the carry unnatural after the off-hand change. The prior 14 checks measured palm position but missed handle orientation. Check alignment with the glove thumb axis through the slash and preserve wrist and off-hand clearance.
+
+The original CT blade was 119.1 degrees from the thumb axis. The viewer now uses the solved hand matrix to center the handle in the palm and tilt it 29 degrees from the thumb toward the knuckles. Lowered the ready hand 5 cm and rolled the forearm outward before the inward slash. An initial roll pointed the blade back, so the operative test now checks forward direction and grip angle throughout both teams’ slashes. Added the rule to AGENTS.md. All 14 operative checks and Web build passed, localhost returned 200. No live match inspection or full suite. Shared visual change only, no balance impact.
+
+## 2026-12-18 · Retire Legacy editors and plan owner FPS controls
+
+The owner wants a plan for broad FPS balance editing and inspection of current CT, T, gun and knife models in Hexafrags Control. The screenshots show unrelated historical content. Owner explicitly chose retiring the editor pages and write routes over hiding links. Preserve stored records, read-only owner draft downloads, public catalog and images, historical match snapshots, CLI compatibility, studies and mode controls. See the [console record](agent-handoff.md#hexafrags-control-owner-console-renovation-3-december-2026). Before editing, the owner navigation test passed 1/1 with 10 assertions requiring Legacy items. Two groups expose 16 route declarations including the download. Plan FPS changes only. No gameplay change.
+
+**Outcome and status follow-up.** The owner asked whether the work was done. Removed 15 editor route declarations, the three navigation links, obsolete view and editor assets, controller and service methods, and editor-only browser probes. Kept authenticated draft downloads and public catalog and image reads. A preserved prompt download fixture surfaced missing cast types in imported drafts, so prompt exports now show an unspecified cast type. No migration or data deletion. Before removal, the retirement test failed with HTTP 200 on an old editor page. After removal, six targeted Laravel tests passed with 85 assertions. The running owner console passed signed-in Chrome navigation and 16 viewport checks, and its route list shows only the owner draft download under management. Full game suite and Web build were outside the console-only cleanup. The [FPS owner console plan](fps-owner-control-plan.md) covers editable areas, draft testing, match revision pinning, and the model viewer. This turn implements the Legacy cleanup and delivers the plan.
+
+## 2026-12-18 · Plan to fix repeated gunfight pauses
+
+Owner asks for a plan following the [pause review](#2026-12-18--review-pauses-during-gunfights). Rechecked the movement and gunplay handoffs and current code. The opening brake can veto a strafe before moving fire is considered. The strafe planner budgets at least 0.28 s plus the shot interval for a nearby SMG and at least 0.38 s plus the interval for a standing rifle, with an early release for certain taps. These are planned intervals, not measured stops.
+
+Propose tracing actual speed, displacement and brake reasons around contacts and shots, sharing the moving versus settled shot forecast between movement and firing, and releasing unnecessary waits when the next shot no longer benefits. Preserve precision stops and physical reversals. Compare matched Fontessa duels and rounds for pauses, hit rates, cadence, movement and trades, then inspect playback. Only this entry changed. Current incidence, animation contribution and balance remain unmeasured.
+
+## 2026-12-18 · Implement situational gunfight movement
+
+Owner approved the [pause plan](#2026-12-18--plan-to-fix-repeated-gunfight-pauses). Inspect actual stops through acquisition, drawing, firing and direction changes for both teams. Found that perceive resets strafe movement and adds 300 ms of settling on every target change. Reaction can overlap this delay. Keep natural braking, weapon spread, reaction time, cover decisions and scoped precision. Compare matched Fontessa runs and focused movement cases before and after. Work in progress.
+
+## 2026-12-18 · Prompt to review the FPS owner console plan
+
+Owner requests a copy-ready review prompt for the balance editor, model viewer and Legacy cleanup. Ask the reviewer to inspect the actual checkout and plan, map supported controls to runtime consumers, verify model and replay behavior, and check retired routes and preserved reads. Review only, with prioritized findings, blockers and a revised implementation sequence. No application edits or additional checks for this prompt.
+
+**Outcome.** Removed the acquisition delay. In fpsLiveMovement.ts the strafe plan and forecast now share the intended lateral speed. In fpsLiveSimulation.ts the bot evaluates moving fire using that speed before choosing footwork. A worthwhile mobile shot removes the stationary first-shot and shot-commitment penalties and skips the opening, end-of-draw and between-step brakes. A clear lateral swing can carry through acquisition. The actual trigger still evaluates actual speed. Kept the reaction clock, precision recovery, shooting spread, non-mobile settle windows, cover actions and physical reversals. Rebuilt the worker. No new shared actor state or team orders.
+
+**Controlled checks.** The new fpsMoveShootAndLostSight20261217 test enters the live duel tree, seeds 1–4, 36 ticks each at 30 Hz. Only initial velocity is set. Count a pause after three consecutive ticks below 0.2 m/s by displacement and a moving shot above 1.4 m/s. MAC-10 at 4–7 m went from 5 pauses and 6/13 moving shots to 0 pauses and 11/15. Glock went from 4 and 0/12 to 0 and 6/12. AK at 22–28 m stayed at 4 and 0/16. The first assertion required more than half of shots moving, which missed that reversals can produce low-speed shots without any sustained stop. Changed it to compare actual pauses, motion and moving-shot share against precision fights. Disabling the mobile forecast in place failed the revised test. Restored the forecast. Initial test file 8/9, final 9/9. Combined with fight look-away, hold aim and spray, live gunplay, 47/47 passed.
+
+**Matched rounds.** Fontessa fixture(11, 1), first two completed rounds per arm, stepDuelMovement calls grouped by player and acquisition, splitting gaps over 0.1 s. Moving starts above 1 m/s with at least 6 movement calls had a 3-tick stop in 17/20 before and 12/26 after. Longest such stop 17 to 25 ticks. Below 0.2 m/s on 485/745 then 296/746 movement calls. Moving shots 11/97 to 23/73, hits 46/97 to 35/73. Shot strings separated by over 0.35 s (single, 2–4, longer) 10/30/3 to 15/23/1. Kills 14 to 12, trades within 3 s 2 to 1, plants 1 to 0. Half-second samples of pathLength progress to retained goals totalled 1591 to 1254 m, opposing goal changes without evidence revision 40 to 32. Totals depend on round duration and divergent situations. Limited sample, no balance or cadence conclusion. Expect more mobility for close fighters on either side.
+
+**Coverage and gaps.** During 36-tick, 0.28 s draw fixtures at A, B and central Mid both close weapons moved and fired, with at most one slow tick each. An additional boundary fixture at (22, -56) recorded 18 slow MAC-10 ticks including zero displacement under strafe commands. Kept collision handling unchanged. Replayed seed 2 on the CT and T Babylon rigs using the null engine. Hip motion showed zero consecutive slow frames for close Glock and MAC-10, 26 for the distant AK and 27 for the sniper. The sniper did not fire within the sample. No visual browser review, automatic policy blocked headless Chrome launch. No dedicated transfer timing or every buy combination measured.
+
+**Build.** Initial TypeScript produced no errors, seed 101 completed one round (124d80f7411feac3, output truncated after the score). npm install, worker build and syntax, architecture sync check, design validation and production build succeeded with the Vite chunk-size warning. Dev server returned HTTP 200. Used the compatible focused suites per active-map scope.
+
+## 2026-12-18 · Assessment of gunfight movement results
+
+Owner asked how to interpret the after values. Rechecked the [recorded measurements](#2026-12-18--implement-situational-gunfight-movement). Keep the change based on the close and distant controlled comparisons. The earlier summary used overly broad labels. The 46% covers 12 of 26 moving starts with at least six duel movement calls, and 40% covers slow duel movement calls. Neither measures all combat. The overall hit fractions were 47.4% and 47.9% across different shot mixes. Two rounds per version cannot settle balance or realism. Investigate the longest pause (0.57 to 0.83 s) and blocked lateral travel separately before further tuning. Only this record changed. No new runs.
+
+## 2026-12-18 · Review the FPS Balance and Models plan and verify the Legacy cleanup
+
+Owner asked for a read-only review of the [FPS owner console plan](fps-owner-control-plan.md) (balance editor, drafts and publishing, model viewer) and verification of the [Legacy editor retirement](#2026-12-18--retire-legacy-editors-and-plan-owner-fps-controls). No application code changed.
+
+**Legacy cleanup, verified.** The sidebar no longer lists the three Legacy links (`layout.blade.php`). 15 editor route declarations are gone; only `management.download` remains under `/evolution/management` (`php artisan route:list`). A repo-wide search outside docs finds no link, route name, view or script reference to the retired editors. Focused Laravel tests in the running API container: `ContentManagementTest`, `GameContentTest`, `OwnerConsoleTest` 12/12 (144 assertions); `GameModesTest`, `IntelligenceTest` 11/11 (104 assertions). Running console on :8089: retired editor URLs 404, the draft download redirects anonymous users to sign-in, the public `/api/v1/game-content` returns 200 with the snapshot. Leftover: `GameContentService::mutate()` and `revision()` now have no production caller (only an `OnlineTest` fixture), so `game_content_revisions` has no writer. Not verified: an owner draft download in the live browser, catalog image reads on the live server, `OnlineTest`, the full backend suite.
+
+**Balance findings.** Gun stats live in one module-level object (`LIVE_WEAPONS`, `fpsLiveWeapons.ts:102`) imported directly by about 200 call sites. The damage formula exists twice, in `applyShotHit` and in the bots' `chooseLiveAimPoint`, and the bots' engagement forecast caches results per weapon id in a process-wide map (`ENGAGEMENT_SECONDS`, `fpsLiveGunplay.ts:408`), so a changed value would leave stale bot estimates. Buying ranks guns by hand-written tiers and fixed side loadouts, not by damage. Many rules are repeated literals rather than data: defuse time (17 sites), bomb fuse (4), round clock 115 s, cash cap 1e4, round rewards, HE armor 0.62 (4 sites). Official matches pin `simulation_version` but no balance revision; the replay header carries none, and playback recomputes draw timing from the current `liveDrawTime`. The knife slash in third person uses a fixed 0.35 s arc unrelated to `LIVE_KNIFE.windup`. Without footing, the rig plays baked clips instead of planted-foot gait.
+
+**Outcome.** Findings and a revised five-step plan were delivered in the reply. Web `tsc -b`, the worker build and engine tests were not run (no engine change).
+
+## 2026-12-18 · Follow through on gunfight movement improvements
+
+Owner approved movement continuity, sustaining useful sprays, handling blocked steps, individual movement styles and carrying momentum through eliminations. Follow the [prior measurements](#2026-12-18--implement-situational-gunfight-movement). Baseline 47 focused tests. The strafe selector only checked a segment on start while applyMotion clamps at runtime bounds and collision can change mid-step. Inspect longer stops, retain accuracy and cue timing, use existing live movement ownership and exercise Fontessa across weapons and locations. Outcome pending.
+
+**Findings and changes.** The longest prior stop was a 24–25 m P250 exchange. The player fired while stationary but also waited through two long cooldowns. In fpsLiveSimulation.ts the player now considers a step during a reset, allowing time for braking and accuracy recovery. A held spray can try a slower strafe if full speed loses too much hit probability. Actual shots still use actual speed. In fpsLiveMovement.ts wideSwing varies step duration and reversal likelihood. Spray preference extends a step only while the current weapon's input remains live on this target. With no route to resume, move can finish the already chosen step on the player's own velocity until expiry, without waiting for or accelerating a kill cue. This also applies after losing sight. Urgent actions retain priority. No change to trigger cadence or aim physics.
+
+The new clearDuelStep in fpsLiveSimulationCore.ts checks the endpoint, floor, swept path and support. Openings, weapon draws and active strafes consider lateral clearance. Active strafes also check teammate space and reconsider the side if blocked. Rebuilt dist-worker/fps-engine.mjs. No authored destinations or side restrictions.
+
+**Checks.** TypeScript and the seeded round probe ran before changes. New tests in fpsMoveShootAndLostSight20261217 failed on the original boundary, momentum and reset paths. A fourth caught a first draft that extended a step on an expired spray. Fixed by requiring live input, matching target and weapon, positive burst and commitment. No new timer. Four seeded P250 fixtures recovered accuracy by the next permitted shot. Focused movement, look-away, aim and gunplay suites passed 51/51 (previous 47/47). Rechecked the movement file 13/13 with the shot deadline assertion. Architecture, design, worker syntax and production build passed with Vite size and plugin timing warnings. npm install succeeded and the running dev server returned 200. Full test glob excluded per active map scope.
+
+**Matched results.** Reused the two-round seed 11 protocol above. Moving starts with a pause went from 12/26 to 14/29. Slow movement calls fell from 296/746 to 304/847 as a share. The longest was still 25 ticks, this time a 22 m exchange including a crouched spray. Moving shots 23/73 to 35/115, hits 35/73 to 58/115. Single, 2–4 and longer strings went from 15/23/1 to 23/21/6. Kills 12 to 16, trades 1 to 1, plants 0 to 1. Retained path progress 1254 to 1774 m and opposing goals without new evidence 32 to 44. Counts depend on round duration and divergence. No demonstrated overall pause-frequency improvement or side advantage. Expect more movement between shots and during controllable bursts for both sides.
+
+**Coverage and limitations.** At A, B and central Mid, close MAC-10 and Glock fixtures had zero or one slow tick in 36. Boundary MAC-10 slow ticks fell from 18 to 8, all remaining ones during reaction against the edge. It moved inward at first response. A synthetic range sweep exercised the slower tracking step on rifles and SMGs. Headless Babylon playback on both rigs retained motion during close shots. Longest slow hip run for the distant AK fell from 26 to 12 frames with four shots. Sniper stayed at 27 slow frames without firing in the short replay. No live visual inspection, complete buy matrix or larger balance sample.
+
+## 2026-12-18 · Implement FPS Balance and Models (all five steps, tests skipped)
+
+Owner approved the [revised plan](#2026-12-18--review-the-fps-balance-and-models-plan-and-verify-the-legacy-cleanup) and asked to implement all of it, skipping tests, implementation first. Interpretation: build the balance revision core, owner drafts with private Fontessa matches, revision pinning for official matches and replays, the model viewer, and the remaining rule groups. Only compile and the worker build run; no tests, probes or matches.
+
+**Changes.**
+- **Revision core.** New import-free `fpsLiveRules.ts` (round clocks, economy) and `fpsBalance.ts`: a 364-field registry over guns, knife, utility, friendly fire, economy, round, objective and movement. Sparse overrides, canonical JSON, SHA-256 hash (empty revision is `""`). `applyFpsBalance` resets to defaults, then writes the engine's own rule objects. The simulation applies its revision in the constructor and again in `advance()` when another thread changed it. Rule objects in `fpsLiveWeapons.ts`, `fpsLiveGrenades.ts`, `fpsLiveBomb.ts`, `fpsLivePlanning.ts`, `fpsLiveEconomy.ts` and `fpsLiveMovement.ts` are now mutable. Hard-coded defuse, clock, cash and HE-armor literals in `fpsLiveSimulation.ts` and four helpers read the rules.
+- **Bots use the same numbers.** `liveShotDamage` is shared by the hit and the aim-point forecast. `liveWeaponTier` scales the authored tier by sqrt of the power ratio, so buying follows edited guns and equals the authored tier at defaults. The engagement-time cache key includes the revision hash. The knife slash animation reads the windup in both views.
+- **Drafts and private tests.** Laravel `fps_balance_revisions` (append-only model, migration run on the local dev DB), `FpsBalanceService` (PHP canonicalization; hash identical to JS on a sample), `FpsBalanceController` and views under `/evolution/balance` (list, per-section edit, diff, test, publish, unpublish; rollback is publishing an older revision), and a signed 2 h payload at `api/v1/fps/balance/{id}`. The test redirects to `#fps-simulation?balance=...`. The lab checks the hash, shows the diff and plays the draft or the baseline on a fixed seed on Fontessa with learning frozen. The broadcast tags the revision and shows a hit-damage table by weapon, zone and armor.
+- **Pinning.** Version-5 allocations carry `plan.fps.balance` (the published revision). `server.py` validates it, the match worker passes it to the simulation and writes it into the replay header, and the broadcast applies the header's revision. Replays without one use built-in rules. The report carries `balanceHash` when non-empty.
+- **Models.** `#fps-models` (`FpsModelViewer.tsx`, linked as Models in Hexafrags Control) drives the real `FpsLiveViewer` on Fontessa with synthetic one-player snapshots: CT or T, every gun, knife, grenades and bomb; stand, crouch, walk, run, crouch-walk along a real 9 m line; draw, reload, shoot, slash; first person, third person and an orbit camera (`setInspectOrbit`); pause, frame step both ways and restart.
+- **Registry export.** `scripts/export-fps-balance.mjs` writes `EsportsClash.Api/resources/game/fps-balance-registry.json`.
+
+**Checks run.** `tsc -b` clean; worker rebuilt with `node --check`; oxlint on the new Web files; `php -l` on the new PHP; migration, `route:list` (8 balance routes) and `view:cache`; PHP/JS hash parity on one revision. **Not checked:** no tests, no determinism comparison at default rules, no match, no browser render of the editor, test match or model viewer, no Docker image rebuild.
+
+**Open.** Hexapedia and the game guide still print built-in values. The recorded v4 engine table (`fpsWeapons.ts`) is not covered. Spray patterns, hit zones, halftime and overtime rules and the plant animation are not editable. The frozen match-worker image needs a rebuild before official matches use pinned revisions. `GameContentService::mutate()`/`revision()` remain, used only by an OnlineTest fixture. Grenade throws are not posed in the model viewer.
+
+## 2026-12-19 · Plan for crisp weapon animation, spray and audio
+
+Owner asks for a CS2-style feel and whether most sounds can change. Planning only. Reviewed the [firing animation pass](#2026-12-18--continue-shadow-perception-and-shooting-animation), [gun handling](fps-feel-and-models-20261205.md), [headshot decisions](fps-headshot-recording-20261206.md) and [spray model](fps-fight-quality-recoil-and-freedom-20261202.md). Five public audio files cover recorded AK, M4A1-S, Deagle, footsteps and bomb explosion. fpsBroadcastAudio.ts plays one slice per sampled weapon and returns before the synthetic mechanical layers. Reload lacks weapon identity. FpsLiveBroadcast.tsx queues by playback time and drains due batches on frames. Verify onset spacing during frame drops before attributing audible issues to timing. Both views already blend overlapping shots.
+
+Recommend original or licensed layers, weapon-specific recoil and recovery, synchronized mechanical cues and a dense mix test, starting with equal-loudness AK, M4A1-S and Deagle comparisons. Expand to other weapons and environmental cues, with UI and music separate. Keep the existing hit and kill distinction, spatial information and gameplay rules. Check actual impact groups and recoil separately before proposing ballistic changes. Source inspection only. No playback, sound assets, runtime checks or application changes. Asset selection and subjective sound preference remain open.
+
+## 2026-12-19 · Phase 1 recorded gunshots
+
+Owner approved the first phase of the weapon feel plan above. Scope is the three supplied gunshot recordings, with equal-loudness previews before wider rollout. The recorded path returns before action synthesis and plays identical slices. Prepare mono variations at load time to retain one voice per cue, keep the original spatial filters, and test spray overlap. No gameplay or animation change. Baseline Fontessa seed 101 completed one round with a plant, hash 5af398a0be05aa29. Initial tsc could not resolve the lazy model viewer route. Its source has since appeared in the working tree.
+
+Implemented in fpsBroadcastAudio.ts using the existing recordings and original procedural layers. Bake four mono close variants and a separate distant or obstructed mix per weapon. Align the attack with each sample, add a falling low resonance, action and short brass tick, reduce recorded tails and the reverb send, and filter low rumble. Reuse one voice per shot. No gameplay or balance effect expected. Updated fpsOperativeVisuals.test.mjs to exercise stereo input, onset markers, trimmed buffers, gain, panning, reuse, variation, decay and obstruction.
+
+[Matched comparison](gunshots-phase-1-comparison.mp3) uses the actual before and after audio graphs in offline Web Audio with the same scripted positions and timing. Before then after at 0/8 s AK, 16/24 s M4, 32/40 s Deagle and 48/52 s ten shooters. Each section targets -20 LUFS. The encoded file measured -20.1 LUFS and -6.9 dB true peak. The unnormalized 48 kHz fight used 90 voices for 90 scheduled shots in both versions, true peak 0.793 to 0.750. Hard-pan renders had zero opposite-channel peak on both sides. Rechecked at 44.1 kHz with all 90 cues and clean hard pans.
+
+Baseline two focused tests passed. Final nine audio tests passed including headshots and proximity. Deliberately removing variation, decay and close detail separately failed the fixture. Architecture sync, design validation, localhost HTTP 200 and root production build passed, including the model viewer import. Used focused checks per active map scope. No live browser listening session or frame-drop timing verification. Sound preference and wider rollout remain open.
+
+## 2026-12-19 · Weapon animation and spray, phases 2 and 3
+
+Owner asked to continue the [weapon feel plan](#2026-12-19--plan-for-crisp-weapon-animation-spray-and-audio) through phase 3. Interpreting this as mechanical kick and recovery, then pattern-driven visual sprays and synchronized handling across both views. Keep the [existing spray physics](fps-fight-quality-recoil-and-freedom-20261202.md), [presentation clock](fps-feel-and-models-20261205.md) and [overlapping shots](#2026-12-18--continue-shadow-perception-and-shooting-animation). No accuracy, damage, balance or bot policy change. First-person chatter and both views' lateral direction depend on absolute time. Shoot in the model viewer sends an empty history. Interpolation exposes zero ammo before the last shot. Prefer storing a shot's own step over deriving it from a changing player index.
+
+Baseline npm install and tsc completed, Fontessa 101 finished 0–1 with a plant and hash 5af398a0be05aa29. Three focused firing tests passed. At 1 ms resolution the AK, M4A1-S, Deagle, MP9 and sniper all peak at 28 ms. The same AK step 10 gives lateral +1 then -1 when fired at 1 and 2 seconds respectively.
+
+Phase 2 separated receiver kick from delayed muzzle lift in fpsOperativeMotion.ts, fpsViewmodelPose.ts and fpsLiveViewer.ts. At 1 ms sampling the AK, M4A1-S, Deagle, MP9 and sniper now peak at 19, 16, 22, 15 and 24 ms, with muzzle lift 9 ms later. The slide travels into the empty catch, interpolation keeps the prior ammo until release, and reciprocating parts return within the firing interval. Phase 3 adds optional zero-based sprayIndex to LiveShot in fpsLiveActorTypes.ts and records it in fpsLiveSimulation.ts before advancement can affect presentation. Both views use the existing pattern, shot age, bounded overlap and stance. Older recordings lacking the field use step zero. The AK step 10 at 28 ms now gives lateral -0.474 at either match time. FpsModelViewer supplies recent pose events without fictional hits or tracers. No simulation decisions or ballistics were changed.
+
+Final 15 focused tests passed. Six assertions failed as expected with deliberate breaks to shot metadata, direction, preview history, ammo timing and slide stroke. The framing fixture measured the AK handguard at local z +0.322 m as stock because both share a mesh. Corrected the test in fpsViewmodelFramingAndSwitch20261130.test.mjs and raised the actual stock 88 mm to confirm failure, then removed the break. Added handoff safeguards. Root build, worker rebuild and syntax, architecture and design passed. Fontessa seed 101 again finished 0–1 with a plant and hash 5af398a0be05aa29. Chrome on localhost:5173 rendered the AK in Shoot at release, 1 and 2 frames in first and third person without a viewer alert. The local world-live socket was unavailable, so world updates fall back to polling. Browser coverage was the preview spawn, not a live multiplayer round. Pose tests covered every weapon independently of position. The unfiltered suite exceeds active map scope. Phase 1 audio remains unchanged.
+
+## 2026-12-19 · Complete phases 1–3 across all firearms
+
+Owner asked whether every weapon was finished and requested the missing work. Reviewed the [recorded gunshots](#2026-12-19--phase-1-recorded-gunshots), [firing animation](#2026-12-19--weapon-animation-and-spray-phases-2-and-3), gun handling and headshot records. The roster has 21 firearms. Only three had prepared mono variations, the other 18 used several live sound sources per cue. The shared firing and spray functions cover all 21, but the two shotguns share identical kick settings, as do the CZ75 and Tec-9. Complete original procedural reports using the existing signatures and the same preparation path as the supplied audio, align manually cycled actions, differentiate the shared kicks and verify both views. The scope is gunfire, not unrelated utility, melee, or changes to bullet placement. No expected balance change.
+
+Baseline install and tsc passed. Fontessa seed 101 completed one round, 0–1 with a plant and hash 5af398a0be05aa29. Nine baseline tests passed. In fpsBroadcastAudio.ts the 18 additional weapons now render original mono reports from their own filtered gas burst, falling chamber tone and early reflections in staged loading jobs. All use four close variations and a distant or obstructed mix. Retained the three supplied recordings and the immediate synthesis fallback during loading. Timed pump and bolt stops to the existing first-person pull and return. In fpsOperativeMotion.ts the compact shotgun has shorter travel and faster recovery than the Nova and the CZ75 cycles faster with less slide travel than the Tec-9. All 21 kick profiles are distinct. Phase 3 already used the fired pattern step across the roster, so no change to the spray rules.
+
+[All firearms comparison](gunshots-all-weapons.mp3) has chapter markers. The baseline precedes the new mix for two seconds each starting at 0 s pistols, 32 s rifles, 52 s SMGs, 64 s shotguns, 72 s scoped rifles, 80 s Negev. The ten-shooter test starts at 84 s with four seconds each. Each pair is loudness matched. The three previously finished guns are controls. The encoded 92 s file measures -21.8 LUFS and -2.2 dB true peak. Offline Web Audio at 48 kHz, accounting for scheduled source stops, went from 270 to 90 scheduled sources and 42 to 21 concurrent for 90 automatic shots. Peak sample magnitude fell from .850 to .703. At both 44.1 and 48 kHz all 21 prepared and hard pan left and right had zero opposite-channel peaks.
+
+Expanded fpsOperativeVisuals and fpsShadowsAndFiringPose tests. Initially treated the reverberating report as mechanical leakage, then measured the close-minus-distant signal at the action stops. Disabling the clicks and duplicating the shotgun kick each failed its assertion. Final 23 focused checks passed including posed vertices for every gun in both views, plus architecture, design and root production build. Chrome prepared all 21 audio profiles and cycled every firearm through Shoot in both camera modes at the Fontessa preview spawn. Orbit confirmed shoulder occlusion on the MAG-7 and CZ75. The client-only work has no location or round-type branches. No live multiplayer listening session, full-map sweep or unfiltered suite. Preferences on synthesized timbre remain subjective.
+
+## 2026-12-19 · Use existing 8088 and finish phases 4 and 5
+
+Owner corrected the repeated launch of a standalone server. The old Run and verify instruction explicitly requested it. Replaced that instruction with the existing localhost:8088 workflow in AGENTS.md, stopped only the confirmed Teamfight Vite child (7412), verified 5173 no longer listening and kept 8088 (19196, HTTP 200) in place.
+
+Owner asked to finish phases 4 and 5. Following the prior [gunfire work](#2026-12-19--complete-phases-13-across-all-firearms), phase 4 covers muzzle flashes, ejection and impacts. No separate fifth phase was specified. Interpreting it as matching weapon handling and surface sounds. Consulted [shot timing](fps-feel-and-models-20261205.md), [pooled effects and audio](fps-xray-audio-and-burst-vfx-20261207.md), [simulation core](fps-simulation-core-contract.md) and [headshots](fps-headshot-recording-20261206.md). Baseline has opaque-looking yellow fins held for 70/80 ms, no ejected cases, per-shot mesh creation, a single spark sphere and a generic reload cue. Keep ballistics and bot information unchanged.
+
+Phase 4 added fpsShotEffects.ts and connected it to fpsLiveViewer.ts. A textured muzzle glow fades in 52 ms (26 ms suppressed), with one case per shot per view and delayed pump/bolt ejection. The pools hold 48 cases, 48 fragments, 64 marks and 24 tracer pairs, with separate first-person and world visibility for camera changes, scope and PIP. Tracers use the original resolved ray. Cases are short-lived cosmetic trajectories with floor cutoff, without persistent physics. The simulation core resolves a face normal at the existing opaque wall hit, and LiveShot carries optional surface and normal for directional chips, splinters and metal sparks. Older replays use the original ray as an approximation.
+
+Phase 5 connected draw completion, magazine release, insertion, tube feeds, rack, wall impact and near-miss sounds through fpsLiveSimulation.ts and fpsBroadcastAudio.ts. Handling follows the actual live and post-round timers. A cancelled reload schedules no later sounds. Original hearing and damage paths are unchanged. [26 second audio preview](weapon-handling-and-impacts.mp3) uses the Web Audio graph with USP-S, AK, Nova and Negev starting at 0, 5, 10 and 15 seconds, then wood, stone, brick, metal and near misses from 20 seconds. Encoded peak -3.4 dBTP.
+
+Verification started with eight passing focused tests and a clean TypeScript check. Added coverage to fpsLiveMuzzle, fpsShadowsAndFiringPose, fpsHeadshotSound20261206 and fpsLagAndOpenItems20261201. All six deliberately broken checks failed. The prewarm fixture bypassed the viewer constructor and lacked the equipment pool and tint materials used by the real viewer. Wired the actual equipment, effects and tint pools, then reran 35 focused tests, all passing. The production build, worker rebuild and syntax check, architecture and design checks passed. Fontessa seed 101 before and after both completed 0–1 with one plant and hash 5af398a0be05aa29. Traced faces at A Heaven, Bakery, Garden and canal level. Chrome at the existing 8088 service prepared 21 sound profiles and ran all 21 weapons in both Shoot views. Stepped the AK manually to inspect the flash and brass. The model viewer does not simulate bullet hits. Impact coverage used real Fontessa traces and Babylon geometry tests. No live multiplayer listening session or unfiltered suite. Final HTTP 200 on 8088 with the same process, no listener on 5173.
+
+## 2026-12-19 · Investigate gunfight stutter when contact drops
+
+Owner requested a plan first and an investigation of pauses around losing a target. Read-only investigation, including the earlier [movement pass](#2026-12-18--follow-through-on-gunfight-movement-improvements) and [kill recognition](#2026-12-14--implement-bot-kill-recognition-and-gunplay). Separate loss of a living contact from elimination and transfers. Check the actual perception transition, path, motion request, speed and display interpolation before recommending any gameplay edits. Existing momentum test uses damage rather than cover.
+
+**Continued by Claude.** Session start: `tsc -b` passed. No application code changed. Probes live in the session scratchpad only (`lostsight-probe.mjs`, `lostsight-match.mjs`, `lostsight-v3.mjs`).
+
+**Code findings.**
+- In `perceive()`, any change of target sets `strafeUntil = 0`, including the change to no target. The move-carry added in the [previous pass](#2026-12-18--follow-through-on-gunfight-movement-improvements) requires `strafeUntil > time`, so on occlusion it never runs. Only the kill path through `damage()`, which skips `perceive()`, keeps the step. That record's line "This also applies after losing sight" is not true of the current tree.
+- During the 0.2 s occlusion grace, `p.target` stays set while the duel tree is skipped (target not visible). `move()` then runs, and the carry also requires `!p.target`. With no path the input is zero and the player brakes. With a path the player turns onto the route for those ticks.
+- On the loss tick `nextThink = now`. `decide()` sets the anticipation intent "Pre-aim the last seen hold before re-peeking it" and a watch point. Nothing schedules the re-peek. The goal stays at the player's own spot (under 1 m), so the player stands until the opponent reappears, `lostSight` expires (0.6–2.2 s) or a later think changes the plan.
+
+**Measured (Fontessa `fixture(11|13, 1)`, 3 rounds each, real `step()`, anchored at the tick the duel target stops being visible).** 77 losses while moving above 1 m/s. 32 had no stop (3+ ticks below 0.2 m/s within 1.2 s). Where the 45 stops began:
+- 13 after the target was cleared, at the player's own goal, holding toward the lost spot.
+- 7 at the end of jiggle or crouch-swing peeks.
+- 7 during grace with no path (6) or in a peek (1). Most were deliberate cover resets written by `stepDuelMovement`.
+- 13 after the same opponent reappeared: 6 to fire, 4 during the new reaction, 3 settling.
+- 4 after a switch to another opponent, 1 in teammate traffic.
+
+The same opponent reappeared within 0.6 s in 28 of 77 cases, often after 1–4 ticks. Speed fell below 1 m/s in 13 of those 28. The earlier 8-round run anchored at the clear tick: when a living target was lost while moving, 74 of 132 stopped for 3+ ticks and 57 for 9+ ticks. Kill path (public death, moving): 9 of 21 stopped.
+
+**Interpretation.** Holding a lost angle is a legitimate scored outcome. The stutter comes from three handoffs. The step in progress is cancelled on loss. Grace ticks give zero or route input. Every flicker of the same opponent restarts the acquisition (strafe reset, reaction). Viewer interpolation was not checked, and neither were direction whipsaws on routed grace ticks (velocity was not logged).
+
+**Proposed plan (awaiting owner).**
+1. Keep the step in progress through occlusion and grace: clear `strafeUntil` only when acquiring a new opponent, and let the existing clear-step carry run while the held target is merely unseen.
+2. Treat the same opponent's return within grace or `lostSight` as continuing the duel, not a fresh acquisition.
+3. After a loss, let the existing contact-position scores (fight, peek, reset with `repeekPersistence`) choose a re-peek, reposition or hold. Make the intent label match the choice.
+4. Add tests for occlusion while strafing, short flicker, and holds still occurring across seeds, each break-tested. Rerun these probes before and after.
+
+Expected balance direction: more mobile close duels for both sides, slightly favouring whoever takes close fights. Not measured.
+
+**Owner follow-up.** Asked what the plan means and stated: no gates, the simulation should look humanly normal. Explained that each step removes an engine reset or adds a scored choice; none forces an action. Awaiting go-ahead.
+
+**Implementation (owner: "go ahead, make it look human").** Baseline: focused file 13/13, `tsc -b` clean, probe numbers above.
+- `perceive()` resets `strafeUntil`/`strafeSettleUntil` only when a different opponent is picked up. On a loss, and when the opponent in `lostSight` returns before it expires, the step continues. The reaction clock (`acquired`) still restarts.
+- `move()` gains `targetUnseen`. The step carry now runs before route following, and also while a held living target is out of view (the main tick passes `!!target`, since visible targets go to the duel tree). The duplicate carry in the no-route branch is removed. Exclusions are unchanged (urgent, jump, peek, trade swing, reload, channel, utility, handoff, lineup, retreat, blocked step), plus perch.
+- No re-peek logic was added: `shouldCheckRouteContact` already scores peek against reset, fight and route with tendencies. The anticipation label now reads "Pre-aim where the opponent was last seen".
+- Worker rebuilt.
+
+**Checks.**
+- Three new tests in `fpsMoveShootAndLostSight20261217`: occlusion keeps the step, a hidden target does not pull onto a route mid-step, and same versus different opponent. Four in-place breaks each failed the intended test, and all four reverts matched the file hash. The first route-test draft missed two breaks because it measured direction while the broken version braked in the same direction; it now asserts speed along the strafe.
+- Focused movement, look-away, hold-aim and gunplay suites 54/54 (51 before plus 3).
+- `tsc -b`, `validate-design.js`, worker build and `node --check` pass. :8088 returns 200.
+
+**Matched probe (seeds 11 and 13, 3 rounds each, anchored at loss of view, losses while moving).**
+- Stops of 0.3 s or more: 29/77 → 24/71.
+- Same opponent back within 0.6 s with a dip below 1 m/s: 13/28 → 8/25.
+- Ticks below 0.2 m/s: 25.2% → 22.4%.
+- Held the angle 19 → 17, re-peeked 26 → 22. Both choices remain.
+
+Rounds diverge after the change, so this is a small, noisy sample. The remaining stops are mostly scored holds, shooting stops and peek ends.
+
+**Not checked.** No visual browser review. Viewer interpolation, balance and other buy states or player counts were not measured. Expected balance direction: slightly more mobile close fights for both sides.
+
+## 2026-12-19 — Fontessa map fixes: Porta Civica gate, enclosed arcade, Chiusa, bakery and Oven Lane doors, B balcony
+
+**Request.** Twelve screenshots: (1) make the Porta Civica gate look like a gate, give it collision, open it toward the site; (2–3) enclose the A canal arcade with walls carrying a central arch toward Mid and A (Mirage connector references) and give it three columns; (6–7) make the Chiusa (Sluice House) look normal with an interior; (8–9) turn the bakery doors into nearly closed double doors with a small gap, a choke; (10) make the Oven Lane "Piazza del Mercato" gate look like a gate; (11) remove the B balcony's west stairs, lower the balcony, add a boost crate; (12) lower the balcony and add stairs on its Oven Lane front for T access. Owner, mid-task: "don't do tests just implement the fixes."
+
+**Interpretation.** Images 11 and 12 are the same B market balcony seen from the west throat and from Oven Lane. Image 3 looks east along the arcade and image 2 west, so both ends get the wall. "Opened on the side of the CT facing site": the leaves swing open onto the A-site (west) side of the gate, the side a CT walking through faces. Iron bars are movement-only collision; they do not stop sight or bullets.
+
+**Changes.**
+- Porta Civica (`fpsFontessaAHeaven.ts`, `fpsFontessaMidScenery.ts`, `fpsLiveMap.ts`): `FONTESSA_PORTA_CIVICA_GATE` leaves (1.12 m) hang on the piers' west (A) face, standing open square to the wall. They are drawn as framed round bars with spear finials, a scroll band, pintles and a drop bolt, replacing the two solid dark panels. `FONTESSA_PORTA_CIVICA_GATE_SOLIDS` are movement-only colliders.
+- A canal arcade (`fpsFontessaExpansion.ts`, `fpsFontessaMidScenery.ts`, `fpsLiveMap.ts`): `FONTESSA_ARCADE_END_ARCHES` closes both ends with 0.4 m walls and a 1.8 m arched doorway on the centre line (spring 2.3 m), with jambs, keystone, plinth and cornice. The colonnade is now three evenly spaced columns at x −13.275 / −10.55 / −7.825, and the partial east cheek is removed. The arcade nav run now goes through both arches.
+- Chiusa (`fpsFontessaWaterside.ts`, `fpsFontessaWatersideScenery.ts`): one plank floor across the whole room, stone thresholds, planked and strapped door leaves, a boarded dado, joists, a keeper's workbench with a tool board and ledger, a water-level gauge, crates, an oil barrel, sacks and a spare paddle. The workbench, crates and barrel are collided and sit in the two dead-end corners, off the dog-leg walk.
+- Bakery doors and Oven Lane gate (`fpsFontessaExpansion.ts`, `fpsFontessaBakery.ts`, `fpsLiveMap.ts`): the bakery leaves are 1.34 m at 20°, which leaves about a 1 m gap on each door's centre line. New nav runs go straight through both gaps. The Oven Lane leaves each close half the arch and hang on the market face at 90°. All timber leaves gain ledges, diagonal braces, studs and pintles.
+- B market balcony (`fpsFontessaExpansion.ts`, `fpsLiveTerrain.ts`, `fpsLiveScenery.ts`): `FONTESSA_BALCONY_Y` = 1.3 m (was 1.8 m). `FONTESSA_BALCONY_STAIRS` is now six treads on the Oven Lane front (x 31.4–33.4, z 12.6–14.8), with an iron handrail. The old west throat holds `FONTESSA_BALCONY_BOOST`, a climbable step (0.45 m) and tall crate (0.9 m); `terrainJumpShortcuts` derives the boost route from them. The parapets, the loggia columns and the north rail are re-based on the lower floor.
+
+**Checks (the owner asked for no tests).** `tsc -b` passes. The worker bundle is rebuilt and `node --check` passes. A read-only geometry probe of the exhibition runtime shows the new solids in place, the stair top meeting the 1.3 m floor, and three derived crate-climb routes onto the balcony.
+
+**Not checked.** No test suites, browser review, bot route probes or balance. The cover and sightline changes (an enclosed arcade, the bakery chokes, an easier T route onto the B balcony and a CT boost spot) will move fights. Expected direction: slower Mid-to-A and bakery pushes, and faster T access to B balcony. The tests that pin the old balcony height or stair axis, the leaf angles or the arcade cheek may need updating.
+
+## 2026-12-19 — Staggered bakery doors, a natural B balcony, and a boarded Forno breach
+
+**Request.** Make the bakery's FORNO / MERCATO and FORNO DI FONTESSA doors like the waterside flower-shop gate, angled. Seen from B site, the left leaf opens toward the site and the right leaf opens inward, with no sightline from the middle of the site. Make the B balcony and its boxes look natural. Make the FORNO / PIAZZA murder hole passable, like Mirage's boarded breach: a broken hole patched with boards. While the boards are up, players should be able to peek through them from either side.
+
+**Interpretation.**
+- Each bakery doorway gets two leaves, one swung out and one swung in. They overlap at an angle, so the opening is a short slanted slot with no straight view through it.
+- On the balcony, the boost becomes a stacked-crate cluster built with the map's crate renderer. The ad hoc crate dressing gives way to masonry: newels, a floor band, plinths, pots and sacks.
+- The engine ignores destructibles for movement. Boards over a walkway would therefore be walk-through ghosts, so the breach is split into two halves:
+  - An open half that can be walked through.
+  - A boarded half over a bank of fallen stone, with two breakable board bands and an eye-level gap between them for peeking.
+
+**Changes.**
+- `fpsFontessaExpansion.ts`:
+  - `FONTESSA_BAKERY_GATE` and staggered leaves for both bakery doors (12° slant, 0.165 m overlap, 0.06 m hinge gaps). The leaf top follows the board profile.
+  - `FONTESSA_BAKERY_GATE_LANES` nav runs through each slot.
+  - The `b-balcony-boost` crate cluster (terrain-only, still climbable).
+  - Balcony throat newels.
+  - The murder-hole sill replaced by `bakery-murder-hole-rubble`, which covers only the north half.
+- `fpsFontessaBakery.ts`: full-thickness leaves with stepped arched tops.
+- `fpsLiveScenery.ts`: balcony masonry dressing.
+- `fpsFontessaSewer.ts`:
+  - The hole widened to z 10.3–12.15 and topped at 2.0 m. The walkable half runs from z 10.3 to 11.25.
+  - `FONTESSA_FORNO_DESTRUCTIBLES`: two board bands, y 1.02–1.46 and 1.66–1.97, 20 hp each, breaking independently. `FONTESSA_FORNO_DESTRUCTIBLE` is kept as the upper band.
+  - `FONTESSA_FORNO_BREACH_RUN`.
+- `fpsLiveMapTypes.ts`: optional `planks` and `strap` on `LiveDestructibleSpec`. The viewer draws that many nailed boards and skips the iron strap when `strap` is false.
+- `fpsLiveMap.ts`: wires in the destructible list and the breach nav run.
+- `fpsFontessaSewerScenery.ts`: ragged brick jambs, a wedged timber lintel, the stone bank, floor rubble and spare boards in place of the dressed window surround.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- The geometry probe shows the breach's walkable half open from 0 to 2.0 m over z 10.3–11.25, the 1.0 m rubble under the boards, and the header from 2.0 m.
+
+**Not checked.** No tests, at the owner's instruction. No browser review, bot route probe or balance run. `fpsFontessaSewerAndRoutes20261206.test.mjs` pins the old single shutter and sill, and bakery-door tests may pin the old leaves; both likely need updating. Expected balance direction: the bakery doors become tight, blind chokes, which slows pushes through them. The breach is a new walkable Mid–bakery connection, and its peek gap gives information both ways. That is likely to help whichever side holds the bakery.
+
+## 2026-12-19 — Forno breach as a crouch-only hole
+
+**Request.** The owner sent a Mirage reference: a ragged hole knocked through a plastered wall at floor level. "Make it like this, should crouch to pass." This supersedes the boarded two-half breach recorded just above.
+
+**Changes.**
+- `fpsFontessaSewer.ts`:
+  - `FONTESSA_FORNO_MURDER_HOLE` is now one opening, z 10.6–11.85, from the floor to 1.4 m. That is above a crouched body (1.3 m) and below a standing one (1.72 m).
+  - The board destructibles are removed.
+  - `FONTESSA_FORNO_BREACH_RUN` keeps the route through the hole.
+- `fpsFontessaExpansion.ts`: the rubble solid is removed. The header starts at the hole top.
+- `fpsFontessaSewerScenery.ts`: exposed running-bond brick in an irregular patch on both faces, a torn plaster lip, ragged brick jambs and head, and flat rubble.
+- `fpsLiveMap.ts`:
+  - `bodyPathClear` takes a body height.
+  - New `crouchPassage(a, b)` on the runtime.
+  - Explicit nav links are accepted when a crouched body fits.
+  - The map has no destructibles now.
+- `fpsLiveSimulation.ts`: `crouchForLowPassage` runs in `applyMotion`. A bot crouches when the next metre of its route fits only a crouched body, and stands once past with headroom. This is generic: any low opening on any map works the same way.
+- The unused plank options from the previous pass are removed from `LiveDestructibleSpec` and the viewer.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- A read-only probe shows:
+  - The segment through the hole is blocked standing and clear crouched.
+  - `findPath` from Mid (1.0, 11.2) to the nave (4.6, 11.2) goes straight through.
+  - The header solid drops out of a crouched body's collision.
+
+**Not checked.** No tests, at the owner's instruction. No browser review, seeded bot traversal or balance run. Test 2 of `fpsFontessaSewerAndRoutes20261206.test.mjs` asserts the old shutter destructible and will fail; it needs rewriting for a crouch-only passage. Expected balance direction: a slow, quiet crouch route between Mid and the bakery. Holders see crouched pushers through it, and standing players cannot see through it.
+
+## 2026-12-19 — Board up the Forno crouch hole; chip damage opens it
+
+**Request.** "Make it boarded bro, destructible a chip damage can remove/destroy the boards and it can become passable."
+
+**Interpretation.**
+- The crouch-only hole stays, with planks nailed across it from the Mid side.
+- While the planks are up they block movement, sight and bullets (penetration 0.6).
+- Any chip of damage breaks them: one bullet, a knife hit, or an HE within 6.2 m. They have 10 hp, and they reset each round.
+- Before this, destructibles never blocked movement, so the engine had to learn that.
+
+**Changes.**
+- `fpsLiveMapTypes.ts`: `LiveDestructibleSpec.blocksMovement` and `look: 'shutter' | 'boards'`.
+- `fpsFontessaSewer.ts`: `FONTESSA_FORNO_DESTRUCTIBLE` (`forno-breach-boards`) spans the hole's full width and height, near the outer face. It is wired into the exhibition runtime in `fpsLiveMap.ts`.
+- `fpsLiveViewer.ts`: the `boards` look. A dark backing in the opening, five tilted overlapping planks running past the broken edges, nails and a diagonal brace. All of it is hidden when the boards break.
+- `fpsLiveSimulation.ts`:
+  - New `actorSolids` wrapper: the map's solids plus intact movement-blocking destructibles. All five movement call sites use it.
+  - New `breakRouteDestructible` in `move()`. When intact boards lie on the next 2.2 m of the route, the bot shoots them, or knifes them and crouches if they're below eye height. This is a physical requirement of the chosen route, like opening a door.
+  - `strikeDestructible` is extracted from `tryBreakNearbyDestructible`, which still breaks panels opportunistically for information.
+  - Route repair now accepts a crouch-passage segment. Before this, it rebuilt the path inside the hole and the bot walked back out.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- A scripted single-bot probe, not a test suite:
+  - A rifle breaks the boards on tick 20 and the bot crouches through to x 4.57.
+  - A knife breaks them on tick 25 and the bot reaches x 4.39.
+  - An empty gun stays blocked at x 2.31.
+  - From the bakery side, the bot breaks them on tick 23 and reaches x 1.01.
+  - In every passing case the bot stands up again past the hole.
+- Mistake found during the probe and fixed: the stale-route repair treated the crouch link as blocked.
+
+**Not checked.** No tests, at the owner's instruction. No browser review, full-match bot runs or balance. Test 2 of `fpsFontessaSewerAndRoutes20261206.test.mjs` looks up the destructible by `hole.id`. The boards' id is now `forno-breach-boards`, so that test needs updating. A bot holding an empty gun with no knife out does not switch weapons to clear the boards; it waits for stuck recovery. Expected balance direction: the first player through announces the push with the break sound (heard to 28 m). The hole is a slow, loud Mid–bakery option.
+
+## 2026-12-19 — Tighter bakery, slim balcony stair, fence and north-end boost
+
+**Request.** Four screenshots.
+1. The bakery is too large, with too much open space: make some of it inaccessible and the rest more tactical.
+2. Make the Oven Lane balcony stairs slimmer.
+3. Remove the crate boost from the middle of the balcony front. Make the railings natural, like a fence rather than a solid wall, and jumpable. Put the boost at the far left, next to the next building, with an edge a bot can stand on and jump over the fence from (reference: a CS2 lean-to ledge).
+
+**Interpretation and changes.**
+- **Bakery** (`fpsFontessaExpansion.ts` `FONTESSA_BAKERY_STOREROOMS`, `FONTESSA_BAKERY_STORE_DOORS`; `fpsFontessaBakery.ts`):
+  - Four solid storeroom blocks, each topped at the roof it sits under:
+    - The oven wing.
+    - The south of the west nave (to z 1.5).
+    - The east hall bay (x 25–27.65, to the north wall).
+    - The service bay (x 27.65–30).
+  - The hall is now x 10.3–25. Its north aisle links to it around the west end of the kiln screen and through a 1.3 m east passage beside it.
+  - Closed, ledged and padlocked store doors are drawn on the two hall faces.
+  - The blocks are solid, not hollow rooms, so the navigation graph has no islands inside them.
+- **Stair:** `FONTESSA_BALCONY_STAIRS` is now x 32.2–33.4 (1.2 m, against the building). A nav run up its centreline is added in `fpsLiveMap.ts`, because the 1 m grid did not reach the slimmer flight.
+- **Fence:**
+  - `FONTESSA_BALCONY_FENCE` and `FONTESSA_BALCONY_FENCE_SOLIDS` replace the west stone parapets, their newels and the throat. A south run closes the front between the column and the stair.
+  - The fence is 0.9 m above the floor and movement-only: it blocks bodies, not sight or bullets.
+  - It is drawn in `fpsLiveScenery.ts` as posts, rails and pickets.
+- **Boost:**
+  - `FONTESSA_BALCONY_BOOST` is a 0.45 m crate against `b-dark-wall` and a 0.9 m stone ledge along the balcony base. Both are climbable patches, so the jump route is derived by `terrainJumpShortcuts`: crate, then ledge, then over the fence onto the balcony.
+  - The pots, sacks and the terrain-only crate-cluster option are removed.
+- **Engine** (`fpsLiveSimulation.ts`):
+  - The airborne landing rule lifted a body onto any vaultable solid it overlapped, including a 10 cm fence. The bot stood on the fence top (2.22 m), jumped again and peaked at 2.95 m.
+  - A rail thinner than a body radius is now a surface only when the body's centre is over it. Otherwise the body passes, and at touchdown it is eased clear to its own side, because `moveFpsActor` cannot leave a solid it already overlaps.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- Probes:
+  - Ground heights are 0.45 (crate), 0.9 (ledge), 1.3 (balcony and stair top), and 0 on the old stair lane.
+  - The fence blocks a walk onto the balcony edge and leaves the sightline open.
+  - Both storerooms are unwalkable and the east link is walkable.
+  - Paths: south door to north door 40.7 m, breach to south door 30.1 m, Oven Lane to the balcony by the stair 9.0 m.
+  - A scripted bot runs the crate route: crate, then ledge, then over the fence, landing at (30.84, 20.6) on the 1.3 m floor with a 1.75 m peak. Other bots reach the balcony by walking around to the boost and by the stair.
+
+**Not checked.** No tests, at the owner's instruction. No browser review, full matches or balance. Tests that pin the old parapets or throat, or the wider stair, may need updating. The landing change affects every thin vaultable rail on the map; only the balcony fence was probed. One derived approach to the crate starts inside `b-dark-wall` (the generator does not filter chain approaches); it is unreachable and unused. Expected balance direction: B is harder for CT to hold from the balcony, because it is open to sight through the fence. The bakery is smaller, with two internal chokes, so fights there are faster.
+
+## 2026-12-19 — Finish the bakery's new storerooms
+
+**Request.** "Polish the bakery bro it looks not finished make the bakery look natural. You just added walls and that's it do it with style bro."
+
+**Interpretation.** The two storerooms from the previous entry were plain boxes with a default stone finish. Hall furniture was buried inside them, and roof timbers ran through them. Make them read as the bakery's own back-of-house walls. Do not change the playable floor, except where a prop needs collision.
+
+**Changes.**
+- **Solids** (`fpsFontessaExpansion.ts`):
+  - The storerooms are now `bakery-wall-store-*`, so they take the bakery's warm plaster.
+  - The counters buried in the stores and the east rack are removed.
+  - The workbench moves to the west store's hall face (x 10.35–12.25, z −5.95..−4.6), and its dough, board and pin move with it.
+  - Two pieces of low cover are added: a firewood stack against the west store's north face (`FONTESSA_BAKERY_FIREWOOD`, 0.95 m) and a wall bench on the east store's hall face (`FONTESSA_BAKERY_WALL_BENCH`, 0.46 m, z −2.4..−0.9).
+  - `FONTESSA_BAKERY_STORE_FACES` lists the four faces that show to the hall.
+- **Dressing** (new `fpsFontessaBakeryStores.ts`, called from `buildFontessaBakery`):
+  - Each face gets four courses of stone dado with a coping, broken at the store doors.
+  - Each face gets an exposed timber frame: a wall plate, a rail, posts and alternating braces.
+  - Each face has worn limewash patches and a patch of brick showing through.
+  - West store, hall face: a peel rack above the workbench, two loaf shelves with baskets, flour sacks and a lantern.
+  - West store, north face: firewood logs and stakes, a framed *Farina · Molino di Fontessa* poster, a vent grille, aprons on a peg rail and a lantern.
+  - East store, hall face: the bench with a basket and jug, herbs and garlic on a rail, a wall clock, a *Pane del giorno* chalkboard and two lanterns. Copper pans, a bucket and a broom stand in the north aisle.
+  - Pantry face: a shelf of jars.
+  - Plank ceilings cap both stores, so they look finished when the cutaway lifts the roofs.
+- **Bakery timbers** (`fpsFontessaBakery.ts`): wall runs, tie beams and roof battens that passed through the stores now stop at their faces.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- Probe of solids near each face:
+  - The first bench position overlapped the mixing island, so it was moved before the build.
+  - The first clock drawing mirrored left and right for a viewer in the hall. The ticks and hands are now drawn in the viewer's right-hand direction.
+- Path probe, unchanged from the previous entry: south door to north door 40.7 m, breach to south door 30.1 m, north door to hall 32.8 m, east link walkable, stores unwalkable, balcony routes unchanged.
+
+**Not checked.** No tests, at the owner's instruction. No browser or render review, so the look and the sign orientation are unverified in the app. No mesh-count or frame-time measurement for the added props. Expected balance direction: the relocated workbench gives cover in the hall's south-west corner. The firewood stack and the bench are minor low cover.
+
+## 2026-12-19 — Broadcast failed after the bakery polish
+
+**Report.** A screenshot of the exhibition reads "Broadcast unavailable — Cannot read properties of undefined (reading 'toLowerCase')".
+
+**Cause.** In `fpsFontessaBakeryStores.ts`, the stone dado picked its shade with `(i + row + Math.round(a)) % 3`. Two store faces start at −6, and JavaScript's `%` keeps the sign, so the index was negative and the shade `undefined`. The viewer's colour helper (`fpsLiveViewer.ts`, `hex.toLowerCase()`) threw while building the scenery. The previous entry reported the work without building the scenery once.
+
+**Fix.** The index is now `((n % 3) + 3) % 3`. AGENTS.md gains a rule to use a non-negative remainder and to build new scenery once before reporting.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- `buildFontessaBakery` was run against a NullEngine with a stubbed canvas and a builder that records every colour. It builds 2,161 meshes with no undefined colour.
+- With the old line put back, the same run reports 24 undefined colours. The file was restored and its hash matches the fixed version.
+
+**Not checked.** No tests, at the owner's instruction. No browser review.
+
+## 2026-12-19 — Open up the bakery's middle, modern oven, moving fire
+
+**Request.** With three screenshots of the hall: "this part looks too tight, make the middle part more natural. I don't also know why this two small walls exist. I want you to make the middle part more natural and more bakery looking, this is for tactical and design wise. Also the fire is not moving maybe make the oven more modern-ish?"
+
+**Findings.**
+- The two low walls are `canal-crossing-2-±1`, the parapets of the old canal bridge at x 18–21.8. The bakery floor covers that crossing, but the parapets stayed and stood in the room.
+- The 14 m kiln screen and its return (x 23.15–23.7) turned the east side into a 1.3 m corridor.
+- The kneading table had no collision.
+- Counter dressing and a flour sack were drawn inside the closed storerooms.
+- The fire was one static painted plane.
+
+**Changes.**
+- **Covered crossings** (`fpsFontessaExpansion.ts`): `keepFontessaExpansionSolid` drops a crossing's parapets wherever a covered floor spans it. This is a geometric rule, not an id list.
+- **Middle layout:**
+  - `FONTESSA_BAKERY_PARTITION` is now the oven's back wall, x 9.6–18.
+  - `FONTESSA_BAKERY_PASS` leaves a 2.6 m open pass, then a glazed bread counter (x 20.6–23.05, 1.05 m) under a timber beam carried on one post. The return is removed, so a 1.8 m gap remains to the east store.
+  - `FONTESSA_BAKERY_FLOOR_PROPS` adds collision for the kneading table (0.89 m), a sack pile against the oven's east flank (0.74 m) and a bread trolley (1.82 m).
+  - The new solids are named `bakery-drawn-*`. The viewer skips their generic boxes (`fpsLiveViewer.ts`), because each is drawn in full.
+- **Dressing** (`dressFontessaBakeryPass` in `fpsFontessaBakeryStores.ts`):
+  - The counter has a walnut carcass, fielded panels, a marble top, a glass vitrine of pastries, a brass register, ring breads on pegs along the beam and a two-sided *Panetteria* sign over the pass.
+  - The sacks lie on a pallet, and the trolley has loaves on its trays.
+  - The kneading table has a lower shelf with flour bins and a scale.
+  - The *Pane cotto a legna* plaque moves onto the oven wall (`fpsLiveScenery.ts`), and the tile band follows the wall's length.
+- **Oven** (`fpsFontessaBakery.ts`): a dark microcement base with an oak band, a mosaic-tiled dome, a black steel arch, a brushed-steel facing and jambs, a granite hearth, a thermometer and a steel flue up to the roof. The brick stack now starts at the roof. The collision footprint is unchanged.
+- **Fire:**
+  - Three flame planes cycle six frames, in which each tongue breathes on its own phase. They also breathe in scale.
+  - An ember bed and the warm light flicker, driven by `onBeforeRenderObservable`.
+  - Alpha-blended meshes are never batched or frozen, so the flames animate.
+- The hidden counter dressing and the sack inside the east store are deleted.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- NullEngine build with every colour recorded: 2,248 meshes and no undefined colour. The fire callback runs: 5 of 6 frames are seen in 12 calls, the scale and the light intensity change, and the flame mesh is not frozen.
+- Probes:
+  - Only the garden crossing's parapets remain.
+  - The pass and the east gap are walkable. The counter, table, sacks and trolley are not.
+  - Hall to north aisle is 12.0 m through the pass. South door to north door drops from 40.7 m to 28.9 m, and north door to the hall from 32.8 m to 24.7 m. Breach to south door is unchanged at 30.1 m.
+  - Sight: a standing eye sees over the counter, and the pass is open. A crouched eye (1.08 m) still sees over the 1.05 m counter. A crouched player behind the table or the sacks is hidden, and the trolley blocks sight.
+  - The balcony checks are unchanged.
+- A first sight probe passed heights inside the points, which `sightline` ignores; it was rerun with eye-height arguments.
+
+**Not checked.** No tests, at the owner's instruction. No browser or render review: the mosaic scale on the dome, the gauge's seat on the curve and the flame motion are unverified in the app. No frame-time measurement for the per-frame callback or the new meshes. If the viewer's tint batching ever merges the ember box, its flicker would stop; the flames are unaffected.
+
+**Expected balance direction.** The hall and north aisle now connect through three openings instead of two narrow ones, so rotations through the bakery are faster and fights there are more open. The counter gives chest-high cover with sight over it, and the table, sacks and trolley give scattered cover.
+
+## 2026-12-19 — Redesign the B piazza: anchor the market, open the plaza
+
+**Request.** With a top-down screenshot of B and a sketch ("Re-design sketch: B site piazza (organic & tactical)"): "I want to redesign the whole B site, keep the identity but just the stalls and everything it looks very crowded and it is not very natural. Use image 2 as reference." A pasted design brief asked for:
+- fewer stalls, anchored to facades;
+- a clear fountain ring with a bench and planters;
+- a cart and olive planter in place of the northern stall cluster;
+- a stone parapet around the sunken stairs;
+- a flush shopfront on the south wall;
+- a clear east alley;
+- a two-tone palette.
+
+**Interpretation.** Keep the fountain, buildings, string lights, stairwell and awning identity. Replace the free-standing props with the sketch's cover hierarchy. All positions come from shared layout data used by both the drawing and the collision.
+
+**Changes.**
+- **Removed:**
+  - the five free-standing stalls (produce, bread, fish, spices, ceramics) with their 20 posts;
+  - the produce table and the olive bin, with their dressing;
+  - the exhibition branches of `fpsVillageMarket.ts`, which now draws only the legacy stalls;
+  - the exhibition stall counter-top colliders in `fpsVillageColliders.ts`;
+  - the `market-olive-bin` design entry.
+- **Layout** (`fpsVillageMarketLayout.ts`, collision in `fpsFontessaExpansion.ts` as `market-drawn-*`, which the viewer skips):
+  - **Stalls:** two stalls, *Frutta e verdura* and *Formaggi*, flush against the Market House's east wall (x 16.89–17.84, z 27.95–32.1). They have wall-hung terracotta/cream and olive/cream awnings on iron brackets with no posts, and double-sided trade boards whose bottom edge is at 1.93 m.
+  - **Divider:** an olive tree in a stone planter (x 19.6–21) with a produce cart parked against it (x 21–24.1, 1.12 m). Crates are stacked to 1.62 m at the cart's planter end.
+  - **Fountain ring:** a stone bench south-east of the fountain, flanked by two potted citrus trees, and a third citrus tree on the west side.
+  - **Bakery wall:** a produce display (x 22.4–25, 0.86 m) under a new olive awning beside the north-door awning.
+  - **Walls:** the stepped crates (`b-firebox`) move flush against the annex podium, with two barrels beside them. A pot sits in the jutting house's corner seam.
+  - **Corner barrel dropped:** a barrel planned for the jutting house's other corner, at (28.35, 22.1), blocked the balcony crate climb's west approach at (27.9, 21.8), so it was removed.
+- **Stairwell** (`fpsFontessaSewer.ts`, `fpsFontessaSewerScenery.ts`):
+  - Each shaft has its own parapet height. The market pit's cheeks rise from 0.68 m to a 0.98 m masonry parapet with sunk panels and a plinth.
+  - Collided newels (1.18 m) with caps and stone balls stand at the street end. They replace the iron rails; the mid pit keeps its rails.
+- **Palette:** the new canvases are terracotta/cream and olive/cream only; the blue and green canopies are gone.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- NullEngine build of the piazza, the sewer scenery and the legacy market path with every colour recorded: 1,307 meshes, no undefined colour, no parented market mesh, and the stall boards bottom out at 1.93 m.
+- Probes:
+  - The ring around the fountain (north, south, east and west) and the lanes beside the planter, the cart, the podium, the pit's street end and the east alley are all walkable.
+  - Paths onto site: bakery north door to north of the fountain 18.0 m, Oven Lane 17.2 m, from the north 18.0 m, balcony 23.5 m, and up from the sewer 9.5 m.
+  - Sight: a standing player behind the stacked end of the cart is hidden from the north. A crouched player is hidden behind the cart bed, the stepped crates and the parapet at the top of the pit. The bench (0.47 m) is seating, not cover.
+  - The balcony crate climb still resolves, and its west approach is walkable after the corner barrel was dropped. The bakery routes are unchanged: 28.9, 30.1 and 24.7 m.
+
+**Not checked.** No tests, at the owner's instruction. No browser or render review. These are unverified in the app: the awnings against the Market House facade, the trade boards and the cart wheels. No baseline was taken of the old layout's paths, so no before-and-after route numbers. No frame-time measurement. The olive tree's leaves hide a player from human viewers but not from bots, as with every tree on the map.
+
+**Expected balance direction.**
+- Retakes and executes through the centre get easier, because the fountain ring and the north approach are open.
+- Defenders lose the close stall angles around the fountain and gain fewer, clearer pieces of cover: the cart stack, the parapet, the crates and the fountain.
+- Planting by the fountain is more exposed.
+
+## 2026-12-19 — Block the sightline between the bakery's two doors
+
+**Request.** "In the bakery I want you to remove the site line from both the opening doors so block it please."
+
+**Findings (baseline).**
+- Sample: points in and around the street (south) door and the market (north) door, at standing and crouched eye heights, passed to `sightline` as arguments. 1,881 of 8,448 lines were open.
+- From outside, the angled gate leaves already block almost every line: 6 were open.
+- The open lines ran between players just inside each door: through the pass beside the oven, over the bread counter and along the north aisle.
+- Every open standing line crossed z = 10 between x 17.8 and 21.6.
+- Baseline paths: south door to north door 28.9 m; north door to hall 24.7 m; north door to the west aisle 13.6 m and to the east aisle 10.6 m.
+
+**Change.**
+- `FONTESSA_BAKERY_FLOOR_PROPS.breadRack` = x 17.5–21.52, z 8.9–9.5, 2.1 m high. It is a double-sided bread rack in the north aisle facing the market door.
+- Its collision is `bakery-drawn-breadRack`: wood, penetration 0.6, skipped by the generic box renderer.
+- It is drawn in `dressFontessaBakeryPass`, entirely in world space: plinth, planked back, three uprights per face, four shelves with lips, boules and loaves on both faces, wicker baskets of rolls, and a moulded crown.
+
+**Correction during the work.**
+- The first placement (z 9.55–10.15, out to x 21.9) closed every line. But it sat on the 2 m navigation row at z 10 and removed three nodes, so routes past it grew 3.2–4.7 m against a real walk of about 1.8 m.
+- Ending the rack at x 21.5 kept one node but reopened 12 lines.
+- Moving it between the rows, where the cone of lines is narrower, keeps every node and closes every line.
+- Rule added to AGENTS.md.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- Door sightlines: 0 of 8,448 open, standing and crouched.
+- Paths:
+  - south door to north door 28.9 → 31.2 m;
+  - north door to hall 24.7 → 27.0 m, now through the pass beside the oven;
+  - west aisle and east aisle unchanged.
+- NullEngine bakery build: 2,380 meshes and no undefined colour. The fire still animates. All 122 rack meshes are unparented and inside the collider.
+
+**Not checked.**
+- No tests, at the owner's instruction.
+- No browser or render review.
+- No frame-time measurement.
+- Sightlines were sampled on a 0.3 m grid at two eye heights, not with jumping players.
+
+**Expected balance direction.**
+- The bakery becomes a two-stage fight: a player entering either door must clear the rack or the pass before seeing the other door.
+- Crossing the bakery takes about 2.3 m more walking.
+
+### Owner correction (2026-12-19, same day): move the blocker to the other side
+
+**Correction.** The owner sent a screenshot of the rack in the north aisle: "It looks unnatural if you put it here bro Maybe put something on the other side?"
+
+**Interpretation.**
+- A free-standing double rack in the shop aisle in front of the market door looks out of place.
+- A bakery keeps its bread shelving behind the counter, on the working side.
+- Without the rack, the cone of lines between the doors was measured at each z. It is narrowest behind the counter: at z 5–6 it spans x 17.8–21.1, about 3.2 m.
+
+**Change.**
+- Removed the north-aisle rack: its `breadRack` constant, its collider and its drawing.
+- Added `FONTESSA_BAKERY_FLOOR_PROPS.breadShelf` (x 17.1–21.3, z 4.8–5.3, 2.1 m). It is a single-sided bread shelf built off the oven's east flank and facing the counter.
+  - It has three bays of loaves and boules and wicker baskets of rolls.
+  - Its hall face carries a peg rail with two bread peels and a striped linen towel.
+  - It leaves a 1.3 m baker's lane between the shelf and the counter, so the pass beside the oven is now a bend entered round the shelf's east end.
+- The flour sacks move south to z 3.2–4.75, against the oven and the shelf's back.
+- The steel trolley moves to x 18.3–18.92, z 3.1–4.3, beside the sacks. At its old spot it removed the navigation node at (22, 4) and pushed routes into the east link.
+
+**Checks.**
+- `npx tsc -b` passes.
+- The worker is rebuilt and `node --check` passes.
+- Door sightlines: 0 of 8,448 open, standing and crouched, including from points inside the hall.
+- Paths, before the first rack → now:
+  - south door to north door 28.9 → 31.7 m;
+  - north door to hall 24.7 → 27.5 m, through the baker's lane;
+  - north door to the west aisle 13.6 m and to the east aisle 10.6 m, both unchanged.
+- From the pass, the walk into the hall is 10.2 m.
+- Nodes (18, 6), (20, 6), (21, 6), (22, 6), (20, 4), (22, 4) and (24, 4) all survive, and the lane is walkable along its length.
+- A crouched player in the lane is hidden from the hall.
+- NullEngine bakery build: 2,353 meshes and no undefined colour. The fire animates. All 95 shelf meshes are unparented and inside the collider.
+
+**Not checked.** No tests, at the owner's instruction. No browser or render review, and no frame time.
+
+**Expected balance direction.**
+- The pass is now a bend with a 1.3 m lane. It is a close-range choke for whoever holds the lane or the shelf's east end.
+- The over-counter view from the north aisle into the hall stays open east of x 21.3.
+
+## 2026-12-19 — Bots stuck in the bakery's door slots
+
+**Request.** "Fix the bakery openings, some bots are stuck in there." (Screenshot: a bot standing in a bakery arch between the two staggered leaves.)
+
+**Interpretation.** Both bakery doors (south/street and north/market) are the ~1 m slanted slots made earlier today by the 12° staggered leaves. Treat it as a map-agnostic traffic problem in a door choke, not a bot-specific one; Fontessa is the only active map.
+
+**Baseline (probe, NullEngine-free `FpsLiveSimulation`, bots sent through each door's nav lane to reachable goals 5–9 m beyond, 40 s cap).**
+- One bot passes each door in 7–9 s.
+- With the 12° leaves, 7 of 14 mixed flows jam: north 5-in-0-out, 0-in-3-out, 2v2, 3v2, 4v1, and south 3v2.
+- A first probe with a shared parked destination was an artifact (a bot parked at the goal blocked the others); discarded.
+
+**Change.** `fpsFontessaExpansion.ts`: `FONTESSA_BAKERY_GATE.angle` 12 → 30 and `overlap` replaced by `cover`. Leaf length is now `(door width − 2·inset + cover) / (2·cos angle)`, so the leaves still overlap by a hand's breadth across the centre and block a straight sightline at any angle. The lane waypoints and leaf solids derive from the same leaves.
+
+**Not changed.** The doors' sightline-blocking intent, the rack/pass sightline work, other maps' doors.
+
+**Result (probe, same 40 s cap).** Angle 12° → 7 of 14 flows jam; 30° → 1 of 14 (north 5-in-0-out leaves one bot 3.4 m short inside the hall). South door: all seven flows pass. Single-bot crossing is unchanged at 7–9 s.
+
+**Verification.** New `fpsBakeryDoorFlow20261219.test.mjs`: 7/7 pass (3-in, 3-out and 2v2 head-on through each door, plus leaves still overlapping across the centre so no sightline). Setting the angle back to 12° fails the north-door flow tests (3 failures), so the test guards the fix. `tsc -b` clean; worker rebuilt and `node --check` passes.
+
+**Not fixed / open.** `fpsLiveRouting.test.mjs` and related suites have 10+ failures (restaurant routes, window furniture, customs stair, B market gap, etc.). The routing file fails the same 10 tests at 12° and at 30°, so they are not caused by this change; I did not diagnose them. The full `check:game` was not run. No browser review. Head-on traffic is still slow (20–30 s for 2v2 vs 8 s single). Expected balance direction: the doors stay blind, but teams can now stream through them, so pushes through the bakery are faster and rotations less likely to stall.
+## 2026-12-19 — Utility decisions and throwing on both sides (review)
+
+**Request and scope.** Check how all bots could use utility more intelligently. No specific failure reported. Review the working tree on Fontessa, including the latest uncommitted simulation changes. Separate physical accuracy, target choice, coordination and measurement before recommending changes. No gameplay edits.
+
+**Baseline and coverage.** Web TypeScript build passed. On the working tree at a43452fd with local edits, used the roster, profiles and identity of `EsportsClash.Web/scripts/diagnose-utility-purposes.mjs` (70-rated cards, default frozen utility model), one fresh Node process per seed 101, 202 and 303. Stepped the first five complete rounds per seed, draining audio. Joined `releaseUtilityPreparation`, `judgeUtility` and the final `utilityPurposeLog()` by grenade ID, counting only after `releaseAt`. All 131 observed live releases resolved. 120 were released and detonated before a plant and 11 after. Both sites, Mid, pistol, eco, force, half and full buys were represented. Releases came from 28 of 30 players across the three rosters with 2–5 teammates including the thrower alive. No solo release, side swap, learning-mode comparison or win-rate estimate. See [utility purposes](fps-utility-purposes-20261117.md) and [cooperative planning](fps-cooperative-planning-contract.md).
+
+| Current purpose grade passed / releases | T | CT | Additional observations |
+| --- | ---: | ---: | --- |
+| Smoke | 11/23 | 1/23 | 22/46 missed by over 4.2 m, including 10 by over 10 m. All 17 CT lineup throws failed the purpose test. Nine CT clouds still received some sightline credit. |
+| Flash | 9/20 | 4/16 | 11/36 blinded an enemy for at least 0.2 s, seven for at least 0.5 s. None earned teammate damage credit. |
+| HE | 3/15 | 5/18 | 17/33 damaged opponents for 500 HP total. Eight cost the throwing side 77 HP including self-damage. |
+| Incendiary | 3/11 | 2/5 | All 16 were within 2 m horizontally. Ten were graded empty and only one dealt enemy damage. Denial can be useful without damage. |
+
+**Flash timing and attribution.** Seed 202, round 1, A retake, flash 238 popped at 58.0 s live. Three attackers were blinded for 1.62–2.35 s. For all 64 sampled ticks with an enemy still blinded by at least 0.2 s, all three CTs had their guns ready but no geometric sightline to those enemies, no active swing window and no shots. Final grade A (85). Forecast the earliest usable peek from each player's route, gun readiness and expected view, then compare the pop time against that window. Let any player propose support and each recipient decide from delayed shared information and personal beliefs. Preserve defensive escape, delay and information uses. Score follow-up separately from throw execution, including a protected crossing or space gained. Recheck displacement credit too. Seed 202 round 2 flash 640 was labelled empty but passed on displacement alone. The judge can count a nearby enemy already retreating without a reaction to this throw.
+
+**Reproductions and decisions.** The high-priority change is to align launch clearance and live collision before tuning bot preferences. In fresh first-round replays, capture the actual release, then pass its hand, height, aim, style and flight through `fpsThrowClearsOverhead` and replay `stepLiveGrenade` at 1/30 s. Both checks returned clear, yet the first full step hit `mid-window-t-door-lintel` (101, CT delay, 10.50 s live, 31.15 m error) and `garden-pergola-rafter-0` (202, T opening A, 9.93 s, 28.61 m error). Both misses matched live play. In the A replay a 1 m shift of the hand toward negative z with the same aim and flight reduced the error to 1.06 m. That is a sensitivity check, not a validated walking spot. Use one shared swept clearance rule for planning and flight, including the first partial step, and compare nearby reachable release points, arcs and learned banks. Retain the option to keep the weapon up. Avoid fixed placements and perfect landing vetoes.
+
+For non-bank smoke, HE and incendiary, `fpsBelievedDetonation` returns the desired x/z. The 3.8 m comparison in `throwUtility` cannot reject a bad direct estimate, and lineups bypass it anyway. HE and fire safety also evaluate this point. Use a bounded nominal estimate with current known obstacles, bounce, fuse and floor at planning time. Price the risk to predicted teammate paths. Compare HE blast timing with observed movement and time fire to deny a route or flush a probable hold. Measure stalls, displacement and objective denial independently from damage.
+
+The 16 December jitter change warrants revisiting. `detailedThrowPoint` changes diagnostics and the initial claim, while the aim passed on for release comes from the original plan. With seed 101, one isolated profiled thrower and execution draws fixed at 0.1 versus 0.8, recorded error changed from 0.229 to 0.647 m on direct smoke, HE and fire from (0, −18) to (0, −3), and 0.213 to 0.603 m on the bank flash from (−40, 0) to (−34, 12). Each pair produced identical launch velocity. Keep the claim on the intended effect and apply a single calibrated release error. Test a skill gradient after geometry is reliable, since adding noise alone could make both sides worse.
+
+**Checks.** Web `tsc -b` and one round (101) passed. Eight focused Web files (bank utility, entry timing, live utility decisions, accuracy/layering, understanding, package, mixed package, CT lawful rush smoke) ran via Node 22.18 with strip-types. 27/55 passed. Of the 28 failures, 19 assign the read-only `fakeSite` before exercising gameplay, six scan source text, two cannot prepare the HE/fire bank from (−28, −4) to (−30, 7) and one never obtains its required relocated smoke spot. The planner offered no throw at that bank fixture. Temporary copies of the two getter-affected files omitting that assignment passed 13/21, leaving eight failures. The flash credit fixture failed before credit because the opponent did not get blinded. With a clear Mid pop in a temporary fixture, teammate credit passed. These checks need repair before using them as a gameplay gate. No production build, browser review or full game suite for this read-only audit. No worker, model, gameplay, tests or map files changed.
+
+**Outcome.** Review only. Prioritize clearance and CT smoke placement, then flash timing and damage/denial decisions. Expect the largest early benefit on defense and more usable attack openings. Compare matched seeds with new seeds, both starting sides, solo situations and more retakes before inferring balance. No before/after gameplay comparison because no application edits were made.
+
+## 2026-12-19 · Finish remaining weapon phases
+
+Owner withdrew the preceding gunfight-stutter request. Resumed the [five-phase weapon work](#2026-12-19--use-existing-8088-and-finish-phases-4-and-5). The current tree contains the audio, firing motion, spray response, effects and handling/impact work recorded for all 21 firearms. No further phase was specified. Kept the earlier interpretation of phase 5. No application edits or balance changes. Existing 8088 answered HTTP 200 and no second listener was active on 5173.
+
+Verification on the current checkout used the Web directory and Node 22.18. Seven headshot and spatial audio checks passed. Strip-only loading rejected a parameter property in fpsEquipmentPool.ts. With --experimental-transform-types all 15 selected handling, gunshot, prewarm, muzzle, pose, spray, preview and impact checks passed, including traced Fontessa faces. No fresh browser playthrough, build or full suite in this review.
+
+A broader overlapping run passed 24 of 27. The body budget fixture expects at most four enabled meshes for budget_t. A separate NullEngine probe after compactLiveRig confirmed five (barrel, brake, receiver, hardware and magazine), a possible extra draw per carried model. Viewer staging checks a literal comma without a space while Node emits actors.set(player.id, view) with a space. The Bakery market arch shadow fixture sees the head directly, so cannot isolate shadow-only detection there. These remain open. No changes to rendering budgets, map geometry or bot perception in this review.
+
+## 2026-12-19 · Complete the original eight-phase weapon plan
+
+Owner supplied the original table and corrected the previous five-phase interpretation. Remaining work is utility, bomb and equipment audio (6), measured spray refinement (7), and UI sounds and music (8). Keep all 21 weapons, competitive audibility, shared map logic, and the existing server. Consulted the simulation core, recoil and 3D audio records. TypeScript passed and Fontessa seed 101 one round had one plant and hash 24c29628897c19e4. Focused tests 9/10. The HE test passes a number instead of a spatial mix and the actual rumble runs to 670 ms against a 450 ms budget. Measuring full magazines and 300 ms recovery from index 5 at 30/60/120 Hz found AK remaining indices 1.667/2/2.167, Deagle fractional yaw discontinuities up to 53.94 cm at 20 m and 70 fixed Negev follow-ups. Keep integer opening offsets and fix interpolation, elapsed recovery and the sustained tail. No targeted side advantage. Slower effective recovery at low tick rates may penalize rapid follow-ups.
+
+The owner's order is 1 gunshot redesign and mixing, 2 spray animation and recoil presentation, 3 muzzle flashes, impacts and ejection, 4 reloads, draw and handling, 5 footsteps, headshots and environmental audio, 6 grenades, bomb and equipment, 7 gameplay spray after measurement, 8 UI sounds and music. The owner marked 1-5 finished. Updated AGENTS.md to preserve the original numbering.
+
+Phase 6. fpsLiveSimulation.ts emits cues for successful weapon, kit and utility pickups and energetic grenade contacts using the incoming normal velocity. Resting contacts stay silent. fpsBroadcastAudio.ts gives releases and impacts different timbres, shortens the HE rumble, keeps the sampled device blast distinct with more headroom, restores its 145 m audio range and separates plant, tick and defuse cues. The HE test in fpsOperativeVisuals now passes the actual spatial parameters. No extra bot hearing or physics changes.
+
+Phase 7. fpsLiveGunplay.ts counts only elapsed time past the reset delay, interpolates fractional sidearm and shotgun yaw and continues the settled Negev weave. Repeated the magazine sweep over 21 guns. AK at 300 ms is now 2.2 at all three rates. Deagle discontinuity rounds to 0.00 cm, and zero Negev steps freeze. A fixed 20 m projection of the compensated pattern at .75 control and consistency and .4 pressure (without spread) gave unchanged full-magazine RMS deviations of 39.81 cm AK and 24.55 cm M4A1-S. Deagle changed from 64.27 to 59.15 cm. This isolates pattern and pull, not match accuracy.
+
+Phase 8. FpsLiveBroadcast.tsx plays quiet camera, player, pause and resume cues, and triggers short original round and match phrases on phase changes. The Round music option defaults on, persists independently and follows FPS Audio mute. Music fades on pause or return to play. [26-second preview](utility-bomb-and-music.mp3) has grenades at 0 s, equipment 8 s, device 10 s, blast 15 s, controls 18.4 s, round 20 s and match 22.25 s. Offline Web Audio, encoded true peak -2.5 dBTP. Ten simultaneous guns over multiple bursts plus utility and device peaked at .626 and .637 at 44.1 and 48 kHz.
+
+Verification. All four new fpsAudioAndSpray20261219 checks failed under deliberate breaks and passed after restoration. 14/14 focused checks passed with Node --experimental-transform-types, including physical contacts at A Heaven, Bakery, Garden and spawn. Chrome on existing 8088 launched Fontessa and verified Round music toggle, persistence and FPS Audio mute. No second server. TypeScript, architecture, design, regenerated worker, syntax check and root npm run build passed. Used focused runs in place of the unfiltered check:game glob to keep Fontessa scope. No full multiplayer listening session. Seed 101 again had one plant and 0-1, with a changed trace hash 4083bced8fcfbd38.
+
+Cadence spot check. Replayed one round per seed (101 and 202) with just the three previous recoil formulas substituted in memory, then the final source. Grouped consecutive live shots by shooter and weapon with at most interval + 84 ms between them. Taps / 2-4 shots / 5+ shots changed from 27/39/5 to 24/33/6. Both seed results remained 0-1. Two opening rounds cannot establish a win-rate shift or rifle-round balance. No evidence of a shift to tap-only fire in this sample.
+
+## 2026-12-19 — Creative utility for both sides
+
+**Owner follow-up.** Add CS2-style creativity to the five-phase utility plan. Smokes and routine wall bounces look generic. A window smoke is the example. Every player on either side should be able to discover a useful trick, explain its purpose through their choice of play and adapt when opponents counter it.
+
+**Starting point.** The [15-round audit](#2026-12-19--utility-decisions-and-throwing-on-both-sides-review) found 12/46 smokes met their purpose and no flash earned teammate damage credit. The current smoke planner already includes Mid Window as a possible threat and scores points along sightlines. The [bank system](#2026-12-13--approved-geometry-derived-learnable-bank-throws) can vary the flight to a chosen target. Add creativity earlier, when deciding which view, movement or timing to change. Extra random bounces and a catalogue of fixed lineups would leave that decision unchanged.
+
+### Revised five-phase utility plan
+
+1. **Reliable flight and discovery.** Align release clearance with the actual projectile. During bounded map survey work, find openings where several dangerous sightlines converge, nearby surfaces where smoke can settle, and reachable places to throw from cover. Compare direct, running, jumping, overhead, rolling and banked approaches where the physics supports them. Use the shared simulation core and utility brain. Keep live evaluation bounded and retain skill error.
+2. **Flash coordination.** Work backward from a teammate’s first viable peek or the thrower’s own swing. Compare a late-revealing pop just past a frame, a high flash behind advancing teammates and a defensive flash through smoke. Check who can see the pop, who can turn away and who can use the opening. Reconsider if the recipient stops, reloads or changes route.
+3. **Creative smoke, HE and fire decisions.** Compare sealing an opening, splitting two defenders’ views, screening a retreat, leaving a usable friendly angle, renewing cover as it fades and conserving the grenade. Evaluate the real cloud over time from both sides at standing and crouched eye heights. Consider HE to briefly open an observed smoke for a ready shooter, or fire to dislodge a suspected hold into a teammate’s covered lane. Price the risk of helping the opponent, friendly exposure and the cost of losing later options.
+4. **Individual styles and combinations.** Any player can propose a trick using personal observations and delayed team reports. Score expected benefit against setup time, exposure, reliability at that player’s skill and opportunity cost. Compare with holding a gun. Let teammates accept or decline through the cooperative plan. A convincing fake, a flash over a smoke or a second grenade on an observed escape can emerge if the first action creates the opportunity. Repair only affected tasks. No forced sequence or novelty bonus.
+5. **Learning and verification.** In learning mode remember reliable throws separately from tactical results. Reuse a throw when the same problem recurs, reconsider when an opponent changes angle or starts pushing the cloud, and invalidate stale geometry. Keep frozen matches frozen. Compare matched and fresh seeds across buys, player counts including solo, site takes and retakes. Track useful solutions per situation, protected crossings, delays, retained friendly views, flash follow-up, friendly harm and planning cost. Count different effects separately from different trajectories to the same effect.
+
+### Window smoke example
+
+A teammate wants to cross Mid while a defender could watch from a raised opening. Trace likely eyes around both sides of the window against successive points on the crossing. Compare a cloud just inside the room, one supported at the opening and a deeper screen across the defender’s view. Reject placements that fall to the wrong floor or leave a shoulder peek. Prefer the solution that protects the crossing through the last exposed step while preserving a teammate’s angle on the next doorway. If a second opponent can watch from another lane, consider splitting the views so the entry can take one fight. If the crossing is abandoned, keep the smoke or re-evaluate its use.
+
+On defense, compare holding the smoke edge from cover, repositioning to a second line, counter-flashing on a reported push, or briefly clearing the cloud for a prepared teammate. Verify any claimed one-way advantage from actual opposing viewpoints, including a small sidestep and crouch. Never read hidden enemy positions to select a throw.
+
+**Acceptance checks.** On Fontessa, vary the window, balcony and doorway geometry, route, likely watch side and teammate readiness across Mid, A and B. Compare the same crossing with and without the cloud, then show that changing the covered lane changes the preferred solution across seeds. Test physical clearance and eye rays strictly. A cosmetic variation that fails to create a usable advantage earns no extra credit. Expect better attacking crossings and stronger defensive denial and retakes. Net balance is open.
+
+**Outcome.** Planning only. Expanded the five phases and linked the decision from the handoff. Checked the plan against the existing smoke and bank selection paths and the cooperative planning contract. The earlier audit is the baseline. No gameplay or tests changed and no new simulation run was needed. Whether narrow ledges reliably support useful clouds remains a physics question for phase 1.
+
+## 2026-12-19 — Quick utility phase recap
+
+Owner asked to see all phases briefly before implementation. Checked the [five saved phases](#revised-five-phase-utility-plan) and summarized them in order. Scope and gameplay unchanged. No new tests needed for this recap.
+
+## 2026-12-19 — Utility phase 1 flight and discovery
+
+Owner requested implementation of [phase 1](#revised-five-phase-utility-plan). Address missed overhead collisions, planning from reachable cover and opening discovery for either side. Keep flash tactics, combo decisions and strategic learning for later phases. Baseline in the [utility review](#2026-12-19--utility-decisions-and-throwing-on-both-sides-review).
+
+**Starting checks.** TypeScript succeeded. A fresh seed 101 round produced four utility log entries and repeated the CT Mid miss of 31.15 m. The saved 101 and 202 first releases both passed the old clearance test and struck the lintel and rafter on the first full step, matching the earlier review. The previous 15-round audit preceded other changes in the checkout. Its first two rounds per seed are a historical comparison only.
+
+**Implementation.** Centralized the hand offset, flight step, overhead spans and path bands in fpsLiveSimulationCore.ts. Staging and the utility brain allow for the live collision step straddling the edge of an opening. Kept the actual wall collision and restitution rules intact. In fpsSmokePlanner.ts, search the twelve strongest danger lines for supported points near openings, add those shared by multiple rays, and score with existing route, exposure and height constraints. Try up to 48 nearby ranked nodes plus a sample of up to 96 from the remaining pool, stopping at 14 throwable routes. A first attempt limited to the 96 closest-ranked points lost CT B coverage under one obstruction. The distributed search restored it. Dropped the fallback to a launch with no clear arc.
+
+fpsLiveGrenades.ts reuses live motion, contact, rest and fuse calculations for a nominal flight without execution noise or enemy positions. fpsUtilityBrain.ts compares the preferred direct throw with up to two alternatives, partial and larger bounce compensation on long skips and existing learnable banks. Running and running-bounce smokes compete alongside underhand, walking, overhead and jump styles. Only committed setups do these extra style comparisons. Relocation considers reachable same-floor alternatives, ranking up to four nominal landings. fpsLiveSimulation.ts permits lineup banks and up to two moves, checks the release origin again and carries a single motor error through a replan while claiming the intended effect. Accuracy is a preference for smokes. A miss can still happen from execution error, changing breakable obstacles or a bounce. The nominal preview uses static map geometry. No per-tick trajectory search or perfect smoke veto.
+
+**Regression tests.** New fpsUtilityDiscovery20261219 covers the original collisions, reachable replacements, A and B opening discovery, all four live releases under paired error draws and long smoke skips. The first four checks failed with the sweep allowance, opening survey and motor offset deliberately removed and passed on restoration. The fifth failed before the partial correction (22.35 m total miss for three nearby releases). Updated the HE and fire bank fixtures to a currently usable face, preserving real contact and per-face learning assertions. Replaced the relocated smoke test’s blocked fixed offset with a reachable throwing node. Added the first-step regression rule to AGENTS.md.
+
+**Outcome.** Six Fontessa rounds using the audit harness, seeds 101/202/303 in separate processes, two rounds each. 29 graded releases with 2, 4 or 5 alive including the thrower, four post-plant, both sites and Mid, pistol, eco, force, half and full buys. Across the same seed and round numbers in the earlier audit and this run respectively, median horizontal smoke error went from 5.94 to 2.32 m, over-10 m misses from 4/10 to 0/10 and passing purpose grades from 3/10 to 5/10. Starting choices, buy states and throws differed. This is descriptive, not a controlled estimate. T passed 4/6 and CT 1/4. CTs repeatedly chose the same long anti-rush target with 3.11–7.42 m errors. The largest remaining miss was an 8.42 m T smoke. Expect fewer failed opening throws for both sides. No win rate claim, solo round, large sample or frame-time qualification.
+
+Final focused runs passed 24/24 across discovery, banks, utility understanding, CT lawful rush smoke and audio/spray. Repaired a TypeScript inference cycle with an explicit FpsThrowPlan type on the shorter candidate. Rebuilding the worker after that annotation produced the same hash as the seeded run. Worker syntax, architecture sync, design checks, TypeScript and root npm run build passed with Vite chunk-size warnings. Used the scoped checks in place of the unrestricted check:game glob to preserve Fontessa-only coverage. Other audit fixture failures outside these files remain open. The existing app and all five edited modules returned HTTP 200 at localhost:8088. Policy rejected both headless Chrome launches and the computer-use runtime was unavailable, so visual playthrough remains unverified.
+
+## 2026-12-19 — Utility phase 2 flash coordination
+
+Owner requested [phase 2](#revised-five-phase-utility-plan), implementation only, skipping tests. The [previous audit](#2026-12-19--utility-decisions-and-throwing-on-both-sides-review) found no credited teammate damage on 36 flashes. At the observed A retake three opponents were blinded while all defenders were rotating without a sightline. Existing setup scores approximate pops and excludes the thrower from swing windows. Use this recorded baseline and skip new measurements.
+
+## 2026-12-19 · Match the third-person knife to first person and the CS2 reference
+
+**Request.** Owner screenshots: the third-person knife carry does not match first person; "fix the 3rd person POV". Mid-task the owner added a CS2 first-person reference: "knife handling should be like this".
+
+**Interpretation.** The reference shows the blade pointing forward, left and a little up from a fist at the lower right, and an open relaxed left hand raised on the left. Our first person held the blade upright with the left hand below the frame, so first person changes to the reference and third person takes the same hold in the aim frame. Display only, every map and both teams; no simulation, timing or balance change. Prior records: [stance](#2026-12-18--revise-knife-stance-to-owner-reference), [carry](#2026-12-18--correct-third-person-knife-carry), [grip](#2026-12-18--revisit-the-third-person-knife-grip).
+
+**Baseline (measured from the eye, standing, yaw 0).** First person: handle 0.50 m ahead, 0.18 m below and 0.20 m right of the eye; blade direction (-0.46, 0.84, 0.30), upright and leaning toward the crosshair. Third person (CT and T alike): handle 0.25 m ahead and 0.39 m below the eye; blade (0.57, 0.65, 0.51), leaning outward, the opposite side; left fist at the chest 0.22 m left of the eye. Offline renders of both views confirm it.
+
+**Plan.** One knife hold shared by both views; first person framed to the reference; third-person hand oriented so the knife it carries takes the same aim-frame direction; open left hand forward-left; a test comparing both views from the eye.
+
+**Cause.** The two views were authored separately. First person turned the knife with a fixed `KNIFE_TURN` in an unturned frame. Third person seated the knife on the rig hand with its own in-hand axes after a full wrist swing onto the forearm, so the blade followed the forearm outward. Nothing compared the two.
+
+**Changes.**
+- `fpsViewmodelPose.ts`: knife framing raised and turned (`eye [.150, -.080, .48]`, `turn [-1.408, .432, 1.564]`), so the blade points forward, left and up from a fist low on the right. The turn was solved from the existing hand-to-knife grip; the forearm comes in from the lower right within the 25 degree wrist limit.
+- `fpsLiveViewer.ts`: first-person free hand open and raised on the left (`KNIFE_FREE_HAND`, placed in the view's own frame). Third person now reads the first-person hand frames: `knifeAimHold` converts them into the rig's grip turns for both hands, and `seatKnifeInHand` seats the knife exactly as the first-person hand holds it. Carry raised to the hand height that lets the forearm meet the hand (handle about 0.30 m below and 0.24 m ahead of the eye), with crouch reach and a 0.18 rad lift.
+- `fpsOperativeRig.ts`: optional `leftGunRotation` for the free hand; wrist alignment became a share, `KNIFE_WRIST_ALIGN = .5` for the knife hand (1 elsewhere, unchanged).
+- `fpsViewmodelSwitch.ts`: knife draw starts 0.36 m low (was 0.26) so it still begins out of sight.
+- Tests: new `fpsKnifeViewsMatch20261219` (first person against the reference layout; third-person blade within 12 degrees of first person on both teams, standing and crouched, at three facings; hands on their sides below the face; blade 0.25 m clear of the face). `fpsOperativePolish20261129` hand-height ranges and blade-to-thumb limit (40 degrees, the first-person grip's 36.7) updated for the new carry.
+
+**Measured after.** First person handle on screen at about (0.65, 0.61) against the reference's (0.65, 0.57); blade (-0.60, 0.31, 0.74) from the eye. Third person blade 8.8 to 9.4 degrees from first person (the rest is the deliberate half wrist swing; exact with full first-person turn, but that bent the wrist 40 to 70 degrees at chest height). Wrists 18.4 to 19.1 degrees right and 1.2 to 1.6 left; blade 0.32 to 0.36 m from the face. Offline renders of both views on both teams, standing, crouched and mid-slash.
+
+**Verification.** `tsc -b`, oxlint (only existing warnings elsewhere in the viewer), the architecture sync, design checks, worker syntax (the bundle contains none of the edited modules, so no rebuild) and root `npm run build` pass. New test 2/2 and the operative polish file 16/16 with it. Each new test failed on its deliberate break (upright first-person turn, third-person hand not turned onto the hold, knife raised to the face) and every file hash matched after revert. Framing and switch 25/26. Remaining failures in the touched suites are outside this change, all firearm, scenery or simulation: Draws 4 (ak47 action mesh), Reload 1 (firearm magazines), budget_t and tec9 draw counts, pistol viewmodel vertex budget, AK handguard, sleeve test out of memory, village scenery canvas `bezierCurveTo`, a viewer source-format scan, shadow attention and the ninja-defuse knife rush. The app at localhost:8088 serves the edited modules (HTTP 200).
+
+**Not checked.** No live browser playback or GPU view. The owner's original exhibition round was not replayed. No full `check:game` (its glob includes inactive maps). Display only; no balance effect.
+
+## 2026-12-19 · Round-start free time: looks, knife running and idle swings
+
+**Request.** "Can you check why bots are moving so not human when running or they have free time for example when on the beginning of the round, they're checking angles even tho they know (well, they should be) that there's no opponnents there since it's just the beginning of the round, real pro cs2 players use knife to move around fast and they actually fire or right click fire they're knife just because, we don't hard code it we just need them to know that they can do it also."
+
+**Interpretation.** Three things, all as knowledge and scored choice rather than scripts, on every map: (1) a player should know from the public clock and the walk from the enemy spawn where no opponent can be yet, and not check those angles; (2) a player should know the knife is faster wherever no opponent can meet it before the gun is back out; (3) a player should know it can swing the knife idly, and do so by its own tendency when nothing is at stake.
+
+**Baseline (temporary probe, Fontessa seeds 101 and 202, 3 rounds each, first 14 s live before any contact, 8-tick samples).** CT 1003 samples, T 990. Running and facing more than 45 degrees off travel: CT 304 (30%), T 220 (22%). The aim focus was more than 45 degrees off the route in CT 232 and T 206 samples; in CT 232 and T 205 of them no opponent could reach the focused spot for at least another 2 s. Knife out: CT 64 (6%), T 84 (8%). Weapon switches between samples: CT 58, T 70; "Drawing weapon" CT 105, T 128 (about 11-13%). Aim focus source almost entirely `route`.
+
+**Cause (found).** The moving branch of `preAim` scores chokes, Mid, site holds, danger watches and hidden angles up to 82 degrees off the route with fixed bonuses, with no term for whether an opponent could be there yet. `chooseEquipment` measured the knife run only to the next corner or choke (`routeRunway`), so short corners kept the gun out and caused draw churn; its safe window ignored the actor's own travel time and stopped at 18 s. Idle knife swings did not exist: swings came only from melee fights, the shutter and bomb-smoke slashes. There is only one knife attack in the engine (no right-click heavy stab).
+
+**Plan.** (1) Weight moving looks by lawful earliest enemy arrival; (2) a safe knife runway from the same arrival bound; (3) an idle swing capability with its own random stream and a tendency-driven rate; (4) property tests and the probe before and after; (5) checks.
+
+**Cause (also found during the work).** The tactical belief (`buildLiveTacticalBelief`) gave every lane on the map a background prior from the first tick (0.09 plus objective and spawn pulls), so a player's own belief said opponents could already be anywhere. With the aim fix alone, looks at unreachable spots fell only to about 11% of running samples, most of them driven by that pressure.
+
+**Changes.**
+- `fpsLiveSimulationCore.ts`: new `safeKnifeRunway`. It returns the metres along the route that a player can run before any opponent could be at the point it reaches, keeping the return draw plus 0.55 s. It checks every metre, the arrival bound's own cell, and stops at the last safe sample.
+- `fpsLiveTacticalMind.ts`: the belief prior on each lane fades to zero where no opponent could have walked by the forecast horizon (`earliestEnemyArrivalSeconds`, cached once per map and side). Reported contacts are unchanged.
+- `fpsLiveSimulation.ts`:
+  - `preAim` moving looks: each candidate's threat value is weighted by whether an opponent could arrive within 0.5 s of now, fading to zero over 2 s (`LIVE_LOOK_LEAD`, `LIVE_LOOK_LEAD_RAMP`). Lawful intel or belief pressure keeps a spot. A spot with neither is skipped, so the look stays on travel.
+  - `chooseEquipment`: the knife runway is the larger of the corner runway and the safe runway, and a choke inside the safe run no longer cuts it. `safeKnifeWindow` comes from the safe run, replacing the 18 s / own-half / goal-distance window.
+  - New `considerIdleKnifeSwing`: with the knife out and nothing at stake (no contact, fire or damage in 8 s), a player may slash. The rate is 0.06 + 0.4 × its `knifeMobility` tendency per second, fading as the arrival bound leaves less than the gun's return draw plus a swing interval. It has its own random stream (`flourish-v1`), so no other draw shifts, and it never swings at an intact breakable within reach. The swing uses the existing slash, sound and strike.
+- `fpsLiveSidePriorities.ts`: in `evaluateMovementUrgency`, the knife side separates position risk (enemy half, objective, unchecked space, chokes) from known-opponent risk. A safe window cancels 90% of the position risk, and known opponents keep their full weight. Sprint and stealth are unchanged.
+- Tests:
+  - New `fpsRoundStartFreeTime20261219` covers four things:
+    - the strict lawful bound along the run, which shrinks with the clock;
+    - safe-window direction, with a known opponent nearby keeping the gun out;
+    - a 3-seed opening distribution: angle checks at unreachable spots under 5%, knife carried over 15%, idle swings happen, every idle swing inside the bound;
+    - an idle-swing fixture: free time at spawn swings, 90 s into the round no swing, crouched facing the Forno boards no swing, facing away swings.
+  - Three fixtures had clocks that contradicted the engine's `liveElapsed`, which stayed 0. Pro Regression 1 and 16 set `time` and `roundLiveAt` only; Fontessa upgrade test 3 teleported a T onto Mid Bridge as the round went live. Each now sets `liveElapsed` after the earliest opponent arrival (Pro Regression 1 at 20 s, because Ts reach A from 17.8 s), with a comment.
+
+**Measured after (same probe, seeds and window).**
+
+| Measure | Baseline CT | After CT | Baseline T | After T |
+|---|---|---|---|---|
+| Aim focus >45° off route at a spot no opponent can reach for 2 s | 232 of 942 running (25%) | 63 of 959 (7%) | 205 of 902 (23%) | 33 of 953 (3.5%) |
+| Knife out | 6% | 46% | 8% | 40% |
+| "Running with knife" | 25 | 406 | 44 | 341 |
+| Idle swings | 0 | 41 | 0 | 29 |
+| Equip switches | 58 | 104 | 70 | 98 |
+
+- Most of the remaining off-route foci lie on the player's own route: a look-ahead held past a bend, not an angle check. The test measures angle checks off the own route: 2.5% of running samples.
+- Running and facing more than 45 degrees off the velocity: CT 304 → 231, T 220 → 99. The CT remainder is mostly the route look-ahead around bends.
+- More switches come with far more knife carrying: the gun is drawn where the safe run ends.
+
+**Verification.**
+- `tsc -b`, design checks (movement-writer ratchet), worker rebuild with `node --check` (bundle contains the new code), root `npm run build`, and localhost:8088 serving the new modules (HTTP 200) all pass.
+- New test 4/4. Every guard failed on a deliberate break, and each file hash matched after revert:
+  - moving-look skip removed;
+  - belief bound removed;
+  - safe runway removed;
+  - runway ignoring own travel time;
+  - idle-swing bound removed;
+  - breakable guard removed;
+  - safe window not cancelling position risk.
+- One break was not caught: checking the runway only at route nodes. Fontessa's routes already have about 1 m node spacing, so the per-metre check is protection for long smoothed legs.
+- 27 related suites (228 tests): compared by name with a copy of `src` in which these behaviour changes were neutralised.
+  - No new failures after the three fixture updates.
+  - Fixed relative to that baseline: "bots maintain committed goals without unprovoked mid-walk backward backups across seeds" and the ninja-defuse knife-rush Scenario B.
+  - The remaining failures in those suites fail identically without this change.
+- Six suites did not load from the copy's path; they pass in the real tree.
+
+**Mistake.** A `sed -i.bak` written into a shell call as an aside ran on the CRLF `fpsLiveSidePriorities.ts` and rewrote its line endings. The `.bak` copy restored it byte for byte. New AGENTS rule: never write a command into a shell call as a note.
+
+**Expected balance direction (for the reviewers).** Both sides reach early positions faster (more knife running) and spend less of the opening looking at empty space. CT early holds and T early map control should both arrive sooner. Belief-driven hold choices in the first ~18 s now ignore spots nobody can reach yet. No balance runs were made.
+
+**Not checked.**
+- No scorecards, balance runs or timing; per the owner's phase rule these belong to the reviewers.
+- No live browser playback of the swings.
+- No right-click heavy stab: the engine has only one knife attack, so adding a second attack with its own damage, animation and timing would be a separate change. It was not started.
+- Unfiltered `check:game` was not run (its glob includes inactive maps).
+
+## 2026-12-19 · Tracers from the barrel, and white
+
+**Request.** "tracers come from the sightline of the bots how can we fix it? I don't like that tracers are yellow can you make it better? Like white?"
+
+**Cause.** `LiveShotEffects.update` drew both tracer lines (world and first person) from `shot.from`/`fromY`, the shooter's eye, which the simulation uses as the authoritative ray. The weapon-overhaul phase 4 had chosen that deliberately ("Tracers use the original resolved ray") and `fpsLiveMuzzle` pinned it. The colour was (1, .81, .43), yellow-orange.
+
+**Decision.** Display only. The bullet's ray, hits and every bot decision are unchanged. Each view draws the tracer from its own drawn muzzle socket (the one the muzzle flash uses) to the simulation's impact point, so the streak leaves the barrel and converges on the hit, as in CS2. The eye ray stays the fallback when no gun is drawn: a hidden gun, a scoped viewmodel, a dead shooter, or a caller without sockets.
+
+**Changes.**
+- `fpsShotEffects.ts`:
+  - `update(shots, muzzleOf?)` takes an optional resolver for each actor and view, and refreshes the socket's parent matrices before reading it.
+  - Colour is white with a slight cool cast (sniper pure white); the rifle alpha changed from .69 to .62, so white does not overpower.
+- `fpsLiveViewer.ts`: passes the viewmodel's socket for the followed first-person shooter, and each actor's world gun socket otherwise.
+- `fpsLiveMuzzle.test.mjs`: the ray-origin test became "tracers leave the drawn muzzle in each view, end at the authoritative impact, and are white", covering the start following a moving gun, the eye fallback for a hidden gun and for no resolver, and camera switching.
+
+**Verification.**
+- `tsc -b`, root build, and localhost:8088 serving the new module all pass.
+- `fpsLiveMuzzle` 5/5. Each break made the test fail, and every file hash matched after revert:
+  - start at the eye;
+  - yellow colour;
+  - no matrix refresh (stale socket);
+  - hidden gun still used.
+- `fpsLagAndOpenItems` 12/14; its two failures are the earlier unrelated ones (budget_t draw count, viewer source scan).
+- The worker bundle contains no viewer code, so no rebuild was needed.
+
+**Not checked.** No live browser view of the new tracers.

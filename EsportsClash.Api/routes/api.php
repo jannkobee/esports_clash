@@ -70,6 +70,8 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/clashbook', [\App\Http\Controllers\Api\V1\AvatarpediaController::class, 'index'])->middleware('throttle:60,1');
     Route::get('/game-content', [\App\Http\Controllers\GameContentController::class,'manifest']);
     Route::get('/game-content/images/{file}', [\App\Http\Controllers\GameContentController::class,'imageFile'])->name('catalog.image');
+    // Signed by the owner console's "Test in a private match"; read-only and expiring.
+    Route::get('/fps/balance/{revision}', [\App\Http\Controllers\FpsBalanceController::class,'payload'])->whereNumber('revision')->middleware(['signed','throttle:30,1'])->name('fps-balance.payload');
     Route::get('/intelligence-policy', [\App\Http\Controllers\IntelligenceController::class,'manifest']);
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');

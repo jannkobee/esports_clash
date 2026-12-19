@@ -40,7 +40,8 @@ const completeHandoffs = (sim) => { for (let i = 0; i < 120 && sim.actors.some((
 
 test('Pro Regression 1: Sniper refuses to scope into close walls and Vitality/Spirit AWPer repositions around smoke', () => {
   const sim = createSim();
-  Object.assign(sim, { phase: 'live', remaining: 90, time: 22, roundLiveAt: 10 });
+  // liveElapsed matches time - roundLiveAt: the players' arrival bounds read the round clock (2026-12-19).
+  Object.assign(sim, { phase: 'live', remaining: 75, time: 30, roundLiveAt: 10, liveElapsed: 20 });
   for (const a of sim.actors) Object.assign(a, { hp: 0, nextSense: Infinity, nextThink: Infinity, nextShot: Infinity });
   const sniper = sim.actors[0];
   const enemy = sim.actors[5];
@@ -1228,7 +1229,8 @@ test('Pro Regression 15: Actors crouch-jump onto climbable box perches (a-pit-re
 
 test('Pro Regression 16: Bomb defuse emits audio cues and Ts legally spam bomb smoke or knife-rush without wallhacks', () => {
   const sim = createSim();
-  Object.assign(sim, { phase: 'live', remaining: 90, time: 30, roundLiveAt: 10, attackTeam: 'red' });
+  // liveElapsed matches time - roundLiveAt: the players' arrival bounds read the round clock (2026-12-19).
+  Object.assign(sim, { phase: 'live', remaining: 90, time: 30, roundLiveAt: 10, liveElapsed: 20, attackTeam: 'red' });
   for (const a of sim.actors) Object.assign(a, { hp: 0, bomb: false, nextSense: Infinity, nextThink: Infinity, nextShot: Infinity });
   const defuser = sim.actors[0]; // blue CT
   const spammer = sim.actors[5]; // red T rifle

@@ -1,6 +1,6 @@
 import { MeshBuilder, Vector3, type Scene } from '@babylonjs/core';
 import {
-  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ARCADE, FONTESSA_ARCADE_COLONNADE,
+  FONTESSA_A_CIVIC_PLANTER, FONTESSA_A_CRATES, FONTESSA_ARCADE, FONTESSA_ARCADE_COLONNADE, FONTESSA_ARCADE_END_ARCHES,
   FONTESSA_ARCADE_FURNITURE, FONTESSA_ARCADE_PIERS, FONTESSA_ARCADE_WINDOWS, FONTESSA_CUSTOMS_BOOTH,
   FONTESSA_EXCHANGE, FONTESSA_MARKET_ANNEX, FONTESSA_MARKET_SERVICE_DOORS, FONTESSA_OFFICE_ARCHES,
   FONTESSA_OFFICE_DESK, FONTESSA_OFFICE_FLOOR_Y, FONTESSA_OFFICE_PIERS, FONTESSA_OFFICE_VERANDA, FONTESSA_QUAY_RAILS,
@@ -15,7 +15,7 @@ import {
   FONTESSA_HEAVEN_HOUSE as lookout, FONTESSA_HEAVEN_LINKS, FONTESSA_HEAVEN_PARAPET_Y as parapetY,
   FONTESSA_HEAVEN_REAR_DOOR as rearDoor, FONTESSA_HEAVEN_REAR_WING as rearWing, FONTESSA_HEAVEN_SILL as sill,
   FONTESSA_HEAVEN_TOP_OF_PORTAL as header, FONTESSA_HEAVEN_TOWN_HALL as hall, FONTESSA_HEAVEN_Y,
-  FONTESSA_PORTA_CIVICA, FONTESSA_RETAKE_CRACK_SEAL, FONTESSA_TOWN_HALL_INTERIOR,
+  FONTESSA_PORTA_CIVICA, FONTESSA_PORTA_CIVICA_GATE, FONTESSA_RETAKE_CRACK_SEAL, FONTESSA_TOWN_HALL_INTERIOR,
   FONTESSA_TOWN_HALL_REAR_BAFFLE, FONTESSA_TOWN_HALL_VESTIBULE_SCREEN,
 } from './fpsFontessaAHeaven.ts';
 
@@ -145,9 +145,23 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
       }, scene), '#7f5c3d');
       barrel.position.set(px + side * .26, pallet.height + .29, pz);
     }
-    const cheek = FONTESSA_ARCADE_COLONNADE.eastArchCheek;
-    box('a-arcade-east-cheek-cap', (cheek.minX + cheek.maxX) / 2, cheek.height + .05, (cheek.minZ + cheek.maxZ) / 2,
-      cheek.maxX - cheek.minX + .12, .12, cheek.maxZ - cheek.minZ + .12, '#d8c6a6');
+  }
+  // End walls toward Mid and A: a single arched doorway each, dressed like the Mirage-style connector arches.
+  for (const end of FONTESSA_ARCADE_END_ARCHES) {
+    const { id, along, from, to, face, depth, spring, rise, top } = end;
+    craft.arch(`a-arcade-end-${id}-arch`, along, from, to, face, depth, spring, rise, top, '#cdb999', true, 'stone');
+    const midZ = (from + to) / 2, mx = face + depth / 2;
+    for (const [side, z] of [[-1, from - .07], [1, to + .07]] as const) {
+      for (let i = 0; i < 5; i++) box(`a-arcade-end-${id}-jamb-${side}-${i}`, mx, (i + .5) * spring / 5, z,
+        depth + .06, spring / 5 - .012, i % 2 ? .2 : .14, i % 2 ? '#d6c4a4' : '#c9b695');
+    }
+    box(`a-arcade-end-${id}-keystone`, mx, spring + rise + .1, midZ, depth + .08, .3, .24, '#ddcdb0');
+    box(`a-arcade-end-${id}-threshold`, mx, .015, midZ, depth + .2, .03, to - from, '#c8b99c');
+    for (const x of [face - .02, face + depth + .02]) {
+      box(`a-arcade-end-${id}-plinth-s-${x}`, x, .17, (end.wallFrom + from) / 2, .05, .34, from - end.wallFrom, '#b8a587');
+      box(`a-arcade-end-${id}-plinth-n-${x}`, x, .17, (to + end.wallTo) / 2, .05, .34, end.wallTo - to, '#b8a587');
+      box(`a-arcade-end-${id}-cornice-${x}`, x, top - .16, (end.wallFrom + end.wallTo) / 2, .07, .12, end.wallTo - end.wallFrom, '#d9c8a8');
+    }
   }
   // Venetian stepped tactical crate clusters ("Tripla / Firebox" functional silhouette with Italian freight craft).
   for (const cluster of FONTESSA_STEPPED_CRATES) {
@@ -219,30 +233,26 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
     } else if (id === 'a-crate-town-hall-low') {
       // Carved stone-and-timber supply chest / low civic step bench beside the Town Hall pallet.
       box(`${id}-stone-plinth`, x, .22, z, w + .05, .44, d + .05, '#c4b396');
-      box(`${id}-oak-bench-top`, x, height + .01, z, w + .08, .085, d + .08, '#95704a');
+      box(`${id}-oak-bench-top`, x, height - .0425, z, w, .085, d, '#95704a');
       for (const side of [-1, 1]) {
         box(`${id}-iron-band-${side}`, x + side * (w * .32), height * .55, z, .045, height * .82, d + .06, '#465047');
       }
-      const cask = detail(MeshBuilder.CreateCylinder(`${id}-olive-cask`, {
-        height: .42, diameterTop: .34, diameterBottom: .36, tessellation: 14,
-      }, scene), '#876342');
-      cask.position.set(x + .18, height + .24, z - .14);
     } else if (id === 'a-crate-east-site') {
       // Wheeled stone-mason's handcart & olive-canvas-draped limestone cargo block on the east side of A site.
-      box(`${id}-cart-bed`, x, .42, z, w + .08, .12, d + .08, '#77583a');
-      box(`${id}-stone-cargo`, x, .78, z, w - .08, .66, d - .12, '#cbbba0');
-      box(`${id}-olive-tarp`, x, height + .015, z, w + .07, .06, d + .07, '#58715c');
+      box(`${id}-cart-bed`, x, .33, z, w, .12, d, '#77583a');
+      box(`${id}-stone-cargo`, x, (height + .33) / 2, z, w - .08, height - .45, d - .12, '#cbbba0');
+      box(`${id}-olive-tarp`, x, height - .03, z, w, .06, d, '#58715c');
       for (const side of [-1, 1]) {
         box(`${id}-tarp-flap-${side}`, x, height - .15, z + side * (d / 2 + .035), w + .05, .32, .028, '#4e6653');
         const wheel = detail(MeshBuilder.CreateTorus(`${id}-cart-wheel-${side}`, {
-          diameter: .78, thickness: .07, tessellation: 20,
+          diameter: .56, thickness: .07, tessellation: 20,
         }, scene), '#59422e');
-        wheel.rotation.y = Math.PI / 2;
-        wheel.position.set(x + side * (w / 2 + .08), .40, z);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(x + side * (w / 2 + .04), .315, z);
         for (let sp = 0; sp < 6; sp++) {
           const a = sp * Math.PI / 3;
           craft.beam(`${id}-wheel-spoke-${side}-${sp}`, wheel.position,
-            new Vector3(wheel.position.x, .40 + Math.cos(a) * .35, z + Math.sin(a) * .35), .035, .035, '#866544');
+            new Vector3(wheel.position.x, .315 + Math.cos(a) * .25, z + Math.sin(a) * .25), .035, .035, '#866544');
         }
         craft.beam(`${id}-cart-handle-${side}`,
           new Vector3(x + side * .38, .44, minZ),
@@ -596,13 +606,38 @@ export function buildFontessaMidScenery(scene: Scene, b: VillageBuilder, surface
       const barH = Math.max(.14, g.rise - Math.abs(i) * .09);
       box(`porta-civica-transom-rib-${i}`, midX, g.spring + barH / 2, gz, .04, barH, .04, '#3e463f');
     }
-    // Pinned-open decorative wrought-iron double gate leaves tucked cleanly against the stone piers
-    for (const [side, hingeZ] of [[-1, g.from + .05], [1, g.to - .05]] as const) {
-      const leafZ = hingeZ - side * .02;
-      box(`porta-civica-gate-frame-${side}`, g.face - .38, 1.18, leafZ, .86, 2.24, .055, '#3b433c');
-      for (let b = 0; b < 4; b++) {
-        box(`porta-civica-gate-bar-${side}-${b}`, g.face - .14 - b * .22, 1.18, leafZ, .03, 2.1, .03, '#4b554c');
+    // Wrought-iron double gate standing open toward A: a framed leaf of round bars with spear finials, a scroll band,
+    // pintle hinges on the pier and a drop bolt, drawn on the movement collider's footprint.
+    const gate = FONTESSA_PORTA_CIVICA_GATE, IRON = '#2f3631', IRON_LIGHT = '#454e47';
+    for (const leaf of gate.leaves) {
+      const x0 = gate.hingeX, x1 = gate.hingeX - gate.length, cx = (x0 + x1) / 2, z = leaf.z;
+      const h = gate.top - gate.bottom;
+      box(`porta-civica-gate-${leaf.id}-hinge-stile`, x0 - .025, gate.bottom + h / 2, z, .05, h, .05, IRON);
+      box(`porta-civica-gate-${leaf.id}-latch-stile`, x1 + .025, gate.bottom + h / 2, z, .05, h, .05, IRON);
+      for (const [rail, y] of [['bottom', gate.bottom + .06], ['lock', 1.02], ['band', 1.78], ['top', gate.top - .2]] as const)
+        box(`porta-civica-gate-${leaf.id}-rail-${rail}`, cx, y, z, gate.length, .045, .045, IRON);
+      const span = gate.length - .1;
+      for (let i = 0; i < gate.bars; i++) {
+        const bx = x0 - .05 - (i + .5) * span / gate.bars;
+        const bar = detail(MeshBuilder.CreateCylinder(`porta-civica-gate-${leaf.id}-bar-${i}`,
+          { height: h - .02, diameter: .022, tessellation: 6 }, scene), IRON_LIGHT);
+        bar.position.set(bx, gate.bottom + h / 2 + .03, z);
+        const spear = detail(MeshBuilder.CreateCylinder(`porta-civica-gate-${leaf.id}-finial-${i}`,
+          { height: gate.finial, diameterTop: 0, diameterBottom: .055, tessellation: 4 }, scene), IRON);
+        spear.position.set(bx, gate.top + gate.finial / 2, z);
+        // Scroll band between the band and top rails: one C-scroll per bay.
+        if (i < gate.bars - 1) {
+          const scroll = detail(MeshBuilder.CreateTorus(`porta-civica-gate-${leaf.id}-scroll-${i}`,
+            { diameter: span / gate.bars * .82, thickness: .014, tessellation: 12 }, scene), IRON);
+          scroll.position.set(bx - span / gate.bars / 2, 1.93, z);
+          scroll.rotation.x = Math.PI / 2;
+        }
       }
+      for (const y of [.42, 1.92]) {
+        box(`porta-civica-gate-${leaf.id}-pintle-${y}`, x0 + .02, y, z, .06, .12, .07, IRON);
+        box(`porta-civica-gate-${leaf.id}-hinge-strap-${y}`, x0 - .2, y, z, .36, .05, .065, IRON);
+      }
+      box(`porta-civica-gate-${leaf.id}-drop-bolt`, x1 + .07, .32, z, .025, .5, .025, IRON_LIGHT);
     }
     lantern('porta-civica-lantern-east', g.face + g.depth, 2.75, g.to + .08, 1, 0);
     lantern('porta-civica-lantern-west', g.face, 2.75, g.from - .08, -1, 0);

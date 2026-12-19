@@ -322,6 +322,7 @@ test('the snapshot exposes the shot residual as recoilYaw/recoilPitch for the vi
   shooter.yaw = headingTo(shooter, enemy); shooter.pitch = 0;
   sim.fire(shooter, enemy);
   const view = sim.snapshot().players.find(p => p.id === shooter.id);
+  assert.equal(sim.snapshot().shots.at(-1).sprayIndex, 9, 'record the fired step before advancing the pattern');
   assert.equal(view.recoilYaw, shooter.recoil);
   assert.equal(view.recoilPitch, shooter.recoilPitch);
   assert.ok(view.recoilPitch > .004, 'a mid-spray residual is visible');

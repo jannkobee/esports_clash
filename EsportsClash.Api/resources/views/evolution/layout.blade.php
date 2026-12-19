@@ -21,14 +21,13 @@
         <a href="{{ route('owner.matches') }}" @if(request()->routeIs('owner.matches','owner.match')) aria-current="page" @endif><span aria-hidden="true">▤</span> Matches</a>
         <a href="{{ route('world.dashboard') }}" @if(request()->routeIs('world.dashboard')) aria-current="page" @endif><span aria-hidden="true">◎</span> World</a>
         <a href="{{ route('owner.learning') }}" @if(request()->routeIs('owner.learning')) aria-current="page" @endif><span aria-hidden="true">↗</span> Learning</a>
-        <details class="oc-advanced" @if(request()->routeIs('dashboard','evolution.*','intelligence.*','game-modes.*','catalog.*','management.*')) open @endif>
+        <a href="{{ route('fps-balance.index') }}" @if(request()->routeIs('fps-balance.*')) aria-current="page" @endif><span aria-hidden="true">⚖</span> Balance</a>
+        <a href="{{ route('fps-models') }}" target="_blank" rel="noopener"><span aria-hidden="true">◇</span> Models</a>
+        <details class="oc-advanced" @if(request()->routeIs('dashboard','evolution.*','intelligence.*','game-modes.*')) open @endif>
             <summary>Advanced</summary>
             <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>Offline study controls</a>
             <a href="{{ route('evolution.reports') }}" @if(request()->routeIs('evolution.reports','evolution.report')) aria-current="page" @endif>Study reports</a>
             <a href="{{ route('game-modes.index') }}" @if(request()->routeIs('game-modes.*')) aria-current="page" @endif>Game-mode compatibility</a>
-            <a href="{{ route('catalog.index','item') }}" @if(request()->routeIs('catalog.*') && request()->route('kind')==='item') aria-current="page" @endif>Legacy items</a>
-            <a href="{{ route('catalog.index','skill') }}" @if(request()->routeIs('catalog.*') && request()->route('kind')==='skill') aria-current="page" @endif>Legacy skills</a>
-            <a href="{{ route('management.index','avatar') }}" @if(request()->routeIs('management.*')) aria-current="page" @endif>Legacy design drafts</a>
         </details>
     </nav>
     <div class="oc-account account-block"><span class="oc-avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><div><strong>{{ auth()->user()->name }}</strong><small>Owner access</small></div><form method="post" action="{{ route('logout') }}" data-no-ajax>@csrf<button class="quiet" aria-label="Sign out">↪</button></form></div>

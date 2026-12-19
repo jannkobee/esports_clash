@@ -1,12 +1,12 @@
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import { LIVE_KNIFE, LIVE_MOVE_INACCURACY, LIVE_WEAPONS, type LiveWeapon } from './fpsLiveWeapons.ts';
 
-export const LIVE_RUN_SPEED=4.1;
-export const LIVE_WALK_SPEED=1.65;
-export const LIVE_CROUCH_SPEED=1.55;
-export const LIVE_JUMP_SPEED=3.85;
-export const LIVE_JUMP_VELOCITY=4.2;
-export const LIVE_JUMP_GRAVITY=12.5;
+export let LIVE_RUN_SPEED=4.1;
+export let LIVE_WALK_SPEED=1.65;
+export let LIVE_CROUCH_SPEED=1.55;
+export let LIVE_JUMP_SPEED=3.85;
+export let LIVE_JUMP_VELOCITY=4.2;
+export let LIVE_JUMP_GRAVITY=12.5;
 
 /**
  * Keep room for the return draw before a corner. Starting a switch needs a
@@ -22,7 +22,7 @@ export function worthwhileKnifeRun(
   return saved > minimum;
 }
 
-export const LIVE_HOP_FLIGHT = 2 * LIVE_JUMP_VELOCITY / LIVE_JUMP_GRAVITY;
+export let LIVE_HOP_FLIGHT = 2 * LIVE_JUMP_VELOCITY / LIVE_JUMP_GRAVITY;
 
 /** Each decision is made once per landing. A missed input leaves normal recovery intact. */
 export function liveHopTimingChance(count: number, control: number, alignment: number): number {
@@ -169,8 +169,16 @@ export function applyLiveBulletTag(
   return { slow, at: now, until };
 }
 
-export const LIVE_SCOPED_WALK_SPEED=1.1;
-export const LIVE_RELOAD_MOVE_SPEED=3.3;
+export let LIVE_SCOPED_WALK_SPEED=1.1;
+export let LIVE_RELOAD_MOVE_SPEED=3.3;
+
+/** Movement balance values. Mutable only through `applyFpsBalance`, which calls the setter below. */
+export interface LiveMovementRules { runSpeed:number; walkSpeed:number; crouchSpeed:number; jumpSpeed:number; jumpVelocity:number; jumpGravity:number; scopedWalkSpeed:number; reloadMoveSpeed:number }
+export const liveMovementRules=():LiveMovementRules=>({runSpeed:LIVE_RUN_SPEED,walkSpeed:LIVE_WALK_SPEED,crouchSpeed:LIVE_CROUCH_SPEED,jumpSpeed:LIVE_JUMP_SPEED,jumpVelocity:LIVE_JUMP_VELOCITY,jumpGravity:LIVE_JUMP_GRAVITY,scopedWalkSpeed:LIVE_SCOPED_WALK_SPEED,reloadMoveSpeed:LIVE_RELOAD_MOVE_SPEED});
+export function setLiveMovementRules(r:LiveMovementRules):void {
+  LIVE_RUN_SPEED=r.runSpeed;LIVE_WALK_SPEED=r.walkSpeed;LIVE_CROUCH_SPEED=r.crouchSpeed;LIVE_JUMP_SPEED=r.jumpSpeed;
+  LIVE_JUMP_VELOCITY=r.jumpVelocity;LIVE_JUMP_GRAVITY=r.jumpGravity;LIVE_SCOPED_WALK_SPEED=r.scopedWalkSpeed;LIVE_RELOAD_MOVE_SPEED=r.reloadMoveSpeed;LIVE_HOP_FLIGHT=2*LIVE_JUMP_VELOCITY/LIVE_JUMP_GRAVITY;
+}
 
 export const LIVE_CROUCH_BASE_COOLDOWN=0.78;
 export const LIVE_CROUCH_FATIGUE_COOLDOWN_SCALE=1.15;
@@ -603,6 +611,15 @@ export interface LiveDuelStrafePlan {
   speed: number;
 }
 
+/** Use the same intended speed when forecasting a shot and executing the step. */
+export function liveDuelStrafeSpeed(weapon: LiveWeapon, range: number, crouch: boolean): number {
+  if (crouch) return LIVE_CROUCH_SPEED;
+  const category = LIVE_WEAPONS[weapon].category;
+  if (category === 'smg' || (category === 'pistol' && weapon !== 'deagle')) return range < 10 ? 3.65 : 3.25;
+  if (category === 'sniper' || category === 'heavy') return 2.45;
+  return range < 9 ? 2.95 : range < 18 ? 2.70 : 2.35;
+}
+
 /**
  * Human-like burst-strafe / micro-step counter-strafing rhythm for duels: replaces metronomic walk-speed
  * L/R toggling with weapon- and range-appropriate lateral burst speed, micro-step duration, occasional
@@ -617,42 +634,41 @@ export function planLiveDuelStrafe(
   random: () => number,
   canPositive = true,
   canNegative = true,
+  wideSwing = .5,
+  sustain = 0,
 ): LiveDuelStrafePlan {
   const skill = Math.max(0, Math.min(1, movementSkill));
   const info = LIVE_WEAPONS[weapon];
   const category = info.category;
   const r1 = random(), r2 = random(), r3 = random();
 
-  // Prefer reversing for crisp AD-AD rhythm (~72%), with occasional double-steps (~28%) to break tracking,
-  // unless static cover blocks the preferred side while the opposite side is open.
-  let direction: 1 | -1 = r1 < .72 ? (prevDirection === 1 ? -1 : 1) : prevDirection;
+  // Wider swings and controlled sprays favour finishing the current line.
+  const reverseChance = .72 - .32 * (wideSwing - .5) - .18 * sustain;
+  let direction: 1 | -1 = r1 < reverseChance ? (prevDirection === 1 ? -1 : 1) : prevDirection;
   const sideOpen = (dir: 1 | -1) => (dir === 1 ? canPositive : canNegative);
   if (!sideOpen(direction) && sideOpen(direction === 1 ? -1 : 1)) {
     direction = direction === 1 ? -1 : 1;
   }
 
-  let speed: number;
+  const speed = liveDuelStrafeSpeed(weapon, range, crouchStrafe);
   let baseDuration: number;
   let baseSettle: number;
   if (crouchStrafe) {
-    speed = LIVE_CROUCH_SPEED;
     baseDuration = .18 + (1 - skill) * .10 + r2 * .05;
     baseSettle = .34 + info.interval;
   } else if (category === 'smg' || (category === 'pistol' && weapon !== 'deagle')) {
-    speed = range < 10 ? 3.65 : 3.25;
     baseDuration = (range < 10 ? .17 : .14) + (1 - skill) * .09 + r2 * .05;
     baseSettle = (range < 10 ? .28 : .36) + info.interval;
   } else if (category === 'sniper' || category === 'heavy') {
-    speed = 2.45;
     baseDuration = .12 + (1 - skill) * .08 + r2 * .04;
     baseSettle = .48 + info.interval;
   } else {
     // Rifles & Deagle: crisp CS2 burst-strafe at combat lateral speed, tighter micro-steps at range.
-    speed = range < 9 ? 2.95 : range < 18 ? 2.70 : 2.35;
     baseDuration = (range < 9 ? .14 : range < 18 ? .12 : .10) + (1 - skill) * .07 + r2 * .04;
     baseSettle = (range < 9 ? .38 : range < 18 ? .46 : .52) + (1 - skill) * .05 + info.interval + r3 * .04;
   }
-  return { direction, duration: baseDuration, settle: baseSettle, speed };
+  const duration = baseDuration * (1 + .55 * (wideSwing - .5) + .32 * sustain);
+  return { direction, duration, settle: baseSettle, speed };
 }
 
 /**

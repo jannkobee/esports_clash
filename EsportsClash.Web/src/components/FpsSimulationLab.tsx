@@ -20,7 +20,32 @@ import {readFpsUtilityBrain,resetFpsUtilityBrain} from '../fps/fpsUtilityBrainSt
 import {readFpsMovementLearning,resetFpsMovementLearning} from '../fps/fpsLiveMovementLearningStorage';
 import {hydrateFpsLearningStorage} from '../fps/fpsLearningCache';
 import {fetchApprovedLearning,fetchTeamLearning} from '../fps/fpsApprovedLearning';
+import {fpsBalanceHash,normalizeFpsBalance,diffFpsBalance} from '../fps/fpsBalance';
 import './fps-reference.css';
+
+/** One side of an owner balance test: a revision pinned by hash. */
+interface BalanceSide {id:number|string|null;label:string;status:string;hash:string;overrides:Record<string,number|string>}
+interface BalanceTest {revision:BalanceSide;baseline:BalanceSide}
+/** The signed payload link the owner console puts in `#fps-simulation?balance=…`. */
+function balanceLinkFromLocation():string|null{
+  const query=window.location.hash.split('?')[1];
+  return query?new URLSearchParams(query).get('balance'):null;
+}
+/** Fetch and verify both revisions: the hashes must match what this engine computes, or the test is refused. */
+async function loadBalanceTest(link:string):Promise<BalanceTest>{
+  const url=new URL(link);
+  if(url.protocol!=='http:'&&url.protocol!=='https:')throw new Error('Unsupported balance link.');
+  const response=await fetch(url.toString(),{headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error(response.status===403?'This balance link has expired. Open the test again from Hexafrags Control.':`Could not load the balance revision (HTTP ${response.status}).`);
+  const data=(await response.json()).data as BalanceTest;
+  for(const side of [data.revision,data.baseline]){
+    const checked=normalizeFpsBalance(side.overrides??{});
+    if(!checked.ok)throw new Error(`Revision ${side.label} does not fit this engine: ${checked.errors.join(' ')}`);
+    if(fpsBalanceHash(checked.overrides)!==(side.hash??''))throw new Error(`Revision ${side.label} has a different hash in this engine. Rebuild the game or the registry.`);
+    side.overrides=checked.overrides;
+  }
+  return data;
+}
 
 const tacticalSystems: Record<string, {coach:FpsCoach;plan:FpsGameplan}> = {
   structured:{coach:{tempo:.3,rigidity:.8,aggression:.3,preparation:.9,freedom:.25,economy:.7,communication:.7,leadership:.8,adaptability:.5,development:.7},plan:{tempo:.3,structure:.85,aggression:.3,preparation:.9,freedom:.2,economy:.7}},
@@ -60,13 +85,18 @@ export function FpsSimulationLab() {
   const [learnedMovementModel,setLearnedMovementModel]=useState(()=>readFpsMovementLearning());
   const [identities,setIdentities]=useState<Record<string,{personality:string;assignments:FpsAssignments;tendencyOverrides?:Record<string,number>}>>(()=>Object.fromEntries([...blueRoster,...redRoster].map((card,index)=>[card.id,{personality:FPS_IDENTITY_PERSONALITIES[index % FPS_IDENTITY_PERSONALITIES.length].id,assignments:defaultFpsAssignments((index<5?blueRoster:redRoster).map(p=>p.id))[card.id]}])));
   const [report,setReport]=useState<FpsMatchReport|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [live,setLive]=useState<{mapId:LiveMapId;seed:number;identity:FpsIdentityExperiment;blue:PlayerCard[];red:PlayerCard[];skillProfiles?:Record<string,FpsSkillProfile>;learningEnabled:boolean;approvedModel?:Awaited<ReturnType<typeof fetchApprovedLearning>>;teamModels?:{blue:Awaited<ReturnType<typeof fetchTeamLearning>>;red:Awaited<ReturnType<typeof fetchTeamLearning>>}}|null>(null);
+  const [live,setLive]=useState<{mapId:LiveMapId;seed:number;identity:FpsIdentityExperiment;blue:PlayerCard[];red:PlayerCard[];skillProfiles?:Record<string,FpsSkillProfile>;learningEnabled:boolean;approvedModel?:Awaited<ReturnType<typeof fetchApprovedLearning>>;teamModels?:{blue:Awaited<ReturnType<typeof fetchTeamLearning>>;red:Awaited<ReturnType<typeof fetchTeamLearning>>};balance?:BalanceSide;fixedSeed?:boolean}|null>(null);
+  // Owner balance test (from Hexafrags Control): both sides play the same seed with frozen learning.
+  const [balanceLink]=useState(balanceLinkFromLocation);
+  const [balanceTest,setBalanceTest]=useState<BalanceTest|null>(null),[balanceError,setBalanceError]=useState('');
+  const [testSeed,setTestSeed]=useState('101');
+  useEffect(()=>{if(!balanceLink)return;let active=true;loadBalanceTest(balanceLink).then(t=>{if(active)setBalanceTest(t);}).catch(e=>{if(active)setBalanceError(e instanceof Error?e.message:'Could not load the balance revision.');});return()=>{active=false;};},[balanceLink]);
   const timer=useRef<number|undefined>(undefined);
   // The IndexedDB cache loads asynchronously; refresh the reports once it has.
   useEffect(()=>{let active=true;void hydrateFpsLearningStorage().then(()=>{if(!active)return;setUtilityBrain(readFpsUtilityBrain());setLearnedModel(readFpsLearning());setLearnedMechanicsModel(readFpsMechanicsLearning());setLearnedMovementModel(readFpsMovementLearning());});return()=>{active=false;};},[]);
   useEffect(()=>()=>window.clearTimeout(timer.current),[]);
-  const launch=(mode:'live'|'recorded'='recorded')=>{
-    const value=mode==='live'?1:Number(seed);
+  const launch=(mode:'live'|'recorded'='recorded',test?:BalanceSide)=>{
+    const value=test?Number(testSeed):mode==='live'?1:Number(seed);
     if(!Number.isInteger(value)||value<1||value>2147483647){setError('Use a whole-number seed from 1 to 2147483647.');return;}
     setBusy(true);setError('');
     timer.current=window.setTimeout(async ()=>{
@@ -80,10 +110,12 @@ export function FpsSimulationLab() {
           const profiles=Object.fromEntries(roster.map(card=>{
             const p=skillProfiles[card.id];return [card.id,profileMode==='equalized'?{...p,source:'lab-custom-v2' as const,values:Object.fromEntries(Object.keys(p.values).map(key=>[key,10])) as FpsSkillProfile['values']}:{...p,values:{...p.values}}];
           }));
-          const approvedModel=learningEnabled?undefined:await fetchApprovedLearning();
+          // A balance test never learns: local learning would mix experience from two rule sets.
+          const learn=learningEnabled&&!test;
+          const approvedModel=learn?undefined:await fetchApprovedLearning();
           // Frozen exhibitions field the two co-evolving worker lineages (each falls back to the approved bundle).
-          const teamModels=learningEnabled?undefined:{blue:await fetchTeamLearning('worker:main',approvedModel),red:await fetchTeamLearning('worker:rival',approvedModel)};
-          setLive({mapId:liveMapId,seed:value,identity:identityExperiment,blue,red,skillProfiles:profiles,learningEnabled,approvedModel,teamModels});
+          const teamModels=learn?undefined:{blue:await fetchTeamLearning('worker:main',approvedModel),red:await fetchTeamLearning('worker:rival',approvedModel)};
+          setLive({mapId:test?'fontessa':liveMapId,seed:value,identity:identityExperiment,blue,red,skillProfiles:profiles,learningEnabled:learn,approvedModel,teamModels,...(test?{balance:test,fixedSeed:true}:{})});
         }
         else setReport(simulateFpsMatch(blue,red,map,value,{identityExperiment}));
       }
@@ -96,8 +128,24 @@ export function FpsSimulationLab() {
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download=`fps-${report.mapId}-${report.seed}.json`;link.click();URL.revokeObjectURL(url);
   };
-  if(live)return <FpsLiveBroadcast mapId={live.mapId} blue={live.blue} red={live.red} seed={live.seed} identity={live.identity} skillProfiles={live.skillProfiles} learningEnabled={live.learningEnabled} approvedModel={live.approvedModel} teamModels={live.teamModels} onExit={()=>{setUtilityBrain(readFpsUtilityBrain());setLearnedModel(readFpsLearning());setLearnedMechanicsModel(readFpsMechanicsLearning());setLearnedMovementModel(readFpsMovementLearning());setLive(null);}}/>;
+  if(live)return <FpsLiveBroadcast mapId={live.mapId} blue={live.blue} red={live.red} seed={live.seed} identity={live.identity} skillProfiles={live.skillProfiles} learningEnabled={live.learningEnabled} approvedModel={live.approvedModel} teamModels={live.teamModels} balance={live.balance?{hash:live.balance.hash,overrides:live.balance.overrides,id:live.balance.id??undefined,label:`${live.balance.status==='built-in'?'Built-in rules':`#${live.balance.id} ${live.balance.label}`}`}:undefined} fixedSeed={live.fixedSeed} onExit={()=>{setUtilityBrain(readFpsUtilityBrain());setLearnedModel(readFpsLearning());setLearnedMechanicsModel(readFpsMechanicsLearning());setLearnedMovementModel(readFpsMovementLearning());setLive(null);}}/>;
   return <section className="fps-lab" aria-label="FPS simulation viewer">
+    {balanceLink&&<section className="fps-lab__live-entry" aria-label="Private balance test">
+      <p className="pedia-eyebrow">HEXAFRAGS CONTROL · PRIVATE BALANCE TEST</p>
+      {balanceError&&<p role="alert">{balanceError}</p>}
+      {!balanceTest&&!balanceError&&<p role="status">Loading the balance revision…</p>}
+      {balanceTest&&<>
+        <h1>#{balanceTest.revision.id} {balanceTest.revision.label}</h1>
+        <p>Play the same Fontessa seed under this revision and under {balanceTest.baseline.status==='built-in'?'the built-in rules':`the published revision #${balanceTest.baseline.id}`}. Learning is frozen; nothing is saved to clubs, careers or bot models. The broadcast shows the revision's hash.</p>
+        <table className="fps-lab__balance-diff"><thead><tr><th>Field</th><th>Baseline</th><th>Draft</th></tr></thead><tbody>
+          {diffFpsBalance(balanceTest.baseline.overrides,balanceTest.revision.overrides).map(row=><tr key={row.key}><td>{row.label}</td><td>{String(row.from)}</td><td><strong>{String(row.to)}</strong></td></tr>)}
+        </tbody></table>
+        <div className="fps-lab__mode"><label>Seed<input inputMode="numeric" value={testSeed} onChange={e=>setTestSeed(e.target.value)}/></label>
+          <button type="button" className="cm-btn cm-btn-primary" disabled={busy} onClick={()=>launch('live',balanceTest.revision)}><Play size={14}/>Play with this revision</button>
+          <button type="button" className="cm-btn" disabled={busy} onClick={()=>launch('live',balanceTest.baseline)}><Play size={14}/>Play the baseline</button></div>
+        {error&&<p role="alert">{error}</p>}
+      </>}
+    </section>}
     {!report&&<section className="fps-lab__live-entry" aria-label="Live 3D exhibition">
       <p className="pedia-eyebrow">HEXAFRAGS · REAL-TIME 3D</p>
       <h1>Take your seat in the broadcast</h1>

@@ -8,7 +8,14 @@
  * Zero Babylon, React, DOM, or circular runtime imports.
  */
 import type { FpsPoint } from './fpsSpatialWorld.ts';
-import type { LiveDestructibleSpec, LiveMapRuntime, LiveSolid, LiveWorldPoint } from './fpsLiveMapTypes.ts';
+import type { LiveJumpablePerch, LiveDestructibleSpec, LiveMapRuntime, LiveSolid, LiveWorldPoint } from './fpsLiveMapTypes.ts';
+
+/** Segment clearance alone permits endpoints beyond the playable bounds.
+ * Lateral combat steps must also retain support on the actor's current floor. */
+export function clearDuelStep(map: LiveMapRuntime, from: FpsPoint & { jumpY: number }, to: FpsPoint): boolean {
+  return map.terrain.levelAllowed(to) && map.walkable(to) && map.movementSegmentClear(from, to)
+    && Math.abs(map.supportHeight(to, from.jumpY) - from.jumpY) <= .24;
+}
 
 /** Seconds to retain post-release throw facing lock after `grenade.releaseAt`. */
 export const SIM_THROW_LOCK_POST_RELEASE_SECONDS = 0.14;
@@ -552,6 +559,44 @@ export function earliestEnemyArrivalSeconds(
   return seconds;
 }
 
+/**
+ * Metres along `path` an actor running at `speed` covers before any opponent could be at the point it reaches,
+ * keeping `margin` seconds to have the gun back out. A lawful bound from the public clock and the walk from the
+ * enemy spawn, so it holds whatever the opponents chose; it shrinks to zero once the whole map is reachable.
+ */
+export function safeKnifeRunway(
+  map: LiveMapRuntime,
+  from: FpsPoint,
+  path: readonly FpsPoint[],
+  attacking: boolean,
+  liveElapsed: number,
+  margin: number,
+  speed = 4.65,
+): number {
+  const slackAt = (point: FpsPoint, metres: number) =>
+    earliestEnemyArrivalSeconds(map, point, attacking) - (liveElapsed + metres / speed) - margin;
+  if (!(slackAt(from, 0) > 0)) return 0;
+  let metres = 0;
+  let prev: FpsPoint = from;
+  for (const node of path) {
+    const leg = Math.hypot(node.x - prev.x, node.z - prev.z);
+    // Check the leg every metre (the arrival bound's cell): an opponent's route can cross it between its nodes.
+    const steps = Math.max(1, Math.ceil(leg));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const point =
+        i === steps ? node : { x: prev.x + (node.x - prev.x) * t, z: prev.z + (node.z - prev.z) * t, level: node.level };
+      const step = leg / steps;
+      const slack = slackAt(point, metres + step);
+      // Stop at the last sampled point the bound still clears: the bound steps between cells, so no interpolation.
+      if (!(slack > 0)) return metres;
+      metres += step;
+    }
+    prev = node;
+  }
+  return metres;
+}
+
 /** Early-round arrival race metrics from static geometry and live round elapsed time. */
 export interface EarlyRaceAdvantage {
   enemyEarliestAtActor: number;
@@ -594,3 +639,195 @@ export function computeEarlyRaceAdvantage(
   };
 }
 
+
+/** Choose the approach with the shortest walkable route on the actor's current map. */
+export function shortestPerchApproach(
+  map: Pick<LiveMapRuntime, 'pathLength'>,
+  from: FpsPoint,
+  approaches: readonly FpsPoint[],
+): { point: FpsPoint; metres: number } | undefined {
+  let best: { point: FpsPoint; metres: number } | undefined;
+  for (const point of approaches) {
+    const metres = map.pathLength(from, point);
+    if (Number.isFinite(metres) && (!best || metres < best.metres)) best = { point, metres };
+  }
+  return best;
+}
+
+/** Compare standing eyes at the planned landing, launch and alternative hold on their own floors. */
+export function gainsPerchSightline(
+  map: LiveMapRuntime,
+  perch: LiveJumpablePerch,
+  ground: FpsPoint,
+  visible: (from: FpsPoint, eye: number) => boolean,
+): boolean {
+  return visible(perch.top, perch.height + 1.6)
+    && !visible(perch.approach, map.terrain.groundHeight(perch.approach) + 1.6)
+    && !visible(ground, map.terrain.groundHeight(ground) + 1.6);
+}
+
+// Only the walkable geometry is static. Visibility and occupancy are evaluated on each decision.
+const entrySamples = new WeakMap<LiveMapRuntime, WeakMap<FpsPoint, readonly FpsPoint[]>>();
+
+/** Survey nearby points connected directly to each generated entry on its own floor. */
+export function perchLaneSamples(map: LiveMapRuntime, lanes: readonly FpsPoint[]): FpsPoint[] {
+  let byLane = entrySamples.get(map);
+  if (!byLane) {
+    byLane = new WeakMap();
+    entrySamples.set(map, byLane);
+  }
+  const samples = new Set<FpsPoint>();
+  for (const lane of lanes) {
+    let nodes = byLane.get(lane);
+    if (!nodes) {
+      nodes = map.navNodes.filter((node) => node.level === lane.level
+        && Math.hypot(node.x - lane.x, node.z - lane.z) <= 8
+        && map.movementSegmentClear(lane, node));
+      byLane.set(lane, nodes);
+    }
+    for (const node of nodes) samples.add(node);
+  }
+  return [...samples];
+}
+
+/** Outward normal at an already resolved hit. This does not run another bullet trace. */
+export function liveImpactNormal(map: LiveMapRuntime, wall: LiveSolid, at: LiveWorldPoint) {
+  for (const shape of map.definition.radialShapesById[wall.id]?.shapes ?? []) {
+    const dx = at.x - shape.x, dz = at.z - shape.z, radius = Math.hypot(dx, dz);
+    if (radius > shape.radius + .0001 || radius < (shape.innerRadius ?? 0) - .0001 ||
+        at.y < shape.minY - .0001 || at.y > shape.maxY + .0001) continue;
+    if (Math.abs(at.y - shape.maxY) < .0001) return { x: 0, y: 1, z: 0 };
+    if (Math.abs(at.y - shape.minY) < .0001) return { x: 0, y: -1, z: 0 };
+    if (radius > 0) {
+      const scale = (shape.innerRadius && Math.abs(radius - shape.innerRadius) < .0001 ? -1 : 1) / radius;
+      return { x: dx * scale, y: 0, z: dz * scale };
+    }
+  }
+  const gaps = [at.x - wall.minX, wall.maxX - at.x, at.y - (wall.baseY ?? 0), wall.height - at.y,
+    at.z - wall.minZ, wall.maxZ - at.z].map(Math.abs);
+  const index = gaps.indexOf(Math.min(...gaps));
+  const sign = index % 2 === 0 ? -1 : 1;
+  return { x: index < 2 ? sign : 0, y: index === 2 || index === 3 ? sign : 0, z: index >= 4 ? sign : 0 };
+}
+
+export const SIM_FLIGHT_STEP = 1 / 30;
+export const SIM_SHORT_THROW_DELAY = .12;
+
+export function utilityHandPoint(body: FpsPoint, aim: FpsPoint): FpsPoint {
+  const yaw = Math.atan2(aim.x - body.x, aim.z - body.z);
+  return {
+    level: body.level,
+    x: body.x + Math.sin(yaw) * .2 + Math.cos(yaw) * .16,
+    z: body.z + Math.cos(yaw) * .2 - Math.sin(yaw) * .16,
+  };
+}
+
+/** A blocker at path fraction s that the arc must pass either below (bottom) or above (top). */
+interface Band { s: number; bottom: number; top: number }
+
+/** Fraction range of the segment from→to that passes over an (expanded) solid's footprint. */
+function segmentSpan(from: FpsPoint, to: FpsPoint, w: LiveSolid, pad: number): [number, number] | undefined {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  let t0 = 0, t1 = 1;
+  for (const [o, d, lo, hi] of [[from.x, dx, w.minX - pad, w.maxX + pad], [from.z, dz, w.minZ - pad, w.maxZ + pad]] as const) {
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return; continue; }
+    let a = (lo - o) / d, b = (hi - o) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return;
+  }
+  return [t0, t1];
+}
+
+interface OverheadSpan { start: number; end: number; underside: number; top: number }
+
+export function readThrowOverhead(from: FpsPoint, to: FpsPoint, floor: number, solids: readonly LiveSolid[]): OverheadSpan[] {
+  const overhead: OverheadSpan[] = [];
+  for (const solid of solids) {
+    if (solid.baseY === undefined || solid.baseY <= floor + .55) continue;
+    const span = segmentSpan(from, to, solid, .09);
+    if (span) overhead.push({start: span[0], end: span[1], underside: solid.baseY - .09, top: solid.height + .09});
+  }
+  return overhead;
+}
+
+export function clearThrowOverhead(overhead: readonly OverheadSpan[], height: number, y: number, vy: number, flight: number, fuse: number, gravity: number): boolean {
+  const at = (t: number) => y + vy * t - .5 * gravity * t * t;
+  for (const {start, end, underside, top} of overhead) {
+    const enter = start * flight;
+    if (enter >= fuse) continue;
+    // A jump release cannot start on the far side of a ceiling over the standing hand.
+    if (start === 0 && height < underside && y >= underside) return false;
+    // Flight tests the horizontal sweep and both endpoint heights of a whole step.
+    // Include a straddling step even when release falls between tick boundaries.
+    const entryHeight = at(Math.max(0, enter - SIM_FLIGHT_STEP));
+    if (entryHeight > top) continue; // A throw arriving from above may land on top and bounce.
+    const exit = Math.min(end * flight + SIM_FLIGHT_STEP, fuse);
+    const apex = at(Math.max(enter, Math.min(exit, vy / gravity)));
+    if (apex >= underside) return false;
+  }
+  return true;
+}
+
+/**
+ * What a player sees between themselves and the target: each building, wall, awning or roof becomes a
+ * band of heights the arc cannot pass through. Only static, visible map geometry is used.
+ */
+export function readThrowBands(from: FpsPoint, to: FpsPoint, runtime: LiveMapRuntime, solids: readonly LiveSolid[]): Band[] {
+  const out: Band[] = [];
+  // Decks, bridges and platforms the thrower stands on or the smoke lands on are floors, not cover.
+  const fromFloor = runtime.terrain.groundHeight(from);
+  const toFloor = runtime.terrain.groundHeight(to);
+  const isEndpointFloor = (pt: FpsPoint, fl: number, w: LiveSolid) =>
+    w.height <= fl + .35 && pt.x >= w.minX - .45 && pt.x <= w.maxX + .45 && pt.z >= w.minZ - .45 && pt.z <= w.maxZ + .45;
+  for (const w of solids) {
+    const span = segmentSpan(from, to, w, .18);
+    if (!span) continue;
+    // Padding only widens real crossings mid-path: a wall the line never touches that merely sits
+    // beside the spot (e.g. Fontessa's B flash point 0.2m off a container corner) is not in the way.
+    if (span[1] >= .95 && !segmentSpan(from, to, w, 0)) continue;
+    const s0 = Math.max(.02, span[0]), s1 = Math.min(.98, span[1]);
+    if (s1 <= s0) continue;
+    const sMid = (s0 + s1) * .5;
+    const slopeFloor = fromFloor + (toFloor - fromFloor) * sMid;
+    const localFloor = Math.max(
+      Math.min(fromFloor, toFloor),
+      slopeFloor,
+      runtime.terrain.groundHeight({ x: from.x + (to.x - from.x) * sMid, z: from.z + (to.z - from.z) * sMid }),
+    ) + .35;
+    if (w.height <= localFloor || isEndpointFloor(from, fromFloor, w) || isEndpointFloor(to, toFloor, w)) continue;
+    for (let i = 0; i <= 4; i++) out.push({s: s0 + (s1 - s0) * i / 4, bottom: (w.baseY ?? 0) - .35, top: w.height + .45});
+  }
+  return out;
+}
+
+
+/** Sample a sightline where it passes between jambs or under an elevated span.
+ * A floor on either side of the opening can support a cloud even if the sill cannot. */
+export function throwOpeningFloors(map: LiveMapRuntime, from: FpsPoint, to: FpsPoint): FpsPoint[] {
+  const dx = to.x - from.x, dz = to.z - from.z, length = Math.hypot(dx, dz);
+  if (length < 5) return [];
+  const start = map.terrain.groundHeight(from) + 1.6;
+  const rise = map.terrain.groundHeight(to) + 1.6 - start;
+  const points: FpsPoint[] = [];
+  for (const wall of map.collisionSolidsAt(from, to, 1.6)) {
+    const span = segmentSpan(from, to, wall, 1.6);
+    if (!span) continue;
+    const mid = (span[0] + span[1]) / 2;
+    const eye = start + mid * rise;
+    if (wall.height < eye - .65 || (wall.baseY ?? 0) > eye + 1.6) continue;
+    // Only a short crossing signals an opening. Ignore long parallel runs.
+    if ((span[1] - span[0]) * length > 6) continue;
+    for (const offset of [0, -.95, .95]) {
+      const t = mid + offset / length;
+      if (t < .04 || t > .7) continue;
+      const point = {x: from.x + dx * t, z: from.z + dz * t, level: t < .5 ? from.level : to.level};
+      if (points.some(p => Math.hypot(p.x - point.x, p.z - point.z) < .8)) continue;
+      if (!map.terrain.levelAllowed(point) || !map.walkable(point)) continue;
+      if (Math.abs(map.terrain.groundHeight(point) + 1.35 - (start + rise * t)) > 1.8) continue;
+      points.push(point);
+      if (points.length === 6) return points;
+    }
+  }
+  return points;
+}
