@@ -264,8 +264,9 @@ export function stepLiveGrenade(
 
 /** One nominal planning sample. No actors, execution draws or changes to the live projectile. */
 export function previewUtilityFlight(kind: LiveGrenadeKind, from: FpsPoint, aim: FpsPoint, style: LiveThrowStyle,
-  height: number, flight: number, runtime: LiveMapRuntime): LiveGrenade {
-  const {y, vx, vy, vz} = liveGrenadeLaunchMotion(kind, from, aim, style, height, {x: 0, z: 0}, flight, runtime);
+  height: number, flight: number, runtime: LiveMapRuntime, arrivalY?: number,
+  observe?: (point: LiveGrenade, at: number) => void): LiveGrenade {
+  const {y, vx, vy, vz} = liveGrenadeLaunchMotion(kind, from, aim, style, height, {x: 0, z: 0}, flight, runtime, arrivalY);
   const g: LiveGrenade = {id: -1, actorId: '', team: 'blue', kind, x: from.x, z: from.z, level: from.level, y, vx, vy, vz,
     releaseAt: 0, detonateAt: 0, coordinated: false, throwStyle: style};
   if (kind === 'smoke') g.detonateAt = resolveSmokeDetonationTime(g, runtime, g);
@@ -275,16 +276,19 @@ export function previewUtilityFlight(kind: LiveGrenadeKind, from: FpsPoint, aim:
     // Short-fuse throws leave 120 ms after the setup tick, partway through a step.
     const first = Math.ceil(SIM_SHORT_THROW_DELAY / SIM_FLIGHT_STEP) * SIM_FLIGHT_STEP - SIM_SHORT_THROW_DELAY;
     stepLiveGrenade(g, Math.min(first, g.detonateAt), runtime);
-    return predictLiveGrenade(g, first, runtime);
+    observe?.(g, first);
+    return predictLiveGrenade(g, first, runtime, observe);
   }
   return g;
 }
 
 /** Forecast our own throw against known static geometry, without moving the real grenade. */
-export function predictLiveGrenade(grenade: LiveGrenade, now: number, runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME): LiveGrenade {
+export function predictLiveGrenade(grenade: LiveGrenade, now: number, runtime: LiveMapRuntime = FONTESSA_MAP_RUNTIME,
+  observe?: (point: LiveGrenade, at: number) => void): LiveGrenade {
   const predicted = { ...grenade };
   for (let at = Math.max(now, grenade.releaseAt); at < grenade.detonateAt - 1e-8; at += SIM_FLIGHT_STEP) {
     stepLiveGrenade(predicted, Math.min(SIM_FLIGHT_STEP, grenade.detonateAt - at), runtime);
+    observe?.(predicted, Math.min(at + SIM_FLIGHT_STEP, grenade.detonateAt));
   }
   return predicted;
 }

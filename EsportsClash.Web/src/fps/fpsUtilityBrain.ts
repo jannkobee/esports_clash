@@ -1052,3 +1052,22 @@ export function fpsUtilityPracticeTargets(runtime: LiveMapRuntime, kind: LiveGre
   }
   return out.slice(0, 16);
 }
+
+
+/** Compare actual flight paths only for the finalist throws. Count warning from the
+ * first visible sample, including a grenade visible before it disappears behind cover. */
+export function previewFlashWarning(plan: FpsThrowPlan, from: FpsPoint, height: number,
+  runtime: LiveMapRuntime, visible: (at: LiveGrenade, remaining: number) => boolean) {
+  let warning = 0;
+  const pop = previewUtilityFlight('flash', from, plan.aimTarget, plan.style, height, plan.flightTime,
+    runtime, plan.bank?.arrivalY, (point, at) => {
+      const remaining = LIVE_UTILITY_FUSES.flashFuse - at;
+      if (!warning && visible(point, remaining)) warning = remaining;
+    });
+  return {pop, warning};
+}
+
+export function planFlashArc(from: FpsPoint, target: FpsPoint, height: number, runtime: LiveMapRuntime, high: boolean) {
+  return planWithStyle('flash', fpsUtilityThrowKey(runtime.id, 'flash', from, target),
+    high ? 'overhead' : 'standard', undefined, from, target, target, height, runtime, 'calculated');
+}

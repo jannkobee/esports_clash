@@ -32,7 +32,7 @@ export type ActorEpisodeKind = 'died' | 'won_duel' | 'task_done' | 'task_failed'
 export interface ActorEpisode { round: number; at: number; kind: ActorEpisodeKind; x: number; z: number; level?: string }
 export interface ActorExperience { episodes: ActorEpisode[] }
 
-export const ACTOR_EXPERIENCE_CAPACITY = 24;
+export const ACTOR_EXPERIENCE_CAPACITY = 32;
 /** Largest shift experience can make to a score, either way. */
 export const ACTOR_EXPERIENCE_MAX_SHIFT = 0.3;
 

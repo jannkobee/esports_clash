@@ -43,6 +43,7 @@
 - **Keep independently toggled meshes out of static batches.** Static batching disposes the individual meshes. The Forno shutter stayed visible after breaking because its geometry had been merged into the scenery.
 - **Measure lag on a quiet machine with a used browser profile.** A simulation thread was proposed from step times taken while Docker was starving the machine; on a quiet one 0.1% of steps are slow, not 2%.
 - **A symptom is not a cause.** A draw clock stuck after rounds was reported as a knife re-drawn every tick, because the code looked that way. Count the calls before naming a cause.
+- **Count control flow, not text.** On 2026-12-19 a review called `useInformationUtility` a first-match waterfall with about 30 exits by counting `return "…"` lines; they sat inside candidate `execute` closures, and the function already chose on one scale. Track closure nesting before counting exits or writers.
 - **Test with what the caller passes.** AUTO's third person passed its test without a preview, which the broadcast always sends, and never ran in the app.
 - **Check both faces of interactive cards.** Hide the front face while showing the profile, and verify the return button with an actual pointer click. A visually hidden front-face selection button can intercept clicks through a 3D transform.
 - **Remove unused code and files.** When replacing or refactoring a subsystem, delete obsolete code paths, unused fields, and unreferenced files (verify repo-wide with `git grep` before deleting) instead of leaving dead fallbacks around.
@@ -73,6 +74,7 @@
 - **Count drawable GLB geometry, not its empty root.** Model-loading checks must distinguish the loader root from meshes with vertices.
 - **Run Web asset tests from EsportsClash.Web.** Their public asset paths and compiler version depend on the Web working directory.
 - **Own the frame clock in loading-stage tests.** Hold frame callbacks and assert that no body is created until its callback completes; counting requests alone cannot verify staging.
+- **Bound scripted block edits by adjacent named anchors.** A repeated closing brace matched a distant method during the utility phase 4 edit. Assert the expected span before writing and stop if the endpoint falls outside the intended method.
 - **Edit large files sequentially or atomically.** Never issue parallel `edit_file` calls against the same large source file (such as `fpsLiveSimulation.ts`); concurrent write races can truncate trailing lines. Apply multi-region edits sequentially or through one atomic script, then verify line count and `tsc -b`.
 - **Replace `aimFocus` on source transitions and keep moving trade pre-aim unprojected.** In `preAim()`, renewing `focus.until` across a `"route"` → `"hold"` transition traps stationary bots staring at their arrival feet; only renew in-place when `focus.source === source && !changed`, and project wall-blocked contacts to visible corners for stationary holds/sound checks without pinning moving trade-swingers onto the near door frame.
 - **Use complete study plans in report fixtures.** Version 3/4 learning reports require the persisted study domain as well as the version.

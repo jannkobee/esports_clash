@@ -1,6 +1,6 @@
 import type { FpsGameplan } from './fpsIdentity.ts';
 import type { LiveEnemyEconomyRead } from './fpsLiveEconomyRead.ts';
-import type { LiveCoopPlanState } from './fpsLiveCooperativePlan.ts';
+import type { LiveCoopPlanState, LiveUtilityOffer } from './fpsLiveCooperativePlan.ts';
 import type { FpsPoint } from './fpsSpatialWorld.ts';
 import type { FpsTendencyValues } from './fpsPlayerTendencies.ts';
 
@@ -37,6 +37,10 @@ export interface LiveInformationOrder {
   crossing?:{watch:FpsPoint;guardId?:string;coverId?:string};
   executePhase?:'regroup'|'utility'|'breach';phaseAt?:number;smokesSent?:number;flashSent?:boolean;flashesSent?:number;flashPhaseAt?:number;breachAt?:number;
   retakePhase?:'regroup'|'utility'|'breach';retakeHitAt?:number;
+  /** The retake's hit (owner, 2026-12-19): when the group reaches the site together. Each early member leaves their
+   *  staging point at `goAt` so they arrive on the hit; `gone` lists who has left; `latest` is the last hit that still
+   *  leaves the defuse; `planned` is the planner's hit before any wait for released utility. */
+  retakeTiming?:{hitAt:number;planned:number;latest:number;goAt:Record<string,number>;group:string[];gone:string[];at:number};
   /** The team's retake structure (Wave 3, P8.2): one decision everyone follows. Members stage on their assigned
    *  generated corridor point; `concentrated` uses one corridor, `two-way` two. */
   retakePlan?:{kind:'concentrated'|'two-way';points:FpsPoint[];assign:Record<string,number>;value:number;at:number;
@@ -65,6 +69,7 @@ export interface LiveInformationOrder {
   cancelReason?:string;
   history?:LivePlanHistoryEntry[];
   coop?:LiveCoopPlanState;
+  utilityOffers?:LiveUtilityOffer[];
 }
 export function liveOrderActive(order:LiveInformationOrder,now:number):boolean {
   return now>=(order.readyAt??0)&&now<order.until;

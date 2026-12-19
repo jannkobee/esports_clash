@@ -107,6 +107,7 @@ export function currentActorPlanStep(plan: ActorPlan, observed: ActorPlanState):
       id === 'travel_staging' ? observed.atStaging || observed.atTarget
         : id === 'entry_peek' ? observed.atTarget
           : id === 'defuse' ? observed.defused
+          : id === 'hold_watch' ? !!observed.covering
             // Waiting ends when the promised cover has landed. A teammate's call that ended without cover leaves
             // this step current, so plan health sees the lost dependency instead of a dry peek following on.
             : id === 'wait_for_team' ? observed.cover > 0

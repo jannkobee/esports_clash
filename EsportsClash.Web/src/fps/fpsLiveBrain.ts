@@ -57,6 +57,10 @@ export interface LiveApproachPlanInput {
   forecastAt?:(point:FpsPoint,seconds:number)=>number;
   /** 0..1+: how well a teammate (seen, or known through comms) could trade or cover the player at a point. */
   supportAt?:(point:FpsPoint)=>number;
+  /** The player's own past at a point this side (deaths lower it, won duels and finished tasks raise it), ±0.3. */
+  experienceAt?:(point:FpsPoint)=>number;
+  /** Agreement with the team's call at a point, such as a retake member's side of the site; added like experience. */
+  continuityAt?:(point:FpsPoint)=>number;
   corridorSplitDrive?:number;
   groupedRush?:boolean;
   /** Recently used approach/corridor keys from prior rounds to encourage multi-vector execute creativity. */
@@ -161,7 +165,7 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       const nearAllies=context.allies.filter(a=>(a.level??'street')===(candidate.point.level??'street')&&distance(a,candidate.point)<4.5).length;
       const nearGoals=(context.alliedGoals??[]).filter(g=>(g.level??'street')===(candidate.point.level??'street')&&distance(g,candidate.point)<5.0).length;
       const closeCrowdPen=-(nearAllies*(floodDrive>.55?.45:1.05)+nearGoals*(floodDrive>.55?.55:1.35));
-      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue+closeCrowdPen}];
+      return [{candidate,score:base+momentum+satPen+pinchBonus+repeatPen+scaleTerm+floodTerm+openGateValue+closeCrowdPen+(context.experienceAt?.(candidate.point)??0)+(context.continuityAt?.(candidate.point)??0)}];
     });
     // A preference draw among the scored plays (RM-P0-2): the same situation no longer yields the same route for every
     // player and round. The noise is fixed for the round, so only a change in the scores changes the play; re-drawing
@@ -254,7 +258,8 @@ export function chooseLiveApproach(candidates:readonly LiveApproach[],context:Li
       ?(context.sniperPriority!-.5)*.9:0;
     return {candidate,score:roleValue+preference+tendencyBias+capability+corridorSaturation+pinchCorridorBonus+clearLaneValue+repeatNoveltyPenalty+scalingBonus+floodBonus
       -(context.routeTo?.(candidate.point).distance??distance(context.position,candidate.point))*distWeight-crowd*(floodDrive>.55?.75:1.5)-reservations*(floodDrive>.55?.4:.8)
-      -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+supportValue+(candidate.key===context.previous?.4+retainBonus:0)};
+      -danger*risk-urgency-progress-rangeFit-gateTimeCost+reconBonus-entryPacingPenalty+sniperPriorityBonus+supportValue+(candidate.key===context.previous?.4+retainBonus:0)
+      +(context.experienceAt?.(candidate.point)??0)+(context.continuityAt?.(candidate.point)??0)};
   });
   scored.sort((a,b)=>b.score-a.score||a.candidate.key.localeCompare(b.candidate.key));
   // Seeded weighted variation among sensible options. Deliberate players vary

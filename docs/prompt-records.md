@@ -3108,6 +3108,10 @@ Final focused runs passed 24/24 across discovery, banks, utility understanding, 
 
 Owner requested [phase 2](#revised-five-phase-utility-plan), implementation only, skipping tests. The [previous audit](#2026-12-19--utility-decisions-and-throwing-on-both-sides-review) found no credited teammate damage on 36 flashes. At the observed A retake three opponents were blinded while all defenders were rotating without a sightline. Existing setup scores approximate pops and excludes the thrower from swing windows. Use this recorded baseline and skip new measurements.
 
+**Outcome.** Owner reiterated to continue. Implemented phase 2 for both sides across round types, buys and player counts. The simulation core finds a local peek or a firing line on a moving teammate's communicated route. Entry, fight support, self and retake flashes consider gun readiness, coordination, clear sight and travel time. The grenade preview reports first visibility along the simulated flight. At throw selection the utility brain and simulation compare the existing throw with frame edges, a high overhead behind the recipient and a pop beyond known smoke. A defensive counter can still delay an advance when smoke denies a shot. The recipient's opening and friendly crossing risk are reconsidered at release, including known reloads, stops and route changes. A newly available local shot can still justify the flash. Separate warnings from the intended player's optional swing and keep route approaches moving. No authored positions or new team orders.
+
+Regenerated the match worker from the shared working tree. Other simulation work was underway concurrently. Per request no tests, type check, app build, browser run or fresh Fontessa samples. Expected benefit to attacking entries and defensive retakes, with uncertain net win rate. First visibility uses a believed eye position and projected ally motion is limited to a clear short stride. Follow-up damage, friendly blinds, cancellation frequency, runtime cost and urgent retake timing remain unmeasured.
+
 ## 2026-12-19 · Match the third-person knife to first person and the CS2 reference
 
 **Request.** Owner screenshots: the third-person knife carry does not match first person; "fix the 3rd person POV". Mid-task the owner added a CS2 first-person reference: "knife handling should be like this".
@@ -3230,3 +3234,175 @@ Owner requested [phase 2](#revised-five-phase-utility-plan), implementation only
 - The worker bundle contains no viewer code, so no rebuild was needed.
 
 **Not checked.** No live browser view of the new tracers.
+
+## 2026-12-19 · Inspect individual bots and propose improvements (review)
+
+**Request.** "inspect individual ai bots how they think and everything they do and give me proposals on how we can make it better."
+
+**Interpretation.** Read-only review of one bot's whole loop on the current tree (`81f0d7d2`, clean): perceive, beliefs, think scheduling, the `decide()` action choice and destination cascade, the ActorBrain planner and task offers, movement and aim intent, combat, utility and the round's end. Trace individual bots in seeded Fontessa rounds to see what each one thinks and does over time, then propose improvements ranked by effect on play. Fontessa only. No application edits.
+
+**Owner correction (mid-turn).** "don't use tests, I want you to look at the code itself." A scratch tracer (seeded rounds with varied cards, observation only) had started; it was stopped before producing results and nothing from it is used. The review is a code read only.
+
+**Checks.** `tsc -b` clean at the start (`81f0d7d2`, clean tree). One smoke round of the scratch tracer completed before the correction. No tests, probes, scorecards or builds.
+
+**Findings (code read, `fpsLiveSimulation.ts` unless named).**
+1. **The chosen action is not what moves the bot.** `decide()` scores seven verbs (26824–26964), then a destination cascade (27089–31391) writes `goal` 60 times but reads the label 11 times, 9 of them `save`. `coordinate` and `react` have no behavioural reader; `pressure` touches move speed, one duel term (15327), the approach preference (`fpsLiveBrain.ts:232`) and a few utility and side-priority terms. Personality preference in `scoreTacticalActions` (`fpsIdentity.ts:102`) moves a verb by up to ±0.7, as much as the situational terms.
+2. **The destination is a chain of overrides, not one comparison.** Approach (28552–28803) → follow (28943–29026) → entry wait (29034–29181) → `attackLurkGoal ?? regroupGoal ?? executeGoal` (29743–29746, first non-empty wins) → cover (29903) → post-kill reposition, trade swing, bait switch, punish, perch and hold anchor (30004–31290). Each tests itself against the goal standing at that point.
+3. **The ActorBrain plan does not drive the body.** Only throw steps are executed (`carryOutPlanStep`, 1490–1521); nothing reads `brain.plan` for movement (the only other reader, 11121, stamps a release). `travel_staging`, `wait_for_team` and `entry_peek` have no executor. Waiting for utility is decided in four other places: `move()` friendly flash (35687), support flash (36602), lane utility (36716), and `decide()`'s entry wait (29034). Plannable tasks are four kinds (1289–1292).
+4. **The team still acts through players.** The execute's utility and flash packages pick a thrower and call `throwUtility` directly (8147, 8339); lineups are assigned and worked by the controller (7625, 7644, 7895, 7940). A hurt bot writes a teammate's `baitSwitch` and wakes them (29986–29993), with no comms delay or choice.
+5. **Information leaks.** True enemy HP in target priority (25495) and `lowHpEnemyAtTarget` (4774) through `noticedEnemies.hp` (25482). Teammates' in-hand grenade preparation is read 41 times and their current target 25 times without comms (example: `move()` 36670–36677). `retakeActivityNearBomb` reads every enemy grenade and fire (26507–26515). The team territory refresh runs inside whichever player perceives first, with that player's memory (25558–25571).
+6. **Missing reasoning.** No model of the bot's own exposure: `lastExposedAt` is written five times and read nowhere. The evidence signature (26368) contains `contactAt`, the observed time of the strongest belief (18175), so any contact in view changes the revision every sense tick and reopens episodes and held choices; this is from the code, not measured. Personal memory is split: `recentDeathSpots` feeds CT holds, post-plant spots and perches; `brain.experience` feeds task offers and plan contest; T approach choice reads neither.
+7. **Narrow, bimodal individuality.** 148 tendency keys derive from four personality dimensions plus DNA (`fpsPlayerTendencies.ts:98`); about half are read in one place. 31 rules compare a tendency to a fixed cut (for example 14248, 30578, 8959), and `move()`'s utility waits use composite cuts, so a player always or never does those things.
+8. **Code shape.** `decide()` is about 5,800 lines, `preAim()` 2,500 and `useInformationUtility()` 2,600 with about 30 first-match exits and two scored ones. About 25 rules branch on display text (29761, 27813, 12894, 15730, 37965). Perception makes decisions: `perceive()` cancels retreats and clears peeks (25827–25836), `observeIntel()` opens punish windows (18223–18260).
+
+**Proposals delivered (in the reply), in order.** (1) Turn the cascade into scored destination candidates with one selector; the winner's kind becomes the label (ActorBrain Phase 3 slices b–c). (2) Execute plan steps through the movement executor and retire the four parallel utility waits; plan trade support and defuser cover. (3) Execute packages, lineups and bait switches become offers or comms requests. (4) Close the information leaks. (5) A self-exposure model feeding hold, re-peek and reposition choices. (6) An evidence signature of new information, not refreshed timestamps. (7) Replace tendency cutoffs with scored terms. (8) Score utility candidates on one scale. (9) Typed activity state instead of display text, decisions out of perception, one personal memory.
+
+**Not checked.** Nothing was measured or run beyond the start checks. Frequencies, balance effects and step cost of every finding are unknown. Items 1–3 fall under the ActorBrain phase rule in `AGENTS.md`.
+
+## 2026-12-19 · Implement review items 4 and 6: lawful information and calmer evidence (tests skipped)
+
+**Request.** "okay bro, but I want you to skips tests." Answer to "start with items 4 and 6?" from the [bot review above](#2026-12-19--inspect-individual-bots-and-propose-improvements-review).
+
+**Interpretation.** Implement item 4 (close the information leaks) and item 6 (an evidence signature of new information, not refreshed timestamps) on every map and round type, through shared code. No tests, probes or baselines. Compile checks only: `tsc -b`, the worker rebuild with `node --check`, and `validate-design.js`. No new movement-intent writers and no new random draws.
+
+**Plan.**
+1. Enemy HP: each bot uses its own estimate (damage it saw itself deal, plus "lit" calls, already in `observedDamage`) in `noticedEnemies.hp` and in target priority.
+2. Teammate grenades: the belief sites read a teammate's preparation only once the callout has reached the listener (`teamCallDelay` of the thrower plus `listenerDelay` of the listener), or while the listener sees the teammate. Enemy grenades and fires near the bomb count only when observable. The team territory refresh reads the team's delivered memory (`tacticalIntel`), not the perceiving player's.
+3. Evidence signature: contact identity and 4 m cell instead of `contactAt`; an HP band instead of `damageAt`; `deliveredIntel` counts only a new contact, a move over 4 m or to another floor, or a newly lit or bomb-carrying contact.
+4. Compile checks.
+
+**Changes** (`EsportsClash.Web/src/fps/fpsLiveSimulation.ts` only, +124/−49).
+- New helpers: `perceivedEnemyHp(observer, enemy)` (100 less `observedDamage`, floor 1), `knownTeammatePrep(observer, mate)` (callout delay then listener delay, or the mate visible), and `beliefUncertaintySampler(team, beliefs)` (the body of `uncertaintySampler`, which now delegates to it).
+- `perceive()`: `noticedEnemies[].hp` and the target-priority low-HP term read the perceived HP. The only reader of `noticedEnemies.hp` (`lowHpEnemyAtTarget`) follows.
+- `perceive()` territory refresh: `refreshTeamTerritoryZones` and its uncertainty sampler read `tacticalIntel[team]`; the rotation-exploit check (`assessLiveIntel`) reads the same.
+- The planted-bomb `retakeActivityNearBomb` term counts enemy grenades and fires only at points the player can observe; heard utility already enters through its beliefs.
+- Teammate grenade-in-hand reads moved to `knownTeammatePrep`: `usePostPlantUtility` and `useInformationUtility` `reserved`, `forecastTeammate`, `hasUnusedSmoke`, the trade partner filter and `smokeIncomingSec` in `decide()`, `midSmokeSettingUp`, and `move()`'s waiting for a teammate's smoke.
+- `refreshEvidenceRevision`: `contactAt` replaced by the strongest contact's identity and 4 m cell (identity alone for an enemy in sight); `damageAt` replaced by `ceil(hp / 20)`.
+- `observeIntel`: `deliveredIntel` counts a delivery only for a new identity, a move over 4 m or to another floor, or a newly lit or bomb-carrying contact.
+
+**Left as is.**
+- Controller and bookkeeping reads of teammates' `utilityPreparation` (`updateExecute`, `updateRetake`, plan binding): they belong to review item 3 (the team acting through players).
+- `tradeSupport` and `entrySupportTimes` still read a teammate's reload, ammo and blindness directly.
+- The team memory (`tacticalIntel`) gets no negative-evidence clearing, only ageing. Zones near a contact a teammate has since seen empty may stay uncleared a little longer than under the old per-player read.
+
+**Checks.** `tsc -b` passes. The worker bundle was rebuilt from `EsportsClash.Web` and `node --check` passes. `node scripts/validate-design.js` passes, including the movement-writer ratchet (no new writers). Line endings unchanged (CRLF throughout the working copy).
+
+**Not checked (owner: skip tests).** No unit tests, suites, probes, scorecards or browser run. Tests that pin true-HP target choice, exact revision counts or immediate knowledge of a teammate's grenade may now fail.
+
+**Expected direction for the reviewers.** Fewer decision-episode reopenings and tactical-label flips per actor-minute. Teammates react to each other's grenades about 0.1–0.5 s later (coordination-scaled), so a few more doubled utility throws and slightly later smoke-timed pushes. Targeting no longer favours an unhurt-looking low-HP enemy. Territory "cleared" calls depend on team reports, so they may come slightly later. No clear side bias; if one side's T win rate moves, it is likely a small drop for whichever side leaned on instant utility sync (mostly T executes).
+
+## 2026-12-19 · Implement every remaining review proposal (tests skipped)
+
+**Request.** "brother I want you to complete all of it, dont stop before actually finishing all of it." Follows the question whether the whole plan was done: only the posted five-step plan was, which covered review items 4 (partly) and 6.
+
+**Interpretation.** Implement the rest of the [review's](#2026-12-19--inspect-individual-bots-and-propose-improvements-review) proposals 1–9 that are not done: the rest of item 4, and items 1, 2, 3, 5, 7, 8 and 9. Items 1–3 are ActorBrain Phase 3 slices b–c, Phase 4 and Phase 5 work, so they go through `commitActorIntent`, the offer API and the planner, as the owner's ActorBrain rules require. The owner's "skip tests" stands: compile checks only (`tsc -b`, the worker rebuild with `node --check`, `validate-design.js`). No new writers outside the ratchet without saying so. Shared, map-agnostic code; no map branches, no authored points, no new behavioural gates.
+
+**Plan.**
+1. Item 4 rest and item 9.
+2. Items 5 and 7.
+3. Items 2 and 3.
+4. Items 8 and 1.
+5. Compile checks and this record.
+
+**Outcome.** Implemented, except item 8, which needed no change (its finding was wrong; see Mistakes). Files: `EsportsClash.Web/src/fps/fpsLiveSimulation.ts`, `fpsLiveActorTypes.ts`, `fpsLiveBrain.ts`, `fpsActorCapabilities.ts`, `fpsActorPlanner.ts`, `fpsActorBrain.ts`, and `EsportsClash.Web/scripts/actor-authority-baseline.json`. All shared code; no map branches, no authored points.
+
+**Changes by item.**
+- **Item 4 (rest), lawful teammate state.** `knownMate(observer, mate)` gives what a player can know of a teammate: their target (seen, heard firing within 45 m in the last 1.2 s, or called after `teamCallDelay` + `listenerDelay`), peek, reload, empty gun, blindness and grenade in hand. `mateFightPoint()` gives the place a teammate is fighting. These replace direct reads in three flash-safety checks, `tradeSupport`, `computeVisiblePoint`, `perceive()`'s partner check, `toldMates`, `teammateActivity`, three `callFromInformation` filters, `usePostPlantUtility` and four sites in `useInformationUtility`.
+- **Item 3, the team acts through players.**
+  - **Requests.** Swings, coordination and "hold my cross" go through `sendMateRequest` / `hearMateRequests`. They are heard after the sender's call delay and the listener's delay. The listener accepts on their own `scoreTradeCandidate`. This covers the hurt bot's bait switch (in `stepDuelMovement` and `decide()`), `syncTradePartner` and the fake-defuse call in `objective()`.
+  - **Task work.** The execute and retake controllers no longer throw or claim lineups for players. `postTaskWork` posts the work, and the owner does it on their own think in `workAdoptedTask`: it claims the lineup or starts the throw, or fails it to plan repair when overdue. This covers coop smoke lineups, burns and HE, entry flashes, non-coop lineups, the burn package, execute flashes, retake utility and the comms flash helper.
+- **Item 7, tendency cuts become scored choices.**
+  - **The draw.** `leans(p, key, cut)` and `leansValue(p, key, value, cut, spread)` replace a fixed cut with a logistic chance around it. Its width comes from the player's decision temperature, and the draw is fixed per player, key and round with no RNG.
+  - **Converted.** The 29 direct `tVal` cuts and seven composites: opening smoke count, rollout crouch, smoke spam, opening lineup drive, post-kill reposition, and the support-flash and lane-utility waits (through item 2).
+- **Item 9, typed state, perception and memory.**
+  - **Typed state.** `act()` and `intend()` set every label (216 writes) together with a typed `activity` or `purpose` (`LiveActivity`, `LivePurpose`). The 13 rules that read label text read the type instead. One deliberate identity check remains: whether a defense position carried the fallback's own call.
+  - **Perception makes no decisions.** `perceive()` no longer ends retreats or clears peeks: its condition is folded into `stepDuelMovement` as `committedDuel`. `observeIntel()` records a heard reload, pin or AWP shot as `punishCue`, and `weighPunishCue()` in `decide()` opens the window at the cue's own time, with the same think wake.
+  - **One personal memory.** `recentDeathSpots` is gone; `ownDeathSpots()` reads `died` episodes from `brain.experience`, for the current side only. T approach choice (both `chooseLiveApproach` paths) adds `experienceAt` (±0.3 from `actorExperienceBias`). Experience capacity is now 32, up from 24.
+- **Item 5, self-exposure.** `exposeSelf()` records where the player showed itself, at four weights: seen 1, shot 0.8, plant 0.6, grenade throw 0.5. It also records which enemies it saw. `selfExposure(p, point)` fades over about 6 s and 5 m, and drops for enemies the kill feed shows dead. It feeds four choices:
+  - the re-peek `repeatCost`;
+  - CT hold danger in `selectSmartDefenseHold`;
+  - a held draw to give up a hold anchor the enemy has just seen;
+  - the post-kill reposition value.
+- **Item 2, plans move the body.**
+  - **Planner.** New `cover` goal with a `hold_watch` capability. Trade support and defuser cover are now plannable: trade support anchors on the partner, at the position the radar shows; defuser cover anchors on the device.
+  - **Flash window.** A friendly flash window counts as pending teammate cover.
+  - **Movement.** `planStepIntent()` turns the current step into go or hold.
+  - **One wait decision.** `utilityWait()` decides all four waits (friendly flash, support flash, lane utility, entry wait). The plan's step decides when there is a plan; otherwise one held draw on the cue's value.
+- **Item 1, one destination selector.**
+  - **Candidates.** The late interrupts become candidates on one value scale with one selector: trade swing 2.2, bait switch 1.7, double swing 1.6 + 0.4 × score, trade hold 1.4, punish 1.5 + 0.3 × tendency, fade stage 1.25, plus the plan step (go 1.1, hold 1.2).
+  - **Label.** The winner's kind becomes the player's `destination` (`LiveDestinationKind`). Earlier steps that set the goal label it too: lurk, regroup, execute, cover, reposition, lineup, scavenge, isolation.
+- **Ratchet.** Three writers retired and the baseline shrunk: `watchPoint` from `objective` and `syncTradePartner`, and `peek` from `perceive`.
+
+**Left as is.**
+- The trade wake in `damage()`, which uses the ally's own sight and trade score.
+- The flash-support window set in `throwUtility`; it already models hearing, and it is the other session's code.
+- The ally reaction to a smoke pop in `stepGrenades`.
+- Reads of the potential thrower pool in the execute flash dispatch (controller bookkeeping).
+- The cascade before the late layer: approach, follow, entry wait, defense position, cover, lineup, scavenge and isolation. These still set the goal in sequence and are labelled but are not candidates.
+- `p.decision` is kept, because many rules read it; `destination` is a separate label.
+- The opening lineup still takes priority over information utility, because it is an assignment.
+- The broadcast director still reads display text, for camera choice only.
+
+**Omission in the previous entry.** Its "left as is" list did not mention the reads of teammates' current targets (about 25). They are converted here.
+
+**Mistakes.**
+- **Item 8.** The review's "about 30 first-match exits" in `useInformationUtility` counted `return "…"` lines inside candidate `execute` closures. At `HEAD` both utility functions already had only three returns at function level and chose through `selectBestUtilityCandidate`. No code change was needed; a rule is added to `AGENTS.md`. Only the `lineupDrive` cut in `openingUtility` was converted (item 7).
+- **A hung command.** One command started with a bare `cat >` before its heredoc and hung on stdin, breaking an existing rule. It was stopped and wrote nothing but an empty scratch file, which was removed.
+
+**Checks.**
+- `tsc -b` reports three errors. All are in the other session's in-progress HE utility offers (`spareUtility` does not accept `"he"`; its Utility phase 5 entry names them). None come from this work.
+- The worker was rebuilt from `EsportsClash.Web`, and `node --check` passes.
+- `node scripts/validate-design.js` passes, including the movement-writer ratchet.
+- CRLF line endings are kept (LF where a file already used it).
+
+**Not checked (owner: skip tests).** No unit tests, suites, probes, scorecards or browser run. Tests that may now fail are ones that pin:
+- `recentDeathSpots` or action-label text;
+- a fixed tendency cut (these are now per-round draws);
+- instant reads of a teammate's state;
+- utility thrown by the controller in the same tick (owners now throw on their next think);
+- the retreat cancel in `perceive()`, or punish-window timing;
+- plan counts (cover tasks now plan).
+
+**Expected direction for the reviewers.**
+- Team utility starts 0.1–0.4 s later, and a few more task works expire into plan repair.
+- Tendency behaviours are less all-or-nothing across players and rounds.
+- Players move after being seen or after shooting, re-peek a just-seen angle less, and leave seen CT anchors.
+- Trade supporters stay in the support ring around the entry. Entries wait when their plan expects teammate utility.
+- T approaches avoid the player's own death spots.
+
+On balance a small shift toward CT is likely: slower T utility sync and exposure-aware CT holds. Varied T approaches may offset it. Measure T win, plant rate, traded deaths, utility timing, goal reversals and label flips per actor-minute.
+
+
+## 2026-12-19 — Utility phase 3 smoke, HE and fire decisions
+
+Owner requested [phase 3](#revised-five-phase-utility-plan). Carry forward the preceding implementation-only instruction. The prior audit credited 12 of 46 smokes. Existing ranking uses distance to a segment, HE readiness can be satisfied by a nearby teammate without an opened shot, and corner splash does not compare covered exits. Use that baseline without new tests. Keep combinations and learning for phases 4 and 5.
+
+**Implementation.** In fpsLiveSimulationCore.ts share the live cloud envelope and walkable offset probes. In fpsSmokePlanner.ts screen up to 24 placement finalists with live optical depth. Check full clouds on each candidate line and sample the strongest eight at bloom, maturity and fade with standing, crouched and lateral viewpoints at both ends. In fpsLiveSimulation.ts compare individual retreat and crossing screens, retaining a friendly shot, splitting reported threats and renewing a still-useful cloud. The renewal exception applies only to the identified fading smoke and uses nominal detonation timing. A moving ally's route uses the communicated goal. Opponents come from beliefs and terrain. The smoke model samples representative lobe phases and route steps, not exact future motion.
+
+Replace three HE proximity decisions with one predicted shot test against the observed cloud before and during blast shrinkage. Check other clouds, friendly risk and readiness, carry the shot through preparation in fpsLiveActorTypes.ts, reconsider at release and preserve aim on a planned blast. Compare offset burns by walkable escapes weighted toward short exits covered by a ready teammate. New candidates compete with keeping the gun and existing resource reservations. Both sides, ordinary rounds and post-plant, no buy or headcount scripts. Solo players can screen themselves. The new HE and displacement plays require a visible teammate.
+
+**Outcome.** Regenerated the match worker from the shared source tree. Carried forward the preceding skip-tests instruction. No type check, app build, tests, browser run or new Fontessa samples. Expected stronger crossings and denial on both sides. Net balance, callback cost, useful HE shots, fire displacement, friendly exposure and renewal timing remain unmeasured. Later phases stay open.
+
+
+## 2026-12-19 — Utility phase 4 individual styles and combinations
+
+Owner requested [phase 4](#revised-five-phase-utility-plan). Continue implementation only as in phases 2 and 3. Baseline from source and the prior utility audit. Existing fake choices use the first entry, local utility candidates can use observed clouds and fire but cannot offer a follow-up to a teammate. Keep the active fake order constraint and separate optional offers from entry and defuse dependencies. No learning changes.
+
+**Implementation.** Added a bounded list of optional cooperative offers on LiveInformationOrder via reviseTeamPlan. Each uses the current plan identity and revision, its own participant and task state, proposer and listener delays, and independent acceptance. Any bot can offer a follow-up, including to itself. Known smoke across a reported lane can prompt a flash with a high far-edge alternative. A seen fire and firsthand motion away from it can prompt an HE toward the projected exit. The recipient weighs accuracy, range, individual preferences, exposure, time, inventory demand and keeping the gun. Existing reservations take precedence. Losing the opportunity cancels just the optional throw. Physical activation finishes its task without gating the team plan. Active fake sellers compare entry geometry, teammate goals and existing smoke, with rotation timing starting at detonation. Files include fpsLiveCooperativePlan.ts, fpsLiveTactics.ts, fpsLiveActorTypes.ts and fpsLiveSimulation.ts. A scripted indentation edit overran the fake block. Reversed the excess indentation, moved the closing brace back and added an adjacent-anchor rule in AGENTS.md.
+
+**Outcome.** Regenerated the shared worker module. Continued the prior implementation-only preference without type checks, tests, browser runs or fresh Fontessa measurements. Expected benefits to both sides' conversions and attacking deception. Actual frequency, cost, balance and follow-up damage remain unmeasured. Declined short-lived offers expire locally, with no automatic replacement. Phase 5 remains open.
+
+
+## 2026-12-19 — Utility phase 5 learning and verification
+
+Owner asked to continue [phase 5](#revised-five-phase-utility-plan), including verification. Seed 11 reached round 2 with two throws before edits. TypeScript failed at three phase 4 HE inventory checks because spareUtility omitted HE. The old throw learner could erase reliable aim, successes and staging positions after poor conversion or lock in a physical miss after a successful play. Separate these signals and verify on Fontessa.
+
+## 2026-12-19 · Retake timing and routes, situational execute utility
+
+**Request.** Owner asked three things. (1) What "T routes that avoid their own death spots" means. (2) CT retakes take too long, the runs toward the site are badly timed and the routes are badly chosen: make them smarter. (3) Are T executes required to throw utility? It should be situational, including set pieces; bots should be smarter about it. Tests stay skipped as in the previous two entries; compile checks only.
+
+**Answers from the code.** (1) `actorExperienceBias` in `chooseLiveApproach` (`experienceAt`, both sides, every approach phase): an option whose end point lies within 8 m of where this player died this half loses up to 0.3, fading with rounds; won duels and finished tasks add 0.1. It moves the end point, not the walked path, and only that player's own memory counts. (3) Not a hard rule, but nearly always in practice: `buildCallUtilityPlan` lists every execute smoke the squad carries plus up to two flashes whenever anyone has one ("smokes + molly + pop-flashes"); `scoreCooperativePlanCandidate` rewards the number of grenade kinds in a plan (diversity table), not what they cover, and `prepared_execute` gets +0.25 because smoke lineups exist; `evaluateLiveExecuteOpportunity` gives `prepared` +1.2 and every other style -3.8 while the entry is not yet ready, and the fallback utility phase then throws every lineup (`smokeLimit = lineups.length`). The breach waits up to 4-8.5 s for that utility.
+
+**Retake causes (code).** `updateRetake` holds the team in `regroup` until three (two when short) are staged at a corridor mouth with the two nearest arrivals within 2 s, or a 2.2-4.4 s timer, then a separate `utility` phase of 1.65-3.2 s, then the breach walks in from about 16 m. Early arrivals idle; nobody plans to arrive together. `planRetakeStructure` is made once at the call from the first six corridors in static order, prices danger at the mouth only, caps the arrival spread at 5 s, and is never revised. After the breach each player re-picks an approach with no link to their corridor. The order lapses after 12 s until the next evaluation, which can briefly release staged players.
+
+**Plan.** (1) One team hit time: the caller values waiting for each teammate (numbers against the perceived clock and its own regroup preference), sets when the chosen group reaches the site together, and each player leaves its corridor at that time less its own walk in; late players run straight in; utility is timed to pop at the hit and an in-flight grenade delays it only while the clock allows. (2) Route value: danger along the walk from each mouth into the site, every reachable corridor ranked by arrival, the same hit-time value, a re-plan before anyone has gone, and a continuity term so each player enters from its own corridor's side. (3) A lawful worth for each execute grenade (expected defenders on that site, evidence near its target, the cost of keeping it for post-plant and of the time it takes); set pieces and plans include only worthwhile items and the plan score uses that worth. (4) Entry readiness no longer picks the `prepared` style, and lineups are thrown by worth. (5) Compile checks and the record.

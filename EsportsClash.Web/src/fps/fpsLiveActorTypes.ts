@@ -28,6 +28,7 @@ import type { FpsPoint, LiveSurfaceAcoustic } from './fpsSpatialWorld.ts';
 import type { FpsTeamId } from './fpsTypes.ts';
 import type { FpsThrowPlan, FpsUtilityLearningOptions, FpsUtilityLearningStats } from './fpsUtilityBrain.ts';
 import type { FpsSmokeGrade, FpsUtilityIntent } from './fpsUtilityPurpose.ts';
+import type { LiveSmokeLineup } from './fpsSmokeLineupDefinitions.ts';
 
 /** Why a commitment ended (P18): arrival, an enemy in view, new evidence, a team call, a physical stall, leaving range, or overrunning its expected time. */
 export type LiveCommitmentEndReason = 'arrived' | 'enemy' | 'evidence' | 'order' | 'stall' | 'range' | 'overdue' | 'outscored' | 'target-lost';
@@ -53,6 +54,48 @@ export interface LivePlayer extends FpsPoint {
   skillProfile?: { version: 2; revision: number; source: FpsSkillProfile['source'] }; diagnostics?: FpsSkillDiagnostics; mental?: FpsMentalState;
 }
 
+/** A teammate's request: swing off my bait, trade with me on this point, or push now (hold your cross when `hold`). */
+/**
+ * What a player is doing, typed (review item 9, 2026-12-19). Rules read this, never the display label in `action`;
+ * every label write sets it through `act()`, so a label with no kind clears it.
+ */
+export type LiveActivity =
+  | 'engage' | 'reload' | 'disengage' | 'strafe' | 'return_cover' | 'clear_lane'
+  | 'escape_fire' | 'no_scope' | 'hold' | 'settle' | 'watch_smoke' | 'time_smoke'
+  | 'take_space' | 'rotate';
+/**
+ * What moves the player (review item 1): the kind of the destination `decide()` chose. `route` is the standing goal
+ * of the decision cascade; the others name the candidate that won the selector or the step that set the goal.
+ */
+export type LiveDestinationKind =
+  | 'route' | 'lurk' | 'regroup' | 'execute' | 'cover' | 'reposition' | 'lineup' | 'scavenge' | 'isolation'
+  | 'fade_stage' | 'punish' | 'double_swing' | 'bait_switch' | 'trade_hold' | 'trade_swing' | 'plan_go' | 'plan_hold';
+/** Why the player is going where they are, typed for the rules that read it (set with `intend()`). */
+export type LivePurpose = 'recover_device' | 'scavenge' | 'fallback';
+export interface LiveMateRequest { kind: 'swing' | 'coordinate' | 'pressure'; from: string; point?: FpsPoint; hold?: boolean; sentAt: number; heardAt: number; until: number }
+/**
+ * Work a player adopted from its team's plan (review item 3, 2026-12-19): the controller posts what the task needs,
+ * and the player does it on its own think when it judges itself free. `result` is the player's answer.
+ */
+export interface LiveTaskWork {
+  team: FpsTeamId; planId?: string; taskId?: string;
+  kind: 'smoke_lineup' | 'throw';
+  lineup?: LiveSmokeLineup;
+  utilityKind?: LiveGrenadeKind; target?: FpsPoint;
+  /** `throwUtility`'s flash watch: the entry point a flash protects, or `false` for none. */
+  flashWatch?: FpsPoint | false;
+  support?: { actorId: string; threat: FpsPoint };
+  /** A flash thrown for a teammate's swing (`throwSwingFlash`) rather than a plain throw. */
+  swingFlash?: boolean;
+  /** What the team plan records when the work starts. */
+  record?: 'molly' | 'he' | 'flash' | 'execute_flash' | 'package';
+  postedAt: number; failAfter: number; label: string;
+  /** A teammate's request is acted on only once heard. */
+  heardAt?: number;
+  /** When the player claimed the lineup itself. */
+  assignedAt?: number;
+  result?: 'started' | 'failed'; resultAt?: number;
+}
 export interface LiveActor extends LivePlayer {
   /** ActorBrain state: who last wrote each movement-intent field (`fpsActorBrain.ts`). */
   brain?: import('./fpsActorBrain.ts').ActorBrainState;
@@ -124,6 +167,14 @@ export interface LiveActor extends LivePlayer {
   decisionEpisode?: FpsDecisionEpisode; approachEpisode?: FpsDecisionEpisode & { phase: string }; approachEpisodeCount?: number;
   /** A teammate's call (flash follow-up, cleared smoke, trade) for the next decide to weigh; decide is the only writer of `decision`. */
   teamRequest?: { action: 'pressure' | 'coordinate'; at: number };
+  /** Requests teammates sent over comms (review item 3, 2026-12-19). Each is heard after the sender's call delay and the
+   *  listener's own delay; the listener then decides on its own whether to act on it. Nothing writes a teammate's plan. */
+  inbox?: LiveMateRequest[];
+  activity?: LiveActivity;
+  destination?: LiveDestinationKind;
+  purpose?: LivePurpose;
+  /** Work of a task this player adopted (a lineup or a throw), done on its own think, never by the controller. */
+  taskWork?: LiveTaskWork;
   /** The carrier's previous advance/pack/rally choice, kept as a retention term in the selector. */
   carrierMode?: 'advance' | 'pack' | 'rally';
   /** Last time the actor moved faster than a shuffle; teammates read activity from it as a decaying value. */
@@ -142,7 +193,7 @@ export interface LiveActor extends LivePlayer {
   suppression?: { smokeId: number; key: string; startedAt: number; shots: number; burstShots: number; nextBurstAt: number };
   freezeDelay?: number; buyAt?: number; postRoamAt?: number; fakeDefuseDone?: boolean; halfDefuseDone?: boolean; fakeDefuseHoldUntil?: number; fakePlantDone?: boolean; fakePlantHoldUntil?: number; triggerDisciplineUntil?: number; knifeStalk?: {targetId: string; until: number};
   radioAt?: number; acknowledgedOrder?: number; strafeSettleUntil?: number; strafeSpeed?: number;
-  knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number; swing?: FpsPoint };
+  knownSmokes: LiveSmoke[]; flashedByGrenade?: number; flashWindow?: { point: FpsPoint; opens: number; expires: number; swing?: FpsPoint; approach?: FpsPoint };
   reloadRounds: number;
   routeEvidence?: string; routeUpdatedAt?: number;
   approachContext?: LiveApproachContext;
@@ -166,7 +217,7 @@ export interface LiveActor extends LivePlayer {
   travelJump?: { route: LiveJumpShortcut; stage: number; airborne: boolean; until: number };
   travelJumpRetryAt?: number;
   vaultDrop?: { target: FpsPoint; landingY: number; clearanceY: number; startedAt: number; until: number };
-  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; flashSupport?: { actorId: string; threat: FpsPoint }; planItem?:LiveCallUtilityAssignment; coopPlanId?: string; coopTaskId?: string; radio?:string; intent?: FpsUtilityIntent };
+  utilityPreparation?: { kind: LiveGrenadeKind; target: FpsPoint; aimTarget?: FpsPoint; throwPlan?: FpsThrowPlan; believed?: LiveGrenade; startedAt: number; equipAt: number; readyAt: number; throwStyle: LiveThrowStyle; flightTime?: number; lineupId?: string; launchYaw: number; launchPitch: number; pinHeard?: boolean; optionalOfferId?: string; fakeAt?: "A" | "B"; smokeGap?: { smokeId: number; shooterId: string; threat: FpsPoint }; flashSupport?: { actorId: string; threat: FpsPoint; approach?: FpsPoint; goal?: FpsPoint }; planItem?:LiveCallUtilityAssignment; coopPlanId?: string; coopTaskId?: string; radio?:string; intent?: FpsUtilityIntent };
   /** Holds the thrower's facing through grenade releaseAt + follow-through so utilities never leave out the bot's back/side. */
   throwLock?: { yaw: number; pitch: number; until: number };
   heardDefuseAt?: number;
@@ -192,7 +243,6 @@ export interface LiveActor extends LivePlayer {
   tradeContext?: { point: FpsPoint; until: number; victim: string };
   /** The call this player already questioned on the radio (one report per call). */
   hesitatedOrder?: number;
-  recentDeathSpots?: { round: number; x: number; z: number; level?: FpsPoint['level'] }[];
   progressAnchor?: FpsPoint;
   progressAt?: number;
   anticipatedReadiness?: { targetId: string; perceptionScale: number };
@@ -202,6 +252,14 @@ export interface LiveActor extends LivePlayer {
   sampledAimZone?: LiveAimZone;
   /** Lawful exposure clock: last time this actor fired, threw loud utility, sprinted near intel, or exchanged direct sight. */
   lastExposedAt?: number;
+  /**
+   * The self-exposure model's anchor (review item 5): where this actor last showed itself, how loudly (1 seen in a
+   * mutual sightline, 0.8 a shot, 0.6 a plant, 0.5 a thrown grenade) and the enemies it saw at that moment.
+   */
+  exposure?: { at: number; point: FpsPoint; weight: number; by?: string[] };
+  /** When the current peek began, and when the current blind began: the moment a teammate's callout of either starts. */
+  peekSince?: number;
+  blindedAt?: number;
   /** Timestamp & location of this actor's most recent kill (drives post-kill wakeup and one-and-done reposition). */
   lastKillAt?: number;
   lastKillPoint?: FpsPoint;
@@ -222,6 +280,8 @@ export interface LiveActor extends LivePlayer {
   territoryTask?: LiveTerritoryAssignment;
   flankTiming?: LiveFlankTimingState;
   punishWindow?: LivePunishWindow;
+  /** A heard reload, pin or AWP shot waiting for the player's next think (review item 9). */
+  punishCue?: { contact: import('./fpsLiveIntel.ts').LiveIntelContact; at: number };
   /** Deterministic per-bot CS2 mouse sensitivity (eDPI, ~560..1520) and normalized factor (`edpi / 880`). */
   mouseEdpi?: number;
   mouseSensFactor?: number;

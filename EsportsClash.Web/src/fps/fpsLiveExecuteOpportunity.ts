@@ -23,6 +23,9 @@ export interface LiveExecuteOpportunityContext {
   prior?:LiveExecuteStyle;
   /** The carrier is close enough to the site to follow the entry (default true). */
   carrierReady?:boolean;
+  /** What the execute's grenades are worth here, net of keeping them and of the time they take (owner, 2026-12-19).
+   *  It replaces the count of smokes in hand: carrying utility is no reason to throw it. */
+  utilityWorth?:number;
 }
 
 export interface LiveExecuteOpportunity {
@@ -47,7 +50,9 @@ export function evaluateLiveExecuteOpportunity(c:LiveExecuteOpportunityContext):
   const preference=(style:LiveExecuteStyle)=>c.prior===style?(style==='fast'?.9:.35):0;
   const notReadyPenalty=canCommit?0:3.8;
   const options:{style:LiveExecuteStyle;score:number;reason:string}[]=[
-    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+Math.min(2,c.smokeCount)*.2+(canCommit?0:1.2)-(c.quiet&&c.knownDefenders===0?.35:0),
+    // Utility is a situational choice: the prepared execute earns only what its grenades are worth now, and an entry that
+    // is not ready holds every style back alike rather than defaulting the team into a full set piece.
+    {style:'prepared',score:1+c.utilityPreference*.7+c.pressure*.7+(c.utilityWorth??Math.min(2,c.smokeCount)*.2)*(c.utilityWorth===undefined?1:2)-(c.quiet&&c.knownDefenders===0?.35:0)-notReadyPenalty,
       reason:'Establish cover and clear credible defender holds before committing'},
     {style:'contact',score:.4+support*.25+(c.quiet?.75:-.95)+(c.utilityCount===0?1.15:0)-Math.min(2,c.smokeCount)*(c.quiet?.1:.25)-c.knownDefenders*.75-c.pressure*1.8-notReadyPenalty,
       reason:'A supported quiet entry is in position with no current evidence demanding utility'},

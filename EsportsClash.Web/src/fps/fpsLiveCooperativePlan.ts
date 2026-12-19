@@ -135,6 +135,9 @@ export interface LiveCoopTaskDraft {
   latestStartAt?: number;
   optional?: boolean;
   purpose?: string;
+  /** A utility task's situational worth, net of keeping the grenade (owner, 2026-12-19). When any utility task of a
+   *  candidate carries one, the package is valued by these, not by how many kinds of grenade it holds. */
+  value?: number;
 }
 
 export interface CreateCoopPlanParams {
@@ -680,6 +683,8 @@ export interface LiveCoopAttackComposeInput {
   tempoPreference: number;
   /** Per player: the site entry they can reach on the walkable path, so an accepted entry has a usable objective. */
   entryTargets?: Readonly<Record<string, FpsPoint>>;
+  /** What one second of preparation costs the attack now: the clock, and defenders already alerted. */
+  timeCostPerSec?: number;
 }
 
 export interface LiveCoopRetakeComposeInput {
@@ -786,6 +791,7 @@ export function scoreCooperativePlanCandidate(params: {
   hasSmokeFlood?: boolean;
   extraPrepSeconds?: number;
   baseEvBias?: number;
+  timeCostPerSec?: number;
 }): { score: number; forecast: LiveCoopCandidateForecast } {
   const actorById = new Map(params.actors.map(a => [a.actorId, a]));
   const participatingIds = [...new Set(params.tasks.map(t => t.ownerId))];
@@ -798,8 +804,14 @@ export function scoreCooperativePlanCandidate(params: {
   let hasFlash = false;
   let utilityTaskCount = 0;
   let depCount = 0;
+  let valued = false;
+  let valueSum = 0;
   for (const task of params.tasks) {
     depCount += task.dependencies?.length ?? 0;
+    if (task.utilityKind && task.value !== undefined) {
+      valued = true;
+      valueSum += Math.max(0, task.value);
+    }
     if (task.utilityKind === 'smoke') {
       hasSmoke = true;
       utilityTaskCount++;
@@ -817,7 +829,12 @@ export function scoreCooperativePlanCandidate(params: {
   const synergyTable = [0, 0.34, 0.62, 0.84, 0.98, 1.08];
   const rawSync = synergyTable[Math.min(synergyTable.length - 1, diversity)] ?? 0;
   const threatFactor = (params.threatStrength ?? 0.5) > 0.2 || params.enemyCount > 1 ? 1.0 : 0.72;
-  const utilitySyncScore = Math.min(1, Math.max(0, rawSync * (0.65 + 0.55 * params.utilityPreference) * threatFactor));
+  // Valued utility (owner, 2026-12-19): the package is worth what its grenades do here; a flash thrown with cover or a
+  // burn adds a little for the pairing. Without values, the older kind-diversity estimate stands.
+  const pairing = hasFlash && (hasSmoke || hasBurnOrHe) ? 1.1 : 1;
+  const utilitySyncScore = valued
+    ? Math.min(1.2, valueSum * pairing)
+    : Math.min(1, Math.max(0, rawSync * (0.65 + 0.55 * params.utilityPreference) * threatFactor));
 
   const meanCoord = participatingActors.length
     ? participatingActors.reduce((s, a) => s + a.coordinationSkill, 0) / participatingActors.length
@@ -837,13 +854,15 @@ export function scoreCooperativePlanCandidate(params: {
       ? Math.min(4.0, (1.5 - slackSeconds) * 0.6)
       : 0;
 
-  const resourceCost = utilityTaskCount * 0.055 * (1 - params.utilityPreference * 0.4);
+  // A valued grenade already carries the cost of spending it.
+  const resourceCost = valued ? 0 : utilityTaskCount * 0.055 * (1 - params.utilityPreference * 0.4);
+  const timeCost = (params.timeCostPerSec ?? 0) * prepSeconds;
   const confidence = Math.max(
     0.15,
     Math.min(0.98, 0.9 - params.commsDelaySec * 0.12 - params.uncertainty * 0.18 + meanCoord * 0.14 - Math.max(0, params.tasks.length - 3) * 0.04),
   );
   const expectedValue = (params.baseEvBias ?? 1.8) + utilitySyncScore * 0.85 + (params.hasFlankSplit ? 0.28 : 0) + (params.hasSmokeFlood ? 0.24 : 0);
-  const score = expectedValue * confidence - coordinationCost - deadlinePenalty - resourceCost;
+  const score = expectedValue * confidence - coordinationCost - deadlinePenalty - resourceCost - timeCost;
 
   return {
     score,
@@ -904,6 +923,7 @@ export function composeAttackCooperativePlans(
       uncertainty: input.uncertainty,
       threatStrength: input.threatStrength,
       enemyCount: input.enemyCount,
+      timeCostPerSec: input.timeCostPerSec,
       ...flags,
     });
     const utilityPlanSummary = {
@@ -926,14 +946,20 @@ export function composeAttackCooperativePlans(
     });
   };
 
+  // Utility is situational (owner, 2026-12-19): each option carries its worth here, net of keeping the grenade, and
+  // only grenades worth throwing join a plan. A candidate with nothing worth throwing is a dry take, not a set piece.
+  const worthSmokes = input.smokes.filter(s => s.score > 0);
+  const worthBurns = input.burnsAndHes.filter(b => b.score > 0);
+  const worthFlashes = input.flashTargets.filter(f => f.score > 0);
+
   // 1. Prepared multi-utility execute (concurrent smokes, burn/he, flash + bounded dependencies)
-  {
+  if (worthSmokes.length || worthBurns.length || worthFlashes.length) {
     const pool = makeInventoryPool(alive);
     const tasks: LiveCoopTaskDraft[] = [];
     const prepDeps: LiveCoopDependency[] = [];
     let utilIdx = 0;
 
-    for (const s of input.smokes.slice(0, 2)) {
+    for (const s of worthSmokes.slice(0, 2)) {
       const ownerId = allocateInventorySlot(pool, utilityOrder, 'smoke');
       if (!ownerId) break;
       const id = `t:${input.site}:prep:smoke:${++utilIdx}`;
@@ -948,11 +974,12 @@ export function composeAttackCooperativePlans(
         resourceKind: 'smoke',
         resourceKey: `smoke:${s.lineupId}`,
         eta: 2.2,
+        value: s.score,
       });
       prepDeps.push({ taskId: id, mode: 'optional', waitCapSec: 3.4 });
     }
 
-    for (const b of input.burnsAndHes.slice(0, 2)) {
+    for (const b of worthBurns.slice(0, 2)) {
       const ownerId = allocateInventorySlot(pool, utilityOrder, b.kind);
       if (!ownerId) break;
       const id = `t:${input.site}:prep:${b.kind}:${++utilIdx}`;
@@ -967,12 +994,13 @@ export function composeAttackCooperativePlans(
         resourceKey: `${b.kind}:${Math.round(b.target.x / 3)}:${Math.round(b.target.z / 3)}`,
         purpose: b.purpose,
         eta: 1.5,
+        value: b.score,
       });
       prepDeps.push({ taskId: id, mode: 'optional', waitCapSec: 2.4 });
     }
 
-    if (input.flashTargets.length) {
-      const f = input.flashTargets[0];
+    if (worthFlashes.length) {
+      const f = worthFlashes[0];
       const ownerId = allocateInventorySlot(pool, utilityOrder, 'flash');
       if (ownerId) {
         const id = `t:${input.site}:prep:flash:${++utilIdx}`;
@@ -988,6 +1016,7 @@ export function composeAttackCooperativePlans(
           resourceKey: `flash:${Math.round(f.target.x / 4)}:${Math.round(f.target.z / 4)}`,
           purpose: 'entry_flash',
           eta: 1.1,
+          value: f.score,
         });
         prepDeps.push({ taskId: id, mode: 'optional', waitCapSec: 2.0 });
       }
@@ -1017,17 +1046,18 @@ export function composeAttackCooperativePlans(
       });
     }
 
-    pushCandidate('prepared_execute', 'execute', `Prepared ${input.site} execute`, tasks, {
-      baseEvBias: 1.85 + Math.min(0.45, (input.smokes.length > 0 ? 0.25 : 0) + input.utilityPreference * 0.2),
-    });
+    if (tasks.some(task => task.utilityKind))
+      pushCandidate('prepared_execute', 'execute', `Prepared ${input.site} execute`, tasks, {
+        baseEvBias: 1.7 + input.utilityPreference * 0.2,
+      });
   }
 
-  // 2. Smoke-flood wave (only if >=1 smoke available and choke/site smoke exists)
-  if (input.smokes.length > 0) {
+  // 2. Smoke-flood wave (only when a smoke is worth throwing here)
+  if (worthSmokes.length > 0) {
     const pool = makeInventoryPool(alive);
     const smokeOwner = allocateInventorySlot(pool, utilityOrder, 'smoke');
     if (smokeOwner && entry) {
-      const s = input.smokes[0];
+      const s = worthSmokes[0];
       const smokeId = `t:${input.site}:flood:smoke`;
       const tasks: LiveCoopTaskDraft[] = [
         {
@@ -1041,6 +1071,7 @@ export function composeAttackCooperativePlans(
           resourceKind: 'smoke',
           resourceKey: `flood:${s.lineupId}`,
           eta: 2.0,
+          value: s.score,
         },
         {
           id: `t:${input.site}:flood:wave`,
@@ -1065,24 +1096,26 @@ export function composeAttackCooperativePlans(
           dependencies: [{ taskId: smokeId, mode: 'required', waitCapSec: 4.5 }],
         });
       }
-      const flashOwner = allocateInventorySlot(pool, utilityOrder, 'flash');
-      if (flashOwner && input.flashTargets[0]) {
+      const floodFlash = worthFlashes[0];
+      const flashOwner = floodFlash ? allocateInventorySlot(pool, utilityOrder, 'flash') : undefined;
+      if (flashOwner && floodFlash) {
         tasks.push({
           id: `t:${input.site}:flood:flash`,
           kind: 'entry_flash',
           ownerId: flashOwner,
-          target: { ...input.flashTargets[0].target },
-          label: input.flashTargets[0].label,
+          target: { ...floodFlash.target },
+          label: floodFlash.label,
           utilityKind: 'flash',
           resourceKind: 'flash',
           resourceKey: `flood_flash:${input.site}`,
           eta: 1.0,
+          value: floodFlash.score,
         });
       }
       pushCandidate('smoke_flood', 'execute', `Smoke flood ${input.site}`, tasks, {
         hasSmokeFlood: true,
         extraPrepSeconds: 1.9,
-        baseEvBias: 1.9 + input.utilityPreference * 0.22,
+        baseEvBias: 1.75 + input.utilityPreference * 0.22,
       });
     }
   }
@@ -1105,19 +1138,21 @@ export function composeAttackCooperativePlans(
       },
     ];
     const breachDeps: LiveCoopDependency[] = [{ taskId: `t:${input.site}:split:pinch`, mode: 'optional', waitCapSec: 2.8 }];
-    const flashOwner = allocateInventorySlot(pool, utilityOrder.filter(id => id !== pincher.actorId), 'flash');
-    if (flashOwner && input.flashTargets[0]) {
+    const splitFlash = worthFlashes[0];
+    const flashOwner = splitFlash ? allocateInventorySlot(pool, utilityOrder.filter(id => id !== pincher.actorId), 'flash') : undefined;
+    if (flashOwner && splitFlash) {
       const fId = `t:${input.site}:split:flash`;
       tasks.push({
         id: fId,
         kind: 'entry_flash',
         ownerId: flashOwner,
-        target: { ...input.flashTargets[0].target },
-        label: input.flashTargets[0].label,
+        target: { ...splitFlash.target },
+        label: splitFlash.label,
         utilityKind: 'flash',
         resourceKind: 'flash',
         resourceKey: `split_flash:${input.site}`,
         eta: 1.0,
+        value: splitFlash.score,
       });
       breachDeps.push({ taskId: fId, mode: 'optional', waitCapSec: 1.8 });
     }
@@ -1172,20 +1207,21 @@ export function composeAttackCooperativePlans(
         eta: trader.travelBySite[input.site],
       });
     }
-    const flashOwner = input.threatStrength > 0.35
-      ? allocateInventorySlot(pool, utilityOrder, 'flash')
-      : undefined;
-    if (flashOwner && input.flashTargets[0]) {
+    // A flash joins the contact take when it is worth throwing here, not by a fixed threat threshold.
+    const contactFlash = worthFlashes[0];
+    const flashOwner = contactFlash ? allocateInventorySlot(pool, utilityOrder, 'flash') : undefined;
+    if (flashOwner && contactFlash) {
       tasks.push({
         id: `t:${input.site}:contact:flash`,
         kind: 'entry_flash',
         ownerId: flashOwner,
-        target: { ...input.flashTargets[0].target },
-        label: input.flashTargets[0].label,
+        target: { ...contactFlash.target },
+        label: contactFlash.label,
         utilityKind: 'flash',
         resourceKind: 'flash',
         resourceKey: `contact_flash:${input.site}`,
         eta: 0.9,
+        value: contactFlash.score,
       });
     }
     const dryBonus = (input.threatStrength < 0.35 ? 0.32 : 0) + (input.remainingSeconds < 26 ? 0.45 : 0) + (input.tempoPreference - 0.5) * 0.25;
@@ -1210,8 +1246,8 @@ export function composeAttackCooperativePlans(
         eta: entry.travelBySite[input.site],
       },
     ];
-    if (input.burnsAndHes[0]) {
-      const b = input.burnsAndHes[0];
+    if (worthBurns[0]) {
+      const b = worthBurns[0];
       const ownerId = allocateInventorySlot(pool, utilityOrder, b.kind);
       if (ownerId) {
         tasks.push({
@@ -1224,6 +1260,7 @@ export function composeAttackCooperativePlans(
           resourceKind: b.kind,
           resourceKey: `partial_${b.kind}:${input.site}`,
           eta: 1.2,
+          value: b.score,
         });
       }
     }
@@ -1248,6 +1285,39 @@ export function waitForCoopSupport(
   if (!Number.isFinite(soonest) || soonest <= 0 || soonest >= slack) return false;
   const patience = (1 + 3 * preference) * Math.min(1, slack / 6);
   return soonest + elapsed * .5 < patience;
+}
+
+export interface LiveRetakeHitMember {
+  id: string;
+  /** When the member can reach contact range of the device: their reach to the staging point plus the walk in. */
+  contact: number;
+  defuser?: boolean;
+}
+
+/**
+ * When a retake hits (owner, 2026-12-19). The team waits for one more teammate only while that teammate is worth the
+ * seconds: each player up to one more than the opponents is worth `perPlayer`, every second costs `timeCost`, and a
+ * hit after `latest` (the last moment that still leaves the defuse) costs heavily. The defuser always counts in the
+ * group, since the hit exists to cover the stick. Ties go to the larger group.
+ */
+export function planRetakeHit(
+  members: readonly LiveRetakeHitMember[], now: number, latest: number, enemies: number, timeCost: number,
+  perPlayer = 0.6,
+): { hitAt: number; group: string[]; value: number } | undefined {
+  const sorted = members.filter(m => Number.isFinite(m.contact))
+    .sort((a, b) => a.contact - b.contact || a.id.localeCompare(b.id));
+  if (!sorted.length) return undefined;
+  const defuser = sorted.find(m => m.defuser);
+  const need = Math.max(1, enemies + 1);
+  let best: { at: number; group: LiveRetakeHitMember[]; value: number } | undefined;
+  for (let k = 1; k <= sorted.length; k++) {
+    const group = sorted.slice(0, k);
+    if (defuser && !group.includes(defuser)) group.push(defuser);
+    const at = Math.max(now, ...group.map(m => m.contact));
+    const value = perPlayer * Math.min(group.length, need) - timeCost * (at - now) - 1.5 * Math.max(0, at - latest);
+    if (!best || value >= best.value - 1e-9) best = { at, group, value };
+  }
+  return { hitAt: Math.min(best!.at, Math.max(now, latest)), group: best!.group.map(m => m.id), value: best!.value };
 }
 
 /** One owner's preparation must not be credited to another task or an old plan. */
@@ -1335,6 +1405,16 @@ export function composeRetakeCooperativePlans(
 
   const primaryCorridor = input.corridors[0];
   const secondaryCorridor = input.corridors[1];
+  // Each member stages where the team's retake structure put them; without one, at the corridor nearest them. A fixed
+  // first corridor sent players across the map to the same door (owner, 2026-12-19).
+  const structure = input.existingRetakePlan;
+  const assignedCorridor = (actor: LiveCoopActorSnapshot): FpsPoint | undefined => {
+    if (structure?.points.length) return structure.points[structure.assign[actor.actorId] ?? 0] ?? structure.points[0];
+    let best: LiveCoopCorridorOption | undefined;
+    for (const c of input.corridors)
+      if (!best || pointDistance2D(actor.position, c.point) < pointDistance2D(actor.position, best.point)) best = c;
+    return best?.point;
+  };
 
   const appendDefuseTasks = (tasks: LiveCoopTaskDraft[], activeMembers: readonly LiveCoopActorSnapshot[], deps: LiveCoopDependency[]): void => {
     const defuser = activeMembers.find(a => a.actorId === input.defuserId) ?? activeMembers[0];
@@ -1427,9 +1507,7 @@ export function composeRetakeCooperativePlans(
     for (let i = 0; i < committed.length; i++) {
       const actor = committed[i];
       if (actor.actorId === input.defuserId) continue;
-      const corridor = input.existingRetakePlan
-        ? input.existingRetakePlan.points[input.existingRetakePlan.assign[actor.actorId] ?? 0] ?? primaryCorridor?.point
-        : primaryCorridor?.point;
+      const corridor = assignedCorridor(actor);
       if (!corridor) continue;
       tasks.push({
         id: `ct:${input.site}:staged:corridor:${i}`,
@@ -1451,8 +1529,12 @@ export function composeRetakeCooperativePlans(
     });
   }
 
-  // 2. Two-way corridor pinch retake (when >= 2 corridors and >= 2 living CTs and slack > 6.5)
-  if (committed.length >= 2 && slack > 6.5 && primaryCorridor && secondaryCorridor && input.enemyCount > 0) {
+  // 2. Two-way corridor pinch retake (when >= 2 corridors and >= 2 living CTs and slack > 6.5). It follows the team's
+  // structure: offered when the structure is two-way, or when there is none and each member takes the nearer line.
+  const twoWayLines = structure
+    ? structure.kind === 'two-way' && structure.points.length >= 2 ? structure.points.slice(0, 2) : undefined
+    : primaryCorridor && secondaryCorridor ? [primaryCorridor.point, secondaryCorridor.point] : undefined;
+  if (committed.length >= 2 && slack > 6.5 && twoWayLines && input.enemyCount > 0) {
     const pool = makeInventoryPool(committed);
     const tasks: LiveCoopTaskDraft[] = [];
     const flashOwner = input.flashTargets[0] ? allocateInventorySlot(pool, utilityOrder, 'flash') : undefined;
@@ -1475,15 +1557,18 @@ export function composeRetakeCooperativePlans(
     for (let i = 0; i < committed.length; i++) {
       const actor = committed[i];
       if (actor.actorId === input.defuserId && committed.length >= 3) continue;
-      const c = i % 2 === 0 ? primaryCorridor : secondaryCorridor;
+      const line = structure
+        ? structure.assign[actor.actorId] === 1 ? 1 : 0
+        : pointDistance2D(actor.position, twoWayLines[0]) <= pointDistance2D(actor.position, twoWayLines[1]) ? 0 : 1;
+      const c = twoWayLines[line];
       tasks.push({
         id: `ct:${input.site}:twoway:corr:${i}`,
         kind: 'retake_corridor',
         ownerId: actor.actorId,
-        target: { ...c.point },
-        label: `Pinch ${input.site} retake (${c.key})`,
+        target: { ...c },
+        label: `Pinch ${input.site} retake (line ${line + 1})`,
         resourceKind: 'corridor',
-        resourceKey: `twoway_${c.key}_${i}`,
+        resourceKey: `twoway_${line}_${i}`,
         eta: actor.travelBySite[input.site],
         dependencies: deps,
       });
@@ -1503,12 +1588,13 @@ export function composeRetakeCooperativePlans(
     for (let i = 0; i < committed.length; i++) {
       const actor = committed[i];
       if (actor.actorId === input.defuserId) continue;
-      if (primaryCorridor) {
+      const corridor = assignedCorridor(actor);
+      if (corridor) {
         tasks.push({
           id: `ct:${input.site}:urgent:push:${i}`,
           kind: 'retake_corridor',
           ownerId: actor.actorId,
-          target: { ...primaryCorridor.point },
+          target: { ...corridor },
           label: `Urgent push ${input.site}`,
           resourceKind: 'corridor',
           resourceKey: `urgent_corr_${i}`,
@@ -1538,12 +1624,13 @@ export function composeRetakeCooperativePlans(
       }));
       for (let i = 0; i < fighters.length; i++) {
         const f = fighters[i];
-        if (f.actorId !== input.defuserId && primaryCorridor) {
+        const corridor = f.actorId !== input.defuserId ? assignedCorridor(f) : undefined;
+        if (corridor) {
           tasks.push({
             id: `ct:${input.site}:splitsave:push:${i}`,
             kind: 'retake_corridor',
             ownerId: f.actorId,
-            target: { ...primaryCorridor.point },
+            target: { ...corridor },
             label: `Contest ${input.site} bomb`,
             eta: f.travelBySite[input.site],
           });
@@ -1585,4 +1672,44 @@ export function selectBestCoopPlanForOpportunity(
 ): LiveCoopCandidatePlan | undefined {
   return candidates.find(c => c.opportunityKind === opportunityKind && c.site === site)
     ?? candidates.find(c => c.opportunityKind === opportunityKind);
+}
+
+
+/** A short-lived offer has its own task lifecycle. It cannot become a prerequisite
+ * of an entry, and declining it must not reject the owner's wider assignment. */
+export interface LiveUtilityOffer {
+  plan: LiveCoopPlanState;
+  proposer: string;
+  effectId: number;
+  kind: 'flash' | 'he';
+  target: FpsPoint;
+  confidence: number;
+  expires: number;
+  enemyId?: string;
+}
+
+export function createUtilityOffer(planId: string, revision: number, side: LiveCoopSide,
+  now: number, heardAt: number, ownerId: string, signal: Omit<LiveUtilityOffer, 'plan'>): LiveUtilityOffer {
+  const {kind, target, effectId, expires} = signal;
+  const id = `follow:${kind}:${effectId}:${signal.proposer}:${ownerId}`;
+  const plan = createCoopPlanState({
+    planId, revision, side, kind: 'utility_offer', now, until: expires,
+    participantHeardAt: {[ownerId]: heardAt},
+    tasks: [{id, ownerId, target, optional: true, latestStartAt: expires,
+      kind: kind === 'he' ? 'he_break' : side === 'T' ? 'entry_flash' : 'retake_flash',
+      label: kind === 'he' ? 'Catch the observed escape' : 'Flash beyond the smoke',
+      utilityKind: kind, resourceKind: kind,
+      resourceKey: `${kind}:${Math.round(target.x / 4)}:${Math.round(target.z / 4)}` }],
+  });
+  return {...signal, plan};
+}
+
+/** Expected tactical return in the same units as keeping the rifle ready.
+ * A difficult throw gains nothing simply by being unusual. */
+export function utilityPlayValue(benefit: number, confidence: number, preference: number,
+  execution: number, range: number, setup: number, exposure: number, conservation: number): number {
+  const difficulty = Math.max(0, Math.min(1, (range - 6) / 22));
+  const reliability = 1 - (1 - execution) * (.22 + .48 * difficulty);
+  return benefit * confidence * reliability * (.8 + .4 * preference)
+    - setup * (.13 + .55 * exposure) - conservation * .26;
 }

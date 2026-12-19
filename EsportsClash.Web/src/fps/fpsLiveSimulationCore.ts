@@ -831,3 +831,53 @@ export function throwOpeningFloors(map: LiveMapRuntime, from: FpsPoint, to: FpsP
   }
   return points;
 }
+
+
+/** Find the first firing line within the time budget. Only follow a communicated route
+ * beyond a local step out of cover. Never plan a walk to the opponent's position. */
+export function firstFlashPeek(map: LiveMapRuntime, from: FpsPoint, threat: FpsPoint, goal: FpsPoint | undefined,
+  budget: number, usable: (point: FpsPoint) => boolean) {
+  if (!map.terrain.levelAllowed(from) || !map.terrain.levelAllowed(threat)) return;
+  if (usable(from)) return {point: from, walk: 0, approaching: false};
+  const near = map.findPeek(from, threat);
+  const range = (a: FpsPoint, b: FpsPoint) => Math.hypot(a.x - b.x, a.z - b.z);
+  if (near && range(from, near) <= budget && map.movementSegmentClear(from, near) && usable(near))
+    return {point: near, walk: range(from, near), approaching: false};
+  if (!goal) return;
+  let prev = from, walked = 0;
+  for (const next of map.findPath(from, goal)) {
+    const len = range(prev, next);
+    const steps = Math.max(1, Math.ceil(len));
+    for (let i = 1; i <= steps; i++) {
+      const walk = walked + len * i / steps;
+      if (walk > budget) return;
+      if (i < steps && prev.level !== next.level) continue;
+      const point = {x: prev.x + (next.x - prev.x) * i / steps, z: prev.z + (next.z - prev.z) * i / steps, level: next.level};
+      if (map.terrain.levelAllowed(point) && map.walkable(point) && usable(point))
+        return {point, walk, approaching: true};
+    }
+    walked += len;
+    prev = next;
+  }
+}
+
+
+/** Shared bloom, fade and blast envelope for live clouds and utility forecasts. */
+export function simulationSmokeRadius(rules: {smokeRadius: number; smokeSpread: number},
+  age: number, remaining: number, blastStrength = 0): number {
+  return rules.smokeRadius * Math.min(1, Math.max(0, age / rules.smokeSpread))
+    * Math.min(1, Math.max(0, remaining / 1.5)) * Math.max(.28, 1 - .56 * blastStrength);
+}
+
+/** Walkable same-floor probes, rejecting shortcuts across walls and unsupported drops. */
+export function utilitySteps(map: LiveMapRuntime, origin: FpsPoint, radius: number, yaw: number, count: number): FpsPoint[] {
+  const out: FpsPoint[] = [];
+  if (!map.terrain.levelAllowed(origin)) return out;
+  for (let i = 0; i < count; i++) {
+    const bearing = yaw + i * Math.PI * 2 / count;
+    const point = {x: origin.x + Math.sin(bearing) * radius, z: origin.z + Math.cos(bearing) * radius, level: origin.level};
+    if (map.terrain.levelAllowed(point) && map.walkable(point) && map.movementSegmentClear(origin, point))
+      out.push(point);
+  }
+  return out;
+}

@@ -31,10 +31,8 @@
     "damage",
     "decide",
     "executeGoal",
-    "objective",
     "startRound",
-    "stepGrenades",
-    "syncTradePartner"
+    "stepGrenades"
   ],
   "peek": [
     "assignSmokeLineup",
@@ -44,7 +42,6 @@
     "damage",
     "decide",
     "move",
-    "perceive",
     "reassessTacticalOpportunity",
     "startRound",
     "stepDuelMovement",

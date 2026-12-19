@@ -12,9 +12,14 @@ export type ActorCapabilityId =
   | 'throw_incendiary'
   | 'wait_for_team'
   | 'entry_peek'
+  | 'hold_watch'
   | 'defuse';
 
-export type ActorPlanGoalKind = 'take_space' | 'defuse';
+/**
+ * `cover` (review item 2, 2026-12-19): trade support and defuser cover. The player reaches a spot within trade range
+ * of the partner's target and holds a watch on it; it never takes the target itself.
+ */
+export type ActorPlanGoalKind = 'take_space' | 'defuse' | 'cover';
 
 /** What the plan can change. `cover` is how much of the believed contest friendly utility removes (0..1). */
 export interface ActorPlanState {
@@ -26,6 +31,8 @@ export interface ActorPlanState {
   incendiary: number;
   teammateUtilityPending: boolean;
   defused: boolean;
+  /** Holding a watch on the target from the staging distance (goal `cover`). */
+  covering?: boolean;
 }
 
 /** What the plan reads but cannot change, measured by the caller from lawful information. */
@@ -97,9 +104,16 @@ export const ACTOR_CAPABILITIES: readonly ActorCapability[] = [
   },
   {
     id: 'entry_peek',
-    applicable: (s) => s.atStaging && !s.atTarget,
+    applicable: (s, w) => w.goal !== 'cover' && s.atStaging && !s.atTarget,
     apply: (s) => ({ ...s, atTarget: true }),
     cost: (s, w) => ({ seconds: w.entrySeconds, risk: w.contested * (1 - s.cover) }),
+  },
+  {
+    // Holding the watch is exposed to the contest at a distance; utility on the target does not shorten it.
+    id: 'hold_watch',
+    applicable: (s, w) => w.goal === 'cover' && s.atStaging && !s.covering,
+    apply: (s) => ({ ...s, covering: true }),
+    cost: (_s, w) => ({ seconds: 0.5, risk: 0.15 * w.contested }),
   },
   {
     id: 'defuse',
@@ -110,5 +124,5 @@ export const ACTOR_CAPABILITIES: readonly ActorCapability[] = [
 ];
 
 export function actorGoalMet(state: ActorPlanState, world: ActorPlanWorld): boolean {
-  return world.goal === 'defuse' ? state.defused : state.atTarget;
+  return world.goal === 'defuse' ? state.defused : world.goal === 'cover' ? !!state.covering : state.atTarget;
 }

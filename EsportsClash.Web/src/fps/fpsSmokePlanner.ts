@@ -4,7 +4,8 @@ import type {LiveMapRuntime} from './fpsLiveMapTypes.ts';
 import type {LiveSmokeLineup} from './fpsSmokeLineupDefinitions.ts';
 import {LIVE_THROW_PHYSICS, LIVE_UTILITY_RULES, liveGrenadeLaunchMotion, type LiveThrowStyle} from './fpsLiveGrenades.ts';
 import {livePositionDanger, liveSiteHolds} from './fpsLivePositionDanger.ts';
-import {clearThrowOverhead, readThrowBands, readThrowOverhead, smokePlanCacheKey, throwOpeningFloors, utilityHandPoint} from './fpsLiveSimulationCore.ts';
+import {liveSmokeOccludes} from './fpsLiveBrain.ts';
+import {simulationSmokeRadius, utilitySteps, clearThrowOverhead, readThrowBands, readThrowOverhead, smokePlanCacheKey, throwOpeningFloors, utilityHandPoint} from './fpsLiveSimulationCore.ts';
 
 /**
  * Smokes the players work out for themselves.
@@ -46,10 +47,36 @@ function segmentDistance(a: FpsPoint, b: FpsPoint, p: FpsPoint): number {
 
 interface DangerLine {from: FpsPoint; to: FpsPoint; weight: number}
 
+/** Test only rays that were clear before the throw. Optical depth is reciprocal,
+ * but each endpoint can change posture independently. A shoulder leak costs coverage. */
+export function smokeScreenCoverage(runtime: LiveMapRuntime, target: FpsPoint, from: FpsPoint, to: FpsPoint,
+  start = 0, clear: LiveMapRuntime['sightline'] = runtime.sightline.bind(runtime)): number {
+  if (![target, from, to].every(p => runtime.terrain.levelAllowed(p))) return 0;
+  const yaw = Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2;
+  const cloud = {x: target.x, z: target.z, y: runtime.terrain.groundHeight(target) + 1.44,
+    radius: 0, startedAt: start, expires: start + LIVE_UTILITY_RULES.smokeDuration};
+  let total = 0, blocked = 0;
+  const rays = [[from, to], ...utilitySteps(runtime, from, .65, yaw, 2).map(p => [p, to]),
+    ...utilitySteps(runtime, to, .65, yaw, 2).map(p => [from, p])];
+  for (const [eye, exposure] of rays) {
+    for (const h of [EYE, 1.08]) for (const other of [EYE, 1.08]) {
+      const a = runtime.terrain.groundHeight(eye) + h, b = runtime.terrain.groundHeight(exposure) + other;
+      if (!clear(eye, exposure, a, b)) continue;
+      for (const [age, weight] of [[1, .2], [4, .65], [LIVE_UTILITY_RULES.smokeDuration - .85, .15]]) {
+        cloud.radius = simulationSmokeRadius(LIVE_UTILITY_RULES, age, cloud.expires - start - age);
+        total += weight;
+        if (liveSmokeOccludes(eye, exposure, a, b, cloud, start + age)) blocked += weight;
+      }
+    }
+  }
+  return total ? blocked / total : 0;
+}
+
 /** Every watcher→exposure pair with a real sightline is a line this team would have to cross under fire. */
 export function liveSmokeDangerLines(runtime: LiveMapRuntime, watchers: readonly LiveSmokeDangerPoint[], exposures: readonly LiveSmokeDangerPoint[]): DangerLine[] {
   const lines: DangerLine[] = [];
   for (const w of watchers) for (const e of exposures) {
+    if (!runtime.terrain.levelAllowed(w) || !runtime.terrain.levelAllowed(e)) continue;
     const d = dist(w, e);
     if (d < 5 || d > 50) continue;
     if (!runtime.sightline(w, e, runtime.terrain.groundHeight(w) + EYE, runtime.terrain.groundHeight(e) + EYE)) continue;
@@ -147,7 +174,41 @@ export function scoreLiveSmokeCandidates(
     const farEarlyPenalty = options?.isEarly && options.home ? Math.max(0, dist(options.home, p) - 44) * .16 : 0;
     candidates.push({target: p, score: score + watcherNearBonus - nearOwnPenalty - farEarlyPenalty, blocks});
   }
-  return candidates.sort((a, b) => b.score - a.score || a.target.x - b.target.x || a.target.z - b.target.z);
+  const rank = (a: LiveSmokeCandidate, b: LiveSmokeCandidate) =>
+    b.score - a.score || a.target.x - b.target.x || a.target.z - b.target.z;
+  candidates.sort(rank);
+  // Preserve distinct lanes as well as the densest cluster. The expensive volume
+  // pass is bounded and cached per survey, never run for every raw floor sample.
+  const selected = new Set(candidates.slice(0, 12));
+  const seen = new Set<number>();
+  for (const c of candidates) {
+    if (selected.size >= 24) break;
+    if (c.blocks.some(i => !seen.has(i))) selected.add(c);
+    for (const i of c.blocks) seen.add(i);
+  }
+  const screened: LiveSmokeCandidate[] = [];
+  for (const c of selected) {
+    const blocks: number[] = [];
+    const raw = c.blocks.reduce((sum, i) => sum + lines[i].weight, 0);
+    let quality = 0;
+    const strongest = [...c.blocks].sort((a, b) => lines[b].weight - lines[a].weight).slice(0, 8);
+    const full = {...c.target, radius, expires: LIVE_UTILITY_RULES.smokeDuration, startedAt: 0,
+      y: runtime.terrain.groundHeight(c.target) + 1.44};
+    for (const i of c.blocks) {
+      const line = lines[i];
+      // All remaining rays still have to pass the full-cloud test. Restrict
+      // the more expensive shoulder and fade sampling to the strongest eight.
+      if (!liveSmokeOccludes(line.from, line.to, runtime.terrain.groundHeight(line.from) + EYE,
+          runtime.terrain.groundHeight(line.to) + EYE, full, 4)) continue;
+      const coverage = strongest.includes(i) ? smokeScreenCoverage(runtime, c.target, line.from, line.to) : .65;
+      if (coverage < .56) continue;
+      blocks.push(i);
+      quality += line.weight * coverage;
+    }
+    const score = quality + Math.min(0, c.score - raw) + Math.max(0, c.score - raw) * quality / raw;
+    if (blocks.length && score > 0) screened.push({target: c.target, score, blocks});
+  }
+  return screened.sort(rank);
 }
 
 /** Pick non-overlapping smokes greedily; `random` chooses among near-equal options so rounds vary. */
